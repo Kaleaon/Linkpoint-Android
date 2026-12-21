@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -102,13 +101,30 @@ object ParcelAudioBarLogic {
     val IME_VISIBLE_MIN_HEIGHT: Dp = 720.dp
 
     /**
-     * Hides the persistent parcel audio bar when the soft keyboard is visible on constrained
+     * True when a parcel/custom music stream is configured, active, held, or in an error state
+     * worth surfacing. Declutter slice 1 (#2444): with no stream configured the bar is a permanent
+     * "No parcel music stream configured" row duplicating the shell sound controls, so it stays
+     * hidden until there is something to control or recover.
+     */
+    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean =
+        !audioState.activeMusicUrl.isNullOrBlank() ||
+            !audioState.musicUrl.isNullOrBlank() ||
+            audioState.customMusicUrl.isNotBlank() ||
+            audioState.music == StreamStatus.ERROR ||
+            audioState.meteredPaused ||
+            audioState.isAnyStreamActive
+
+    /**
+     * Shows the persistent parcel audio bar only when a stream is configured/active/error (see
+     * [hasConfiguredStream]), and hides it when the soft keyboard is visible on constrained
      * viewport heights so chat composers and text fields remain visible.
      */
     fun shouldShowParcelAudioBar(
         imeVisible: Boolean,
         availableHeightDp: Dp,
-    ): Boolean = !imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT
+        audioState: ParcelAudioState,
+    ): Boolean = hasConfiguredStream(audioState) &&
+        (!imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT)
 
     /**
      * Derives the displayed stream title from [ParcelAudioState.nowPlayingBanner],
@@ -565,7 +581,7 @@ fun ParcelAudioBarContent(
                 }
             }
 
-            HorizontalDivider(thickness = ruleWidth, color = cs.outlineVariant)
+            ThemedHorizontalDivider(thickness = ruleWidth)
         }
     }
 }

@@ -802,6 +802,7 @@ class Prefs(
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
         internal const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
+        internal const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
@@ -816,6 +817,7 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -889,6 +891,38 @@ class Prefs(
             val legacySp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val tag = readAndMigrateLocaleTag(localeSp, legacySp)
             return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(tag)
+        }
+
+        fun countAffectedSavedAccountsForCustomGrid(
+            grid: Grid,
+            customGrids: List<Grid>,
+            savedAccounts: List<SavedAccountProfile>,
+        ): Int {
+            val cleanKey = grid.key.trim().lowercase(Locale.ROOT)
+            if (cleanKey.isEmpty()) return 0
+            val gridScope = GridCacheKey.fromGrid(grid)
+            val remainingCustomGrids = customGrids.filterNot { it.key.trim().lowercase(Locale.ROOT) == cleanKey }
+            val gridScopeInUse = remainingCustomGrids.any { GridCacheKey.fromGrid(it) == gridScope } ||
+                Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
+            return savedAccounts.count { profile ->
+                val profileGrid = profile.gridKey.trim().lowercase(Locale.ROOT)
+                if (gridScopeInUse) {
+                    profileGrid == cleanKey && cleanKey != gridScope
+                } else {
+                    val profileCanonical = when {
+                        profileGrid.isEmpty() || profileGrid == GridCacheKey.DEFAULT -> GridCacheKey.DEFAULT
+
+                        else -> customGrids.firstOrNull { it.key.trim().lowercase(Locale.ROOT) == profileGrid }
+                            ?.let { GridCacheKey.fromGrid(it) }
+                            ?: if (customGrids.any { GridCacheKey.fromGrid(it) == profileGrid }) {
+                                profileGrid
+                            } else {
+                                GridCacheKey.fromIdentity(profileGrid)
+                            }
+                    }
+                    profileGrid == cleanKey || profileCanonical == gridScope
+                }
+            }
         }
     }
 
@@ -2168,7 +2202,10 @@ class Prefs(
     var renderEngineBackendKey: String
         get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
             ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
-        set(v) = sp.edit {
+
+        // Synchronous commit so explicit renderer selections survive an immediate device reboot.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
         }
 
@@ -2176,7 +2213,10 @@ class Prefs(
     var filamentGraphicsApiKey: String
         get() = sp.getString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key)
             ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
-        set(v) = sp.edit {
+
+        // Synchronous commit so explicit graphics API selections (e.g. Vulkan) survive an immediate device reboot.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
@@ -2200,6 +2240,25 @@ class Prefs(
         @android.annotation.SuppressLint("ApplySharedPref")
         set(v) = sp.edit(commit = true) {
             if (v.isEmpty()) remove(KEY_RENDER_ATTEMPT_MARKER) else putString(KEY_RENDER_ATTEMPT_MARKER, v)
+        }
+
+    /**
+     * Persisted notice recording that crash-recovery auto-reverted a Filament attempt to
+     * OpenGL ES (encoded via `RenderBackendProbe.encodeCrashRecoveryNotice`). Survives
+     * subsequent app restarts and device reboots until the user explicitly dismisses the
+     * notice, selects a renderer/API, or retries Filament/Vulkan in Graphics Settings.
+     */
+    var renderCrashRecoveryNotice: String
+        get() = sp.getString(KEY_RENDER_CRASH_RECOVERY_NOTICE, "") ?: ""
+
+        // Synchronous commit so the crash-recovery explanation survives immediate restarts/reboots.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
+            if (v.isEmpty()) {
+                remove(KEY_RENDER_CRASH_RECOVERY_NOTICE)
+            } else {
+                putString(KEY_RENDER_CRASH_RECOVERY_NOTICE, v)
+            }
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
@@ -2326,21 +2385,42 @@ class Prefs(
         get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
         set(v) = sp.edit { putString("double_tap_land_action", v.name) }
 
-    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), per-cluster 2D HUD scale (0.75..1.40), and custom 2D cluster grid coordinates. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(
             globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
             horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
             topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
             bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            clusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
+                sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS, null),
+            ),
+            topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            chatBarScale = sp.getFloat("hud_scale_chat_bar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            minimapScale = sp.getFloat("hud_scale_minimap", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            perfOverlayScale = sp.getFloat("hud_scale_perf_overlay", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
         ).normalized()
         set(v) {
             val normalized = v.normalized()
+            val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
             sp.edit {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
                 putFloat("hud_padding_top", normalized.topPadding)
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
+                if (encodedPositions.isEmpty()) {
+                    remove(KEY_HUD_2D_CLUSTER_POSITIONS)
+                } else {
+                    putString(KEY_HUD_2D_CLUSTER_POSITIONS, encodedPositions)
+                }
+                putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
+                putFloat("hud_scale_movement_pad", normalized.movementPadScale)
+                putFloat("hud_scale_action_cluster", normalized.actionClusterScale)
+                putFloat("hud_scale_chat_bar", normalized.chatBarScale)
+                putFloat("hud_scale_minimap", normalized.minimapScale)
+                putFloat("hud_scale_perf_overlay", normalized.perfOverlayScale)
             }
         }
 

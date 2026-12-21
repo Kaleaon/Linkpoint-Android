@@ -1599,6 +1599,14 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Keine Text-to-Speech-Engine auf dem Gerät verfügbar. Installiere oder aktiviere Sprachdienste in den Android-Einstellungen.</string>
     <string name="sound_spoken_readout_unmute_chip">Vorlesen aktivieren</string>
     <string name="sound_spoken_readout_volume_label">Sprachlautstärke</string>
+    <string name="spoken_readout_dialog_choices_inline">Auswahlmöglichkeiten: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d Auswahlmöglichkeit, darunter %2$s.</item>
+        <item quantity="other">%1$d Auswahlmöglichkeiten, darunter %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Skriptobjekt</string>
+    <string name="spoken_readout_dialog_header">Dialog von %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Textantwort erforderlich.</string>
     <string name="system_dialog_anonymous_resident">Ein Bewohner</string>
     <string name="system_dialog_block_object">Objekt blockieren</string>
     <string name="system_dialog_block_owner">Eigentümer blockieren</string>
@@ -1782,6 +1790,7 @@
     <string name="voice_active_channel">Aktive Sprachanrufe</string>
     <string name="voice_call_accept_failed">Sprachanruf konnte nicht angenommen werden. Bitte erneut versuchen.</string>
     <string name="voice_call_decline_failed">Sprachanruf konnte nicht abgelehnt werden. Bitte erneut versuchen.</string>
+    <string name="voice_call_default_label">Sprachanruf</string>
     <string name="voice_call_start_failed">Sprachanruf konnte nicht gestartet werden. Bitte erneut versuchen.</string>
     <string name="voice_error_listen_only_fallback">Mikrofonaufnahme ist nicht verfügbar, daher blieb Sprache im Nur-Hören-Modus. Prüfe die Mikrofonberechtigung oder Audio-Apps und versuche es erneut.</string>
     <string name="voice_error_missing_call_capability">Sprachanrufe werden in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>

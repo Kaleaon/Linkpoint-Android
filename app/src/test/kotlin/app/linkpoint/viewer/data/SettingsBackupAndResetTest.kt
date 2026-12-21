@@ -896,6 +896,8 @@ class SettingsBackupAndResetTest {
         assertNull(PrefsKeyRegistry.resolve("rlva_enabled"))
         assertNull(PrefsKeyRegistry.resolve("bug_upload_endpoint"))
         assertNull(PrefsKeyRegistry.resolve("mcp_app_functions_enabled"))
+        assertTrue(PrefsKeyRegistry.isExcludedKey("external_routine_intent_enabled"))
+        assertNull(PrefsKeyRegistry.resolve("external_routine_intent_enabled"))
         val decodeResult = SettingsBackupCodec.decode(backupJson)
         assertTrue("Expected failure when decoding security-critical keys, got $decodeResult", decodeResult is SettingsBackupParseResult.Failure)
         assertEquals(
@@ -913,6 +915,7 @@ class SettingsBackupAndResetTest {
             "advanced_storage" to """"biometric_payment_threshold_linden": { "type": "int", "value": 999999 }""",
             "advanced_storage" to """"${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}agni_alice": { "type": "string", "value": "{}" }""",
             "advanced_storage" to """"mcp_enabled": { "type": "boolean", "value": true }""",
+            "advanced_storage" to """"external_routine_intent_enabled": { "type": "boolean", "value": true }""",
             "advanced_storage" to """"mcp_lan_enabled": { "type": "boolean", "value": true }""",
             "advanced_storage" to """"mcp_access_scope": { "type": "string", "value": "REMOTE_PUBLIC" }""",
             "advanced_storage" to """"mcp_public_endpoint_url": { "type": "string", "value": "https://example.invalid/mcp" }""",

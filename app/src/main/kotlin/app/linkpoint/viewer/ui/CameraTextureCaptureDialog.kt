@@ -95,13 +95,14 @@ internal fun decodeAndCropCapturedJpeg(
     bytes: ByteArray,
     rotationDegrees: Int,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    decodeFailureMessage: String = "Failed to decode captured frame",
 ): Bitmap {
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     val raw = BoundedBitmapDecoder.decodeByteArray(
         bytes = bytes,
         maxEdgePx = clampedCap,
         preserveMinimumResolution = true,
-    ) ?: error("Failed to decode captured frame")
+    ) ?: error(decodeFailureMessage)
     return try {
         LocalTextureBitmapHelper.cropSquareAndScalePot(
             source = raw,
@@ -224,6 +225,8 @@ private fun defaultCameraSessionBinder(
                                                 bytes = bytes,
                                                 rotationDegrees = rotation,
                                                 maxDimension = clampedCap,
+                                                decodeFailureMessage =
+                                                    ctx.getString(R.string.upload_camera_decode_failed),
                                             )
                                         }
                                         image.close()
@@ -363,6 +366,10 @@ internal fun CameraTextureCaptureDialog(
                                                                         bytes = bytes,
                                                                         rotationDegrees = rotation,
                                                                         maxDimension = clampedCap,
+                                                                        decodeFailureMessage =
+                                                                            ctx.getString(
+                                                                                R.string.upload_camera_decode_failed,
+                                                                            ),
                                                                     )
                                                                 }
                                                                 image.close()

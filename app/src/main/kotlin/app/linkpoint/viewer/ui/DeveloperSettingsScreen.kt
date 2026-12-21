@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,9 @@ internal fun DeveloperSettingsScreen(
     val fileLogExportEnabled by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val autoCaptureEnabled by host.bugReporter.autoCaptureEnabled.collectAsState()
     val reports by host.bugReporter.reports.collectAsState()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val lastExport by host.bugReporter.lastDownloadsExport.collectAsState()
 
     val preloadStats by host.predictivePreloadTelemetry.collectAsState()

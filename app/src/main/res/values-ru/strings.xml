@@ -1709,6 +1709,16 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">На устройстве нет доступного движка синтеза речи. Установите или включите речевые службы в настройках Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Включить чтение</string>
     <string name="sound_spoken_readout_volume_label">Громкость речи</string>
+    <string name="spoken_readout_dialog_choices_inline">Варианты: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d вариант, включая %2$s.</item>
+        <item quantity="few">%1$d варианта, включая %2$s.</item>
+        <item quantity="many">%1$d вариантов, включая %2$s.</item>
+        <item quantity="other">%1$d варианта, включая %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Скриптовый объект</string>
+    <string name="spoken_readout_dialog_header">Диалог от %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Требуется текстовый ответ.</string>
     <string name="system_dialog_anonymous_resident">Житель</string>
     <string name="system_dialog_block_object">Заблокировать объект</string>
     <string name="system_dialog_block_owner">Заблокировать владельца</string>
@@ -1892,6 +1902,7 @@
     <string name="voice_active_channel">Активные голосовые вызовы</string>
     <string name="voice_call_accept_failed">Не удалось принять голосовой вызов. Попробуйте снова.</string>
     <string name="voice_call_decline_failed">Не удалось отклонить голосовой вызов. Попробуйте снова.</string>
+    <string name="voice_call_default_label">Голосовой вызов</string>
     <string name="voice_call_start_failed">Не удалось начать голосовой вызов. Попробуйте снова.</string>
     <string name="voice_error_listen_only_fallback">Захват микрофона недоступен, поэтому голос остался в режиме только прослушивания. Проверьте разрешение микрофона или аудиоприложения и попробуйте снова.</string>
     <string name="voice_error_missing_call_capability">Голосовые вызовы не поддерживаются в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>

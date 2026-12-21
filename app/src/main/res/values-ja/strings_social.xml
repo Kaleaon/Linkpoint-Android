@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_calendar_error_title_required">イベントのタイトルを入力してください。</string>
+    <string name="social_calendar_save_event_chooser_title">イベントを保存</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s からの会議メッセージ: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s からの受信: %2$s</string>
@@ -825,6 +826,7 @@
     <string name="social_people_detail_section_moderation">モデレーション</string>
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
+    <string name="social_people_follow">フォロー</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -876,6 +878,7 @@
     <string name="social_people_save_contact">コンタクトを保存</string>
     <string name="social_people_saved_contact">保存済み</string>
     <string name="social_people_see_online">オンラインで見る</string>
+    <string name="social_people_status_unknown">ステータス不明</string>
     <string name="social_people_stop">ストップ</string>
     <string name="social_people_tap_radar_teleport">レーダータップ: テレポート</string>
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>
@@ -954,6 +957,7 @@
     <string name="social_profile_card_groups">グループ</string>
     <string name="social_profile_card_rezzed">登録日</string>
     <string name="social_profile_card_second_life">セカンドライフ</string>
+    <string name="social_profile_classified_ad_default_title">クラシファイド広告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
     <string name="social_profile_classified_err_invalid_fee">L$ 0 以上の整数の掲載料を入力してください。</string>
@@ -1089,6 +1093,7 @@
     <string name="social_profile_request_tp_failed">テレポート依頼を送信できませんでした。</string>
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
+    <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
@@ -1226,6 +1231,7 @@
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_caution_announcement">%2$s（所有者 %3$s）から：%1$s。%4$s</string>
     <string name="social_script_caution_debit_body">引き落とし権限を許可すると、このスクリプトは再確認なしであなたの口座からL$を直接引き落とせます。完全に信頼できる所有者のオブジェクトのみ許可してください。</string>
     <string name="social_script_caution_debit_title">スクリプトによるL$の引き落としを許可しますか？</string>
     <string name="social_script_caution_elevated_body">このスクリプトは高度な権限（%1$s）を要求しています。オブジェクトと所有者を信頼できる場合のみ許可してください。</string>

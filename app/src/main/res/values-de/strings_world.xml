@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Leichter Nebel</string>
     <string name="enum_weather_preset_northern_lights">Nordlichter</string>
     <string name="enum_weather_preset_thunderstorm">Gewitter</string>
+    <string name="hud_layout_cluster_action_cluster_label">Aktionsgruppe</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat-Leiste</string>
+    <string name="hud_layout_cluster_minimap_label">Minikarte</string>
+    <string name="hud_layout_cluster_movement_pad_label">Steuerungsfeld</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
     <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>
@@ -381,8 +388,19 @@
         <item quantity="other">%1$d Schritte · Läuft</item>
     </plurals>
     <string name="quick_routines_stop_button">Stoppen</string>
+    <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
+    <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Der Automatikmodus hat nach einem vorherigen nativen Vulkan-Absturz auf diesem System-Build auf OpenGL ES umgestellt. Tippe auf Vulkan erneut versuchen, um Vulkan wieder zu testen.</string>
+    <string name="render_auto_reason_sdk_too_old">Der Automatikmodus hat OpenGL ES gewählt, da automatisches Vulkan Android API %1$d+ erfordert (Gerät nutzt API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Der Automatikmodus hat OpenGL ES gewählt, da auf diesem Gerät keine Vulkan-1.1+-Hardwareunterstützung verfügbar ist.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Der Automatikmodus hat OpenGL ES gewählt, da dieses Gerät Vulkan %1$d.%2$d meldet (Vulkan 1.1+ erforderlich).</string>
+    <string name="render_engine_status_requested_active">Angefordert: %1$s · Aktiv: %2$s</string>
+    <string name="render_fallback_dismiss_action">Verwerfen</string>
     <string name="render_fallback_filament_init_failed">Filament konnte auf dieser GPU (%1$s) nicht initialisieren. Linkpoint wechselte automatisch auf die OpenGL ES-Engine.</string>
     <string name="render_fallback_gles_too_low">Dieses Gerät meldet OpenGL ES %1$d.%2$d, während Filament OpenGL ES 3.0+ benötigt. Linkpoint wechselt automatisch auf die OpenGL ES-Engine.</string>
+    <string name="render_fallback_retry_filament">Filament erneut versuchen</string>
+    <string name="render_fallback_retry_vulkan">Vulkan erneut versuchen</string>
     <string name="render_fallback_running_gles">Laufen auf OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan konnte diese GPU (%1$s) nicht initialisieren. Filament wechselte automatisch zu OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ Hardware-Unterstützung ist auf diesem Gerät nicht verfügbar. Filament wechselte automatisch zu OpenGL ES.</string>
@@ -989,6 +1007,7 @@
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
     <string name="world_build_studio_blank">Rohling</string>
+    <string name="world_build_studio_blank_texture_name">Leere Textur</string>
     <string name="world_build_studio_blue">Blau</string>
     <string name="world_build_studio_browse">Browsen</string>
     <string name="world_build_studio_bumpiness">Holprigkeit</string>
@@ -1424,6 +1443,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Ungültige Normal-Textur-UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Ungültige Textur-UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s verschoben</string>
+    <string name="world_build_studio_status_multi_select_off">Mehrfachauswahl aus</string>
+    <string name="world_build_studio_status_multi_select_on">Mehrfachauswahl an: Tippe Prims im Ansichtsfenster an (das zuletzt angetippte ist die Wurzel)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_status_removed_item">%1$s entfernt</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s 2 m voraus gerezzt</string>
@@ -1557,6 +1578,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Bewerben Sie sich für Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint-Umgebung</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Umgebungsstudio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Wasser</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor zur Inspektion der 3D-Szene</string>
@@ -2807,6 +2829,7 @@
     <string name="world_sound_track_share_chooser">Titel teilen</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
+    <string name="world_sound_uuid_clip_label">Sound-UUID</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Videostream nicht verfügbar (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">In-App ansehen</string>
@@ -3041,13 +3064,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tippen: Gehen · Halten: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatare: %1$s · Att: %2$s · GPU-Skin: %3$s · Gelee: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s Aufrufe · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phasen: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Warteschlange: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Szene: %1$s/%2$s gezeichnet (%3$s gekeult) · %4$s Lichter · %5$s Wasser</string>
+    <string name="world_world_performance_source_fallback">Fallback</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchr.: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sitz</string>
     <string name="world_world_tap_any_3d_object_or">Tippen Sie auf ein beliebiges 3D-Objekt oder Attachment zur Inspektion</string>

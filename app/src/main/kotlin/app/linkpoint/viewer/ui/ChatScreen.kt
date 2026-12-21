@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
@@ -142,6 +143,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -149,6 +151,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
@@ -185,10 +188,15 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Declutter slice 2a (#2444): the voice bar is a permanent row duplicating the shell header
+ * voice pill, so it only shows while voice is connecting, connected, failed, or PTT is active.
+ * Voice join stays discoverable via the shell header voice pill when idle/closed.
+ */
 internal fun shouldShowChatVoiceBar(
-    isThreadOpen: Boolean,
     voiceState: VoiceSessionState,
-): Boolean = !isThreadOpen ||
+    pttActive: Boolean = false,
+): Boolean = pttActive ||
     voiceState == VoiceSessionState.CONNECTING ||
     voiceState == VoiceSessionState.CONNECTED ||
     voiceState == VoiceSessionState.FAILED
@@ -203,7 +211,7 @@ private fun rememberPersistedChatListState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
 ): PersistedChatListState {
-    val resetEpoch by store.resetEpoch.collectAsState()
+    val resetEpoch by store.resetEpoch.collectAsStateWithLifecycle()
     val persisted = remember(store, conversationKey, resetEpoch) {
         val anchor = store.scrollAnchorFor(conversationKey)
         PersistedChatListState(
@@ -248,25 +256,26 @@ internal val LocalComposerDictationTestHooks =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(host: ViewerHost) {
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val voiceState by host.session.voice.state.collectAsState()
-    val chat by host.session.chat.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
+    val chat by host.session.chat.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
     val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
-    val target by host.imTarget.collectAsState()
-    val groupTarget by host.groupTarget.collectAsState()
-    val conferenceTarget by host.conferenceTarget.collectAsState()
-    val chatNavState by host.chatNavigationState.state.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val target by host.imTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
-    val chatTabTarget by host.chatTabTarget.collectAsState()
+    val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     val chatAnnounceLabels = chatAnnouncementLabels()
     val coalescer = remember(chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var liveAnnouncement by remember { mutableStateOf("") }
@@ -389,11 +398,11 @@ fun ChatScreen(host: ViewerHost) {
         conversationKey = ChatConversationKey.Local,
     )
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
-    val pendingChatDropPayload by host.pendingChatDropPayload.collectAsState()
+    val pendingChatDropPayload by host.pendingChatDropPayload.collectAsStateWithLifecycle()
     val chatSnackbarHost = LocalSnackbarHostState.current
     val shareFailedMsg = stringResource(R.string.inventory_share_failed)
     val chatContext = LocalContext.current
-    val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
+    val incomingVoiceCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val micPermRequester = rememberMicrophonePermissionRequester(
         host = host,
@@ -456,8 +465,8 @@ fun ChatScreen(host: ViewerHost) {
                     testTag = "chat_reconnecting_banner",
                 )
             }
-            val isIncomingCallRinging by host.isIncomingCallRinging.collectAsState()
-            val callActionState by host.voiceActionCoordinator.callState.collectAsState()
+            val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
+            val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
             val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
             val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
             val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
@@ -532,9 +541,9 @@ fun ChatScreen(host: ViewerHost) {
                         )
                         Spacer(Modifier.weight(1f))
                         if (activeSubView == "local") {
-                            val localAuto by host.chatTranslationLocalAuto.collectAsState()
-                            val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-                            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+                            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+                            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                             TranscriptSearchHeaderButton(
                                 isOpen = localSearchState.isOpen,
                                 onClick = { localSearchState.toggle() },
@@ -558,7 +567,7 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
-            if (shouldShowChatVoiceBar(isThreadOpen = isThreadOpen, voiceState = voiceState)) {
+            if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
                     activeSubView = activeSubView,
@@ -767,7 +776,7 @@ fun ChatScreen(host: ViewerHost) {
             }
         }
     }
-    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsState()
+    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
     pendingDownloadPrompt?.let { prompt ->
         ModelDownloadConfirmationDialog(
             prompt = prompt,
@@ -790,8 +799,8 @@ internal fun BubbleChatPanel(
     modifier: Modifier = Modifier,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
-    val chat by host.session.chat.collectAsState()
-    val connectionState by host.session.state.collectAsState()
+    val chat by host.session.chat.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val isGroup = deepLink?.destination == NotificationDestination.GROUP_CHAT
     val isConference = deepLink?.destination == NotificationDestination.CONFERENCE_CHAT
@@ -835,7 +844,7 @@ internal fun BubbleChatPanel(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         if (connectionState == ConnectionState.DISCONNECTED) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -886,26 +895,26 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
     onSearchOlderLogs: (query: String) -> Unit,
 ) {
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val chatLogsEnabled by host.chatLogsEnabled.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
     val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
     val chatAnnounceLabels = chatAnnouncementLabels()
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val contactSetState by host.contactSetState.collectAsState()
-    val localAuto by host.chatTranslationLocalAuto.collectAsState()
-    val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-    val translationStates by host.chatTranslationController.messageStates.collectAsState()
-    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
-    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
     val localQueued = remember(queuedMessages) {
         queuedMessages.filter { it.target is OutboundChatTarget.LocalChat }
     }
-    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
@@ -913,7 +922,7 @@ private fun LocalChat(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
-    val chatDrafts by host.chatDrafts.drafts.collectAsState()
+    val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
     val text = chatDrafts[ChatDraftKey.Local].orEmpty()
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var inputFocused by remember { mutableStateOf(false) }
@@ -1309,20 +1318,20 @@ private fun Messages(
     onActiveConferenceIdChanged: ((UUID?) -> Unit)? = null,
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
 ) {
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val chatLogsEnabled by host.chatLogsEnabled.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val offers by host.session.offers.collectAsState()
-    val conferenceSessions by host.session.conferenceSessions.collectAsState()
-    val conferenceChat by host.session.conferenceChat.collectAsState()
+    val offers by host.session.offers.collectAsStateWithLifecycle()
+    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
+    val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val me = host.session.selfId
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
-    val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsState()
-    val chatNavState by host.chatNavigationState.state.collectAsState()
+    val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsStateWithLifecycle()
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
     val openId = chatNavState.activeImPeer?.peerId
     val openName = chatNavState.activeImPeer?.peerName.orEmpty()
     val openConferenceId = chatNavState.activeConferenceId
@@ -1664,7 +1673,7 @@ private fun Messages(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
         }
 
         if (activeConfId != null) {
@@ -1958,7 +1967,7 @@ private fun Messages(
             return
         }
 
-        val chatDrafts by host.chatDrafts.drafts.collectAsState()
+        val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
         val imDraftKey = ChatDraftKey.Im(id)
         val text = chatDrafts[imDraftKey].orEmpty()
         var imError by remember(id) { mutableStateOf<String?>(null) }
@@ -1988,15 +1997,15 @@ private fun Messages(
                 val peerLures = remember(offers, id, openName) {
                     matchLuresForPeer(offers, id, openName)
                 }
-                val typingPeers by host.session.typingPeers.collectAsState()
+                val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
                 val peerIsTyping = id in typingPeers
                 val blocked = id in mutedIds
                 val imConversationId = ChatTranslationController.imConversationId(id.toString())
-                val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
+                val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsStateWithLifecycle()
                 val imAutoTranslate = imConversationId in autoThreadIds
-                val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-                val translationStates by host.chatTranslationController.messageStates.collectAsState()
-                val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+                val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                 val detectedSourceLang = detectedLanguages[imConversationId]
                 var replyTranslateEnabled by rememberSaveable(id) { mutableStateOf(false) }
                 var replyLanguageCode by rememberSaveable(id) {
@@ -2058,7 +2067,7 @@ private fun Messages(
                     targetAgentId = id,
                 )
                 var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-                val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+                val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
                 var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
                 LaunchedEffect(shareFeedbackEvent, id) {
                     val fb = shareFeedbackEvent
@@ -2154,9 +2163,9 @@ private fun Messages(
                     onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_share_feedback_banner",
                 )
-                val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
-                val serverDmHasMore by host.session.serverDmHasMore.collectAsState()
-                val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsState()
+                val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+                val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
+                val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
                 val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
                 val loadingServerHistory = id in serverDmLoadingPeers
                 LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
@@ -2191,11 +2200,11 @@ private fun Messages(
                         }
                     }
                 }
-                val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+                val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
                 val peerQueued = remember(queuedMessages, id) {
                     queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
                 }
-                val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+                val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
                 val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                     KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                 }
@@ -2490,13 +2499,13 @@ internal fun ConferenceConversationView(
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((query: String) -> Unit)? = null,
 ) {
-    val chatDrafts by host.chatDrafts.drafts.collectAsState()
-    val chatLogsEnabled by host.chatLogsEnabled.collectAsState()
-    val confContactSetState by host.contactSetState.collectAsState()
+    val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
+    val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
+    val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
     val text = chatDrafts[conferenceDraftKey].orEmpty()
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
-    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
@@ -2681,7 +2690,7 @@ internal fun ConferenceConversationView(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         InlineTranscriptSearchBar(
             visible = confSearchState.isOpen,
             query = confSearchState.query,
@@ -2719,7 +2728,7 @@ internal fun ConferenceConversationView(
                         val ts = remember(line.timestampMs, locale) {
                             LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
                         }
-                        val confMutedIds by host.session.mutedIds.collectAsState()
+                        val confMutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
                         val lineSenderId = line.fromId
                         val lineIsMuted = lineSenderId != null && lineSenderId in confMutedIds
                         val resolvedSenderSet = if (!line.outgoing && lineSenderId != null) {
@@ -2968,17 +2977,17 @@ private fun GroupsChat(
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val chatLogsEnabled by host.chatLogsEnabled.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val groupChat by host.session.groupChat.collectAsState()
-    val activeSessions by host.session.activeGroupSessions.collectAsState()
-    val groupNotices by host.session.groupNotices.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
+    val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
+    val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
+    val groupNotices by host.session.groupNotices.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val groupNoticeTarget by host.groupNoticeTarget.collectAsStateWithLifecycle()
     val unreadGroups = chatUnread.groupCounts
-    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
-    val groupSilenceState by host.groupChatSilence.collectAsState()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
+    val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
     var silenceClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(groupSilenceState) {
@@ -3028,7 +3037,7 @@ private fun GroupsChat(
         }
     }
 
-    val chatNavState by host.chatNavigationState.state.collectAsState()
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
     val openGroupId = chatNavState.activeGroup?.groupId
     val openGroupName = chatNavState.activeGroup?.groupName.orEmpty()
 
@@ -3295,7 +3304,7 @@ private fun GroupsChat(
             val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
                 ?: openGroupName.ifBlank { "—" }
             val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-            val chatDrafts by host.chatDrafts.drafts.collectAsState()
+            val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
             val groupDraftKey = ChatDraftKey.Group(gid)
             val text = chatDrafts[groupDraftKey].orEmpty()
             var groupError by remember(gid) { mutableStateOf<String?>(null) }
@@ -3338,11 +3347,11 @@ private fun GroupsChat(
                 }
                 val groupScope = rememberCoroutineScope()
                 val groupConversationId = ChatTranslationController.groupConversationId(gid.toString())
-                val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
+                val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsStateWithLifecycle()
                 val groupAutoTranslate = groupConversationId in autoThreadIds
-                val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-                val translationStates by host.chatTranslationController.messageStates.collectAsState()
-                val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+                val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                 val detectedSourceLang = detectedLanguages[groupConversationId]
                 var replyTranslateEnabled by rememberSaveable(gid) { mutableStateOf(false) }
                 var replyLanguageCode by rememberSaveable(gid) {
@@ -3661,7 +3670,7 @@ private fun GroupsChat(
                         canRetry = isConnected,
                         testTag = "group_voice_call_feedback_banner",
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ThemedHorizontalDivider()
                     ChatThreadDigestHeader(host = host, threadKey = groupAiThreadKey)
                     InlineTranscriptSearchBar(
                         visible = groupSearchState.isOpen,
@@ -3706,14 +3715,14 @@ private fun GroupsChat(
                                 }
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ThemedHorizontalDivider()
                     }
 
-                    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+                    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
                     val groupQueued = remember(queuedMessages, gid) {
                         queuedMessages.filter { (it.target as? OutboundChatTarget.GroupChat)?.groupId == gid }
                     }
-                    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+                    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
                     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
                     }
@@ -3781,7 +3790,7 @@ private fun GroupsChat(
                         if (isWide && showRoster) {
                             Row(Modifier.fillMaxSize()) {
                                 transcriptPane(Modifier.weight(1f).fillMaxHeight())
-                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ThemedVerticalDivider()
                                 Box(
                                     modifier = Modifier
                                         .width(280.dp)
@@ -4031,7 +4040,7 @@ private fun GroupThreadSwitcherStrip(
             }
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider()
 }
 
 @Composable
@@ -4042,7 +4051,7 @@ private fun GroupHeaderRosterToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groupRosters by rostersFlow.collectAsState()
+    val groupRosters by rostersFlow.collectAsStateWithLifecycle()
     val liveParticipantCount = groupRosters[groupId]?.size ?: 0
     val countBadgeText = formatBadgeCount(liveParticipantCount)
     val toggleContentDescription = if (liveParticipantCount > 0) {
@@ -4109,8 +4118,8 @@ private fun LiveGroupRosterPanel(
     var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
     var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
 
-    val groups by host.session.groups.collectAsState()
-    val groupRosters by host.session.groupSessionRosters.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
     val liveRoster = remember(groupRosters, groupId) { groupRosters[groupId].orEmpty() }
     val canModerate = remember(groupId, host.session.selfId, groups, liveRoster) {
         isLocalGroupModerator(
@@ -4176,10 +4185,10 @@ internal fun GroupRosterStateCollector(
     content: @Composable (List<GroupRosterParticipant>) -> Unit,
 ) {
     onComposed?.invoke()
-    val friends by friendsFlow.collectAsState()
-    val nearby by nearbyFlow.collectAsState()
-    val contacts by contactsFlow.collectAsState()
-    val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
+    val friends by friendsFlow.collectAsStateWithLifecycle()
+    val nearby by nearbyFlow.collectAsStateWithLifecycle()
+    val contacts by contactsFlow.collectAsStateWithLifecycle()
+    val knownNames = knownNamesFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
     val defaultLocale = Locale.getDefault()
     val rosterParticipants = remember(
         lines,
@@ -4903,9 +4912,8 @@ private fun PreviousSessionDivider(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        HorizontalDivider(
+        ThemedHorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = cs.outlineVariant,
         )
         Text(
             text = stringResource(R.string.chat_previous_session_divider),
@@ -4913,9 +4921,8 @@ private fun PreviousSessionDivider(
             color = cs.onSurfaceVariant,
             modifier = Modifier.semantics { heading() },
         )
-        HorizontalDivider(
+        ThemedHorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = cs.outlineVariant,
         )
         if (onOpenFullLog != null) {
             ThemedButton(
@@ -4958,7 +4965,7 @@ private fun Composer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
         text = text,
@@ -4992,7 +4999,7 @@ private fun Composer(
                 systemAudioPolicyGate = host.systemAudioPolicyGate,
             )
     }
-    val dictationState by dictationController.state.collectAsState()
+    val dictationState by dictationController.state.collectAsStateWithLifecycle()
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
     val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
@@ -5128,7 +5135,7 @@ private fun Composer(
                 controller = composerAssist,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+            ThemedHorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5694,7 +5701,7 @@ private fun rememberChatVoiceCallController(
 ): ChatVoiceCallController {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val callActionState by host.voiceActionCoordinator.callState.collectAsState()
+    val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
     val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
     val callFailedMsg = stringResource(R.string.voice_call_start_failed)
     val micPermRequester = rememberMicrophonePermissionRequester(

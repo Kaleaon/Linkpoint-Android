@@ -13,8 +13,16 @@
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Maschenfertig (%1$s tris)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">Konvertieren Sie erneut in glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">Speichern Sie .glb</string>
+    <string name="commerce_balance_dialog_open_transactions">Transaktionen öffnen</string>
     <string name="commerce_balance_dialog_subtitle">Aktueller Regionskontostand &amp; Sitzungsüberweisungen</string>
     <string name="commerce_balance_dialog_title">L$-Guthaben &amp; Zahlungen</string>
+    <string name="commerce_balance_guardrails_configure">Konfigurieren</string>
+    <string name="commerce_balance_guardrails_mode_format">Modus: %1$s</string>
+    <string name="commerce_balance_guardrails_no_daily_cap">Kein Tageslimit festgelegt</string>
+    <string name="commerce_balance_refresh_confirmed">Guthaben aktualisiert.</string>
+    <string name="commerce_balance_refresh_disconnected">Verbindung zum Simulator getrennt. Neu verbinden und auf Aktualisieren tippen.</string>
+    <string name="commerce_balance_refresh_timeout">Zeitüberschreitung beim Warten auf die Guthabenantwort. Zum erneuten Versuch auf Aktualisieren tippen.</string>
+    <string name="commerce_balance_refreshing">Wird aktualisiert…</string>
     <string name="commerce_buy_land_balance_unavailable">Live L$-Guthaben ist derzeit nicht verfügbar.</string>
     <string name="commerce_buy_land_confirm_price">Kauf bestätigen · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">Ich akzeptiere den Estate Covenant</string>
@@ -287,6 +295,7 @@
     <string name="commerce_object_buy_loading_contents">Inhalt des Objekts laden…</string>
     <string name="commerce_object_buy_no_contained_items">Keine enthaltenen Elemente, die für dieses Objekt gemeldet wurden.</string>
     <string name="commerce_object_buy_no_extra_items">Keine zusätzlichen Gegenstände im Inneren; kauft das Objekt selbst.</string>
+    <string name="commerce_object_buy_perm_no_transfer">Keine Übertragung</string>
     <string name="commerce_object_buy_processing">Verarbeitung …</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) gekauft</string>
     <string name="commerce_object_buy_purchased_contents_folder">Gekaufte Inhalte</string>
@@ -298,7 +307,7 @@
     <string name="commerce_payment_status_received">Erhalten</string>
     <string name="commerce_payment_status_sent">Gesendet</string>
     <string name="commerce_refresh_linden_balance_cd">L$-Guthaben aktualisieren</string>
-    <string name="commerce_session_payment_notices_section">Zahlungshinweise der Sitzung (%1$d)</string>
+    <string name="commerce_session_payment_notices_section">Letzte Überweisungen (%1$d)</string>
     <string name="commerce_spend_today_summary">Heutige Ausgaben: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Heutige Ausgaben: L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
@@ -452,6 +461,7 @@
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
     <string name="upload_camera_capturing">Aufnahme läuft…</string>
+    <string name="upload_camera_decode_failed">Aufgenommenes Bild konnte nicht dekodiert werden</string>
     <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>
     <string name="upload_camera_encoding">Wird vorbereitet…</string>
     <string name="upload_camera_flip">Kamera wechseln</string>

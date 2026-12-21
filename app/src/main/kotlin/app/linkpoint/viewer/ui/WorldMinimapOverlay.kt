@@ -45,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +97,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelOverlayGrid
@@ -629,6 +629,7 @@ fun WorldMinimapOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
@@ -685,6 +686,7 @@ fun WorldMinimapOverlay(
         onClose = onClose,
         modifier = modifier,
         compact = compact,
+        widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
         restoreFocusRequester = restoreFocusRequester,
@@ -747,6 +749,7 @@ fun WorldMinimapOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
@@ -859,7 +862,7 @@ fun WorldMinimapOverlay(
     }
 
     val fontScale = LocalDensity.current.fontScale
-    val overlayWidthDp = if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
@@ -960,7 +963,7 @@ fun WorldMinimapOverlay(
     }
 
     val terrainBitmap: ImageBitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
-        terrainTileBitmapFlow.collectAsState().value
+        terrainTileBitmapFlow.collectAsStateWithLifecycle().value
     } else {
         null
     }

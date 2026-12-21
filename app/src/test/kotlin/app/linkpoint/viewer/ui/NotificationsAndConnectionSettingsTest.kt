@@ -159,7 +159,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(moreSrc.contains("item(key = SETTINGS_CONNECTION_PANEL_KEY)"))
         assertTrue(moreSrc.contains("ConnectionSettingsPanel("))
         assertTrue(moreSrc.contains("rememberLazyListState()"))
-        assertTrue(moreSrc.contains("host.openSettingsTargetKey.collectAsState()"))
+        assertTrue(moreSrc.contains("host.openSettingsTargetKey.collectAsStateWithLifecycle()"))
         assertTrue(moreSrc.contains("animateScrollToItem"))
     }
 }

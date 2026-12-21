@@ -422,6 +422,7 @@
     <string name="social_calendar_error_minutes_required">Saisissez une durée en minutes.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Utilisez le format 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Saisissez un titre d\'événement.</string>
+    <string name="social_calendar_save_event_chooser_title">Enregistrer l’événement</string>
     <string name="social_chat_accept">Accepter</string>
     <string name="social_chat_announce_incoming_conference_message_from">Message de conférence entrant de %1$s : %2$s</string>
     <string name="social_chat_announce_incoming_from">Entrant de %1$s : %2$s</string>
@@ -911,6 +912,7 @@
     <string name="social_people_detail_section_moderation">Modération</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilitaires</string>
+    <string name="social_people_follow">Suivre</string>
     <string name="social_people_friends_list_empty">La grille n\'a envoyé aucune liste d\'amis.</string>
     <string name="social_people_friends_offline_empty">Aucun ami hors ligne.</string>
     <string name="social_people_friends_online_empty">Aucun ami en ligne pour le moment.</string>
@@ -966,6 +968,7 @@
     <string name="social_people_save_contact">Enregistrer le contact</string>
     <string name="social_people_saved_contact">Enregistrer</string>
     <string name="social_people_see_online">Voir en ligne</string>
+    <string name="social_people_status_unknown">Statut inconnu</string>
     <string name="social_people_stop">Arrête.</string>
     <string name="social_people_tap_radar_teleport">Toucher radar : Téléporter</string>
     <string name="social_people_tap_radar_walk_to">Toucher radar : Marcher vers</string>
@@ -1044,6 +1047,7 @@
     <string name="social_profile_card_groups">Groupes</string>
     <string name="social_profile_card_rezzed">Création</string>
     <string name="social_profile_card_second_life">2e vie</string>
+    <string name="social_profile_classified_ad_default_title">Petite annonce</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renouvellement auto"</string>
     <string name="social_profile_classified_details">Détails de l\'annonce</string>
     <string name="social_profile_classified_err_invalid_fee">Saisissez un montant entier de L$ 0 ou plus.</string>
@@ -1183,6 +1187,7 @@
     <string name="social_profile_request_tp_failed">Impossible d\'envoyer la demande de téléportation.</string>
     <string name="social_profile_request_tp_sent">Demande de téléportation envoyée à %1$s.</string>
     <string name="social_profile_resident_profile">Profil des résidents</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID du résident</string>
     <string name="social_profile_save_pick">Enregistrer le favori</string>
     <string name="social_profile_share_profile">Partager le profil</string>
     <string name="social_profile_status_blocked_resident">%1$s bloqué.</string>
@@ -1332,6 +1337,7 @@
     <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objet</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
+    <string name="social_script_caution_announcement">%1$s de %2$s, propriétaire %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Accorder le débit autorise ce script à retirer des L$ directement de votre compte sans redemander. N\'autorisez que les objets de propriétaires de confiance.</string>
     <string name="social_script_caution_debit_title">Autoriser le script à prélever vos L$ ?</string>
     <string name="social_script_caution_elevated_body">Ce script demande des autorisations élevées (%1$s). N\'autorisez que si vous faites confiance à cet objet et à son propriétaire.</string>

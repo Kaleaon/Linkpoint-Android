@@ -912,6 +912,98 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     }
 
     @Test
+    fun effectiveMaxAvatarComplexityChangeMarksArcDirtyAndFlipsAutoBystandersWithoutMutatingUserLimit() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val autoBystanderId = UUID.randomUUID()
+        val friendBystanderId = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = 10L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 134f, 25f)))
+        scene.putForTest(SimObject(localId = 20L, fullId = autoBystanderId, pcode = PCode.AVATAR, position = Vec3(128f, 136f, 25f)))
+        scene.putForTest(SimObject(localId = 30L, fullId = friendBystanderId, pcode = PCode.AVATAR, position = Vec3(128f, 138f, 25f)))
+
+        // Each avatar wears a 32,000-tri mesh -> score = 1,500 + (32,000 * 2.5) + 150 = 81,650.
+        for ((attId, ownerId) in listOf(101L to 10L, 201L to 20L, 301L to 30L)) {
+            scene.putForTest(
+                SimObject(
+                    localId = attId,
+                    fullId = UUID.randomUUID(),
+                    parentId = ownerId,
+                    attachmentPoint = 2,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(meshAssetId, type = 5),
+                ),
+            )
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.maxAvatarComplexity = 120_000
+        coordinator.avatarOverrides = mapOf(friendBystanderId to AvatarRenderOverride.ALWAYS_RENDER)
+
+        val triLookup: (SimObject) -> Int = { 32_000 }
+
+        // FULL tier: effective ceiling = 120,000 -> score 81,650 stays un-JellyDolled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triLookup,
+            meshDecodeVersion = 1L,
+            effectiveMaxAvatarComplexity = 120_000,
+        )
+        assertFalse(coordinator.isJellyDolled(10L))
+        assertFalse(coordinator.isJellyDolled(20L))
+        assertFalse(coordinator.isJellyDolled(30L))
+        assertEquals(120_000, coordinator.maxAvatarComplexity)
+
+        // CONSERVE tier: effective ceiling = 60,000 -> AUTO bystander flips to JellyDoll, self and ALWAYS_RENDER stay rendered.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triLookup,
+            meshDecodeVersion = 1L,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            effectiveMaxAvatarComplexity = 60_000,
+        )
+        assertFalse("Local avatar must never JellyDoll", coordinator.isJellyDolled(10L))
+        assertTrue("AUTO bystander above CONSERVE ceiling must JellyDoll", coordinator.isJellyDolled(20L))
+        assertFalse("ALWAYS_RENDER friend must stay rendered", coordinator.isJellyDolled(30L))
+        assertEquals("User maxAvatarComplexity must not be mutated", 120_000, coordinator.maxAvatarComplexity)
+
+        // BALANCED tier: effective ceiling = 90,000 (release margin = 76,500). Score 81,650 is inside deadband -> stays JellyDolled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triLookup,
+            meshDecodeVersion = 1L,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            effectiveMaxAvatarComplexity = 90_000,
+        )
+        assertTrue("Hysteresis must keep bystander JellyDolled inside BALANCED deadband", coordinator.isJellyDolled(20L))
+        assertEquals(120_000, coordinator.maxAvatarComplexity)
+
+        // FULL tier recovery: effective ceiling = 120,000 (release margin = 102,000). Score 81,650 < 102,000 -> releases JellyDoll.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triLookup,
+            meshDecodeVersion = 1L,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            effectiveMaxAvatarComplexity = 120_000,
+        )
+        assertFalse("AUTO bystander must exit JellyDoll once score drops below release margin", coordinator.isJellyDolled(20L))
+        assertEquals(120_000, coordinator.maxAvatarComplexity)
+    }
+
+    @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
         val root = File(System.getProperty("user.dir") ?: ".")
         val worldRenderer = File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()

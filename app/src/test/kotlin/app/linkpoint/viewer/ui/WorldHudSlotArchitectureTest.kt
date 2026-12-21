@@ -228,7 +228,7 @@ class WorldHudSlotArchitectureTest {
         // D-pad center slot replaces empty 48dp Spacer with Always Run toggle wired to session.
         assertTrue(
             "WorldScreen must collect host.session.alwaysRun",
-            src.contains("host.session.alwaysRun.collectAsState()"),
+            src.contains("host.session.alwaysRun.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "WorldScreen must wire AlwaysRunToggleButton to host.session.setAlwaysRun",

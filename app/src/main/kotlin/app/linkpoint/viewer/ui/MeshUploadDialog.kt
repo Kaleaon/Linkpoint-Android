@@ -1665,7 +1665,12 @@ fun AssetUploadScreen(
                 receipts = receipts,
                 onCopyUuid = { uuid ->
                     val cm = ctx.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
+                    cm?.setPrimaryClip(
+                        ClipData.newPlainText(
+                            ctx.getString(R.string.inventory_properties_asset_uuid),
+                            uuid.toString(),
+                        ),
+                    )
                     statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                 },
             )

@@ -12,8 +12,16 @@
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh ready (%1$s tris)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">Re-convert to glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">Save .glb</string>
+    <string name="commerce_balance_dialog_open_transactions">Open Transactions</string>
     <string name="commerce_balance_dialog_subtitle">Live Region Balance &amp; Session Transfers</string>
     <string name="commerce_balance_dialog_title">L$ Balance &amp; Payments</string>
+    <string name="commerce_balance_guardrails_configure">Configure</string>
+    <string name="commerce_balance_guardrails_mode_format">Mode: %1$s</string>
+    <string name="commerce_balance_guardrails_no_daily_cap">No daily spend cap set</string>
+    <string name="commerce_balance_refresh_confirmed">Balance updated.</string>
+    <string name="commerce_balance_refresh_disconnected">Disconnected from simulator. Reconnect and tap Refresh to try again.</string>
+    <string name="commerce_balance_refresh_timeout">Timed out waiting for balance reply. Tap Refresh to try again.</string>
+    <string name="commerce_balance_refreshing">Refreshing…</string>
     <string name="commerce_buy_land_balance_unavailable">Live L$ balance is currently unavailable. Refresh to verify funds.</string>
     <string name="commerce_buy_land_confirm_price">Confirm Purchase · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">I accept the estate covenant</string>
@@ -289,6 +297,7 @@
     <string name="commerce_object_buy_loading_contents">Loading object contents…</string>
     <string name="commerce_object_buy_no_contained_items">No contained items reported for this object.</string>
     <string name="commerce_object_buy_no_extra_items">No extra items inside; purchases the object itself.</string>
+    <string name="commerce_object_buy_perm_no_transfer">No transfer</string>
     <string name="commerce_object_buy_processing">Processing…</string>
     <string name="commerce_object_buy_purchased">Purchased %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Purchased Contents</string>
@@ -300,7 +309,7 @@
     <string name="commerce_payment_status_received">Received</string>
     <string name="commerce_payment_status_sent">Sent</string>
     <string name="commerce_refresh_linden_balance_cd">Refresh L$ balance</string>
-    <string name="commerce_session_payment_notices_section">Session Payment Notices (%1$d)</string>
+    <string name="commerce_session_payment_notices_section">Recent Transfers (%1$d)</string>
     <string name="commerce_spend_today_summary">Today\'s spend: L$ %1$d</string>
     <string name="commerce_spend_today_with_cap">Today\'s spend: L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
@@ -454,6 +463,7 @@
     <string name="transactions_window_session">Session</string>
     <string name="transactions_window_today">Today</string>
     <string name="upload_camera_capturing">Capturing…</string>
+    <string name="upload_camera_decode_failed">Failed to decode captured frame</string>
     <string name="upload_camera_dialog_title">Capture Texture Photo</string>
     <string name="upload_camera_encoding">Preparing…</string>
     <string name="upload_camera_flip">Flip Camera</string>
