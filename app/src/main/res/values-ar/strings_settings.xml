@@ -676,6 +676,8 @@
         <item quantity="other">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكة)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">التخزين والذاكرة المؤقتة (حتى 100 جيجابايت) وبيانات الدخول</string>
+    <string name="settings_cache_switch_root_target_external">التخزين الخارجي الخاص بالتطبيق</string>
+    <string name="settings_cache_switch_root_target_internal">ذاكرة التخزين المؤقت الداخلية للتطبيق</string>
     <string name="settings_cache_unit_gb">جيجابايت</string>
     <string name="settings_cache_unit_mb">ميجابايت</string>
     <string name="settings_cellular_data_saver_badge_active">نشط</string>
