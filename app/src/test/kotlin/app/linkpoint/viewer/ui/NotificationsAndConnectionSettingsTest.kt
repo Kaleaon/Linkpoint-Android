@@ -87,7 +87,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(soundSrc.contains("sound_notif_\${channelId}_os_settings"))
         assertTrue(soundSrc.contains("putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)"))
         assertTrue(soundSrc.contains("R.string.sound_notif_tone_silent"))
-        assertTrue(soundSrc.contains("enabled = enabled && !isSilent"))
+        assertTrue(soundSrc.contains("previewEnabled = enabled && !isSilent"))
         assertFalse("Must not hardcode Color(0x literals", soundSrc.contains("Color(0x"))
     }
 
