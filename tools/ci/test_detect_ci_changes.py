@@ -363,6 +363,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/CODEOWNERS",
             ".githooks/pre-commit",
             ".githooks/pre-push",
+            "gradle/verification-metadata.xml",
         ):
             with self.subTest(ci_helper_path=path):
                 flags = detector.classify_changed_files([path])

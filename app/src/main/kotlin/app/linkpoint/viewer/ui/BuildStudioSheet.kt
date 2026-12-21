@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -1021,7 +1020,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -2370,7 +2369,6 @@ private class BuildStudioTransformFields(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioCreateTab(
     session: ViewerSession,
@@ -2557,7 +2555,6 @@ internal fun BuildStudioCreateTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioObjectTab(
     host: ViewerHost,
@@ -3698,7 +3695,6 @@ private fun BuildStudioLockedFlagToggle(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioClickActionSection(
     session: ViewerSession,
@@ -3810,7 +3806,6 @@ private fun BuildStudioGroupDeedDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioGroupDeedSection(
     inspectInfo: ObjectInspectInfo?,
@@ -4521,7 +4516,6 @@ private enum class BulkScriptAction {
     STOP_ALL,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioContentsTab(
     host: ViewerHost,
@@ -5378,7 +5372,6 @@ private fun BuildStudioStatusBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioTargetFaceSelector(
     faceIdx: Int,
@@ -5430,7 +5423,6 @@ private fun BuildStudioTargetFaceSelector(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioTextureTab(
     host: ViewerHost,
@@ -7469,7 +7461,6 @@ private fun BuildStudioObjectNameDescSection(
     ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioQuickPermissionsSection(
     host: ViewerHost,

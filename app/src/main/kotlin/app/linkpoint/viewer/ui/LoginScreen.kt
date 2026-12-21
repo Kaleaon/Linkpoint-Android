@@ -186,7 +186,7 @@ private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 private val LOGIN_COMPACT_MAX_WIDTH = 520.dp
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
@@ -2751,7 +2751,6 @@ private fun ColumnScope.LoginRememberAndTosSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.LoginSubmitAndFooterSection(
     host: ViewerHost,
@@ -2949,7 +2948,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginTopBar(
     host: ViewerHost,
@@ -4569,7 +4567,6 @@ private fun LoginHandoffBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginFailedErrorCard(
     failed: LoginUi.Failed,

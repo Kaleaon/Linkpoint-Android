@@ -1475,6 +1475,7 @@
     <string name="outfits_tag_facet_style">Стиль</string>
     <string name="outfits_tag_filter_all">Все теги</string>
     <string name="outfits_update_in_place_fallback_success">Активный наряд обновлён</string>
+    <string name="outfits_updating_folder_status">Обновление %1$s…</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
     <string name="phototools_action_2d_photo">2D-фото</string>

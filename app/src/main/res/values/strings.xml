@@ -1377,6 +1377,7 @@
     <string name="outfits_tag_facet_style">Style</string>
     <string name="outfits_tag_filter_all">All tags</string>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
+    <string name="outfits_updating_folder_status">Updating %1$s…</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="phototools_action_2d_photo">2D Photo</string>

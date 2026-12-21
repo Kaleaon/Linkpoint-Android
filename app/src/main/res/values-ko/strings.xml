@@ -1322,6 +1322,7 @@
     <string name="outfits_tag_facet_style">스타일</string>
     <string name="outfits_tag_filter_all">모든 태그</string>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
+    <string name="outfits_updating_folder_status">%1$s 업데이트 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="phototools_action_2d_photo">2D 사진</string>

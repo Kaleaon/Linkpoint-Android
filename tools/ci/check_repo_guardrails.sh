@@ -315,6 +315,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
+ci_dir = str(repo_root / "tools/ci")
+if ci_dir not in sys.path:
+    sys.path.insert(0, ci_dir)
+from summarize_verification_diff import validate_strict_config  # noqa: E402
+
 catalog_path = repo_root / "gradle/libs.versions.toml"
 metadata_path = repo_root / "gradle/verification-metadata.xml"
 
@@ -337,6 +342,7 @@ root = tree.getroot()
 components: set[tuple[str, str, str]] = set()
 component_versions_by_module: dict[tuple[str, str], list[str]] = {}
 unpinned_trusted_scopes: list[tuple[str, str | None, bool]] = []
+strict_config: dict[str, str] = {}
 errors: list[str] = []
 
 for child in root:
@@ -353,25 +359,34 @@ for child in root:
                 component_versions_by_module.setdefault((group, name), []).append(version)
     elif tag == "configuration":
         for cfg in child:
-            if local_tag(cfg.tag) != "trusted-keys":
-                continue
-            for tk in cfg:
-                if local_tag(tk.tag) != "trusted-key":
-                    continue
-                scope_elems: list[ET.Element] = []
-                if "group" in tk.attrib or "name" in tk.attrib:
-                    scope_elems.append(tk)
-                scope_elems.extend(sub for sub in tk if local_tag(sub.tag) == "trusting")
-                for elem in scope_elems:
-                    group_pat = elem.attrib.get("group", "").strip()
-                    name_pat = elem.attrib.get("name", "").strip() or None
-                    version_attr = elem.attrib.get("version", "").strip()
-                    file_attr = elem.attrib.get("file", "").strip()
-                    is_regex = elem.attrib.get("regex", "").strip().lower() == "true"
-                    # Only unpinned scopes (no version/file pin) cover arbitrary version bumps.
-                    if not group_pat or version_attr or file_attr:
+            ctag = local_tag(cfg.tag)
+            if ctag in ("verify-metadata", "verify-signatures"):
+                strict_config[ctag] = (cfg.text or "").strip().lower()
+            elif ctag == "key-servers":
+                strict_config["key-servers-enabled"] = cfg.attrib.get("enabled", "").strip().lower()
+            elif ctag == "trusted-keys":
+                for tk in cfg:
+                    if local_tag(tk.tag) != "trusted-key":
                         continue
-                    unpinned_trusted_scopes.append((group_pat, name_pat, is_regex))
+                    scope_elems: list[ET.Element] = []
+                    if "group" in tk.attrib or "name" in tk.attrib:
+                        scope_elems.append(tk)
+                    scope_elems.extend(sub for sub in tk if local_tag(sub.tag) == "trusting")
+                    for elem in scope_elems:
+                        group_pat = elem.attrib.get("group", "").strip()
+                        name_pat = elem.attrib.get("name", "").strip() or None
+                        version_attr = elem.attrib.get("version", "").strip()
+                        file_attr = elem.attrib.get("file", "").strip()
+                        is_regex = elem.attrib.get("regex", "").strip().lower() == "true"
+                        # Only unpinned scopes (no version/file pin) cover arbitrary version bumps.
+                        if not group_pat or version_attr or file_attr:
+                            continue
+                        unpinned_trusted_scopes.append((group_pat, name_pat, is_regex))
+
+for cfg_err in validate_strict_config(strict_config):
+    errors.append(
+        f"check_repo_guardrails error: gradle/verification-metadata.xml strict configuration violation: {cfg_err}."
+    )
 
 def covered_by_unpinned_trusted_key(group: str, name: str) -> bool:
     for group_pat, name_pat, is_regex in unpinned_trusted_scopes:
@@ -1772,6 +1787,34 @@ end
 agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
 unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("--continue")
   errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
+end
+
+required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
+  :wear:assembleRelease
+  :macrobenchmark:assembleBenchmark
+]
+agents_unfolded = agents_md_text.gsub(/\\\r?\n/, " ")
+full_ci_section = agents_unfolded[/^[ \t]*-[ \t]+Full CI check suite\b.*?(?=^- |^#|\z)/m]
+full_ci_cmd_matches = if full_ci_section
+                        matches = full_ci_section.scan(/```[^\n]*\n(.*?\.\/gradlew\b.*?)```/m).flatten
+                        matches.concat(full_ci_section.scan(/`([^`]*\.\/gradlew\b[^`]*)`/).flatten)
+                        if matches.empty?
+                          matches = full_ci_section.lines.map(&:strip).select { |line| line.match?(/\.\/gradlew\b/) }
+                        end
+                        matches
+                      else
+                        []
+                      end
+if full_ci_cmd_matches.empty?
+  errors << "AGENTS.md: missing Full CI check suite ./gradlew command"
+else
+  full_ci_block = full_ci_cmd_matches.join(" ")
+  required_full_ci_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+    unless full_ci_block.match?(task_re)
+      errors << "AGENTS.md: Full CI check suite command must include #{task}"
+    end
+  end
 end
 
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
