@@ -263,6 +263,7 @@
     <string name="core_notice_library_folder_read_only">库文件夹为只读。</string>
     <string name="core_notice_library_folder_read_only_named">库文件夹 %1$s 为只读。</string>
     <string name="core_notice_library_item_add_object">无法直接将库项目添加到对象。请先复制到您的库存。</string>
+    <string name="core_notice_library_item_create_link">无法创建指向库项目的链接。</string>
     <string name="core_notice_library_item_delete">无法删除库中的项目。</string>
     <string name="core_notice_library_item_modify">无法修改库中的项目。</string>
     <string name="core_notice_library_item_move">无法将项目移出库。</string>

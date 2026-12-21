@@ -298,6 +298,7 @@
     <string name="core_notice_library_folder_read_only">مجلدات المكتبة للقراءة فقط.</string>
     <string name="core_notice_library_folder_read_only_named">مجلد المكتبة %1$s للقراءة فقط.</string>
     <string name="core_notice_library_item_add_object">لا يمكن إضافة عناصر المكتبة مباشرة إلى كائن. انسخها إلى مخزونك أولاً.</string>
+    <string name="core_notice_library_item_create_link">لا يمكن إنشاء روابط لعناصر المكتبة.</string>
     <string name="core_notice_library_item_delete">لا يمكن حذف عناصر من المكتبة.</string>
     <string name="core_notice_library_item_modify">لا يمكن تعديل عناصر في المكتبة.</string>
     <string name="core_notice_library_item_move">لا يمكن نقل عناصر من المكتبة.</string>

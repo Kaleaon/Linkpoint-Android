@@ -277,6 +277,7 @@
     <string name="core_notice_library_folder_read_only">Les dossiers de la bibliothèque sont en lecture seule.</string>
     <string name="core_notice_library_folder_read_only_named">Le dossier de bibliothèque %1$s est en lecture seule.</string>
     <string name="core_notice_library_item_add_object">Impossible d\'ajouter des éléments de la bibliothèque directement à un objet. Copiez-les d\'abord dans votre inventaire.</string>
+    <string name="core_notice_library_item_create_link">Impossible de créer des liens vers des éléments de la bibliothèque.</string>
     <string name="core_notice_library_item_delete">Impossible de supprimer des éléments de la bibliothèque.</string>
     <string name="core_notice_library_item_modify">Impossible de modifier des éléments dans la bibliothèque.</string>
     <string name="core_notice_library_item_move">Impossible de déplacer des éléments hors de la bibliothèque.</string>
