@@ -1795,6 +1795,7 @@
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
     <string name="world_gestures_done_selecting">完成</string>
+    <string name="world_gestures_enable_action">启用手势</string>
     <string name="world_gestures_enabled_label">已启用手势</string>
     <string name="world_gestures_fallback_name">手势 %1$s</string>
     <string name="world_gestures_filter_active_only">仅已启用</string>

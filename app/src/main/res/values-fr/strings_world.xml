@@ -1921,6 +1921,7 @@
     <string name="world_gestures_deactivate_cd">Désactiver %1$s</string>
     <string name="world_gestures_disabled_banner">Les gestes sont en sourdine. Les déclencheurs de chat et la lecture sont en pause tandis que vos gestes actifs restent enregistrés.</string>
     <string name="world_gestures_done_selecting">Terminer</string>
+    <string name="world_gestures_enable_action">Activer les gestes</string>
     <string name="world_gestures_enabled_label">Gestes activés</string>
     <string name="world_gestures_fallback_name">Geste %1$s</string>
     <string name="world_gestures_filter_active_only">Actifs uniquement</string>
