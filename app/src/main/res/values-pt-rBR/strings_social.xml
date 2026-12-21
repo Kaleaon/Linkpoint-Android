@@ -1223,6 +1223,7 @@
     <string name="social_profile_no_description">(Sem descrição)</string>
     <string name="social_profile_notes_private_hint">Notas privadas salvas na grade (visíveis apenas para você)</string>
     <string name="social_profile_notes_unsaved">Alterações não salvas · visíveis apenas para você</string>
+    <string name="social_profile_pick_default_name">Minha escolha</string>
     <string name="social_profile_pick_detail_failed">Não foi possível carregar os detalhes de %1$s.</string>
     <string name="social_profile_pick_details">Detalhes do destaque</string>
     <string name="social_profile_pick_fallback_name">Destaque</string>

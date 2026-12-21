@@ -1121,6 +1121,7 @@
     <string name="social_profile_no_description">(説明なし)</string>
     <string name="social_profile_notes_private_hint">グリッドに保存される個人メモ (自分のみ閲覧可能)</string>
     <string name="social_profile_notes_unsaved">未保存の変更 · 自分のみ閲覧可能</string>
+    <string name="social_profile_pick_default_name">マイ・ピック</string>
     <string name="social_profile_pick_detail_failed">%1$s の詳細を読み込めませんでした。</string>
     <string name="social_profile_pick_details">ピック詳細</string>
     <string name="social_profile_pick_fallback_name">ピック</string>
