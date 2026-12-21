@@ -1183,6 +1183,7 @@
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
+    <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_blue">أزرق</string>
     <string name="world_build_studio_browse">استعراض</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
@@ -1654,6 +1655,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
+    <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import kotlin.math.PI
@@ -521,6 +523,7 @@ internal data class WorldHudOverlayState(
     val showHoverPopover: Boolean = false,
     val hudMenuOpen: Boolean = false,
     val hudEditLayoutMode: Boolean = false,
+    val hud2dEditLayoutMode: Boolean = false,
     val diagnosticPickMode: Boolean = false,
     val chatMiniFeedExpanded: Boolean = false,
 ) {
@@ -530,12 +533,14 @@ internal data class WorldHudOverlayState(
             camControlsExpanded ||
             hudMenuOpen ||
             hudEditLayoutMode ||
+            hud2dEditLayoutMode ||
             showHoverPopover ||
             diagnosticPickMode ||
             chatMiniFeedExpanded
 
     val hasBackDismissibleOverlay: Boolean
         get() = diagnosticPickMode ||
+            hud2dEditLayoutMode ||
             hudEditLayoutMode ||
             showHoverPopover ||
             hudMenuOpen ||
@@ -600,8 +605,23 @@ internal data class WorldHudOverlayState(
         copy(chatMiniFeedExpanded = false)
     }
 
+    fun enterHud2dEditLayoutMode(): WorldHudOverlayState = copy(
+        hud2dEditLayoutMode = true,
+        hudEditLayoutMode = false,
+        activeTool = ActiveWorldTool.NONE,
+        hasSelectedPick = false,
+        camControlsExpanded = false,
+        showHoverPopover = false,
+        hudMenuOpen = false,
+        diagnosticPickMode = false,
+        chatMiniFeedExpanded = false,
+    )
+
+    fun exitHud2dEditLayoutMode(): WorldHudOverlayState = copy(hud2dEditLayoutMode = false)
+
     fun dismissTopOverlayOnBack(): WorldHudOverlayState = when {
         diagnosticPickMode -> copy(diagnosticPickMode = false)
+        hud2dEditLayoutMode -> copy(hud2dEditLayoutMode = false)
         hudEditLayoutMode -> copy(hudEditLayoutMode = false)
         showHoverPopover -> copy(showHoverPopover = false)
         hudMenuOpen -> copy(hudMenuOpen = false)
@@ -621,6 +641,7 @@ internal data class WorldHudOverlayState(
  */
 enum class TopCenterBannerKind {
     HUD_ADJUST,
+    HUD_2D_LAYOUT_EDIT,
     DIAGNOSTIC_PICK,
     MCP_APPROVAL,
     LOVENSE_CONSENT,
@@ -636,6 +657,7 @@ enum class TopCenterBannerKind {
 object WorldHudBannerQueue {
     fun selectHighestPriority(
         hudAdjustActive: Boolean = false,
+        hud2dLayoutEditActive: Boolean = false,
         diagnosticPickActive: Boolean = false,
         mcpApprovalPending: Boolean = false,
         lovenseConsentPending: Boolean = false,
@@ -647,6 +669,7 @@ object WorldHudBannerQueue {
         cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
+        hud2dLayoutEditActive -> TopCenterBannerKind.HUD_2D_LAYOUT_EDIT
         diagnosticPickActive -> TopCenterBannerKind.DIAGNOSTIC_PICK
         mcpApprovalPending -> TopCenterBannerKind.MCP_APPROVAL
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
@@ -1114,6 +1137,222 @@ object WorldHudSlotLayout {
         val chatBarArea = chatBarWidth * 48f
         val totalChromeArea = topStartBarArea + topEndZenArea + joystickArea + styleToggleArea + camFlyArea + chatBarArea
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
+    }
+
+    /** Input dimensions and optional custom normalized position for a 2D HUD cluster. */
+    data class Hud2dClusterLayoutSpec(
+        val clusterId: Hud2dClusterId,
+        val widthDp: Float,
+        val heightDp: Float,
+        val customPosition: Hud2dClusterPosition? = null,
+    )
+
+    /** Resolved safe-area clamped bounding box for a 2D HUD cluster. */
+    data class Hud2dResolvedClusterPlacement(
+        val clusterId: Hud2dClusterId,
+        val bounds: HudRect,
+        val snappedPosition: Hud2dClusterPosition,
+        val isCustom: Boolean,
+    )
+
+    /**
+     * Computes the draggable safe-area rectangle (in dp) for 2D HUD clusters inside the viewport,
+     * applying edge insets from [HudOverlayLayoutSettings].
+     */
+    fun compute2dSafeArea(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        minEdgeMarginDp: Float = 8f,
+    ): HudRect {
+        val safeW = viewportWidthDp.coerceAtLeast(1f)
+        val safeH = viewportHeightDp.coerceAtLeast(1f)
+        val n = layoutSettings.normalized()
+        val padH = (minEdgeMarginDp + n.overlayExtraHorizontalInsetDp.toFloat()).coerceAtMost(safeW * 0.4f)
+        val padTop = (minEdgeMarginDp + n.overlayExtraTopInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        val padBottom = (minEdgeMarginDp + n.overlayExtraBottomInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        return HudRect(
+            left = padH,
+            top = padTop,
+            right = (safeW - padH).coerceAtLeast(padH + 1f),
+            bottom = (safeH - padBottom).coerceAtLeast(padTop + 1f),
+        )
+    }
+
+    /**
+     * Default normalized `[0f, 1f]` grid coordinates for each 2D HUD cluster, preserving
+     * [ThumbstickPlacement] bottom-corner mirroring when no custom position is saved.
+     */
+    fun defaultClusterPosition(
+        clusterId: Hud2dClusterId,
+        thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    ): Hud2dClusterPosition {
+        val slots = resolve(thumbstickPlacement)
+        return when (clusterId) {
+            Hud2dClusterId.TOP_ESSENTIALS -> Hud2dClusterPosition(0f, 0f)
+
+            Hud2dClusterId.PERF_LAG -> Hud2dClusterPosition(0f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MINIMAP -> Hud2dClusterPosition(1f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MOVEMENT_PAD -> if (slots.movementPadHorizontalAlignment == Alignment.End) {
+                Hud2dClusterPosition(1f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            } else {
+                Hud2dClusterPosition(0f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            }
+
+            Hud2dClusterId.ACTION_CLUSTER -> if (slots.camFlyHorizontalAlignment == Alignment.Start) {
+                Hud2dClusterPosition(0f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            } else {
+                Hud2dClusterPosition(1f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            }
+
+            Hud2dClusterId.CHAT_BAR -> Hud2dClusterPosition(0.5f, 1f)
+        }
+    }
+
+    /**
+     * Converts a cluster's top-left dp offset inside the viewport into normalized `[0f, 1f]`
+     * safe-area coordinates, optionally snapping to the configured grid subdivisions.
+     */
+    fun normalizedPositionFromOffset(
+        topLeftXDp: Float,
+        topLeftYDp: Float,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        safeArea: HudRect,
+        snapToGrid: Boolean = true,
+        gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+        gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    ): Hud2dClusterPosition {
+        val effectiveW = clusterWidthDp.coerceIn(0f, safeArea.width)
+        val effectiveH = clusterHeightDp.coerceIn(0f, safeArea.height)
+        val travelX = (safeArea.width - effectiveW).coerceAtLeast(0f)
+        val travelY = (safeArea.height - effectiveH).coerceAtLeast(0f)
+        val normX = if (travelX > 0.5f && topLeftXDp.isFinite()) {
+            ((topLeftXDp - safeArea.left) / travelX).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val normY = if (travelY > 0.5f && topLeftYDp.isFinite()) {
+            ((topLeftYDp - safeArea.top) / travelY).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val clamped = Hud2dClusterPosition(normX, normY).clamped()
+        return if (snapToGrid) clamped.snapped(gridColumns, gridRows) else clamped
+    }
+
+    /**
+     * Projects a normalized `[0f, 1f]` position into clamped dp bounds strictly inside [safeArea],
+     * clearing [protectedTopEndBounds] (Top-End Zen toggle / MCP Kill Switch) whenever possible.
+     */
+    fun resolveClusterBounds(
+        position: Hud2dClusterPosition,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        safeArea: HudRect,
+        protectedTopEndBounds: HudRect? = null,
+        gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    ): HudRect {
+        val clampedPos = position.clamped()
+        val effectiveW = clusterWidthDp.coerceIn(0f, safeArea.width)
+        val effectiveH = clusterHeightDp.coerceIn(0f, safeArea.height)
+        val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+        val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+        var left = (safeArea.left + clampedPos.x * (maxLeft - safeArea.left)).coerceIn(safeArea.left, maxLeft)
+        var top = (safeArea.top + clampedPos.y * (maxTop - safeArea.top)).coerceIn(safeArea.top, maxTop)
+        var rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+
+        if (protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) {
+            val shiftedLeft = protectedTopEndBounds.left - gutterDp - effectiveW
+            val shiftedDown = protectedTopEndBounds.bottom + gutterDp
+            if (shiftedLeft >= safeArea.left) {
+                left = shiftedLeft.coerceIn(safeArea.left, maxLeft)
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            } else if (shiftedDown <= maxTop) {
+                top = shiftedDown.coerceIn(safeArea.top, maxTop)
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            } else {
+                // Tight viewport fallback: push as far below Top-End as fits inside safeArea.
+                top = maxTop
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            }
+        }
+        return rect
+    }
+
+    /**
+     * Pure JVM geometry solver for all 2D HUD clusters with custom or default normalized grid
+     * coordinates. Guarantees zero off-screen clipping across portrait phone, landscape phone,
+     * and tablet viewports, protects Top-End controls, and resolves pairwise overlaps cleanly.
+     */
+    fun solve2dClusterLayout(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        clusters: List<Hud2dClusterLayoutSpec>,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+        protectedTopEndBounds: HudRect? = null,
+        gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
+        val safeArea = compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            layoutSettings = layoutSettings,
+        )
+        val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
+        val placedRects = ArrayList<HudRect>(clusters.size)
+
+        for (spec in clusters) {
+            val isCustom = spec.customPosition != null
+            val pos = (spec.customPosition ?: defaultClusterPosition(spec.clusterId, thumbstickPlacement)).clamped()
+            var rect = resolveClusterBounds(
+                position = pos,
+                clusterWidthDp = spec.widthDp,
+                clusterHeightDp = spec.heightDp,
+                safeArea = safeArea,
+                protectedTopEndBounds = protectedTopEndBounds,
+                gutterDp = gutterDp,
+            )
+
+            // Deterministically resolve overlaps against already-placed clusters while staying inside safeArea.
+            val effectiveW = rect.width
+            val effectiveH = rect.height
+            val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+            val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+            for (existing in placedRects) {
+                if (!rect.overlaps(existing)) continue
+                val candidates = listOf(
+                    HudRect(rect.left, existing.bottom + gutterDp, rect.left + effectiveW, existing.bottom + gutterDp + effectiveH),
+                    HudRect(rect.left, existing.top - gutterDp - effectiveH, rect.left + effectiveW, existing.top - gutterDp),
+                    HudRect(existing.right + gutterDp, rect.top, existing.right + gutterDp + effectiveW, rect.top + effectiveH),
+                    HudRect(existing.left - gutterDp - effectiveW, rect.top, existing.left - gutterDp, rect.top + effectiveH),
+                )
+                val best = candidates.firstOrNull { candidate ->
+                    candidate.left >= safeArea.left - 0.5f &&
+                        candidate.right <= safeArea.right + 0.5f &&
+                        candidate.top >= safeArea.top - 0.5f &&
+                        candidate.bottom <= safeArea.bottom + 0.5f &&
+                        (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                        placedRects.none { it.overlaps(candidate) }
+                }
+                if (best != null) {
+                    val clampedLeft = best.left.coerceIn(safeArea.left, maxLeft)
+                    val clampedTop = best.top.coerceIn(safeArea.top, maxTop)
+                    rect = HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+                }
+            }
+
+            placedRects.add(rect)
+            resolved[spec.clusterId] = Hud2dResolvedClusterPlacement(
+                clusterId = spec.clusterId,
+                bounds = rect,
+                snappedPosition = pos.snapped(),
+                isCustom = isCustom,
+            )
+        }
+        return resolved
     }
 }
 

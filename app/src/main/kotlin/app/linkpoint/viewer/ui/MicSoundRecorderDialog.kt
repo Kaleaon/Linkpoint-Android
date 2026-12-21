@@ -219,12 +219,12 @@ internal suspend fun captureMicPcmLoop(
             val rem = captureBuffer.remainingSec
             onProgress(level, dur, rem)
         } else if (read < 0) {
-            return Result.failure(IllegalStateException(readErrorMessage(read)))
+            return Result.failure(MicRecorderLocalizedException(readErrorMessage(read)))
         }
     }
     val pcm = captureBuffer.toPcm16Array()
     if (pcm.isEmpty()) {
-        return Result.failure(IllegalStateException(emptyCaptureMessage))
+        return Result.failure(MicRecorderLocalizedException(emptyCaptureMessage))
     }
     return Result.success(pcm)
 }
@@ -239,7 +239,7 @@ internal suspend fun playMicPcmLoop(
     onProgress: suspend (Float) -> Unit,
 ): Result<Unit> {
     if (trackState != AudioTrack.STATE_INITIALIZED) {
-        return Result.failure(IllegalStateException(playbackFailedMessage))
+        return Result.failure(MicRecorderLocalizedException(playbackFailedMessage))
     }
     return runCatching {
         startPlay()
@@ -250,7 +250,7 @@ internal suspend fun playMicPcmLoop(
             val count = minOf(step, pcm.size - offset)
             val written = writeChunk(pcm, offset, count)
             if (written < 0) {
-                error(playbackFailedMessage)
+                throw MicRecorderLocalizedException(playbackFailedMessage)
             }
             if (written == 0) break
             offset += written
@@ -497,7 +497,8 @@ internal fun MicSoundRecorderDialog(
                                     }
                                 }.recoverCatching { err ->
                                     throw MicRecorderLocalizedException(
-                                        err.message ?: ctx.getString(R.string.upload_mic_unavailable),
+                                        (err as? MicRecorderLocalizedException)?.localizedReason
+                                            ?: ctx.getString(R.string.upload_mic_unavailable),
                                     )
                                 }
                             } catch (ce: CancellationException) {
@@ -540,7 +541,8 @@ internal fun MicSoundRecorderDialog(
                                     },
                                 ).recoverCatching { err ->
                                     throw MicRecorderLocalizedException(
-                                        err.message ?: ctx.getString(R.string.upload_mic_unavailable),
+                                        (err as? MicRecorderLocalizedException)?.localizedReason
+                                            ?: ctx.getString(R.string.upload_mic_unavailable),
                                     )
                                 }
                             } catch (ce: CancellationException) {
@@ -660,7 +662,8 @@ internal fun MicSoundRecorderDialog(
                             } catch (err: Exception) {
                                 if (playingFlag.get()) {
                                     playbackError = MicRecorderLocalizedException(
-                                        err.message ?: failedMessage,
+                                        (err as? MicRecorderLocalizedException)?.localizedReason
+                                            ?: failedMessage,
                                     )
                                 }
                             }
@@ -767,7 +770,7 @@ internal fun MicSoundRecorderDialog(
                                 val stamp = System.currentTimeMillis() / 1000L
                                 onRecorded(wavBytes, "mic_recording_$stamp.wav")
                             }.onFailure { err ->
-                                recorderError = err.message ?: ctx.getString(R.string.upload_mic_encode_failed)
+                                recorderError = ctx.getString(R.string.upload_mic_encode_failed)
                             }
                         }
                     },

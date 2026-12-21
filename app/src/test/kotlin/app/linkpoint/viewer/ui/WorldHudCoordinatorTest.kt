@@ -2,6 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1015,6 +1019,113 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun hud2dEditLayoutModeParticipatesInBackDismissalZenResetAndBannerQueue() {
+        val initial = WorldHudOverlayState(
+            activeTool = ActiveWorldTool.QUICK_PREFS,
+            hasSelectedPick = true,
+            camControlsExpanded = true,
+            hudEditLayoutMode = true,
+            chatMiniFeedExpanded = true,
+        )
+        val editing2d = initial.enterHud2dEditLayoutMode()
+        assertTrue(editing2d.hud2dEditLayoutMode)
+        assertFalse("Entering 2D HUD edit mode must clear 3D HUD edit mode", editing2d.hudEditLayoutMode)
+        assertEquals(ActiveWorldTool.NONE, editing2d.activeTool)
+        assertFalse(editing2d.hasSelectedPick)
+        assertFalse(editing2d.camControlsExpanded)
+        assertFalse(editing2d.chatMiniFeedExpanded)
+        assertTrue(editing2d.anyTransientOverlayOpen)
+        assertTrue(editing2d.hasBackDismissibleOverlay)
+
+        // Back dismissal exits 2D edit mode cleanly
+        val afterBack = editing2d.dismissTopOverlayOnBack()
+        assertFalse(afterBack.hud2dEditLayoutMode)
+        assertFalse(afterBack.hasBackDismissibleOverlay)
+
+        // Zen mode resets 2D edit mode
+        val afterZen = editing2d.resetForZenMode()
+        assertFalse(afterZen.hud2dEditLayoutMode)
+
+        // Priority banner queue surfaces HUD_2D_LAYOUT_EDIT without colliding with 3D HUD_ADJUST
+        assertEquals(
+            TopCenterBannerKind.HUD_2D_LAYOUT_EDIT,
+            WorldHudBannerQueue.selectHighestPriority(
+                hudAdjustActive = false,
+                hud2dLayoutEditActive = true,
+                autopilotActive = true,
+                cameraDecoupled = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.HUD_ADJUST,
+            WorldHudBannerQueue.selectHighestPriority(
+                hudAdjustActive = true,
+                hud2dLayoutEditActive = false,
+                diagnosticPickActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun solve2dClusterLayoutClampsAllSixClustersInsideSafeAreaAcrossPhoneAndTabletViewports() {
+        val viewports = listOf(
+            360f to 780f, // Portrait phone
+            780f to 360f, // Landscape phone
+            1024f to 768f, // Tablet
+        )
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT.withPreset(HudOverlayPaddingPreset.COMFORTABLE)
+        val customClusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.TOP_ESSENTIALS, 210f, 48f, Hud2dClusterPosition(0f, 0f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, Hud2dClusterPosition(1f, 0f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 160f, 72f, Hud2dClusterPosition(0.5f, 0.25f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MOVEMENT_PAD, 128f, 144f, Hud2dClusterPosition(0f, 1f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.ACTION_CLUSTER, 148f, 110f, Hud2dClusterPosition(1f, 1f)),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, 320f, 52f, Hud2dClusterPosition(0.5f, 1f)),
+        )
+
+        for ((w, h) in viewports) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(w, h, layoutSettings)
+            val topEndBounds = HudRect(
+                left = w - 8f - layoutSettings.overlayExtraHorizontalInsetDp - 56f,
+                top = 8f + layoutSettings.overlayExtraTopInsetDp,
+                right = w - 8f - layoutSettings.overlayExtraHorizontalInsetDp,
+                bottom = 8f + layoutSettings.overlayExtraTopInsetDp + 48f,
+            )
+            val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = customClusters,
+                layoutSettings = layoutSettings,
+                protectedTopEndBounds = topEndBounds,
+            )
+            assertEquals("All 6 clusters must resolve on ${w}x$h", 6, resolved.size)
+            for ((clusterId, placement) in resolved) {
+                val rect = placement.bounds
+                assertTrue(
+                    "$clusterId left (${rect.left}) must be >= safeArea.left (${safeArea.left}) on ${w}x$h",
+                    rect.left >= safeArea.left - 0.5f,
+                )
+                assertTrue(
+                    "$clusterId top (${rect.top}) must be >= safeArea.top (${safeArea.top}) on ${w}x$h",
+                    rect.top >= safeArea.top - 0.5f,
+                )
+                assertTrue(
+                    "$clusterId right (${rect.right}) must be <= safeArea.right (${safeArea.right}) on ${w}x$h",
+                    rect.right <= safeArea.right + 0.5f,
+                )
+                assertTrue(
+                    "$clusterId bottom (${rect.bottom}) must be <= safeArea.bottom (${safeArea.bottom}) on ${w}x$h",
+                    rect.bottom <= safeArea.bottom + 0.5f,
+                )
+                assertFalse(
+                    "$clusterId must not overlap Top-End Zen/MCP controls on ${w}x$h",
+                    rect.overlaps(topEndBounds),
+                )
+            }
+        }
+    }
+
+    @Test
     fun perClusterScalesEnforce48DpTouchTargetFloorsEvenAt75Percent() {
         val minScale = app.linkpoint.viewer.data.HudOverlayLayoutSettings.MIN_CLUSTER_SCALE
         assertEquals(HUD_MIN_TOUCH_TARGET, computeScaledTouchTargetDp(scale = minScale))
@@ -1141,6 +1252,24 @@ class WorldHudCoordinatorTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun defaultClusterPositionsPreserveThumbstickPlacementMirroringAndAutoHide() {
+        val leftPad = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.MOVEMENT_PAD, ThumbstickPlacement.LEFT)
+        val leftActions = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.ACTION_CLUSTER, ThumbstickPlacement.LEFT)
+        assertEquals(0f, leftPad.x, 1e-4f)
+        assertEquals(1f, leftActions.x, 1e-4f)
+
+        val rightPad = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.MOVEMENT_PAD, ThumbstickPlacement.RIGHT)
+        val rightActions = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.ACTION_CLUSTER, ThumbstickPlacement.RIGHT)
+        assertEquals(1f, rightPad.x, 1e-4f)
+        assertEquals(0f, rightActions.x, 1e-4f)
+
+        val autoHideSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.AUTO_HIDE)
+        assertTrue(autoHideSlots.autoHideWhenIdle)
+        val autoHidePad = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.MOVEMENT_PAD, ThumbstickPlacement.AUTO_HIDE)
+        assertEquals(0f, autoHidePad.x, 1e-4f)
     }
 
     @Test

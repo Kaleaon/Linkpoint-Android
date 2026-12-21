@@ -3,9 +3,11 @@ package app.linkpoint.viewer.notifications
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
@@ -16,11 +18,14 @@ import app.linkpoint.viewer.BackgroundNotificationPoster
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderDeliveryResult
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -296,6 +302,40 @@ class StartupChannelOffloadAndReminderGoAsyncRobolectricTest {
             workGate.countDown()
             host.toneRotationDispatcher = originalDispatcher
             ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun viewerHostInitStartsMcpApprovalNotificationsWithoutNullCoroutineContextError() {
+        val sp = app.getSharedPreferences("viewer_host_init_npe_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        prefs.bugAutoCaptureEnabled = true
+        val bugReporter = AutoBugReporter(app, prefs)
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            bugReporter = bugReporter,
+        )
+        try {
+            runBlocking {
+                host.backgroundNotifications.awaitInitialChannelRegistration()
+            }
+            val bgInitFailures = bugReporter.reports.value.filter {
+                it.title == "Background notification init failed"
+            }
+            assertTrue(
+                "ViewerHost.<init> must not fail background notification init with NPE, but captured: $bgInitFailures",
+                bgInitFailures.isEmpty(),
+            )
+            assertNotNull(
+                "toneRotationDispatcher must be initialized before ViewerHost.<init> completes",
+                host.toneRotationDispatcher,
+            )
+            // Calling start() again must remain a safe idempotent no-op.
+            host.mcpApprovalNotifications.start()
+        } finally {
+            host.close()
         }
     }
 

@@ -2,47 +2,79 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -66,6 +98,7 @@ fun HudOverlayLayoutControls(
     onSelectPreset: (HudOverlayPaddingPreset) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdit2dLayout: (() -> Unit)? = null,
     onTopEssentialsScaleChange: (Float) -> Unit = {},
     onMovementPadScaleChange: (Float) -> Unit = {},
     onActionClusterScaleChange: (Float) -> Unit = {},
@@ -246,10 +279,27 @@ fun HudOverlayLayoutControls(
             sliderModifier = Modifier.testTag("${tagPrefix}_padding_bottom_slider"),
         )
 
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
+            if (onEdit2dLayout != null) {
+                ThemedButton(
+                    onClick = onEdit2dLayout,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${tagPrefix}_edit_2d_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GridView,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.hud_layout_edit_2d_button))
+                }
+            }
             ThemedButton(
                 onClick = onReset,
                 enabled = !normalized.isDefault,
@@ -437,4 +487,519 @@ private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset)
     HudOverlayPaddingPreset.COMPACT -> R.string.hud_layout_padding_preset_compact
     HudOverlayPaddingPreset.COMFORTABLE -> R.string.hud_layout_padding_preset_comfortable
     HudOverlayPaddingPreset.SAFE_INSET -> R.string.hud_layout_padding_preset_safe_inset
+}
+
+/**
+ * Live drag preview state surfaced to [Hud2dSnapGridOverlay] so the active snap cell and crosshair
+ * highlight dynamically while the user drags a 2D HUD cluster.
+ */
+internal data class Hud2dActiveDragGuide(
+    val clusterId: Hud2dClusterId,
+    val snappedPosition: Hud2dClusterPosition,
+)
+
+/** Returns the localized human-readable label resource for each 2D HUD cluster. */
+internal fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (clusterId) {
+    Hud2dClusterId.TOP_ESSENTIALS -> R.string.hud_layout_cluster_top_essentials
+    Hud2dClusterId.MOVEMENT_PAD -> R.string.hud_layout_cluster_movement_pad
+    Hud2dClusterId.ACTION_CLUSTER -> R.string.hud_layout_cluster_action_cluster
+    Hud2dClusterId.CHAT_BAR -> R.string.hud_layout_cluster_chat_bar
+    Hud2dClusterId.MINIMAP -> R.string.hud_layout_cluster_minimap
+    Hud2dClusterId.PERF_LAG -> R.string.hud_layout_cluster_perf_lag
+}
+
+/**
+ * Non-interactive safe-area dashed snap grid drawn over the live 3D viewport while 2D HUD layout
+ * edit mode is active. Extends the dashed safe-margin guide pattern with interior grid lines and
+ * live snap target crosshairs.
+ */
+@Composable
+internal fun Hud2dSnapGridOverlay(
+    layoutSettings: HudOverlayLayoutSettings,
+    activeDragGuide: Hud2dActiveDragGuide?,
+    modifier: Modifier = Modifier,
+    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+) {
+    val cs = MaterialTheme.colorScheme
+    val outerGuideColor = cs.primary.copy(alpha = 0.50f)
+    val gridLineColor = cs.primary.copy(alpha = 0.24f)
+    val cornerColor = cs.primary.copy(alpha = 0.82f)
+    val activeSnapColor = cs.tertiary.copy(alpha = 0.85f)
+    val activeCellFillColor = cs.tertiary.copy(alpha = 0.16f)
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("world_hud_2d_snap_grid_guide"),
+    ) {
+        val density = this
+        val safeAreaDp = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = size.width / density.density,
+            viewportHeightDp = size.height / density.density,
+            layoutSettings = layoutSettings,
+        )
+        val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
+        val top = (safeAreaDp.top * density.density).coerceIn(0f, size.height)
+        val right = (safeAreaDp.right * density.density).coerceIn(left, size.width)
+        val bottom = (safeAreaDp.bottom * density.density).coerceIn(top, size.height)
+        val rectW = (right - left).coerceAtLeast(32.dp.toPx())
+        val rectH = (bottom - top).coerceAtLeast(32.dp.toPx())
+        val cornerRad = 12.dp.toPx()
+        val strokePx = 1.25.dp.toPx()
+
+        // Outer safe-area dashed rectangle
+        drawRoundRect(
+            color = outerGuideColor,
+            topLeft = Offset(left, top),
+            size = Size(rectW, rectH),
+            cornerRadius = CornerRadius(cornerRad, cornerRad),
+            style = Stroke(
+                width = strokePx,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
+            ),
+        )
+
+        // Interior dashed grid lines
+        val safeCols = gridColumns.coerceAtLeast(1)
+        val safeRows = gridRows.coerceAtLeast(1)
+        val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
+        for (c in 1 until safeCols) {
+            val x = left + rectW * (c.toFloat() / safeCols.toFloat())
+            drawLine(
+                color = gridLineColor,
+                start = Offset(x, top),
+                end = Offset(x, bottom),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = gridDash,
+            )
+        }
+        for (r in 1 until safeRows) {
+            val y = top + rectH * (r.toFloat() / safeRows.toFloat())
+            drawLine(
+                color = gridLineColor,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = gridDash,
+            )
+        }
+
+        // Corner ticks
+        val tickLen = 14.dp.toPx()
+        val tickStroke = 2.dp.toPx()
+        drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
+        drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
+        drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
+        drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
+        drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
+        drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
+        drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
+        drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
+
+        // Live snapped target crosshair when actively dragging a cluster
+        if (activeDragGuide != null) {
+            val snap = activeDragGuide.snappedPosition.clamped()
+            val snapX = left + rectW * snap.x
+            val snapY = top + rectH * snap.y
+            val cellW = rectW / safeCols.toFloat()
+            val cellH = rectH / safeRows.toFloat()
+            val highlightLeft = (snapX - cellW * 0.5f).coerceIn(left, (right - cellW).coerceAtLeast(left))
+            val highlightTop = (snapY - cellH * 0.5f).coerceIn(top, (bottom - cellH).coerceAtLeast(top))
+            drawRoundRect(
+                color = activeCellFillColor,
+                topLeft = Offset(highlightLeft, highlightTop),
+                size = Size(cellW.coerceAtMost(rectW), cellH.coerceAtMost(rectH)),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            )
+            drawLine(
+                color = activeSnapColor,
+                start = Offset(snapX, top),
+                end = Offset(snapX, bottom),
+                strokeWidth = 1.5.dp.toPx(),
+            )
+            drawLine(
+                color = activeSnapColor,
+                start = Offset(left, snapY),
+                end = Offset(right, snapY),
+                strokeWidth = 1.5.dp.toPx(),
+            )
+            drawCircle(
+                color = activeSnapColor,
+                radius = 5.dp.toPx(),
+                center = Offset(snapX, snapY),
+            )
+        }
+    }
+}
+
+/**
+ * Top-center priority banner shown while 2D HUD layout edit mode is active.
+ * Exposes >= 48dp Reset Layout and Done buttons with deterministic Back dismissal.
+ */
+@Composable
+internal fun Hud2dLayoutEditBanner(
+    hasCustomPositions: Boolean,
+    onResetLayout: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val announceText = stringResource(R.string.hud_layout_edit_2d_banner_announce)
+    ThemedHudSurface(
+        accentColor = cs.primary,
+        modifier = modifier
+            .widthIn(max = 380.dp)
+            .linkpointPoliteStatus(announceText)
+            .testTag("world_hud_2d_edit_bar"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(cs.primary, look.badgeShape),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.hud_layout_edit_2d_banner_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.hud_layout_edit_2d_banner_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onResetLayout,
+                    enabled = hasCustomPositions,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_2d_edit_reset"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(
+                        text = stringResource(R.string.hud_layout_edit_2d_reset_button),
+                        color = if (hasCustomPositions) cs.onSurface else cs.onSurfaceVariant,
+                    )
+                }
+                ThemedButton(
+                    onClick = onDone,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_2d_edit_done"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_world_ao_done),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact placeholder shown inside optional clusters (Minimap, Performance & Lag) only while
+ * 2D HUD layout edit mode is active and the underlying overlay is currently hidden, so users
+ * can still drag and snap all 6 clusters onto the grid.
+ */
+@Composable
+internal fun Hud2dClusterPlaceholder(
+    clusterId: Hud2dClusterId,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(hud2dClusterLabelRes(clusterId))
+    ThemedHudSurface(
+        modifier = modifier.testTag("world_hud_2d_placeholder_${clusterId.key}"),
+    ) {
+        Text(
+            text = stringResource(R.string.hud_layout_cluster_hidden_placeholder, label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/**
+ * Positions one of the six 2D HUD clusters either at its default [BoxScope.align] slot (when no
+ * custom position is stored and 2D edit mode is off) or at its safe-area clamped normalized grid
+ * coordinates. During 2D edit mode, attaches a >= 48dp drag handle with live snap preview and
+ * TalkBack nudge actions without intercepting normal touches when edit mode is inactive.
+ */
+@Composable
+internal fun BoxScope.Hud2dClusterSlotBox(
+    clusterId: Hud2dClusterId,
+    editMode: Boolean,
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    layoutSettings: HudOverlayLayoutSettings,
+    thumbstickPlacement: ThumbstickPlacement,
+    protectedTopEndBounds: HudRect?,
+    defaultAlignment: Alignment,
+    defaultModifier: Modifier,
+    onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
+    onResetClusterPosition: (Hud2dClusterId) -> Unit,
+    onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val customPosition = layoutSettings.clusterPositions[clusterId]
+    val useGridPositioning = editMode || customPosition != null
+
+    if (!useGridPositioning) {
+        Box(
+            modifier = defaultModifier
+                .align(defaultAlignment)
+                .testTag("world_hud_2d_cluster_${clusterId.key}"),
+        ) {
+            content()
+        }
+        return
+    }
+
+    val density = LocalDensity.current
+    val cs = MaterialTheme.colorScheme
+    var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
+    var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
+
+    val safeArea = remember(viewportWidthDp, viewportHeightDp, layoutSettings) {
+        WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = layoutSettings,
+        )
+    }
+    val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(
+        clusterId = clusterId,
+        thumbstickPlacement = thumbstickPlacement,
+    )
+    val measuredWidthDp = with(density) { measuredWidthPx.toDp().value }.coerceAtLeast(48f)
+    val measuredHeightDp = with(density) { measuredHeightPx.toDp().value }.coerceAtLeast(48f)
+    val resolvedBounds = remember(
+        effectivePos,
+        measuredWidthDp,
+        measuredHeightDp,
+        safeArea,
+        protectedTopEndBounds,
+    ) {
+        WorldHudSlotLayout.resolveClusterBounds(
+            position = effectivePos,
+            clusterWidthDp = measuredWidthDp,
+            clusterHeightDp = measuredHeightDp,
+            safeArea = safeArea,
+            protectedTopEndBounds = protectedTopEndBounds,
+        )
+    }
+
+    var isDragging by remember(clusterId) { mutableStateOf(false) }
+    var dragOffsetXDp by remember(clusterId) { mutableFloatStateOf(resolvedBounds.left) }
+    var dragOffsetYDp by remember(clusterId) { mutableFloatStateOf(resolvedBounds.top) }
+
+    val latestResolvedBounds by rememberUpdatedState(resolvedBounds)
+    val latestSafeArea by rememberUpdatedState(safeArea)
+    val latestWidthDp by rememberUpdatedState(measuredWidthDp)
+    val latestHeightDp by rememberUpdatedState(measuredHeightDp)
+    val latestOnCommit by rememberUpdatedState(onCommitPosition)
+    val latestOnDragGuide by rememberUpdatedState(onDragGuideChange)
+
+    val displayXDp = if (isDragging) {
+        dragOffsetXDp.coerceIn(
+            safeArea.left,
+            (safeArea.right - measuredWidthDp).coerceAtLeast(safeArea.left),
+        )
+    } else {
+        resolvedBounds.left
+    }
+    val displayYDp = if (isDragging) {
+        dragOffsetYDp.coerceIn(
+            safeArea.top,
+            (safeArea.bottom - measuredHeightDp).coerceAtLeast(safeArea.top),
+        )
+    } else {
+        resolvedBounds.top
+    }
+
+    val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
+    val clusterLabel = stringResource(hud2dClusterLabelRes(clusterId))
+    val (gridCol, gridRow) = effectivePos.cellIndices()
+
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset {
+                IntOffset(
+                    x = (displayXDp * density.density).roundToInt(),
+                    y = (displayYDp * density.density).roundToInt(),
+                )
+            }
+            .onSizeChanged { size ->
+                measuredWidthPx = size.width
+                measuredHeightPx = size.height
+            }
+            .then(
+                if (editMode) {
+                    Modifier.drawBehind {
+                        drawRoundRect(
+                            color = outlineColor,
+                            cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                            style = Stroke(
+                                width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
+                            ),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("world_hud_2d_cluster_${clusterId.key}"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            if (editMode) {
+                val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
+                val nudgeLeftLabel = stringResource(R.string.hud_layout_edit_2d_nudge_left, clusterLabel)
+                val nudgeRightLabel = stringResource(R.string.hud_layout_edit_2d_nudge_right, clusterLabel)
+                val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
+                val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
+                val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
+
+                ThemedHudSurface(
+                    accentColor = if (isDragging) cs.tertiary else cs.primary,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = handleCd
+                            customActions = listOf(
+                                CustomAccessibilityAction(nudgeLeftLabel) {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = -1, dyCells = 0))
+                                    true
+                                },
+                                CustomAccessibilityAction(nudgeRightLabel) {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 1, dyCells = 0))
+                                    true
+                                },
+                                CustomAccessibilityAction(nudgeUpLabel) {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = -1))
+                                    true
+                                },
+                                CustomAccessibilityAction(nudgeDownLabel) {
+                                    onCommitPosition(clusterId, effectivePos.nudged(dxCells = 0, dyCells = 1))
+                                    true
+                                },
+                                CustomAccessibilityAction(resetClusterLabel) {
+                                    onResetClusterPosition(clusterId)
+                                    true
+                                },
+                            )
+                        }
+                        .pointerInput(clusterId, density) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    isDragging = true
+                                    dragOffsetXDp = latestResolvedBounds.left
+                                    dragOffsetYDp = latestResolvedBounds.top
+                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                        topLeftXDp = dragOffsetXDp,
+                                        topLeftYDp = dragOffsetYDp,
+                                        clusterWidthDp = latestWidthDp,
+                                        clusterHeightDp = latestHeightDp,
+                                        safeArea = latestSafeArea,
+                                        snapToGrid = true,
+                                    )
+                                    latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetXDp += dragAmount.x / density.density
+                                    dragOffsetYDp += dragAmount.y / density.density
+                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                        topLeftXDp = dragOffsetXDp,
+                                        topLeftYDp = dragOffsetYDp,
+                                        clusterWidthDp = latestWidthDp,
+                                        clusterHeightDp = latestHeightDp,
+                                        safeArea = latestSafeArea,
+                                        snapToGrid = true,
+                                    )
+                                    latestOnDragGuide(Hud2dActiveDragGuide(clusterId, snapped))
+                                },
+                                onDragEnd = {
+                                    val snapped = WorldHudSlotLayout.normalizedPositionFromOffset(
+                                        topLeftXDp = dragOffsetXDp,
+                                        topLeftYDp = dragOffsetYDp,
+                                        clusterWidthDp = latestWidthDp,
+                                        clusterHeightDp = latestHeightDp,
+                                        safeArea = latestSafeArea,
+                                        snapToGrid = true,
+                                    )
+                                    isDragging = false
+                                    latestOnDragGuide(null)
+                                    latestOnCommit(clusterId, snapped)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    latestOnDragGuide(null)
+                                },
+                            )
+                        }
+                        .testTag("world_hud_2d_drag_handle_${clusterId.key}"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DragIndicator,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = clusterLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$gridCol,$gridRow",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            content()
+        }
+    }
 }
