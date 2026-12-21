@@ -5,10 +5,12 @@ import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.tools.PairingPayloadCodec
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,10 +72,12 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         host.confirmPendingRoutineTrigger()
         assertNull(host.pendingRoutineTrigger.value)
 
-        // Wait briefly for the launched routine coroutine to transition out of Idle.
-        val deadline = System.currentTimeMillis() + 2_000L
-        while (host.quickRoutineRunner.status.value == QuickRoutineStatus.Idle && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10)
+        // Wait for the launched routine coroutine to transition out of Idle.
+        runBlocking {
+            host.quickRoutineRunner.status.awaitState(
+                timeoutMs = 2_000L,
+                what = "quick routine leaving Idle",
+            ) { it != QuickRoutineStatus.Idle }
         }
         assertTrue(
             "Confirmed routine must transition QuickRoutineRunner out of Idle",
@@ -117,9 +121,11 @@ class RoutineUriTriggerConfirmationRobolectricTest {
         )
         assertTrue(started)
 
-        val deadline = System.currentTimeMillis() + 2_000L
-        while (host.mcpPolicy.pendingApprovals.value.isEmpty() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10)
+        runBlocking {
+            host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 2_000L,
+                what = "MCP approval queued",
+            ) { it.isNotEmpty() }
         }
         assertTrue(
             "Unconfirmed runRoutineFromTrigger must queue MCP approval for ASK tool",
