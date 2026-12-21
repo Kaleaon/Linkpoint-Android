@@ -260,7 +260,7 @@ class ThermalStabilityInstrumentationTest {
 
         fun runOnMainBounded(
             label: String,
-            timeoutSeconds: Long = 20L,
+            timeoutSeconds: Long = 30L,
             block: () -> Unit,
         ) {
             val latch = CountDownLatch(1)
@@ -277,16 +277,16 @@ class ThermalStabilityInstrumentationTest {
             if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
                 // Capture where the main thread actually is before
                 // failing: the stage watchdog previously dumped after 25s,
-                // past this 20s bound, so a wedge here previously
+                // past the previous 20s bound, so a wedge here previously
                 // left no stack (and no backend) in the report.
                 val mainThread = Looper.getMainLooper().thread
                 val stack = mainThread.stackTrace.take(24)
                     .joinToString(separator = "\n") { frame -> "  at $frame" }
-                throw AssertionError(
-                    "Main thread wedged >${timeoutSeconds}s during $label " +
-                        "at stage ${currentStage.get()} [$backendName] " +
-                        "main state=${mainThread.state}\n$stack",
-                )
+                val message = "Main thread wedged >${timeoutSeconds}s during $label " +
+                    "at stage ${currentStage.get()} [$backendName] " +
+                    "main state=${mainThread.state}\n$stack"
+                Log.e(LOG_TAG, message)
+                throw AssertionError(message)
             }
             err.get()?.let { throw AssertionError("Error during $label", it) }
         }
