@@ -923,4 +923,222 @@ class InventoryLinkManagerTest {
         assertEquals(setOf(outfitClubId), result.affectedFolderIds)
         assertEquals(listOf(mutableFolderLink.id.toString()), fakeAis.deletedIds)
     }
+
+    @Test
+    fun linkMatchAndBrokenLinkEntryRejectBulkMutationWhenInTrash() {
+        val sampleLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000090"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+        )
+        val mutableMatch = LinkMatch(
+            linkItem = sampleLink,
+            parentFolderId = outfitSummerId,
+            parentFolderName = "Summer Casual Outfit",
+            folderBreadcrumb = "My Outfits / Summer Casual Outfit",
+            isInCurrentOutfit = false,
+            isInLibrary = false,
+            isInMyOutfits = true,
+            preservesWearableLayerOrder = false,
+        )
+        assertFalse(mutableMatch.isInTrash)
+        assertTrue(mutableMatch.isMutableInBulk)
+        assertFalse(mutableMatch.copy(isInTrash = true).isMutableInBulk)
+
+        val deletableBroken = BrokenLinkEntry(
+            linkItem = sampleLink,
+            missingTargetId = sourceBody.id,
+            isFolderLink = false,
+            parentFolderId = outfitSummerId,
+            parentFolderName = "Summer Casual Outfit",
+            folderBreadcrumb = "My Outfits / Summer Casual Outfit",
+            isInCurrentOutfit = false,
+            isInLibrary = false,
+            isInMyOutfits = true,
+            reason = BrokenLinkReason.TARGET_MISSING,
+        )
+        assertFalse(deletableBroken.isInTrash)
+        assertTrue(deletableBroken.isDeletableInBulk)
+        assertFalse(deletableBroken.copy(isInTrash = true).isDeletableInBulk)
+    }
+
+    @Test
+    fun findAllLinksAndFindBrokenLinksExcludeTrashRootAndTrashSubfolders() {
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000015")
+        val missingTargetId = UUID.fromString("99999999-0000-4000-8000-000000000099")
+
+        val activeLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000101"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Active Body Link",
+        )
+        val trashRootLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000102"),
+            parentId = trashId,
+            targetId = sourceBody.id,
+            name = "Trashed Body Link",
+        )
+        val trashSubfolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000103"),
+            parentId = trashSubfolderId,
+            targetId = sourceBody.id,
+            name = "Trashed Outfit Body Link",
+        )
+        val trashFolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000104"),
+            parentId = trashSubfolderId,
+            targetId = clothingId,
+            name = "Trashed Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val activeBrokenLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000105"),
+            parentId = outfitSummerId,
+            targetId = missingTargetId,
+            name = "Active Broken Link",
+        )
+        val trashRootBrokenLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000106"),
+            parentId = trashId,
+            targetId = UUID(0L, 0L),
+            name = "Trashed Zero Link",
+        )
+        val trashSubfolderBrokenLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000107"),
+            parentId = trashSubfolderId,
+            targetId = missingTargetId,
+            name = "Trashed Missing Target Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Old Outfit", 47, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(activeLink, activeBrokenLink),
+                trashId to listOf(trashRootLink, trashRootBrokenLink),
+                trashSubfolderId to listOf(trashSubfolderLink, trashFolderLink, trashSubfolderBrokenLink),
+            ),
+            loaded = folders.keys,
+        )
+
+        val itemMatches = InventoryLinkScanner.findAllLinks(state, sourceBody.id)
+        assertEquals(listOf(activeLink.id), itemMatches.map { it.linkItem.id })
+
+        val folderMatches = InventoryLinkScanner.findAllLinks(state, clothingId)
+        assertTrue(folderMatches.isEmpty())
+
+        val brokenAllComplete = InventoryLinkScanner.findBrokenLinks(
+            state = state,
+            scope = BrokenLinkScope.ALL_INVENTORY,
+            isCrawlComplete = true,
+        )
+        assertEquals(listOf(activeBrokenLink.id), brokenAllComplete.map { it.linkItem.id })
+
+        val brokenAllPartial = InventoryLinkScanner.findBrokenLinks(
+            state = state,
+            scope = BrokenLinkScope.ALL_INVENTORY,
+            isCrawlComplete = false,
+        )
+        assertTrue(brokenAllPartial.isEmpty())
+    }
+
+    @Test
+    fun replaceLinksAndDeleteLinksSkipTrashRootAndTrashSubfoldersWithZeroRepositoryCalls() = runTest {
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000015")
+
+        val activeLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000201"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Active Body Link",
+        )
+        val trashRootLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000202"),
+            parentId = trashId,
+            targetId = sourceBody.id,
+            name = "Trash Root Link",
+        )
+        val trashSubfolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000203"),
+            parentId = trashSubfolderId,
+            targetId = sourceBody.id,
+            name = "Trash Subfolder Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Old Outfit", 47, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to listOf(activeLink),
+                trashId to listOf(trashRootLink),
+                trashSubfolderId to listOf(trashSubfolderLink),
+            ),
+            loaded = folders.keys,
+        )
+
+        val replaceAis = FakeAis()
+        val replaceCoordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(replaceAis, UdpInventoryDataSource()),
+        )
+        val replaceResult = replaceCoordinator.replaceLinks(
+            state = state,
+            links = listOf(activeLink, trashRootLink, trashSubfolderLink),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(1, replaceResult.succeededCount)
+        assertEquals(2, replaceResult.skippedCount)
+        assertEquals(0, replaceResult.failedCount)
+        assertEquals(setOf(outfitSummerId), replaceResult.affectedFolderIds)
+        assertEquals(listOf(outfitSummerId.toString()), replaceAis.createdRequests.map { it.first })
+        assertEquals(listOf(activeLink.id.toString()), replaceAis.deletedIds)
+
+        // Trash-only replace batch makes zero repository calls.
+        val trashOnlyReplaceAis = FakeAis()
+        val trashOnlyReplaceCoordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(trashOnlyReplaceAis, UdpInventoryDataSource()),
+        )
+        val trashOnlyReplaceResult = trashOnlyReplaceCoordinator.replaceLinks(
+            state = state,
+            links = listOf(trashRootLink, trashSubfolderLink),
+            replacementTarget = replacementBody,
+        )
+        assertEquals(0, trashOnlyReplaceResult.succeededCount)
+        assertEquals(2, trashOnlyReplaceResult.skippedCount)
+        assertEquals(0, trashOnlyReplaceResult.failedCount)
+        assertTrue(trashOnlyReplaceResult.affectedFolderIds.isEmpty())
+        assertTrue(trashOnlyReplaceAis.log.isEmpty())
+
+        val deleteAis = FakeAis()
+        val deleteCoordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(deleteAis, UdpInventoryDataSource()),
+        )
+        val deleteResult = deleteCoordinator.deleteLinks(
+            state = state,
+            links = listOf(activeLink, trashRootLink, trashSubfolderLink),
+        )
+
+        assertEquals(1, deleteResult.succeededCount)
+        assertEquals(2, deleteResult.skippedCount)
+        assertEquals(0, deleteResult.failedCount)
+        assertEquals(setOf(outfitSummerId), deleteResult.affectedFolderIds)
+        assertEquals(listOf(activeLink.id.toString()), deleteAis.deletedIds)
+    }
 }
