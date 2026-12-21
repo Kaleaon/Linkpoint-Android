@@ -1064,9 +1064,13 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.METRO_PIVOT, resolvedByKey.getValue(LayoutPacks.METRO.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, LookResolver.previewCardChromeFor(LayoutPacks.ORBITAL))
+        assertEquals(PreviewCardChrome.STANDARD, LookResolver.previewCardChromeFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.ORBITAL.key).surfaceTreatment)
         assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
     }
 

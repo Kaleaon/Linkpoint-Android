@@ -1968,8 +1968,9 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val isFrostedGlassBar = pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
+            NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD ->
                 Modifier
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
@@ -1993,12 +1994,12 @@ fun WorldChatBar(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = shape,
-            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            containerColor = if (isFrostedGlassBar) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = if (isFrostedGlassBar) null else border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
-                LocalLinkpointLook.current.cardElevation
+            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK) {
+                look.cardElevation
             } else {
                 0.dp
             },

@@ -1066,7 +1066,9 @@ object LookResolver {
 
     /** Resolves semantic profile & Appearance Studio preview card chrome for a [LayoutPack]. */
     fun previewCardChromeFor(layout: LayoutPack): PreviewCardChrome = when (layout.navChrome) {
-        NavChrome.LIQUID_GLASS -> PreviewCardChrome.LIQUID_GLASS
+        NavChrome.LIQUID_GLASS,
+        NavChrome.ORBITAL_HUD,
+        -> PreviewCardChrome.LIQUID_GLASS
 
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> PreviewCardChrome.BEVEL_3D
 
@@ -1090,7 +1092,6 @@ object LookResolver {
 
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_EDITORIAL,
-        NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.PSP_XMB,

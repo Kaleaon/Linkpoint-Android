@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -3131,6 +3132,113 @@ private fun RadarPlotPanel(
     }
 }
 
+private fun DrawScope.drawRadarPerimeterAccents(
+    navChrome: NavChrome,
+    shoutRadius: Float,
+    scopeCenter: Offset,
+    primary: Color,
+    secondary: Color,
+    primaryContainer: Color,
+    reticleStroke: Color,
+    reticleHalo: Color,
+    specularHighlight: Color,
+) {
+    when (navChrome) {
+        NavChrome.PIP_BOY -> {
+            for (i in 0 until 16) {
+                val angleRad = (i * 22.5) * PI / 180.0
+                val tickLen = if (i % 4 == 0) 9f else 4.5f
+                val innerR = shoutRadius - tickLen
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                drawLine(
+                    color = if (i % 4 == 0) primary else reticleStroke,
+                    start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+                    end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
+                    strokeWidth = if (i % 4 == 0) 2f else 1.2f,
+                )
+            }
+        }
+
+        NavChrome.STARGATE_COMMAND -> {
+            for (i in 0 until 7) {
+                val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val outer = shoutRadius + 4f
+                val inner = shoutRadius - 8f
+                drawLine(
+                    color = if (i == 0) primary else secondary,
+                    start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
+                    end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
+                    strokeWidth = if (i == 0) 3.2f else 2.2f,
+                )
+            }
+        }
+
+        NavChrome.LIQUID_GLASS -> {
+            drawCircle(
+                color = reticleHalo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 3.5f),
+            )
+        }
+
+        NavChrome.ORBITAL_HUD -> {
+            drawCircle(
+                color = reticleHalo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 3f),
+            )
+            drawCircle(
+                color = primary.copy(alpha = 0.35f),
+                radius = shoutRadius + 3f,
+                center = scopeCenter,
+                style = Stroke(width = 1.25f),
+            )
+        }
+
+        NavChrome.M3_EXPRESSIVE -> {
+            drawCircle(
+                color = primaryContainer.copy(alpha = 0.10f),
+                radius = shoutRadius,
+                center = scopeCenter,
+            )
+        }
+
+        NavChrome.WINAMP_CLASSIC -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.50f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.5f),
+            )
+        }
+
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
+            drawCircle(
+                color = specularHighlight.copy(alpha = 0.28f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 2.5f),
+            )
+        }
+
+        NavChrome.PSP_XMB -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.35f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.25f),
+            )
+        }
+
+        else -> Unit
+    }
+}
+
 @Composable
 private fun RadarPlotCanvas(
     host: ViewerHost,
@@ -3425,85 +3533,17 @@ private fun RadarPlotCanvas(
             )
 
             // Design-pack tactical perimeter accents aligned to polar shoutRadius
-            when (navChrome) {
-                NavChrome.PIP_BOY -> {
-                    for (i in 0 until 16) {
-                        val angleRad = (i * 22.5) * PI / 180.0
-                        val tickLen = if (i % 4 == 0) 9f else 4.5f
-                        val innerR = shoutRadius - tickLen
-                        val cosA = cos(angleRad).toFloat()
-                        val sinA = sin(angleRad).toFloat()
-                        drawLine(
-                            color = if (i % 4 == 0) primary else reticleStroke,
-                            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
-                            end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
-                            strokeWidth = if (i % 4 == 0) 2f else 1.2f,
-                        )
-                    }
-                }
-
-                NavChrome.STARGATE_COMMAND -> {
-                    for (i in 0 until 7) {
-                        val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
-                        val cosA = cos(angleRad).toFloat()
-                        val sinA = sin(angleRad).toFloat()
-                        val outer = shoutRadius + 4f
-                        val inner = shoutRadius - 8f
-                        drawLine(
-                            color = if (i == 0) primary else secondary,
-                            start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
-                            end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
-                            strokeWidth = if (i == 0) 3.2f else 2.2f,
-                        )
-                    }
-                }
-
-                NavChrome.LIQUID_GLASS -> {
-                    drawCircle(
-                        color = lp.reticleHalo,
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 3.5f),
-                    )
-                }
-
-                NavChrome.M3_EXPRESSIVE -> {
-                    drawCircle(
-                        color = primaryContainer.copy(alpha = 0.10f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                    )
-                }
-
-                NavChrome.WINAMP_CLASSIC -> {
-                    drawCircle(
-                        color = primary.copy(alpha = 0.50f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 1.5f),
-                    )
-                }
-
-                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
-                    drawCircle(
-                        color = specularHighlight.copy(alpha = 0.28f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 2.5f),
-                    )
-                }
-
-                NavChrome.PSP_XMB -> {
-                    drawCircle(
-                        color = primary.copy(alpha = 0.35f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 1.25f),
-                    )
-                }
-
-                else -> Unit
-            }
+            drawRadarPerimeterAccents(
+                navChrome = navChrome,
+                shoutRadius = shoutRadius,
+                scopeCenter = scopeCenter,
+                primary = primary,
+                secondary = secondary,
+                primaryContainer = primaryContainer,
+                reticleStroke = reticleStroke,
+                reticleHalo = lp.reticleHalo,
+                specularHighlight = specularHighlight,
+            )
 
             // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
             drawCircle(
@@ -3535,6 +3575,7 @@ private fun RadarPlotCanvas(
                 NavChrome.PIP_BOY -> if (crtEnabled) 0.30f else 0.22f
                 NavChrome.STARGATE_COMMAND -> 0.26f
                 NavChrome.LIQUID_GLASS -> 0.18f
+                NavChrome.ORBITAL_HUD -> 0.20f
                 NavChrome.M3_EXPRESSIVE -> 0.26f
                 else -> 0.22f
             }
