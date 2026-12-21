@@ -900,6 +900,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Attached Image</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Live 3D Viewport</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D Viewport Snapshot</string>
     <string name="shell_bug_report_snapshot_suffix"> + snapshot</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>

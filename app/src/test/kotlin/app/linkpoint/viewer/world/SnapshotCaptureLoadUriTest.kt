@@ -112,7 +112,7 @@ class SnapshotCaptureLoadUriTest {
             assertEquals(320, result.width)
             assertEquals(180, result.height)
             assertEquals("image/jpeg", result.mimeType)
-            assertEquals("Attached Image", result.sourceLabel)
+            assertEquals(SnapshotSource.ATTACHED_IMAGE, result.source)
             assertTrue("JPEG payload must be non-empty", result.jpegBytes.isNotEmpty())
             assertTrue(
                 "Thumbnail data URI must be a JPEG data URI",
@@ -155,7 +155,7 @@ class SnapshotCaptureLoadUriTest {
             val result = snapshot!!
             assertEquals(640, result.width)
             assertEquals(320, result.height)
-            assertEquals("Attached Image", result.sourceLabel)
+            assertEquals(SnapshotSource.ATTACHED_IMAGE, result.source)
             assertTrue(result.jpegBytes.isNotEmpty())
             assertEquals(2, provider.openCalls)
         } finally {

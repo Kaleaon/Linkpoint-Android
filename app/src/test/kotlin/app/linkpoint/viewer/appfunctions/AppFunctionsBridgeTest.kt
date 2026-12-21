@@ -699,7 +699,10 @@ class AppFunctionsBridgeTest {
         prefs.saveMcpToolPermissions(mapOf("get_avatar_status" to McpToolPermission.OFF.name))
         val offResult = AppFunctionsDispatcher.dispatchCold(app, functionId)
         assertTrue("Expected error when get_avatar_status is OFF, got $offResult", offResult is AppFunctionDispatchResult.Error)
-        assertEquals(AppFunctionErrorKind.DENIED, (offResult as AppFunctionDispatchResult.Error).kind)
+        val offError = offResult as AppFunctionDispatchResult.Error
+        assertEquals(AppFunctionErrorKind.DENIED, offError.kind)
+        assertEquals(AppFunctionErrorReason.ToolDisabled("get_avatar_status"), offError.reason)
+        assertTrue(offError.formatMessage(app).contains("get_avatar_status"))
         assertNull("OFF cold get_avatar_status must not initialize ViewerHost", app.hostOrNull)
 
         prefs.saveMcpToolPermissions(mapOf("get_avatar_status" to McpToolPermission.ASK.name))
@@ -779,6 +782,7 @@ class AppFunctionsBridgeTest {
             AppFunctionErrorReason.RoutineCancelled("Photo Studio", 1, 4, "cancelled"),
             AppFunctionErrorReason.RoutineFailed("Photo Studio", 2, 4, "set_weather", "timeout"),
             AppFunctionErrorReason.RoutineAlreadyRunning("Photo Studio"),
+            AppFunctionErrorReason.ToolDisabled("get_avatar_status"),
             AppFunctionErrorReason.RawToolError("tool error"),
             AppFunctionErrorReason.RuntimeUnavailable,
             AppFunctionErrorReason.Cancelled,
@@ -794,6 +798,7 @@ class AppFunctionsBridgeTest {
         assertEquals("custom detail", AppFunctionErrorReason.Unexpected("custom detail").formatLocalized(app))
         assertTrue(AppFunctionErrorReason.UnknownFunction("fn.x").formatLocalized(app).contains("fn.x"))
         assertTrue(AppFunctionErrorReason.RoutineAlreadyRunning("Photo Studio").formatLocalized(app).contains("Photo Studio"))
+        assertTrue(AppFunctionErrorReason.ToolDisabled("get_avatar_status").formatLocalized(app).contains("get_avatar_status"))
     }
 
     @Test

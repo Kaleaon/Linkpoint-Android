@@ -15,6 +15,7 @@
     <string name="app_functions_error_routine_not_found">Nessuna routine rapida salvata corrisponde a id=\'%1$s\' name=\'%2$s\'. Routine disponibili: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner non è inizializzato.</string>
     <string name="app_functions_error_runtime_unavailable">Il runtime Linkpoint MCP non è disponibile.</string>
+    <string name="app_functions_error_tool_disabled">Autorizzazione negata: lo strumento «%1$s» è stato disattivato (Disattivo) dall\'utente.</string>
     <string name="app_functions_error_unexpected">Errore imprevisto durante l\'esecuzione di AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction sconosciuta o non consentita: «%1$s».</string>
     <string name="automation_routine_copy_name">Copia di %1$s</string>
