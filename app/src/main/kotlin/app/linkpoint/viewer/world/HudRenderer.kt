@@ -319,6 +319,12 @@ class HudRenderer(
         )
     }
 
+    /** Mark HUD textures dirty so the next [sync] refreshes materials even when no assets are pending. */
+    fun invalidateTextures() {
+        if (destroyed) return
+        syncGate.markTexturesDirty()
+    }
+
     /** Clear cached applied-texture slots referencing [textureId] so HUD prims re-fetch evicted textures. */
     fun invalidateAppliedTexture(textureId: java.util.UUID) {
         var cleared = false
