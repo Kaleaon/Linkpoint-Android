@@ -58,7 +58,6 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w480dp-h1400dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionPhotoAndAnimatedWebpTest {
 

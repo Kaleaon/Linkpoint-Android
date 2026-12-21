@@ -40,7 +40,6 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ResponsiveLayoutsVisualSnapshotTest {
 
     @get:Rule
@@ -67,7 +66,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpSettingsScreen() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
@@ -80,7 +79,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMoreScreen() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false

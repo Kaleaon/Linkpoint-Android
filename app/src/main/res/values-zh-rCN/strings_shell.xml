@@ -922,6 +922,7 @@
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
+    <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
     </plurals>

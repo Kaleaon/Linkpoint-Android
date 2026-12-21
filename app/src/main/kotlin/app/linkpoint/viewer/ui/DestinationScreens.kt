@@ -1461,7 +1461,7 @@ fun OfflineGridScreen(
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
                         LocalGridRuntime.importOar(input)
-                    } ?: error("Unable to open selected OAR archive")
+                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
                     Result.success(fileName to imported)
                 } catch (e: CancellationException) {
                     throw e

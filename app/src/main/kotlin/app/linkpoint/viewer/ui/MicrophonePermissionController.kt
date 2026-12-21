@@ -55,6 +55,8 @@ enum class MicrophonePermissionReason {
 enum class CameraPermissionReason {
     TEXTURE_CAPTURE,
     POSE_CAPTURE,
+    CAMERA_PASSTHROUGH,
+    LIVE_FACE_PUPPETEERING,
 }
 
 internal enum class RuntimePermissionAction {
@@ -105,10 +107,14 @@ internal fun cameraRecoveryConfig(
     titleRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_title
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_title
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_title
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_title
     },
     bodyRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_body
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_body
+        CameraPermissionReason.CAMERA_PASSTHROUGH -> R.string.camera_permission_recovery_passthrough_body
+        CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_body
     },
     dialogTag = "camera_permission_recovery_dialog",
     openSettingsTag = "camera_permission_open_settings_button",
