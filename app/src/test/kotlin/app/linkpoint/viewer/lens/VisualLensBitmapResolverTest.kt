@@ -19,7 +19,6 @@ import java.nio.ByteBuffer
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VisualLensBitmapResolverTest {
     private val sampleTextureId: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")

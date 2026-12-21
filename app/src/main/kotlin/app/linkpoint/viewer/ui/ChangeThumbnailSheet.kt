@@ -73,6 +73,7 @@ import androidx.exifinterface.media.ExifInterface
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
@@ -108,30 +109,99 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.UUID
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * Decodes a [TextureData] (bottom-up RGBA8888) into a top-down [Bitmap] bounded to
- * [OutfitLookbookStore.MAX_THUMB_WIDTH] x [OutfitLookbookStore.MAX_THUMB_HEIGHT] (`<= 256x320` px)
- * so grid and detail thumbnail previews stay lightweight in memory.
+ * Selects the smallest valid [TexturePixelFormat.RGBA8] mip level index in [TextureData.levels]
+ * whose dimensions cover the aspect-preserving thumbnail target within [maxWidth] x [maxHeight],
+ * falling back to the first valid level when no level covers the target or only mip 0 exists.
+ * Returns `-1` for non-RGBA8 textures or when no valid mip level is available.
  */
-internal fun TextureData.toBoundedThumbnailBitmap(): Bitmap? {
-    val raw = levels.firstOrNull() ?: return null
-    if (width <= 0 || height <= 0) return null
-    val rowBytes = width * 4
-    if (raw.size < rowBytes * height) return null
-    val flipped = ByteArray(rowBytes * height)
-    for (y in 0 until height) {
-        val srcOffset = (height - 1 - y) * rowBytes
-        System.arraycopy(raw, srcOffset, flipped, y * rowBytes, rowBytes)
+internal fun TextureData.selectThumbnailMipLevelIndex(
+    maxWidth: Int = OutfitLookbookStore.MAX_THUMB_WIDTH,
+    maxHeight: Int = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+): Int {
+    if (pixelFormat != TexturePixelFormat.RGBA8) return -1
+    if (levels.isEmpty() || width <= 0 || height <= 0 || maxWidth <= 0 || maxHeight <= 0) return -1
+    val targetWidth: Int
+    val targetHeight: Int
+    if (width <= maxWidth && height <= maxHeight) {
+        targetWidth = width
+        targetHeight = height
+    } else {
+        val scale = min(maxWidth.toFloat() / width.toFloat(), maxHeight.toFloat() / height.toFloat())
+        targetWidth = (width * scale).roundToInt().coerceIn(1, maxWidth)
+        targetHeight = (height * scale).roundToInt().coerceIn(1, maxHeight)
     }
-    val full = runCatching {
-        val bmp = createBitmap(width, height)
-        bmp.copyPixelsFromBuffer(ByteBuffer.wrap(flipped))
+
+    var firstValidLevel = -1
+    var coveringLevel = -1
+    for (levelIndex in levels.indices) {
+        val raw = levels[levelIndex]
+        val lw = levelWidth(levelIndex)
+        val lh = levelHeight(levelIndex)
+        val requiredBytes = lw.toLong() * lh.toLong() * 4L
+        if (
+            raw.isEmpty() ||
+            requiredBytes <= 0L ||
+            requiredBytes > Int.MAX_VALUE.toLong() ||
+            raw.size.toLong() < requiredBytes
+        ) {
+            continue
+        }
+        if (firstValidLevel < 0) firstValidLevel = levelIndex
+        if (lw >= targetWidth && lh >= targetHeight) {
+            coveringLevel = levelIndex
+        }
+    }
+    return if (coveringLevel >= 0) coveringLevel else firstValidLevel
+}
+
+/**
+ * Decodes a [TextureData] ([TexturePixelFormat.RGBA8]) into a top-down [Bitmap] bounded to
+ * [maxWidth] x [maxHeight] (default [OutfitLookbookStore.MAX_THUMB_WIDTH] x
+ * [OutfitLookbookStore.MAX_THUMB_HEIGHT], `<= 256x320` px) by choosing the smallest covering mip
+ * level and skipping row-flip allocations when [TextureData.isTopDown] is `true`.
+ */
+internal fun TextureData.toBoundedThumbnailBitmap(
+    maxWidth: Int = OutfitLookbookStore.MAX_THUMB_WIDTH,
+    maxHeight: Int = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+): Bitmap? {
+    val selectedLevel = selectThumbnailMipLevelIndex(maxWidth = maxWidth, maxHeight = maxHeight)
+    if (selectedLevel < 0) return null
+    val raw = levels[selectedLevel]
+    val lw = levelWidth(selectedLevel)
+    val lh = levelHeight(selectedLevel)
+    val rowBytes = lw * 4
+    val totalBytes = rowBytes * lh
+    val pixelBytes = if (isTopDown) {
+        if (raw.size == totalBytes) raw else raw.copyOf(totalBytes)
+    } else {
+        ByteArray(totalBytes).also { flipped ->
+            for (y in 0 until lh) {
+                val srcOffset = (lh - 1 - y) * rowBytes
+                raw.copyInto(
+                    destination = flipped,
+                    destinationOffset = y * rowBytes,
+                    startIndex = srcOffset,
+                    endIndex = srcOffset + rowBytes,
+                )
+            }
+        }
+    }
+    val selected = runCatching {
+        val bmp = createBitmap(lw, lh)
+        bmp.copyPixelsFromBuffer(ByteBuffer.wrap(pixelBytes))
         bmp
     }.getOrNull() ?: return null
-    val bounded = OutfitLookbookStore.downscaleThumbnail(full)
-    if (bounded !== full && !full.isRecycled) {
-        full.recycle()
+    val bounded = OutfitLookbookStore.downscaleThumbnail(
+        source = selected,
+        maxWidth = maxWidth,
+        maxHeight = maxHeight,
+    )
+    if (bounded !== selected && !selected.isRecycled) {
+        selected.recycle()
     }
     return bounded
 }
@@ -522,6 +592,14 @@ internal fun ChangeThumbnailSheet(
             }
         } else {
             null
+        }
+    }
+    DisposableEffect(previewBitmap) {
+        val current = previewBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
     }
 

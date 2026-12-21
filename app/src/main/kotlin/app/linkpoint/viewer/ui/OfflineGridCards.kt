@@ -1,0 +1,1257 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.sim.LocalGridAccountInfo
+import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridService
+import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** Metadata displayed in the dashed OAR Archive Preview card. */
+internal data class OfflineGridOarPreview(
+    val fileName: String? = null,
+    val regionName: String = LocalGridServer.REGION_NAME,
+    val gridX: Int = LocalGridServer.REGION_X,
+    val gridY: Int = LocalGridServer.REGION_Y,
+    val primCount: Int = 0,
+    val assetEntryCount: Int? = null,
+)
+
+/** Local asset staged in the Offline Grid Asset & SL Upload Center. */
+internal data class StagedOfflineAsset(
+    val id: UUID,
+    val title: String,
+    val assetType: String,
+    val sizeBytes: Long,
+)
+
+/** Resolved `NewFileAgentInventory` upload descriptor for a staged asset type. */
+internal data class StagedAssetUploadSpec(
+    val assetType: String,
+    val inventoryType: String,
+    val assetTypeCode: Int,
+    val invTypeCode: Int,
+    val defaultFolderType: Int,
+    val defaultSizeBytes: Long,
+)
+
+/** Pending two-step upload awaiting explicit user fee confirmation. */
+internal data class PendingStagedAssetUpload(
+    val asset: StagedOfflineAsset,
+    val quote: AssetUploadQuote,
+    val payload: ByteArray,
+)
+
+internal fun mapStagedAssetUploadSpec(rawType: String): StagedAssetUploadSpec = when (rawType.trim().lowercase(Locale.getDefault())) {
+    "mesh", "3d mesh", "dae", "glb", "gltf" -> StagedAssetUploadSpec(
+        assetType = "mesh",
+        inventoryType = "object",
+        assetTypeCode = 49,
+        invTypeCode = 6,
+        defaultFolderType = 6,
+        defaultSizeBytes = 24_576L,
+    )
+
+    "sound", "audio", "wav", "ogg" -> StagedAssetUploadSpec(
+        assetType = "sound",
+        inventoryType = "sound",
+        assetTypeCode = 1,
+        invTypeCode = 1,
+        defaultFolderType = 1,
+        defaultSizeBytes = 16_384L,
+    )
+
+    "animation", "anim", "bvh" -> StagedAssetUploadSpec(
+        assetType = "animatn",
+        inventoryType = "animation",
+        assetTypeCode = 20,
+        invTypeCode = 19,
+        defaultFolderType = 20,
+        defaultSizeBytes = 8_192L,
+    )
+
+    "script", "lsl", "slua" -> StagedAssetUploadSpec(
+        assetType = "lsltext",
+        inventoryType = "script",
+        assetTypeCode = 10,
+        invTypeCode = 10,
+        defaultFolderType = 10,
+        defaultSizeBytes = 1_024L,
+    )
+
+    "notecard", "text", "txt" -> StagedAssetUploadSpec(
+        assetType = "notecard",
+        inventoryType = "notecard",
+        assetTypeCode = 7,
+        invTypeCode = 7,
+        defaultFolderType = 7,
+        defaultSizeBytes = 1_024L,
+    )
+
+    else -> StagedAssetUploadSpec(
+        assetType = "texture",
+        inventoryType = "texture",
+        assetTypeCode = 0,
+        invTypeCode = 0,
+        defaultFolderType = 0,
+        defaultSizeBytes = 4_096L,
+    )
+}
+
+/** Computes a deterministic `0f..1f` recovery progress bar value from [AutoReconnectState]. */
+internal fun computeRecoveryProgress(state: AutoReconnectState): Float = when (state) {
+    AutoReconnectState.Idle -> 0f
+    is AutoReconnectState.WaitingForNetwork -> (state.attempt.toFloat() / state.maxAttempts.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+    is AutoReconnectState.Scheduled -> (state.attempt.toFloat() / state.maxAttempts.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+    is AutoReconnectState.Attempting -> (state.attempt.toFloat() / state.maxAttempts.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+    is AutoReconnectState.Exhausted -> 1f
+}
+
+internal fun shouldShowOfflineGridRecoveryCard(
+    localStatus: LocalGridStatus,
+    autoReconnectState: AutoReconnectState,
+): Boolean = autoReconnectState.isActive ||
+    autoReconnectState is AutoReconnectState.Exhausted ||
+    localStatus is LocalGridStatus.Stopped ||
+    localStatus is LocalGridStatus.Failed
+
+/** Resolves a human-readable display filename for a SAF [Uri] off the main thread. */
+internal fun resolveDocumentDisplayName(
+    context: Context,
+    uri: Uri,
+): String? {
+    val queried = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+            } else {
+                null
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+    return queried ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+}
+
+internal fun applyLocalGridServiceToggle(
+    context: Context,
+    prefs: Prefs,
+    run: Boolean,
+    shareable: Boolean,
+) {
+    prefs.localGridEnabled = run
+    prefs.localGridShareable = shareable
+    val intent = Intent(context, LocalGridService::class.java)
+        .putExtra(LocalGridService.EXTRA_ENABLED, run)
+        .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
+    if (run) {
+        try {
+            context.startForegroundService(intent)
+        } catch (e: Exception) {
+            prefs.localGridEnabled = false
+            LocalGridRuntime.update(
+                LocalGridStatus.Failed(
+                    e.message ?: context.getString(R.string.settings_local_region_service_start_failed),
+                ),
+            )
+        }
+    } else {
+        context.stopService(intent)
+        LocalGridRuntime.update(LocalGridStatus.Stopped)
+    }
+}
+
+/**
+ * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
+ */
+@Composable
+internal fun OfflineGridServerHeroCard(
+    localStatus: LocalGridStatus,
+    localAccounts: List<LocalGridAccountInfo>,
+    onOpenAccountSetup: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { Prefs(context) }
+
+    var shareable by remember { mutableStateOf(prefs.localGridShareable) }
+    var previousStatus by remember { mutableStateOf<LocalGridStatus?>(null) }
+    var statusLiveAnnouncement by remember { mutableStateOf<String?>(null) }
+    var clipboardNotice by remember { mutableStateOf<String?>(null) }
+
+    val hosting = localStatus as? LocalGridStatus.Hosting
+    val isRunning = localStatus is LocalGridStatus.Starting || localStatus is LocalGridStatus.Hosting
+    val activeResidentName = localAccounts.firstOrNull()?.fullName ?: "—"
+
+    val (pillLabel, pillTone) = when (localStatus) {
+        is LocalGridStatus.Hosting -> stringResource(R.string.offline_grid_status_online_pill) to StatusBadgeTone.POSITIVE
+        is LocalGridStatus.Starting -> stringResource(R.string.offline_grid_status_starting_pill) to StatusBadgeTone.WARNING
+        is LocalGridStatus.Failed -> stringResource(R.string.offline_grid_status_failed_pill) to StatusBadgeTone.ERROR
+        is LocalGridStatus.Stopped -> stringResource(R.string.offline_grid_status_offline_pill) to StatusBadgeTone.NEUTRAL
+    }
+
+    LaunchedEffect(localStatus, shareable) {
+        val prev = previousStatus
+        if (prev != null && prev != localStatus) {
+            statusLiveAnnouncement = when (localStatus) {
+                is LocalGridStatus.Starting -> context.getString(R.string.settings_local_region_announce_starting)
+
+                is LocalGridStatus.Hosting -> if (shareable) {
+                    context.getString(R.string.settings_local_region_announce_hosting_lan)
+                } else {
+                    context.getString(R.string.settings_local_region_announce_hosting_device)
+                }
+
+                is LocalGridStatus.Stopped -> context.getString(R.string.settings_local_region_announce_stopped)
+
+                is LocalGridStatus.Failed -> context.getString(R.string.settings_local_region_status_failed, localStatus.message)
+            }
+        }
+        previousStatus = localStatus
+    }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.offline_grid_hero_title),
+        subtitle = stringResource(R.string.offline_grid_hero_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier.testTag("offline_grid_hero_card"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedStatusBadge(
+                label = pillLabel,
+                tone = pillTone,
+                modifier = Modifier.testTag("offline_grid_hero_status_pill"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.offline_grid_endpoint_label,
+                    hosting?.loginUrl ?: "—",
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                ),
+                color = if (hosting != null) cs.primary else cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = density.listSpacing)
+                    .testTag("offline_grid_hero_endpoint"),
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.offline_grid_active_resident_label, activeResidentName),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurface,
+            modifier = Modifier.testTag("offline_grid_hero_active_resident"),
+        )
+
+        if (localStatus is LocalGridStatus.Failed) {
+            Text(
+                text = stringResource(R.string.settings_local_region_status_failed, localStatus.message),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                onClick = {
+                    applyLocalGridServiceToggle(
+                        context = context,
+                        prefs = prefs,
+                        run = !isRunning,
+                        shareable = shareable,
+                    )
+                },
+                variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_hero_toggle_button"),
+            ) {
+                Icon(
+                    imageVector = if (isRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(
+                        if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = onOpenAccountSetup,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_hero_account_setup_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.offline_grid_account_setup_btn))
+            }
+        }
+
+        if (!statusLiveAnnouncement.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
+                    .testTag("offline_grid_hero_live_status"),
+            )
+        }
+
+        ThemedHorizontalDivider()
+
+        Text(
+            text = stringResource(R.string.shell_more_access),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Column(Modifier.selectableGroup()) {
+            listOf(
+                false to R.string.settings_local_region_access_device_only,
+                true to R.string.settings_local_region_access_share_lan,
+            ).forEach { (lan, labelRes) ->
+                ThemedRadioRow(
+                    title = stringResource(labelRes),
+                    summary = stringResource(
+                        if (lan) {
+                            R.string.settings_local_region_lan_summary
+                        } else {
+                            R.string.settings_local_region_device_summary
+                        },
+                    ),
+                    selected = shareable == lan,
+                    onClick = {
+                        shareable = lan
+                        if (isRunning) {
+                            applyLocalGridServiceToggle(
+                                context = context,
+                                prefs = prefs,
+                                run = true,
+                                shareable = lan,
+                            )
+                        } else {
+                            prefs.localGridShareable = lan
+                        }
+                    },
+                    modifier = Modifier.testTag(
+                        if (lan) "offline_grid_access_lan" else "offline_grid_access_device",
+                    ),
+                )
+            }
+        }
+
+        if (hosting != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = hosting.loginUrl,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.shell_more_copy),
+                    entityName = stringResource(R.string.settings_local_region_entity_login_url),
+                    style = EntityActionButtonStyle.TEXT,
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText(
+                                    context.getString(R.string.settings_local_region_clipboard_login_url_label),
+                                    hosting.loginUrl,
+                                ).toClipEntry(),
+                            )
+                            clipboardNotice = context.getString(R.string.settings_local_region_copied_login_url)
+                        }
+                    },
+                )
+            }
+            val inviteCode = hosting.inviteCode
+            if (shareable && inviteCode != null) {
+                var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
+                val localRegionQrPayload = remember(hosting.loginUrl, inviteCode) {
+                    PairingPayloadCodec.encodeLocalRegion(loginUrl = hosting.loginUrl, inviteCode = inviteCode)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.shell_more_invite_code, inviteCode),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(R.string.shell_more_copy),
+                        entityName = stringResource(R.string.settings_local_region_entity_invite_code),
+                        style = EntityActionButtonStyle.TEXT,
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    SensitiveClipboard
+                                        .newPlainText(
+                                            context.getString(R.string.settings_local_region_clipboard_invite_code_label),
+                                            inviteCode,
+                                            isSensitive = true,
+                                        ).toClipEntry(),
+                                )
+                                clipboardNotice = context.getString(R.string.settings_local_region_copied_invite_code)
+                            }
+                        },
+                    )
+                }
+                if (localRegionQrPayload != null) {
+                    ThemedButton(
+                        onClick = { showLocalRegionQr = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("offline_grid_hero_show_qr"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_show))
+                    }
+                    if (showLocalRegionQr) {
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_local_region),
+                            qrPayload = localRegionQrPayload,
+                            summaryRows = listOf(
+                                QrSummaryRow(stringResource(R.string.qr_summary_login_url), hosting.loginUrl),
+                                QrSummaryRow(stringResource(R.string.qr_summary_invite_code), inviteCode),
+                            ),
+                            isSensitive = true,
+                            copyActionLabel = stringResource(R.string.qr_copy_invite),
+                            onCopyClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        SensitiveClipboard
+                                            .newPlainText(
+                                                context.getString(R.string.settings_local_region_clipboard_invite_label),
+                                                localRegionQrPayload,
+                                                isSensitive = true,
+                                            ).toClipEntry(),
+                                    )
+                                    clipboardNotice = context.getString(R.string.settings_local_region_copied_pairing_uri)
+                                }
+                            },
+                            onDismiss = { showLocalRegionQr = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        clipboardNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+    }
+}
+
+/**
+ * Automated Recovery card displayed in `OfflineGridScreen`'s `status` sub-view whenever
+ * [ViewerHost.autoReconnectState] is active/exhausted or the local server is stopped/failed.
+ */
+@Composable
+internal fun OfflineGridRecoveryCard(
+    localStatus: LocalGridStatus,
+    autoReconnectState: AutoReconnectState,
+    onRetryNow: () -> Unit,
+    onCancelRecovery: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
+    val context = LocalContext.current
+    var recoveryNotice by remember { mutableStateOf<String?>(null) }
+
+    val (badgeLabel, badgeTone, detailText) = when (autoReconnectState) {
+        is AutoReconnectState.WaitingForNetwork -> Triple(
+            stringResource(R.string.offline_grid_recovery_waiting_badge),
+            StatusBadgeTone.WARNING,
+            stringResource(
+                R.string.offline_grid_recovery_waiting_body,
+                autoReconnectState.attempt,
+                autoReconnectState.maxAttempts,
+            ),
+        )
+
+        is AutoReconnectState.Scheduled -> {
+            val sec = ceil(autoReconnectState.delayMs / 1000.0).toInt().coerceAtLeast(1)
+            Triple(
+                stringResource(
+                    R.string.offline_grid_recovery_attempt_badge,
+                    autoReconnectState.attempt,
+                    autoReconnectState.maxAttempts,
+                ),
+                StatusBadgeTone.WARNING,
+                stringResource(
+                    R.string.offline_grid_recovery_scheduled,
+                    sec,
+                    autoReconnectState.attempt,
+                    autoReconnectState.maxAttempts,
+                ),
+            )
+        }
+
+        is AutoReconnectState.Attempting -> Triple(
+            stringResource(
+                R.string.offline_grid_recovery_attempt_badge,
+                autoReconnectState.attempt,
+                autoReconnectState.maxAttempts,
+            ),
+            StatusBadgeTone.PRIMARY,
+            stringResource(
+                R.string.offline_grid_recovery_attempting,
+                autoReconnectState.attempt,
+                autoReconnectState.maxAttempts,
+            ),
+        )
+
+        is AutoReconnectState.Exhausted -> Triple(
+            stringResource(R.string.offline_grid_recovery_exhausted_badge),
+            StatusBadgeTone.ERROR,
+            stringResource(R.string.offline_grid_recovery_exhausted_body, autoReconnectState.attempts),
+        )
+
+        AutoReconnectState.Idle -> Triple(
+            stringResource(R.string.offline_grid_recovery_stopped_badge),
+            if (localStatus is LocalGridStatus.Failed) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+            stringResource(R.string.offline_grid_recovery_stopped_body),
+        )
+    }
+
+    val progress = computeRecoveryProgress(autoReconnectState)
+    val percent = (progress * 100f).roundToInt().coerceIn(0, 100)
+    val trackFillColor = when (autoReconnectState) {
+        is AutoReconnectState.Exhausted -> cs.error
+
+        is AutoReconnectState.WaitingForNetwork,
+        is AutoReconnectState.Scheduled,
+        -> lp.warn
+
+        else -> cs.primary
+    }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.offline_grid_recovery_title),
+        subtitle = stringResource(R.string.offline_grid_recovery_subtitle),
+        accentColor = if (autoReconnectState is AutoReconnectState.Exhausted) cs.error else lp.warn,
+        modifier = modifier.testTag("offline_grid_recovery_card"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedStatusBadge(
+                label = badgeLabel,
+                tone = badgeTone,
+                modifier = Modifier.testTag("offline_grid_recovery_badge"),
+            )
+        }
+        Text(
+            text = detailText,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedLinearTrack(
+            progress = progress,
+            fillColor = trackFillColor,
+            height = 8.dp,
+            contentDescription = stringResource(R.string.offline_grid_recovery_progress_cd),
+            stateDescription = stringResource(R.string.offline_grid_recovery_progress_state, percent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_grid_recovery_progress"),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                onClick = {
+                    recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
+                    onRetryNow()
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_recovery_retry_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.offline_grid_recovery_retry_btn))
+            }
+            ThemedButton(
+                onClick = {
+                    recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
+                    onCancelRecovery()
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_recovery_cancel_button"),
+            ) {
+                Text(stringResource(R.string.offline_grid_recovery_cancel_btn))
+            }
+        }
+        recoveryNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+    }
+}
+
+/**
+ * Dashed OAR archive preview card displayed in `OfflineGridScreen`'s `oar` sub-view.
+ */
+@Composable
+internal fun OfflineGridOarPreviewCard(
+    preview: OfflineGridOarPreview,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val density = look.densityTokens
+    val outlineColor = cs.outline
+    val cornerDp = layout.cornerMedium
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("offline_grid_oar_preview_card")
+            .drawBehind {
+                val strokeWidth = 1.5.dp.toPx()
+                val dash = 8.dp.toPx()
+                val gap = 6.dp.toPx()
+                val radiusPx = cornerDp.toPx()
+                drawRoundRect(
+                    color = outlineColor,
+                    topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
+                    size = Size(size.width - strokeWidth, size.height - strokeWidth),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(
+                        width = strokeWidth,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
+                    ),
+                )
+            }
+            .padding(density.sectionSpacing),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.offline_grid_oar_preview_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            Text(
+                text = stringResource(
+                    R.string.offline_grid_oar_preview_file,
+                    preview.fileName?.takeIf { it.isNotBlank() } ?: "—",
+                ),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
+                color = cs.primary,
+                modifier = Modifier.testTag("offline_grid_oar_preview_filename"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.offline_grid_oar_preview_region, preview.regionName),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("offline_grid_oar_preview_region"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.offline_grid_oar_preview_coords,
+                        preview.gridX,
+                        preview.gridY,
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = look.monoFontFamily),
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("offline_grid_oar_preview_coords"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.offline_grid_oar_preview_prims, preview.primCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("offline_grid_oar_preview_prims"),
+                )
+                preview.assetEntryCount?.let { count ->
+                    Text(
+                        text = stringResource(R.string.offline_grid_oar_preview_assets, count),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Local Asset & SL Upload Center displayed above the scene prim list in `OfflineGridScreen`'s
+ * `assets` sub-view, enforcing explicit two-step `NewFileAgentInventory` fee confirmation.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OfflineGridAssetUploadCard(
+    host: ViewerHost?,
+    stagedAssets: List<StagedOfflineAsset>,
+    onStageAsset: (title: String, assetType: String) -> Unit,
+    modifier: Modifier = Modifier,
+    onRequestUploadQuote: (suspend (asset: StagedOfflineAsset, spec: StagedAssetUploadSpec) -> AssetUploadQuote)? = null,
+    onConfirmUpload: (suspend (quote: AssetUploadQuote, payload: ByteArray) -> AssetUploadResult)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val connState = host?.session?.state?.collectAsStateWithLifecycle()?.value ?: ConnectionState.DISCONNECTED
+    val caps = host?.session?.capabilities?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val balanceLinden = host?.session?.balance?.collectAsStateWithLifecycle()?.value
+    val isConnected = onRequestUploadQuote != null || connState == ConnectionState.CONNECTED
+    val hasUploadCap = onRequestUploadQuote != null ||
+        (connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank())
+
+    var assetTitleInput by rememberSaveable { mutableStateOf("") }
+    var assetTypeInput by rememberSaveable { mutableStateOf("") }
+    var uploadNotice by remember { mutableStateOf<String?>(null) }
+    var uploadNoticeIsError by remember { mutableStateOf(false) }
+    var uploadBusy by remember { mutableStateOf(false) }
+    var pendingUpload by remember { mutableStateOf<PendingStagedAssetUpload?>(null) }
+
+    val presetTypes = listOf(
+        stringResource(R.string.offline_grid_asset_type_texture),
+        stringResource(R.string.offline_grid_asset_type_mesh),
+        stringResource(R.string.offline_grid_asset_type_sound),
+        stringResource(R.string.offline_grid_asset_type_animation),
+        stringResource(R.string.offline_grid_asset_type_script),
+    )
+
+    ThemedToolPanel(
+        title = stringResource(R.string.offline_grid_asset_upload_center_title),
+        subtitle = stringResource(R.string.offline_grid_asset_upload_center_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier.testTag("offline_grid_asset_upload_card"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ThemedTextField(
+                value = assetTitleInput,
+                onValueChange = { assetTitleInput = it },
+                label = { Text(stringResource(R.string.offline_grid_asset_title_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("offline_grid_asset_title_input"),
+            )
+            ThemedTextField(
+                value = assetTypeInput,
+                onValueChange = { assetTypeInput = it },
+                label = { Text(stringResource(R.string.offline_grid_asset_type_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(0.8f)
+                    .testTag("offline_grid_asset_type_input"),
+            )
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            presetTypes.forEach { preset ->
+                ThemedChip(
+                    selected = assetTypeInput.equals(preset, ignoreCase = true),
+                    onClick = { assetTypeInput = preset },
+                    label = { Text(preset) },
+                )
+            }
+        }
+
+        ThemedButton(
+            enabled = assetTitleInput.isNotBlank() && assetTypeInput.isNotBlank(),
+            onClick = {
+                val title = assetTitleInput.trim()
+                val type = assetTypeInput.trim()
+                onStageAsset(title, type)
+                uploadNotice = ctx.getString(R.string.offline_grid_asset_staged_notice, title, type)
+                uploadNoticeIsError = false
+                assetTitleInput = ""
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("offline_grid_asset_add_button"),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.offline_grid_asset_add_btn))
+        }
+
+        uploadNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (uploadNoticeIsError) cs.error else cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("offline_grid_asset_upload_notice"),
+            )
+        }
+
+        ThemedHorizontalDivider()
+
+        if (stagedAssets.isEmpty()) {
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                title = stringResource(R.string.offline_grid_asset_upload_center_title),
+                message = stringResource(R.string.offline_grid_asset_staged_empty),
+                icon = Icons.Filled.CloudUpload,
+                modifier = Modifier.fillMaxWidth(),
+                scrollable = false,
+            )
+        } else {
+            stagedAssets.forEach { asset ->
+                SafeListItem(
+                    headlineContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            Text(
+                                text = asset.title,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            ThemedStatusBadge(
+                                label = asset.assetType,
+                                tone = StatusBadgeTone.PRIMARY,
+                            )
+                        }
+                    },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                            Text(
+                                text = stringResource(R.string.offline_grid_asset_uuid_label, asset.id.toString()),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.offline_grid_asset_size_label,
+                                    AssetCacheManager.formatBytes(asset.sizeBytes),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    trailingContent = {
+                        ThemedButton(
+                            enabled = !uploadBusy,
+                            onClick = {
+                                if (!isConnected) {
+                                    uploadNotice = ctx.getString(R.string.offline_grid_asset_upload_offline_prompt)
+                                    uploadNoticeIsError = true
+                                    return@ThemedButton
+                                }
+                                if (!hasUploadCap) {
+                                    uploadNotice = ctx.getString(R.string.offline_grid_asset_upload_cap_missing)
+                                    uploadNoticeIsError = true
+                                    return@ThemedButton
+                                }
+                                val spec = mapStagedAssetUploadSpec(asset.assetType)
+                                val payload = "linkpoint-staged-asset:${asset.id}:${asset.title}:${asset.assetType}"
+                                    .toByteArray(Charsets.UTF_8)
+                                uploadBusy = true
+                                uploadNotice = ctx.getString(R.string.offline_grid_asset_quoting)
+                                uploadNoticeIsError = false
+                                scope.launch {
+                                    try {
+                                        val quote = if (onRequestUploadQuote != null) {
+                                            onRequestUploadQuote(asset, spec)
+                                        } else {
+                                            requireNotNull(host).session.requestAssetUploadQuote(
+                                                assetType = spec.assetType,
+                                                inventoryType = spec.inventoryType,
+                                                assetTypeCode = spec.assetTypeCode,
+                                                invTypeCode = spec.invTypeCode,
+                                                typeDefaultFolder = spec.defaultFolderType,
+                                                name = asset.title,
+                                            )
+                                        }
+                                        pendingUpload = PendingStagedAssetUpload(
+                                            asset = asset,
+                                            quote = quote,
+                                            payload = payload,
+                                        )
+                                        uploadNotice = null
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        uploadNotice = ctx.getString(
+                                            R.string.offline_grid_asset_upload_failed,
+                                            e.message?.takeIf { it.isNotBlank() }
+                                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                        )
+                                        uploadNoticeIsError = true
+                                    } finally {
+                                        uploadBusy = false
+                                    }
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_grid_asset_upload_${asset.id}"),
+                        ) {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.offline_grid_asset_upload_btn))
+                        }
+                    },
+                )
+                ThemedHorizontalDivider()
+            }
+        }
+    }
+
+    pendingUpload?.let { pending ->
+        OfflineGridAssetUploadFeeDialog(
+            pending = pending,
+            balanceLinden = balanceLinden,
+            busy = uploadBusy,
+            onDismiss = { if (!uploadBusy) pendingUpload = null },
+            onConfirm = {
+                uploadBusy = true
+                uploadNotice = ctx.getString(R.string.offline_grid_asset_uploading, pending.asset.title)
+                uploadNoticeIsError = false
+                scope.launch {
+                    try {
+                        val uploaded = if (onConfirmUpload != null) {
+                            onConfirmUpload(pending.quote, pending.payload)
+                        } else {
+                            requireNotNull(host).session.confirmAssetUpload(pending.quote, pending.payload)
+                        }
+                        pendingUpload = null
+                        uploadNotice = ctx.getString(
+                            R.string.offline_grid_asset_upload_succeeded,
+                            pending.asset.title,
+                            uploaded.assetId.toString(),
+                        )
+                        uploadNoticeIsError = false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        uploadNotice = ctx.getString(
+                            R.string.offline_grid_asset_upload_failed,
+                            e.message?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        )
+                        uploadNoticeIsError = true
+                    } finally {
+                        uploadBusy = false
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun OfflineGridAssetUploadFeeDialog(
+    pending: PendingStagedAssetUpload,
+    balanceLinden: Int?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val fee = pending.quote.uploadPrice
+    val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, pending.quote)
+    val remaining = AssetUploadLogic.remainingBalance(balanceLinden, pending.quote)
+    val canConfirm = !busy && shortfall == 0
+
+    ThemedDialog(
+        title = stringResource(R.string.offline_grid_asset_fee_confirm_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("offline_grid_asset_fee_confirm_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        ) {
+            Text(
+                text = if (fee > 0) {
+                    stringResource(
+                        R.string.offline_grid_asset_fee_confirm_body_fee,
+                        pending.asset.title,
+                        pending.asset.assetType,
+                        fee,
+                    )
+                } else {
+                    stringResource(
+                        R.string.offline_grid_asset_fee_confirm_body_free,
+                        pending.asset.title,
+                        pending.asset.assetType,
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+            )
+            if (balanceLinden != null && remaining != null) {
+                Text(
+                    text = if (shortfall > 0) {
+                        stringResource(R.string.thumbnail_upload_confirm_insufficient, shortfall)
+                    } else {
+                        stringResource(R.string.thumbnail_upload_confirm_balance, balanceLinden, remaining)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    enabled = !busy,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_asset_fee_cancel"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                ThemedButton(
+                    onClick = onConfirm,
+                    enabled = canConfirm,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_asset_fee_confirm"),
+                ) {
+                    Text(
+                        text = if (fee > 0) {
+                            stringResource(R.string.thumbnail_upload_confirm_btn_fee, fee)
+                        } else {
+                            stringResource(R.string.thumbnail_upload_confirm_btn_free)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Storage & Cache Sizing Manager card for `OfflineGridScreen`'s `cache` sub-view, sharing
+ * [SharedCacheBudgetSlider] and [CacheCapacityGaugeBar] with `ViewerHost.cacheTotalLimitMb`.
+ */
+@Composable
+internal fun OfflineGridCacheSizingCard(
+    host: ViewerHost?,
+    usedBytes: Long,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val persistedLimitMb = host?.cacheTotalLimitMb?.collectAsStateWithLifecycle()?.value
+        ?: AssetCacheManager.DEFAULT_TOTAL_CACHE_MB
+    var sliderMb by remember(persistedLimitMb) { mutableIntStateOf(persistedLimitMb) }
+    var budgetAnnouncement by remember { mutableStateOf<String?>(null) }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.offline_grid_cache_sizing_title),
+        subtitle = stringResource(R.string.offline_grid_cache_sizing_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier.testTag("offline_grid_cache_sizing_card"),
+    ) {
+        CacheCapacityGaugeBar(
+            usedBytes = usedBytes,
+            limitMb = sliderMb,
+            gaugeTestTag = "offline_grid_cache_capacity_gauge",
+        )
+        SharedCacheBudgetSlider(
+            sliderMb = sliderMb,
+            onSliderMbChange = { nextMb -> sliderMb = nextMb },
+            onValueChangeFinished = {
+                val committedMb = sliderMb
+                host?.setCacheTotalLimitMb(committedMb)
+                budgetAnnouncement = ctx.getString(
+                    R.string.offline_grid_cache_budget_announced,
+                    AssetCacheManager.formatMbBudget(committedMb),
+                )
+            },
+            sliderTestTag = "offline_grid_cache_budget_slider",
+            showHeader = true,
+        )
+        budgetAnnouncement?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("offline_grid_cache_budget_announcement"),
+            )
+        }
+    }
+}
