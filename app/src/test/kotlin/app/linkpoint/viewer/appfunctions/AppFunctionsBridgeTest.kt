@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.appfunctions
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
@@ -21,8 +22,14 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -47,8 +54,13 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -876,5 +888,230 @@ class AppFunctionsBridgeTest {
         val app = RuntimeEnvironment.getApplication()
         assertTrue(AppFunctionErrorReason.ExternalIntentDisabled.formatLocalized(app).isNotBlank())
         assertTrue(AppFunctionErrorReason.InvalidTriggerToken.formatLocalized(app).isNotBlank())
+    }
+
+    private class RecordingPendingResultHandle : ExternalRoutineTriggerReceiver.PendingResultHandle {
+        val resultCode = AtomicReference<Int?>(null)
+        val resultData = AtomicReference<String?>(null)
+        val finishCalls = AtomicInteger(0)
+
+        override fun setResult(code: Int, data: String?) {
+            resultCode.set(code)
+            resultData.set(data)
+        }
+
+        override fun finish() {
+            val _ = finishCalls.incrementAndGet()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalRoutineReceiverOnReceivePropagatesNormalResultAndIgnoresOtherIntents() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val goAsyncCalls = AtomicInteger(0)
+        val handleRef = AtomicReference<RecordingPendingResultHandle?>()
+
+        val receiver = ExternalRoutineTriggerReceiver(
+            ioDispatcher = dispatcher,
+            timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+            beginAsync = {
+                val _ = goAsyncCalls.incrementAndGet()
+                RecordingPendingResultHandle().also { handleRef.set(it) }
+            },
+            workHandler = { _, intent ->
+                if (intent.getStringExtra(ExternalRoutineTriggerReceiver.EXTRA_ROUTINE_ID) == "ok_routine") {
+                    AppFunctionDispatchResult.Success(McpExecutionResult(text = "routine completed"))
+                } else {
+                    AppFunctionDispatchResult.Error(
+                        kind = AppFunctionErrorKind.DENIED,
+                        reason = AppFunctionErrorReason.InvalidTriggerToken,
+                    )
+                }
+            },
+        )
+
+        // Null context, null intent, or wrong action must return immediately without goAsync().
+        receiver.onReceive(null, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+        receiver.onReceive(app, null)
+        receiver.onReceive(app, Intent("app.linkpoint.viewer.action.OTHER"))
+        assertEquals(0, goAsyncCalls.get())
+
+        // Success result propagation
+        val okIntent = Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE).apply {
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_ROUTINE_ID, "ok_routine")
+        }
+        receiver.onReceive(app, okIntent)
+        assertEquals(1, goAsyncCalls.get())
+        advanceUntilIdle()
+        ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+        val okHandle = handleRef.get()!!
+        assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_OK, okHandle.resultCode.get())
+        assertEquals("routine completed", okHandle.resultData.get())
+        assertEquals(1, okHandle.finishCalls.get())
+
+        // Denied error result propagation
+        val deniedIntent = Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE).apply {
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_ROUTINE_ID, "denied_routine")
+        }
+        receiver.onReceive(app, deniedIntent)
+        assertEquals(2, goAsyncCalls.get())
+        advanceUntilIdle()
+        ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+        val deniedHandle = handleRef.get()!!
+        assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_DENIED, deniedHandle.resultCode.get())
+        assertEquals(
+            AppFunctionErrorReason.InvalidTriggerToken.formatLocalized(app),
+            deniedHandle.resultData.get(),
+        )
+        assertEquals(1, deniedHandle.finishCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalRoutineReceiverOnReceiveTimesOutAtEightSecondsWithoutCancellingWork() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handle = RecordingPendingResultHandle()
+        val approvalGate = CompletableDeferred<AppFunctionDispatchResult>()
+        val workStarted = AtomicBoolean(false)
+        val workCancelled = AtomicBoolean(false)
+        val workCompleted = CompletableDeferred<Unit>()
+
+        val receiver = ExternalRoutineTriggerReceiver(
+            ioDispatcher = dispatcher,
+            timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+            beginAsync = { handle },
+            workHandler = { _, _ ->
+                workStarted.set(true)
+                try {
+                    approvalGate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    workCancelled.set(true)
+                    throw e
+                } finally {
+                    val _ = workCompleted.complete(Unit)
+                }
+            },
+        )
+
+        try {
+            receiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+            // Advance just before the 8s timeout: work is running and broadcast is still pending.
+            advanceTimeBy(ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS - 1L)
+            assertTrue("Expected workHandler to have started", workStarted.get())
+            assertEquals(0, handle.finishCalls.get())
+
+            // Advance past the 8s timeout: pendingResult finishes with RESULT_CODE_ERROR,
+            // while the background routine coroutine remains active for ASK tool approval.
+            advanceTimeBy(1L)
+            ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+            assertEquals(1, handle.finishCalls.get())
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, handle.resultCode.get())
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_DATA_TIMEOUT, handle.resultData.get())
+            assertFalse("Timeout must not cancel the underlying routine coroutine", workCancelled.get())
+            assertFalse("Underlying routine should still be awaiting approval", workCompleted.isCompleted)
+
+            // Resolving the approval later completes the background routine cleanly.
+            val _ = approvalGate.complete(
+                AppFunctionDispatchResult.Success(McpExecutionResult(text = "approved later")),
+            )
+            advanceUntilIdle()
+            workCompleted.await()
+            assertFalse(workCancelled.get())
+            assertEquals(1, handle.finishCalls.get())
+        } finally {
+            val _ = approvalGate.complete(
+                AppFunctionDispatchResult.Success(McpExecutionResult(text = "cleanup")),
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalRoutineReceiverOnReceiveContainsExceptionsAndAlwaysCallsFinish() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val immediateHandle = RecordingPendingResultHandle()
+
+        // 1. Immediate exception inside workHandler
+        val throwingReceiver = ExternalRoutineTriggerReceiver(
+            ioDispatcher = dispatcher,
+            timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+            beginAsync = { immediateHandle },
+            workHandler = { _, _ ->
+                throw IllegalStateException("Simulated routine failure")
+            },
+        )
+
+        throwingReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+        advanceUntilIdle()
+        ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+        assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, immediateHandle.resultCode.get())
+        assertEquals("Simulated routine failure", immediateHandle.resultData.get())
+        assertEquals(1, immediateHandle.finishCalls.get())
+
+        // 2. Late exception thrown in background work after 8s broadcast timeout is also contained
+        val lateHandle = RecordingPendingResultHandle()
+        val gate = CompletableDeferred<Unit>()
+        val lateCompleted = CompletableDeferred<Unit>()
+        val lateThrowingReceiver = ExternalRoutineTriggerReceiver(
+            ioDispatcher = dispatcher,
+            timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+            beginAsync = { lateHandle },
+            workHandler = { _, _ ->
+                try {
+                    gate.await()
+                    throw IllegalStateException("Late background failure")
+                } finally {
+                    val _ = lateCompleted.complete(Unit)
+                }
+            },
+        )
+
+        try {
+            lateThrowingReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+            advanceTimeBy(ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS)
+            ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, lateHandle.resultCode.get())
+            assertEquals(1, lateHandle.finishCalls.get())
+
+            val _ = gate.complete(Unit)
+            advanceUntilIdle()
+            lateCompleted.await()
+            assertEquals(1, lateHandle.finishCalls.get())
+        } finally {
+            val _ = gate.complete(Unit)
+        }
+    }
+
+    @Test
+    fun externalRoutineReceiverOnReceiveFinishesPendingResultWhenLaunchThrowsSynchronously() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val handle = RecordingPendingResultHandle()
+        val rejectingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable): Unit = throw RejectedExecutionException("Simulated dispatcher rejection")
+        }
+
+        val receiver = ExternalRoutineTriggerReceiver(
+            ioDispatcher = rejectingDispatcher,
+            timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+            beginAsync = { handle },
+            workHandler = { _, _ ->
+                AppFunctionDispatchResult.Success(McpExecutionResult(text = "never reached"))
+            },
+        )
+
+        receiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+        ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+        assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, handle.resultCode.get())
+        assertEquals(ExternalRoutineTriggerReceiver.RESULT_DATA_UNEXPECTED_ERROR, handle.resultData.get())
+        assertEquals(1, handle.finishCalls.get())
     }
 }
