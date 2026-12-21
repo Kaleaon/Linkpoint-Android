@@ -48,7 +48,6 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.chat.SupportedTranslationLanguages
-import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -361,7 +360,6 @@ import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
-import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.wear.WearCompanionPublisher
@@ -1163,7 +1161,7 @@ class ViewerHost(
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
-    private var chatTranslationControllerRef: ChatTranslationController? = null
+    internal var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
@@ -1443,7 +1441,7 @@ class ViewerHost(
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
+    internal fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -1832,36 +1830,7 @@ class ViewerHost(
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
-    val voiceLiveCaptions = VoiceLiveCaptionController(
-        context = app,
-        voiceEngine = voiceEngine,
-        resolveSpeakerName = { session.knownName(it) },
-        localAgentIdProvider = { session.selfId },
-        initialEnabled = prefs.voiceLiveCaptionsEnabled,
-        initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
-        initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
-        initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
-        translationScope = scope,
-        translateAdHoc = { text, allowMeteredDownload ->
-            val controller = chatTranslationControllerRef
-            if (controller == null) {
-                ChatTranslationController.AdHocTranslationOutcome(
-                    result = TranslationResult.Error(
-                        localizedHostString(R.string.social_chat_translation_error_translation_failed),
-                    ),
-                    isMeteredConnection = networkMonitor.isMetered.value,
-                    wifiOnlyEnabled = chatTranslationWifiOnly.value,
-                    isLowStorage = false,
-                )
-            } else {
-                controller.translateAdHoc(
-                    text = text,
-                    allowMeteredDownload = allowMeteredDownload,
-                    sourceLanguageHint = prefs.voiceLiveCaptionsSpokenLanguageTag,
-                )
-            }
-        },
-    )
+    val voiceLiveCaptions: VoiceLiveCaptionController = createVoiceLiveCaptionController()
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
     val voiceActionCoordinator = VoiceActionCoordinator()
@@ -6577,26 +6546,6 @@ class ViewerHost(
     fun setVoicePttToggleMode(toggle: Boolean) {
         prefs.voicePttToggleMode = toggle
         session.voice.setPttToggleMode(toggle)
-    }
-
-    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsEnabled = enabled
-        voiceLiveCaptions.setEnabled(enabled)
-    }
-
-    fun setVoiceLiveCaptionsTranslationEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsTranslationEnabled = enabled
-        voiceLiveCaptions.setTranslationEnabled(enabled)
-    }
-
-    fun setVoiceLiveCaptionsSpokenLanguageTag(languageTag: String?) {
-        prefs.voiceLiveCaptionsSpokenLanguageTag = languageTag
-        voiceLiveCaptions.setSpokenLanguageTag(languageTag)
-    }
-
-    fun setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
-        prefs.voiceLiveCaptionsDisplayMode = mode
-        voiceLiveCaptions.setDisplayMode(mode)
     }
 
     fun login(
