@@ -13,12 +13,16 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -433,6 +437,8 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
     """Parse JSON benchmark reports and return (records_by_key, parse_errors, file_count)."""
     json_files = discover_json_files(results_paths)
     records: dict[str, dict[str, Any]] = {}
+    opensim_samples: dict[str, list[float]] = {}
+    opensim_meta: dict[str, dict[str, Any]] = {}
     parse_errors: list[dict[str, str]] = []
 
     for path in json_files:
@@ -448,6 +454,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
         try:
             extracted: list[dict[str, Any]] = []
+            is_opensim = False
             if isinstance(payload, list):
                 for item in payload:
                     extracted.append(_normalize_case(item))
@@ -461,6 +468,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
+                is_opensim = True
                 extracted.extend(_extract_opensim_workload_cases(payload))
             else:
                 raise ValueError(
@@ -468,13 +476,28 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                     "AndroidX Macrobenchmark 'benchmarks' list, list, single record, or OpenSim workload report)"
                 )
 
-            for rec in extracted:
-                records[rec["key"]] = rec
+            if is_opensim:
+                for rec in extracted:
+                    key = rec["key"]
+                    opensim_samples.setdefault(key, []).append(float(rec["median"]))
+                    opensim_meta[key] = rec
+            else:
+                for rec in extracted:
+                    records[rec["key"]] = rec
         except ValueError as exc:
             parse_errors.append({
                 "file": path,
                 "message": str(exc),
             })
+
+    for key, values in opensim_samples.items():
+        base_rec = dict(opensim_meta[key])
+        base_rec["sampleCount"] = len(values)
+        base_rec["median"] = _percentile(values, 50.0)
+        base_rec["p95"] = _percentile(values, 95.0)
+        base_rec["min"] = min(values)
+        base_rec["max"] = max(values)
+        records[key] = base_rec
 
     return records, parse_errors, len(json_files)
 
@@ -793,6 +816,16 @@ def compare_against_baseline(
                     f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
                 ),
             })
+        elif not GIT_COMMIT_SHA_RE.match(sha_val):
+            warnings.append({
+                "key": "benchmark_baseline",
+                "kind": "invalid_baseline_commit",
+                "message": (
+                    f"Committed benchmark baseline has non-SHA commit metadata "
+                    f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                    f"expected a 40-character hexadecimal git commit SHA from a calibrated run."
+                ),
+            })
 
     for key in all_keys:
         rec = filtered_records.get(key)
@@ -1070,8 +1103,19 @@ def build_baseline_document(
 
     commit_meta = {"sha": "local", "ref": "local", "timestampUtc": ""}
     for key in sorted(records.keys()):
-        commit_meta = records[key].get("commit", commit_meta)
+        commit_meta = dict(records[key].get("commit", commit_meta))
         break
+    env_sha = os.environ.get("GITHUB_SHA", "").strip()
+    env_ref = (
+        os.environ.get("GITHUB_REF_NAME", "").strip()
+        or os.environ.get("GITHUB_REF", "").strip().removeprefix("refs/heads/")
+    )
+    if not GIT_COMMIT_SHA_RE.match(str(commit_meta.get("sha") or "").strip().lower()) and GIT_COMMIT_SHA_RE.match(env_sha.lower()):
+        commit_meta["sha"] = env_sha
+        if env_ref:
+            commit_meta["ref"] = env_ref
+    if not str(commit_meta.get("timestampUtc") or "").strip() and GIT_COMMIT_SHA_RE.match(str(commit_meta.get("sha") or "").strip().lower()):
+        commit_meta["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     benchmarks: dict[str, dict[str, Any]] = {}
     for key in sorted(records.keys()):
