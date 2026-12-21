@@ -220,7 +220,7 @@ class UndoSnackbarTimeoutTest {
         assertFalse(defaultJob.await())
     }
 
-@Test
+    @Test
     fun showUndoSnackbarDefaultsToHostRegisteredLocalizedLabel() = runBlocking {
         val hostState = SnackbarHostState()
         UndoSnackbarLabelRegistry.register(hostState, "Deshacer")
