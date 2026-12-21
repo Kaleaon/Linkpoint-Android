@@ -165,6 +165,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -2646,7 +2647,9 @@ private fun BuildStudioObjectTab(
             text = lockedNoticeMsg,
             style = MaterialTheme.typography.bodySmall,
             color = cs.error,
-            modifier = Modifier.testTag("build_locked_notice"),
+            modifier = Modifier
+                .linkpointAssertiveAlert()
+                .testTag("build_locked_notice"),
         )
     }
 
@@ -3323,12 +3326,16 @@ private fun BuildStudioPermissionsTab(
     val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
     val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
 
+    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val ownerSummary =
         buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-        }.ifEmpty { listOf("None") }.joinToString(" · ")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
+        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
     ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -4739,6 +4746,18 @@ internal fun BuildStudioContentsTab(
         }
     }
     if (!items.isNullOrEmpty()) {
+        val bulkUnpackEligibility =
+            remember(inspectInfo, selectedObject.ownerId, items, session.selfId, activeGroupId) {
+                ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+                    objectProperties = inspectInfo,
+                    objectOwnerId = selectedObject.ownerId,
+                    items = items,
+                    agentId = session.selfId,
+                    activeGroupId = activeGroupId,
+                )
+            }
+        val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
+        val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
         val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -4746,7 +4765,7 @@ internal fun BuildStudioContentsTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4760,7 +4779,10 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
+                            false,
+                        )
                     }
                 },
                 modifier =
@@ -4772,7 +4794,7 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
             }
             ThemedButton(
-                enabled = isConnected && !copyingContents,
+                enabled = canBulkCopyContents,
                 onClick = {
                     onClearCopyWearError()
                     if (runConnectedSessionAction(
@@ -4786,7 +4808,14 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         }
                     ) {
-                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_wearing_items, items.size, items.size), false)
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_copying_wearing_items,
+                                eligibleCopyCount,
+                                eligibleCopyCount,
+                            ),
+                            false,
+                        )
                     }
                 },
                 modifier =
@@ -4824,7 +4853,7 @@ internal fun BuildStudioContentsTab(
                 containerColor = cs.errorContainer,
                 shape = MaterialTheme.shapes.small,
                 modifier =
-                Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
+                Modifier.fillMaxWidth().linkpointAssertiveAlert().testTag(
                     "contents_error_banner",
                 ),
             ) {

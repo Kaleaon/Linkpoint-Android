@@ -276,6 +276,50 @@ object ObjectPermissionsLogic {
     }
 
     /**
+     * Aggregated eligibility result for bulk-unpacking / copying an in-world object's task
+     * inventory into personal inventory.
+     */
+    data class BulkUnpackEligibility(
+        val eligibleItems: List<TaskInventoryItem>,
+        val skippedNotOwnerCount: Int,
+        val skippedNoCopyCount: Int,
+    ) {
+        val hasEligibleItems: Boolean get() = eligibleItems.isNotEmpty()
+    }
+
+    /**
+     * Determines whether the current resident satisfies object-level ownership/group-modify
+     * requirements to unpack or copy task inventory from an in-world object.
+     *
+     * Matches [canModifyObject]'s fallback pattern: when [agentId] is null or neither
+     * [objectProperties] nor [objectOwnerId] provides a known owner yet (initial property fetch),
+     * returns `true` so owned objects are never blocked before metadata arrives.
+     */
+    fun canUnpackObject(
+        objectProperties: ObjectPropertiesInfo?,
+        objectOwnerId: UUID?,
+        agentId: UUID?,
+        activeGroupId: UUID? = null,
+    ): Boolean {
+        if (agentId == null) return true
+        if (objectProperties != null && isGroupOwned(objectProperties)) {
+            val hasAnyMask =
+                objectProperties.ownerMask != 0L ||
+                    objectProperties.baseMask != 0L ||
+                    objectProperties.groupMask != 0L ||
+                    objectProperties.everyoneMask != 0L
+            val sameActiveGroup =
+                objectProperties.groupId != null && objectProperties.groupId == activeGroupId
+            val groupCanModify = !hasAnyMask || (objectProperties.groupMask and PERM_MODIFY) != 0L
+            return sameActiveGroup && groupCanModify
+        }
+        val resolvedObjectOwner =
+            objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+                ?: objectOwnerId?.takeIf { it != ZERO_UUID }
+        return resolvedObjectOwner == null || resolvedObjectOwner == agentId
+    }
+
+    /**
      * Evaluates whether the current resident may copy [item] out of an in-world object into their
      * personal inventory via `MoveTaskInventory`.
      *
@@ -291,25 +335,14 @@ object ObjectPermissionsLogic {
         activeGroupId: UUID? = null,
     ): TaskItemCopyEligibility {
         if (agentId != null) {
-            if (objectProperties != null && isGroupOwned(objectProperties)) {
-                val hasAnyMask =
-                    objectProperties.ownerMask != 0L ||
-                        objectProperties.baseMask != 0L ||
-                        objectProperties.groupMask != 0L ||
-                        objectProperties.everyoneMask != 0L
-                val sameActiveGroup =
-                    objectProperties.groupId != null && objectProperties.groupId == activeGroupId
-                val groupCanModify = !hasAnyMask || (objectProperties.groupMask and PERM_MODIFY) != 0L
-                if (!sameActiveGroup || !groupCanModify) {
-                    return TaskItemCopyEligibility.NOT_OWNER
-                }
-            } else {
-                val resolvedObjectOwner =
-                    objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
-                        ?: objectOwnerId?.takeIf { it != ZERO_UUID }
-                if (resolvedObjectOwner != null && resolvedObjectOwner != agentId) {
-                    return TaskItemCopyEligibility.NOT_OWNER
-                }
+            if (!canUnpackObject(
+                    objectProperties = objectProperties,
+                    objectOwnerId = objectOwnerId,
+                    agentId = agentId,
+                    activeGroupId = activeGroupId,
+                )
+            ) {
+                return TaskItemCopyEligibility.NOT_OWNER
             }
 
             val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
@@ -323,5 +356,48 @@ object ObjectPermissionsLogic {
         }
 
         return TaskItemCopyEligibility.ELIGIBLE
+    }
+
+    /**
+     * Evaluates bulk unpack / Copy All eligibility for [items] inside an in-world object by
+     * applying [evaluateTaskItemCopyEligibility] to every item.
+     */
+    fun evaluateBulkUnpackEligibility(
+        objectProperties: ObjectPropertiesInfo?,
+        objectOwnerId: UUID?,
+        items: List<TaskInventoryItem>,
+        agentId: UUID?,
+        activeGroupId: UUID? = null,
+    ): BulkUnpackEligibility {
+        if (items.isEmpty()) {
+            return BulkUnpackEligibility(
+                eligibleItems = emptyList(),
+                skippedNotOwnerCount = 0,
+                skippedNoCopyCount = 0,
+            )
+        }
+        val eligible = ArrayList<TaskInventoryItem>(items.size)
+        var notOwnerCount = 0
+        var noCopyCount = 0
+        for (item in items) {
+            when (
+                evaluateTaskItemCopyEligibility(
+                    objectProperties = objectProperties,
+                    objectOwnerId = objectOwnerId,
+                    item = item,
+                    agentId = agentId,
+                    activeGroupId = activeGroupId,
+                )
+            ) {
+                TaskItemCopyEligibility.ELIGIBLE -> eligible += item
+                TaskItemCopyEligibility.NOT_OWNER -> notOwnerCount++
+                TaskItemCopyEligibility.NO_COPY_PERMISSION -> noCopyCount++
+            }
+        }
+        return BulkUnpackEligibility(
+            eligibleItems = eligible,
+            skippedNotOwnerCount = notOwnerCount,
+            skippedNoCopyCount = noCopyCount,
+        )
     }
 }

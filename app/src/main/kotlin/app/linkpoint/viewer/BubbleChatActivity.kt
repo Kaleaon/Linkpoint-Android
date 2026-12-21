@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -63,6 +64,7 @@ import kotlinx.coroutines.launch
 class BubbleChatActivity : ComponentActivity() {
     private val bubbleToken = Any()
     private val deepLinkState = mutableStateOf<NotificationDeepLink?>(null)
+    private val deepLinkVersionState = mutableIntStateOf(0)
     private val hostState = mutableStateOf<ViewerHost?>(null)
     private var serviceBound = false
     private var isActivityStarted = false
@@ -113,6 +115,7 @@ class BubbleChatActivity : ComponentActivity() {
         setContent {
             val host = hostState.value
             val deepLink = deepLinkState.value
+            val deepLinkVersion = deepLinkVersionState.intValue
             val appLanguageTag = if (host != null) {
                 host.appLanguageTag.collectAsState().value
             } else {
@@ -229,7 +232,8 @@ class BubbleChatActivity : ComponentActivity() {
                                 BubbleChatPanel(
                                     host = host,
                                     deepLink = deepLink,
-                                    onOpenInFullApp = { openInMainApp(deepLink) },
+                                    deepLinkVersion = deepLinkVersion,
+                                    onOpenInFullApp = ::openInMainApp,
                                     onActiveConversationChanged = { conversationKey ->
                                         activeConversationKey = conversationKey
                                         syncOpenBubbleConversation()
@@ -302,6 +306,7 @@ class BubbleChatActivity : ComponentActivity() {
         setIntent(intent)
         NotificationDeepLink.parseFromIntent(intent)?.let { parsed ->
             deepLinkState.value = parsed
+            deepLinkVersionState.intValue += 1
             activeConversationKey = BackgroundNotificationManager.conversationKeyFor(parsed)
             syncOpenBubbleConversation()
         }

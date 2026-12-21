@@ -72,6 +72,7 @@ object Caps {
         "MapLayer",
         "ServerReleaseNotes",
         "UploadBakedTexture",
+        "SendPostcard",
         "SendUserReportWithScreenshot",
         "GroupBanList",
         "GetObjectPhysicsData",
@@ -218,6 +219,7 @@ data class EventQueuePollTelemetry(
     val lastPollMs: Long? = null,
     val avgPollMs: Float? = null,
     val maxPollMs: Long? = null,
+    val idleTimeoutCount: Long = 0L,
 )
 
 /**
@@ -266,6 +268,7 @@ class EventQueue(
     private val pollTotalMsCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val idleTimeoutCounter = java.util.concurrent.atomic.AtomicLong(0L)
 
     private fun recordPollElapsed(elapsedMs: Long) {
         val clamped = elapsedMs.coerceAtLeast(0L)
@@ -278,10 +281,11 @@ class EventQueue(
         }
     }
 
-    /** Compute an immutable snapshot of EventQueue poll count and last/avg/max latency in ms. */
+    /** Compute an immutable snapshot of EventQueue poll count, idle timeouts, and last/avg/max latency in ms. */
     fun pollLatencySnapshot(): EventQueuePollTelemetry {
         val count = pollCountCounter.get()
-        if (count <= 0L) return EventQueuePollTelemetry()
+        val idleTimeouts = idleTimeoutCounter.get()
+        if (count <= 0L) return EventQueuePollTelemetry(idleTimeoutCount = idleTimeouts)
         val last = pollLastMsCounter.get().takeIf { it >= 0L }
         val max = pollMaxMsCounter.get().takeIf { it >= 0L }
         val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
@@ -290,6 +294,7 @@ class EventQueue(
             lastPollMs = last,
             avgPollMs = avg,
             maxPollMs = max,
+            idleTimeoutCount = idleTimeouts,
         )
     }
 
@@ -310,6 +315,7 @@ class EventQueue(
         onStatus: (Int) -> Unit = {},
         onEventError: (messageName: String, error: Throwable) -> Unit = { _, _ -> },
         onPollElapsed: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
+        onIdleTimeout: (elapsedMs: Long, status: Int) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = initialAck
         var failures = 0
@@ -322,14 +328,16 @@ class EventQueue(
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
                 val pollStartedAt = clock()
-                val r = http.post(
-                    url,
-                    req.toByteArray(),
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    pollTimeoutMs,
-                    maxResponseBytes = maxResponseBytes,
-                )
+                val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
+                    http.post(
+                        url,
+                        req.toByteArray(),
+                        "application/llsd+xml",
+                        mapOf("Accept" to "application/llsd+xml"),
+                        pollTimeoutMs,
+                        maxResponseBytes = maxResponseBytes,
+                    )
+                }
                 val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
                 onStatus(r.status)
                 when {
@@ -339,9 +347,10 @@ class EventQueue(
                     }
 
                     (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
-                        // Held-poll timed out with no events; keep ack and continue.
-                        recordPollElapsed(elapsedMs)
-                        onPollElapsed(elapsedMs, r.status)
+                        // Held-poll timed out with no events; keep ack and continue without
+                        // skewing poll latency averages with normal 20-30s idle waits.
+                        val _ = idleTimeoutCounter.incrementAndGet()
+                        onIdleTimeout(elapsedMs, r.status)
                         failures = 0
                         onPollSuccess()
                         continue
