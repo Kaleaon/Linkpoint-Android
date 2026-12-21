@@ -783,6 +783,74 @@ fun WorldScreen(
     )
 }
 
+/**
+ * Testable HUD and chrome host for [WorldScreen] that bypasses native Filament/GLES engine
+ * probing and mounts [WorldScreenActiveContent] directly with an injected [WorldRenderEngine]
+ * (such as `FakeWorldRenderEngine` under Robolectric).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorldScreenHudTestHost(
+    host: ViewerHost,
+    selection: Pair<WorldRenderEngine, RenderBackendStatus>,
+    isActive: Boolean = true,
+    zenMode: Boolean = false,
+    onToggleZen: () -> Unit = {},
+    onFocusChat: () -> Unit = {},
+    onOpenGraphicsSettings: () -> Unit = {},
+    onOpenMoreDestination: (String) -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
+    isSplitCockpitDocked: Boolean = false,
+    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onFirstViewportFrameReady: () -> Unit = {},
+) {
+    val ctx = LocalContext.current.applicationContext
+    val focusManager = LocalFocusManager.current
+    val hostWindowView = LocalView.current
+    val scope = rememberCoroutineScope()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val isActiveFlow = remember { MutableStateFlow(isActive) }
+    SideEffect {
+        isActiveFlow.value = isActive
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("world_screen_hud_root"),
+    ) {
+        WorldScreenActiveContent(
+            host = host,
+            selection = selection,
+            engineHolder = engineHolder,
+            composedRendererHolder = composedRendererHolder,
+            ctx = ctx,
+            focusManager = focusManager,
+            hostWindowView = hostWindowView,
+            scope = scope,
+            isActiveFlow = isActiveFlow,
+            audioSettings = audioSettings,
+            renderEngineBackend = renderEngineBackend,
+            filamentGraphicsApi = filamentGraphicsApi,
+            renderBackendStatus = renderBackendStatus,
+            isActive = isActive,
+            zenMode = zenMode,
+            onToggleZen = onToggleZen,
+            onFocusChat = onFocusChat,
+            onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenMoreDestination = onOpenMoreDestination,
+            onOpenWorldMap = onOpenWorldMap,
+            isSplitCockpitDocked = isSplitCockpitDocked,
+            onOpenDockedPane = onOpenDockedPane,
+            onFirstViewportFrameReady = onFirstViewportFrameReady,
+        )
+    }
+}
+
 private data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
