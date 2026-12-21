@@ -37,6 +37,7 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -1999,6 +2000,8 @@ internal class GlesEnvironmentPasses(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
+    private var legacySingleParticleBatch: ParticleBatchSet? = null
+
     fun drawParticlesAndBeacon(
         program: GlesProgram?,
         viewProj: FloatArray,
@@ -2018,7 +2021,17 @@ internal class GlesEnvironmentPasses(
         lighting: Lighting? = null,
         bloomStrength: Float = 0f,
     ) {
-        val singleBatch = if (sprites.isEmpty()) emptyMap() else mapOf((FaceAppearance.BLANK_ID to false) to sprites)
+        val singleBatch = if (sprites.isEmpty()) {
+            ParticleBatchSet.EMPTY
+        } else {
+            val scratch = legacySingleParticleBatch ?: ParticleBatchSet(1).also { legacySingleParticleBatch = it }
+            scratch.clear()
+            val buf = scratch.getOrCreate(FaceAppearance.BLANK_ID, emissive = false, expectedAdditionalSprites = sprites.size)
+            for (i in sprites.indices) {
+                buf.add(sprites[i])
+            }
+            scratch
+        }
         drawParticlesAndBeacon(
             program = program,
             viewProj = viewProj,
@@ -2043,7 +2056,7 @@ internal class GlesEnvironmentPasses(
     fun drawParticlesAndBeacon(
         program: GlesProgram?,
         viewProj: FloatArray,
-        particleBatches: Map<Pair<UUID, Boolean>, List<ParticleSprite>>,
+        particleBatches: ParticleBatchSet,
         beacon: WorldBeacon?,
         rx: Float,
         ry: Float,
@@ -2061,15 +2074,15 @@ internal class GlesEnvironmentPasses(
         bloomStrength: Float = 0f,
     ) {
         if (program == null) return
-        val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
+        val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
         if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
 
         // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
         if (hasParticles) {
             var needsDrain = false
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty()) continue
-                val texId = key.first
+            for (b in 0 until particleBatches.batchCount) {
+                if (particleBatches.bufferAt(b).isEmpty) continue
+                val texId = particleBatches.textureIdAt(b)
                 if (texId == FaceAppearance.NULL_ID ||
                     texId == FaceAppearance.BLANK_ID ||
                     AvatarTextureSlots.isInvisibleTexture(texId)
@@ -2090,9 +2103,9 @@ internal class GlesEnvironmentPasses(
             if (needsDrain && textures.canAcceptForegroundUpload()) {
                 textures.drainPriorityQueueAndCollectUploaded(maxItems = 4)
             }
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty()) continue
-                val texId = key.first
+            for (b in 0 until particleBatches.batchCount) {
+                if (particleBatches.bufferAt(b).isEmpty) continue
+                val texId = particleBatches.textureIdAt(b)
                 if (texId == FaceAppearance.NULL_ID ||
                     texId == FaceAppearance.BLANK_ID ||
                     AvatarTextureSlots.isInvisibleTexture(texId)

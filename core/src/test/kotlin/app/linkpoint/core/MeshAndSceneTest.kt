@@ -765,4 +765,148 @@ class MeshAndSceneTest {
         assertFalse(staticSprite.emissive)
         assertFalse(staticSprite.followVelocity)
     }
+
+    @Test fun particleSpriteBufferDecodesPackedFloatStrideAndRoundTripsFlagsWithBoundsChecks() {
+        val buf = ParticleSpriteBuffer(initialCapacity = 2)
+        assertTrue(buf.isEmpty)
+        assertEquals(13, ParticleSpriteBuffer.FLOAT_STRIDE)
+
+        // Verify all four bit-packed flag combinations round-trip cleanly and ignore upper bits.
+        for (emissive in listOf(false, true)) {
+            for (followVelocity in listOf(false, true)) {
+                val packed = ParticleSpriteBuffer.packFlags(emissive = emissive, followVelocity = followVelocity)
+                assertEquals(emissive, ParticleSpriteBuffer.isEmissiveFlag(packed))
+                assertEquals(followVelocity, ParticleSpriteBuffer.isFollowVelocityFlag(packed))
+            }
+        }
+
+        // Insert 4 sprites (forces geometric growth beyond initialCapacity = 2).
+        val combinations = listOf(
+            false to false,
+            true to false,
+            false to true,
+            true to true,
+        )
+        for ((idx, combo) in combinations.withIndex()) {
+            val base = (idx + 1).toFloat()
+            buf.add(
+                x = base * 1f,
+                y = base * 2f,
+                z = base * 3f,
+                r = base * 0.1f,
+                g = base * 0.15f,
+                b = base * 0.2f,
+                a = base * 0.25f,
+                sizeX = base * 0.5f,
+                sizeY = base * 0.75f,
+                glow = base * 0.2f,
+                emissive = combo.first,
+                followVelocity = combo.second,
+                vx = base * -1f,
+                vy = base * -2f,
+                vz = base * -3f,
+            )
+        }
+        assertEquals(4, buf.size)
+        assertTrue(buf.capacity >= 4)
+
+        for ((idx, combo) in combinations.withIndex()) {
+            val base = (idx + 1).toFloat()
+            assertEquals(base * 1f, buf.x(idx), 1e-6f)
+            assertEquals(base * 2f, buf.y(idx), 1e-6f)
+            assertEquals(base * 3f, buf.z(idx), 1e-6f)
+            assertEquals(base * 0.1f, buf.r(idx), 1e-6f)
+            assertEquals(base * 0.15f, buf.g(idx), 1e-6f)
+            assertEquals(base * 0.2f, buf.b(idx), 1e-6f)
+            assertEquals(base * 0.25f, buf.a(idx), 1e-6f)
+            assertEquals(base * 0.5f, buf.sizeX(idx), 1e-6f)
+            assertEquals(base * 0.75f, buf.sizeY(idx), 1e-6f)
+            assertEquals(base * 0.2f, buf.glow(idx), 1e-6f)
+            assertEquals(combo.first, buf.isEmissive(idx))
+            assertEquals(combo.second, buf.isFollowVelocity(idx))
+            assertEquals(base * -1f, buf.vx(idx), 1e-6f)
+            assertEquals(base * -2f, buf.vy(idx), 1e-6f)
+            assertEquals(base * -3f, buf.vz(idx), 1e-6f)
+
+            val sprite = buf.toSprite(idx)
+            assertEquals(buf.x(idx), sprite.x, 1e-6f)
+            assertEquals(buf.glow(idx), sprite.glow, 1e-6f)
+            assertEquals(combo.first, sprite.emissive)
+            assertEquals(combo.second, sprite.followVelocity)
+        }
+
+        // Bounds checks prevent out-of-range reads.
+        var threwNegative = false
+        try {
+            val _ = buf.x(-1)
+        } catch (_: IndexOutOfBoundsException) {
+            threwNegative = true
+        }
+        assertTrue("Expected IndexOutOfBoundsException for index -1", threwNegative)
+
+        var threwPastEnd = false
+        try {
+            val _ = buf.flags(4)
+        } catch (_: IndexOutOfBoundsException) {
+            threwPastEnd = true
+        }
+        assertTrue("Expected IndexOutOfBoundsException for index == size", threwPastEnd)
+
+        // clear() resets size while retaining backing capacity.
+        val prevCapacity = buf.capacity
+        buf.clear()
+        assertEquals(0, buf.size)
+        assertEquals(prevCapacity, buf.capacity)
+    }
+
+    @Test fun particleBatchSetReusesPooledBuffersAndEmitterPackSpritesTruncatesToRemaining() {
+        val texA = UUID(1L, 10L)
+        val texB = UUID(2L, 20L)
+        val batchSet = ParticleBatchSet(initialBatchCapacity = 2)
+        val bufA = batchSet.getOrCreate(texA, emissive = false, expectedAdditionalSprites = 8)
+        val bufB = batchSet.getOrCreate(texB, emissive = true, expectedAdditionalSprites = 8)
+        assertEquals(2, batchSet.batchCount)
+        assertTrue(batchSet.contains(texA, false))
+        assertTrue(batchSet.contains(texB, true))
+        assertFalse(batchSet.contains(texA, true))
+
+        val emitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE_CONE,
+                innerAngle = 0.1f,
+                outerAngle = 0.5f,
+                burstPartCount = 20,
+            ),
+            seed = 99L,
+        )
+        emitter.step(0.5f, Vec3(1f, 2f, 3f), Quat.IDENTITY)
+        assertEquals(20, emitter.count)
+
+        val written = emitter.packSprites(bufA, maxCount = 7)
+        assertEquals(7, written)
+        assertEquals(7, bufA.size)
+        assertEquals(7, batchSet.totalSprites)
+        assertTrue(batchSet.hasAnySprites())
+
+        val legacySprites = emitter.sprites()
+        assertEquals(20, legacySprites.size)
+        for (i in 0 until 7) {
+            assertEquals(legacySprites[i].x, bufA.x(i), 1e-6f)
+            assertEquals(legacySprites[i].y, bufA.y(i), 1e-6f)
+            assertEquals(legacySprites[i].z, bufA.z(i), 1e-6f)
+            assertEquals(legacySprites[i].vx, bufA.vx(i), 1e-6f)
+            assertEquals(legacySprites[i].vy, bufA.vy(i), 1e-6f)
+            assertEquals(legacySprites[i].vz, bufA.vz(i), 1e-6f)
+        }
+
+        // Clearing and re-acquiring reuses the exact same pooled ParticleSpriteBuffer instances.
+        batchSet.clear()
+        assertEquals(0, batchSet.batchCount)
+        assertEquals(0, batchSet.totalSprites)
+        assertFalse(batchSet.hasAnySprites())
+        val reusedA = batchSet.getOrCreate(texA, emissive = false)
+        val reusedB = batchSet.getOrCreate(texB, emissive = true)
+        assertTrue("Expected pooled buffer instance reuse for slot 0", reusedA === bufA)
+        assertTrue("Expected pooled buffer instance reuse for slot 1", reusedB === bufB)
+    }
 }
