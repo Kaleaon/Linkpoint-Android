@@ -1442,6 +1442,7 @@
     <string name="phototools_backend_filament_full">Filament · Parità completa</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modalità diretta</string>
     <string name="phototools_backend_gles_full">%1$s · Parità completa</string>
+    <string name="phototools_backend_thermal_limit">%1$s · Limite termico</string>
     <string name="phototools_camera_rail_clear">Cancella</string>
     <string name="phototools_camera_rail_delete">Elimina binario camera</string>
     <string name="phototools_camera_rail_duration">Durata binario</string>
@@ -1471,6 +1472,7 @@
     <string name="phototools_mode_video">Modalità video</string>
     <string name="phototools_offscreen_disabled_battery_saver">Color grading e bokeh sono in pausa con il Risparmio energetico attivo. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading e bokeh richiedono OpenGL ES 3.0+. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_offscreen_disabled_thermal">Color grading e bokeh sono in pausa mentre la protezione termica è attiva. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_status_capturing_2d">Acquisizione istantanea 2D…</string>
     <string name="phototools_status_saved_2d">%1$s salvata in Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>

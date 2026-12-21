@@ -558,6 +558,7 @@
         <item quantity="other">Nenhum item chegou em \"%1$s\" (0 de %2$d verificados). Verifique seu inventário ou tente abrir novamente.</item>
     </plurals>
     <string name="unpack_not_connected">Não conectado a uma região.</string>
+    <string name="unpack_not_owner">Você não tem permissão para desempacotar \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Verificado apenas %1$d de %2$d item em \"%3$s\" antes do tempo limite. O objeto permaneceu no mundo.</item>
         <item quantity="many">Verificados apenas %1$d de %2$d itens em \"%3$s\" antes do tempo limite. O objeto permaneceu no mundo.</item>
@@ -2629,6 +2630,7 @@
     <string name="world_phototools_quality_ssao_label">Oclusão Ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Impulsiona reflexões para fotos (exige Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Reflexões de Espaço de Tela (RSS)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa.</string>
     <string name="world_phototools_reset_cam">Redefinir câmera</string>
     <string name="world_phototools_reset_look">Reinicie o olhar</string>
     <string name="world_phototools_saturation_label">Saturação</string>
