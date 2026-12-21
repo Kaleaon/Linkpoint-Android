@@ -386,7 +386,6 @@ class RecentPeopleScreenRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class RecentPeopleLifecycleRobolectricTest {
 
