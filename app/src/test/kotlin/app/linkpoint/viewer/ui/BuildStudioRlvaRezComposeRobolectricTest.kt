@@ -34,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -44,7 +43,6 @@ import java.util.UUID
  * banner, keeps non-rez controls enabled, and suppresses success status on session race blocks.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioRlvaRezComposeRobolectricTest {
 
     @get:Rule
