@@ -2562,6 +2562,12 @@
     <string name="world_quick_prefs_property_lines">区画境界線</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">ゴールデンアワー</string>
+    <string name="world_quick_prefs_sky_preset_midday">正午</string>
+    <string name="world_quick_prefs_sky_preset_midnight">真夜中</string>
+    <string name="world_quick_prefs_sky_preset_portrait">ポートレート</string>
+    <string name="world_quick_prefs_sky_preset_region">リージョン</string>
+    <string name="world_quick_prefs_sky_preset_sunset">夕日</string>
     <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
     <string name="world_quick_prefs_thumbstick_section">指棒配置</string>
     <string name="world_radial_pie_cancel">キャンセル</string>

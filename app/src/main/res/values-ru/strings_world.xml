@@ -2799,6 +2799,12 @@
     <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_sky_lighting">Небо и освещение</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Золотой час</string>
+    <string name="world_quick_prefs_sky_preset_midday">Полдень</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Портрет</string>
+    <string name="world_quick_prefs_sky_preset_region">Регион</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Закат</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>
     <string name="world_radial_pie_cancel">ОТМЕНА</string>

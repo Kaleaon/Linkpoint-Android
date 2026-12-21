@@ -2562,6 +2562,12 @@
     <string name="world_quick_prefs_property_lines">구획 경계선</string>
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">하늘 및 조명</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">골든 아워</string>
+    <string name="world_quick_prefs_sky_preset_midday">정오</string>
+    <string name="world_quick_prefs_sky_preset_midnight">자정</string>
+    <string name="world_quick_prefs_sky_preset_portrait">인물</string>
+    <string name="world_quick_prefs_sky_preset_region">리전</string>
+    <string name="world_quick_prefs_sky_preset_sunset">일몰</string>
     <string name="world_quick_prefs_subtitle">루틴 · 상태 · 조명 · 그래픽</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick 배치</string>
     <string name="world_radial_pie_cancel">취소</string>

@@ -2720,6 +2720,12 @@
     <string name="world_quick_prefs_property_lines">Limites de propriété</string>
     <string name="world_quick_prefs_reset_0_00m">Réinitialiser 0,00m</string>
     <string name="world_quick_prefs_sky_lighting">Ciel et éclairage</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Heure dorée</string>
+    <string name="world_quick_prefs_sky_preset_midday">Midi</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Minuit</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
+    <string name="world_quick_prefs_sky_preset_region">Région</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Coucher de soleil</string>
     <string name="world_quick_prefs_subtitle">Routines · Présence · Éclairage · Graphismes</string>
     <string name="world_quick_prefs_thumbstick_section">Placement de la tige d\'appui</string>
     <string name="world_radial_pie_cancel">ANNULER</string>

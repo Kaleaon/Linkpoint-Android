@@ -2641,6 +2641,12 @@
     <string name="world_quick_prefs_property_lines">Grundstücksgrenzen</string>
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Himmel &amp; Beleuchtung</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Goldene Stunde</string>
+    <string name="world_quick_prefs_sky_preset_midday">Mittag</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Mitternacht</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Porträt</string>
+    <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Sonnenuntergang</string>
     <string name="world_quick_prefs_subtitle">Routinen · Präsenz · Beleuchtung · Grafik</string>
     <string name="world_quick_prefs_thumbstick_section">Daumenstielplatzierung</string>
     <string name="world_radial_pie_cancel">ABBRECHEN</string>
