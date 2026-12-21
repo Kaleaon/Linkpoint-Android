@@ -1043,6 +1043,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">تم إرفاق اللقطة (%1$dx%2$d) بتقرير الخطأ.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">اختر صورة أدناه أو التقط واحدة من العالم 3D أو أدوات التصوير.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">صورة مرفقة</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">منفذ العرض ثلاثي الأبعاد المباشر</string>
+    <string name="shell_bug_report_snapshot_source_viewport">لقطة منفذ العرض ثلاثي الأبعاد</string>
     <string name="shell_bug_report_snapshot_suffix"> + لقطة</string>
     <string name="shell_bug_report_status_error">خطأ</string>
     <string name="shell_bug_report_status_flagged">معلّم</string>

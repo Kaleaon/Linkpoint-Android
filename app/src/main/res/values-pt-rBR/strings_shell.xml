@@ -935,6 +935,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Captura (%1$dx%2$d) anexada ao relatório de erro.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Escolha uma imagem abaixo ou capture no Mundo 3D / Fototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Imagem anexada</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Visualização 3D ao vivo</string>
+    <string name="shell_bug_report_snapshot_source_viewport">Captura da visualização 3D</string>
     <string name="shell_bug_report_snapshot_suffix"> + captura</string>
     <string name="shell_bug_report_status_error">Erro</string>
     <string name="shell_bug_report_status_flagged">Sinalizado</string>

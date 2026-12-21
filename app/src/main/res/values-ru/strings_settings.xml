@@ -16,6 +16,7 @@
     <string name="app_functions_error_routine_not_found">Не найдена сохранённая быстрая процедура с id=\'%1$s\' name=\'%2$s\'. Доступные процедуры: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner не инициализирован.</string>
     <string name="app_functions_error_runtime_unavailable">Среда выполнения Linkpoint MCP недоступна.</string>
+    <string name="app_functions_error_tool_disabled">Доступ запрещён: инструмент «%1$s» отключён пользователем (Выкл.).</string>
     <string name="app_functions_error_unexpected">Непредвиденная ошибка при выполнении AppFunction.</string>
     <string name="app_functions_error_unknown_function">Неизвестная или запрещённая AppFunction: «%1$s».</string>
     <string name="automation_routine_copy_name">%1$s (копия)</string>
