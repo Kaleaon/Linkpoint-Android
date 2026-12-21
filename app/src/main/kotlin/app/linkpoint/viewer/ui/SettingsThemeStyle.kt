@@ -79,12 +79,12 @@ enum class SettingsSectionRole {
  * and all 4 [PaletteFamily] preset groups using only Material 3 [ColorScheme] and [LinkpointColors] tokens.
  */
 object SettingsThemeStyle {
-    fun presetGroupTagline(family: PaletteFamily): String = when (family) {
-        PaletteFamily.ALL -> "All curated colour packs across every preset group"
-        PaletteFamily.TERMINAL_NEON -> "High-contrast telemetry, phosphor & neon dark themes"
-        PaletteFamily.CONSOLE_AMBER -> "LCARS, warm amber, crimson & tactical command palettes"
-        PaletteFamily.METAL_JEWEL -> "Deep jewel tones paired with gold, silver, bronze & platinum"
-        PaletteFamily.DAYLIGHT -> "High-legibility paper, aero, civic & glacial light themes"
+    fun presetGroupTaglineRes(family: PaletteFamily): Int = when (family) {
+        PaletteFamily.ALL -> R.string.settings_settings_theme_style_tagline_all
+        PaletteFamily.TERMINAL_NEON -> R.string.settings_settings_theme_style_tagline_terminal_neon
+        PaletteFamily.CONSOLE_AMBER -> R.string.settings_settings_theme_style_tagline_console_amber
+        PaletteFamily.METAL_JEWEL -> R.string.settings_settings_theme_style_tagline_metal_jewel
+        PaletteFamily.DAYLIGHT -> R.string.settings_settings_theme_style_tagline_daylight
     }
 
     fun formatTitle(
@@ -272,7 +272,13 @@ fun SettingsHeroBanner(
                         accent = SettingsThemeStyle.presetGroupAccent(group, cs, lp),
                     )
                     SettingsAccentBadge(text = layout.name, accent = cs.secondary)
-                    SettingsAccentBadge(text = "Graphics: $activeGraphicsLabel", accent = lp.ok)
+                    SettingsAccentBadge(
+                        text = stringResource(
+                            R.string.settings_settings_theme_style_graphics_badge,
+                            activeGraphicsLabel,
+                        ),
+                        accent = lp.ok,
+                    )
                 }
             }
         }
@@ -397,7 +403,7 @@ fun PresetGroupHeaderStrip(
                 }
             }
             Text(
-                text = SettingsThemeStyle.presetGroupTagline(family),
+                text = stringResource(SettingsThemeStyle.presetGroupTaglineRes(family)),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 2,
@@ -423,7 +429,10 @@ fun PresetGroupHeaderStrip(
             }
         }
         Spacer(Modifier.width(4.dp))
-        SettingsAccentBadge(text = "$count presets", accent = groupAccent)
+        SettingsAccentBadge(
+            text = stringResource(R.string.settings_settings_theme_style_preset_count_badge, count),
+            accent = groupAccent,
+        )
         if (expanded != null) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,

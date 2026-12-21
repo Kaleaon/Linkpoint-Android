@@ -816,8 +816,15 @@ fun WorldActionSheet(
                 if (targetId != null) {
                     val arcLabel =
                         avatarComplexity?.let {
-                            "ARC ${it.score} · ${it.attachmentCount} attachments" +
-                                if (it.isJellyDoll) " (JellyDoll)" else ""
+                            stringResource(
+                                if (it.isJellyDoll) {
+                                    R.string.world_action_arc_label_jellydoll
+                                } else {
+                                    R.string.world_action_arc_label
+                                },
+                                it.score,
+                                it.attachmentCount,
+                            )
                         } ?: stringResource(R.string.world_action_section_render_override)
                     WorldActionAccordionSection(
                         title = arcLabel,
@@ -832,15 +839,15 @@ fun WorldActionSheet(
                             modifier = Modifier.selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            for ((ov, lbl) in listOf(
-                                AvatarRenderOverride.AUTO to "Auto",
-                                AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
-                                AvatarRenderOverride.ALWAYS_JELLYDOLL to "JellyDoll",
+                            for ((ov, lblRes) in listOf(
+                                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
+                                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
+                                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
                             )) {
                                 ThemedChip(
                                     selected = curOverride == ov,
                                     onClick = { host.setAvatarOverride(targetId, ov) },
-                                    label = { Text(lbl) },
+                                    label = { Text(stringResource(lblRes)) },
                                     modifier = Modifier.testTag("avatar_override_${ov.name.lowercase()}"),
                                 )
                             }
@@ -1441,7 +1448,7 @@ fun WorldActionSheet(
                 val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
                     displayName
                 } else {
-                    resolveObjectDisplayName(buyHit.obj, buyProps, knownNames)
+                    resolveObjectDisplayName(buyHit.obj, buyProps, knownNames, fallbackLabel = unnamedObjectLabel)
                 }
                 ObjectBuySheet(
                     host = host,
@@ -1972,6 +1979,7 @@ fun ObjectDetailsDialog(
     }
 
     val dialogContext = LocalContext.current
+    val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
     val displayName = resolveObjectDisplayName(
         obj,
         props,
@@ -2215,7 +2223,7 @@ fun ObjectDetailsDialog(
         val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
             displayName
         } else {
-            resolveObjectDisplayName(buyHit.obj, buyProps, knownNames)
+            resolveObjectDisplayName(buyHit.obj, buyProps, knownNames, fallbackLabel = unnamedObjectLabel)
         }
         ObjectBuySheet(
             host = host,

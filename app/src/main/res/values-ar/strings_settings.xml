@@ -2012,7 +2012,14 @@
     <string name="settings_sell_land_title">بيع الأرض</string>
     <string name="settings_sell_land_update_sale">تحديث البيع</string>
     <string name="settings_sell_land_uuid_invalid">أدخل معرّف UUID صالحاً للمقيم.</string>
+    <string name="settings_settings_theme_style_graphics_badge">الرسوميات: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">%1$d إعدادًا مسبقًا</string>
+    <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
+    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية وهوائية ومدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>

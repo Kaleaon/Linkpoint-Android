@@ -1883,7 +1883,14 @@
     <string name="settings_sell_land_title">Vender terreno</string>
     <string name="settings_sell_land_update_sale">Atualizar venda</string>
     <string name="settings_sell_land_uuid_invalid">Informe um UUID de residente válido.</string>
+    <string name="settings_settings_theme_style_graphics_badge">Gráficos: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">%1$d predefinições</string>
+    <string name="settings_settings_theme_style_tagline_all">Todos os pacotes de cores selecionados de cada grupo de predefinições</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">Paletas LCARS, âmbar quente, carmesim e comando tático</string>
+    <string name="settings_settings_theme_style_tagline_daylight">Temas claros muito legíveis: papel, aero, cívico e glacial</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>

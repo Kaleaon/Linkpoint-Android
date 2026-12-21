@@ -614,6 +614,8 @@
     <string name="world_a11y_target_label">%1$s，%2$s，%3$s</string>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
+    <string name="world_action_arc_label">ARC %1$d · %2$d 个附件</string>
+    <string name="world_action_arc_label_jellydoll">ARC %1$d · %2$d 个附件 (JellyDoll)</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_build_chip">建造</string>
@@ -626,6 +628,9 @@
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_render_override_always_render">始终渲染</string>
+    <string name="world_action_render_override_auto">自动</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">已屏蔽该居民</string>
     <string name="world_action_resident_unblocked">已取消屏蔽该居民</string>
     <string name="world_action_scan_sign">扫描标牌</string>

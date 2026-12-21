@@ -1840,7 +1840,14 @@
     <string name="settings_sell_land_title">Land verkaufen</string>
     <string name="settings_sell_land_update_sale">Verkauf aktualisieren</string>
     <string name="settings_sell_land_uuid_invalid">Gib eine gültige Bewohner-UUID ein.</string>
+    <string name="settings_settings_theme_style_graphics_badge">Grafik: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint ist ein Open-Source-Drittanbieter-Viewer. Es wird nicht von Linden Lab hergestellt, mit Linden Lab verbunden oder von Linden Lab unterstützt. Second Life ist eine Marke von Linden Lab.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">%1$d Presets</string>
+    <string name="settings_settings_theme_style_tagline_all">Alle kuratierten Farbpakete aus allen Preset-Gruppen</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warmes Bernstein, Purpur und taktische Kommandopaletten</string>
+    <string name="settings_settings_theme_style_tagline_daylight">Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
