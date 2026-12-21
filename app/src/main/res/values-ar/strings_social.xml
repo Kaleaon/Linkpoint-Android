@@ -798,6 +798,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
+    <string name="social_contacts_delete_cd">حذف جهة الاتصال %1$s</string>
     <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
@@ -1252,6 +1253,7 @@
     <string name="social_presence_status_chip_action">حالة الحضور %1$s. اضغط للتغيير.</string>
     <string name="social_presence_status_chip_action_auto_response">حالة الحضور %1$s، الرد التلقائي نشط. انقر للتغيير.</string>
     <string name="social_presence_status_section">حالة الحضور</string>
+    <string name="social_profile_action_im">رسالة فورية</string>
     <string name="social_profile_add_pick_here">إضافة مكان مميز في الموقع الحالي</string>
     <string name="social_profile_born_on">تاريخ التسجيل: %1$s</string>
     <string name="social_profile_card_groups">المجموعات</string>

@@ -527,6 +527,7 @@ fi
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys

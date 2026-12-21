@@ -3411,11 +3411,19 @@ class AppearanceBakingPipelineTest {
         },
     ).bytes
 
-    private fun llWearableBytes(name: String, type: WearableType, textures: Map<Int, UUID>): ByteArray = buildString {
+    private fun llWearableBytes(
+        name: String,
+        type: WearableType,
+        textures: Map<Int, UUID>,
+        parameters: Map<Int, Float> = emptyMap(),
+    ): ByteArray = buildString {
         append("LLWearable version 22\n")
         append(name).append('\n')
         append("type ").append(type.code).append('\n')
-        append("parameters 0\n")
+        append("parameters ").append(parameters.size).append('\n')
+        for ((paramId, value) in parameters) {
+            append(paramId).append(' ').append(value).append('\n')
+        }
         append("textures ").append(textures.size).append('\n')
         for ((slot, id) in textures) {
             append(slot).append(' ').append(id).append('\n')
@@ -5302,6 +5310,414 @@ class AppearanceBakingPipelineTest {
                     it is app.linkpoint.core.model.AppearanceSyncState.Failed
                 }
                 assertTrue("UDP fallback must not run when secureSessionId is NULL_UUID", sim.assetUploadRequests.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakeProjectsWornShapeAndClothingVisualParamsBeforeHashingAndAgentSetAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val innerShirtItemId = UUID.randomUUID()
+        val innerShirtAssetId = UUID.randomUUID()
+        val outerShirtItemId = UUID.randomUUID()
+        val outerShirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val uploadedUpperBakeId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val heightSlider = VisualParams.slidersFor(WearableType.SHAPE).first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSlider = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+        val tallHeightRaw = VisualParams.normalizedToWearableFloat(heightSlider, 0.95f)
+        val innerShirtRaw = VisualParams.normalizedToWearableFloat(shirtSlider, 0.15f)
+        val outerShirtRaw = VisualParams.normalizedToWearableFloat(shirtSlider, 0.85f)
+
+        val shapeBytes = llWearableBytes(
+            name = "Tall Shape",
+            type = WearableType.SHAPE,
+            textures = emptyMap(),
+            parameters = mapOf(heightSlider.wearableParamId to tallHeightRaw),
+        )
+        val innerShirtBytes = llWearableBytes(
+            name = "Inner Shirt",
+            type = WearableType.SHIRT,
+            textures = emptyMap(),
+            parameters = mapOf(shirtSlider.wearableParamId to innerShirtRaw),
+        )
+        val outerShirtBytes = llWearableBytes(
+            name = "Outer Shirt",
+            type = WearableType.SHIRT,
+            textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
+            parameters = mapOf(shirtSlider.wearableParamId to outerShirtRaw),
+        )
+        val shirtJ2k = solidRgbaJ2k(30, 140, 210, 255)
+
+        val shapeFetchCount = AtomicInteger(0)
+        val innerShirtFetchCount = AtomicInteger(0)
+        val outerShirtFetchCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$shapeAssetId") -> {
+                    val _ = shapeFetchCount.incrementAndGet()
+                    HttpResponse(200, shapeBytes)
+                }
+
+                url.contains("clothing_id=$innerShirtAssetId") -> {
+                    val _ = innerShirtFetchCount.incrementAndGet()
+                    HttpResponse(200, innerShirtBytes)
+                }
+
+                url.contains("clothing_id=$outerShirtAssetId") -> {
+                    val _ = outerShirtFetchCount.incrementAndGet()
+                    HttpResponse(200, outerShirtBytes)
+                }
+
+                url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+                uploaderUrl -> HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to uploadedUpperBakeId)).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+
+                val shapeItem = InventoryItem(shapeItemId, rootId, "Tall Shape", 13, 18, "", shapeAssetId, flags = WearableType.SHAPE.code)
+                val innerShirtItem = InventoryItem(innerShirtItemId, rootId, "Inner Shirt", 5, 18, "", innerShirtAssetId, flags = WearableType.SHIRT.code)
+                val outerShirtItem = InventoryItem(outerShirtItemId, rootId, "Outer Shirt", 5, 18, "", outerShirtAssetId, flags = WearableType.SHIRT.code)
+                setInventoryItems(session, mapOf(rootId to listOf(shapeItem, innerShirtItem, outerShirtItem), cofId to emptyList()))
+
+                assertTrue(session.wearItem(shapeItem))
+                assertTrue(session.wearItem(innerShirtItem, replace = false))
+                assertTrue(session.wearItem(outerShirtItem, replace = false))
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "legacy bake with shape and stacked shirts") {
+                    sim.appearancePackets.any { pkt ->
+                        TextureEntry.parse(pkt.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == uploadedUpperBakeId
+                    }
+                }
+
+                val expectedParams = LLWearable.parse(outerShirtBytes).applyToVisualParams(
+                    LLWearable.parse(innerShirtBytes).applyToVisualParams(
+                        LLWearable.parse(shapeBytes).applyToVisualParams(VisualParams.defaultParams()),
+                    ),
+                )
+                val expectedSize = VisualParams.computeAvatarSize(expectedParams)
+                val expectedHashes = LegacyBakeHasher.computeAllHashes(session.wornWearables.value, expectedParams).toMap()
+
+                val appearancePkt = sim.appearancePackets.last { pkt ->
+                    TextureEntry.parse(pkt.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == uploadedUpperBakeId
+                }
+                assertArrayEquals(
+                    "AgentSetAppearance visualParams must reflect worn shape and outermost clothing wearable",
+                    expectedParams,
+                    appearancePkt.visualParams,
+                )
+                assertEquals(expectedSize.x, appearancePkt.size.x, 1e-4f)
+                assertEquals(expectedSize.y, appearancePkt.size.y, 1e-4f)
+                assertEquals(expectedSize.z, appearancePkt.size.z, 1e-4f)
+
+                val upperCachedQueryHash = sim.cachedTextureQueries.last().second.toMap()[BakedTextureLayer.UPPER.bakeIndex]
+                assertEquals(
+                    "AgentCachedTexture hash must be computed from projected wearable params",
+                    expectedHashes[BakedTextureLayer.UPPER.bakeIndex],
+                    upperCachedQueryHash,
+                )
+                assertEquals(
+                    "AgentSetAppearance WearableData hash must match projected wearable params",
+                    expectedHashes[BakedTextureLayer.UPPER.bakeIndex],
+                    appearancePkt.wearableData.toMap()[BakedTextureLayer.UPPER.bakeIndex],
+                )
+                assertArrayEquals(
+                    "SceneStore persistedVisualParams must be committed from projected wearables",
+                    expectedParams,
+                    session.scene.avatarAppearance(sim.agent)?.persistedVisualParams,
+                )
+                assertEquals("Outer shirt wearable must be fetched once and reused in Stage 1-3", 1, outerShirtFetchCount.get())
+                assertTrue("Shape wearable must be fetched at least once", shapeFetchCount.get() >= 1)
+                assertTrue("Inner shirt wearable must be fetched at least once", innerShirtFetchCount.get() >= 1)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakeBeforeAvatarAppearanceFailsSafelyWhenWornShapeFetchFails() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(503, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        BakingFakeSim(
+            onTransferRequest = { sim, transferId, _, _ ->
+                // Reply with transfer status = error (-1) so UDP fallback fails promptly instead of timing out.
+                val body = WireWriter()
+                    .uuid(transferId)
+                    .s32(2) // channel: asset
+                    .s32(0) // source: file
+                    .s32(-1) // status: error
+                    .s32(0) // size
+                    .bin2(ByteArray(0))
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.TransferInfo, body, true))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
+                val beforeAppearanceCount = sim.appearancePackets.size
+                val beforeCacheQueryCount = sim.cachedTextureQueries.size
+
+                // Deliver AgentWearablesUpdate with a worn SHAPE before any AvatarAppearance populates persistedVisualParams.
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(shapeItemId)
+                            .uuid(shapeAssetId)
+                            .u8(WearableType.SHAPE.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+
+                val failedState = session.appearanceSyncState.awaitState(
+                    timeoutMs = 5_000,
+                    what = "retryable Failed state when worn SHAPE fetch fails without persistedVisualParams",
+                ) { it is app.linkpoint.core.model.AppearanceSyncState.Failed }
+                assertTrue(
+                    "Shape fetch failure must be retryable, got $failedState",
+                    failedState is app.linkpoint.core.model.AppearanceSyncState.Failed && failedState.retryable,
+                )
+                assertEquals(
+                    "Must NOT transmit AgentSetAppearance with default Ruth params when SHAPE fetch fails",
+                    beforeAppearanceCount,
+                    sim.appearancePackets.size,
+                )
+                assertEquals(
+                    "Must NOT send AgentCachedTexture when SHAPE fetch fails before hashing",
+                    beforeCacheQueryCount,
+                    sim.cachedTextureQueries.size,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyRebakeUpdatesPersistedVisualParamsFromWornWearablesWhileKeepingDirtyPreviewIsolated() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+
+        val heightSlider = VisualParams.slidersFor(WearableType.SHAPE).first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val wornShapeHeightRaw = VisualParams.normalizedToWearableFloat(heightSlider, 0.80f)
+        val shapeBytes = llWearableBytes(
+            name = "Worn Shape",
+            type = WearableType.SHAPE,
+            textures = emptyMap(),
+            parameters = mapOf(heightSlider.wearableParamId to wornShapeHeightRaw),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$shapeAssetId") -> HttpResponse(200, shapeBytes)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = UUID.randomUUID(), hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
+
+                // Seed older authoritative persistedVisualParams and an unsaved dirty preview draft.
+                val olderPersisted = VisualParams.defaultParams().also {
+                    it[VisualParams.IDX_HEIGHT] = 75.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = olderPersisted,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
+                )
+                val dirtyPreview = olderPersisted.copyOf().also {
+                    it[VisualParams.IDX_HEIGHT] = 25.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = dirtyPreview,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = false,
+                )
+                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE))
+
+                val beforePackets = sim.appearancePackets.size
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(shapeItemId)
+                            .uuid(shapeAssetId)
+                            .u8(WearableType.SHAPE.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+
+                val expectedHeightByte = LLWearable.parse(shapeBytes)
+                    .applyToVisualParams(olderPersisted)[VisualParams.IDX_HEIGHT].toInt() and 0xFF
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "legacy bake after AgentWearablesUpdate with dirty preview") {
+                    sim.appearancePackets.size > beforePackets &&
+                        sim.appearancePackets.last().wearableData.isNotEmpty()
+                }
+
+                val sentPacket = sim.appearancePackets.last()
+                assertEquals(
+                    "AgentSetAppearance must transmit worn SHAPE height, not dirty preview",
+                    expectedHeightByte,
+                    sentPacket.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
+                )
+                val sceneState = session.scene.avatarAppearance(sim.agent)!!
+                assertEquals(
+                    "persistedVisualParams must be updated from worn SHAPE",
+                    expectedHeightByte,
+                    sceneState.persistedVisualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Dirty preview visualParams must remain untouched during rebake",
+                    25,
+                    sceneState.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
+                )
             } finally {
                 session.logout()
                 scope.cancel()

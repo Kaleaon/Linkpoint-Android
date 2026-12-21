@@ -325,4 +325,89 @@ class OutfitLinkPlannerTest {
         assertEquals("Victory cheer", plan.desiredLinksByTarget[unlinkedActiveGestureId]?.description)
         assertEquals(0, plan.skippedBrokenLinkCount)
     }
+
+    @Test
+    fun planKeepsLoadedCofWornWearableAndActiveGestureTargetsEvenIfInConfirmedMissingSet() {
+        val gesturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000005")
+        val loadedCofShirtId = UUID.randomUUID()
+        val loadedWornPantsId = UUID.randomUUID()
+        val loadedActiveGestureId = UUID.randomUUID()
+        val unloadedMissingCofId = UUID.randomUUID()
+        val unloadedMissingWornId = UUID.randomUUID()
+        val unloadedMissingGestureId = UUID.randomUUID()
+
+        val loadedShirt = testItem(
+            id = loadedCofShirtId,
+            parentId = clothingId,
+            name = "Loaded Shirt",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+        )
+        val loadedPants = testItem(
+            id = loadedWornPantsId,
+            parentId = clothingId,
+            name = "Loaded Pants",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.PANTS.code,
+        )
+        val loadedGesture = testItem(
+            id = loadedActiveGestureId,
+            parentId = gesturesFolderId,
+            name = "Loaded Wave",
+            assetType = 21,
+            invType = 20,
+            assetId = UUID.randomUUID(),
+        )
+        val cofItems = listOf(
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Loaded Shirt", assetType = 24, invType = 18, assetId = loadedCofShirtId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Unloaded Missing", assetType = 24, invType = 18, assetId = unloadedMissingCofId),
+        )
+        val inventory = InventoryState(
+            rootId = rootId,
+            folders = baseFolders() + (gesturesFolderId to InventoryFolder(gesturesFolderId, rootId, "Gestures", 21, 1)),
+            items = mapOf(
+                clothingId to listOf(loadedShirt, loadedPants),
+                gesturesFolderId to listOf(loadedGesture),
+                cofId to cofItems,
+            ),
+        )
+        val wornWearables = mapOf(
+            WearableType.PANTS to listOf(
+                WornWearable(wearableType = WearableType.PANTS, itemId = loadedWornPantsId, assetId = UUID.randomUUID(), name = "Loaded Pants"),
+                WornWearable(wearableType = WearableType.PANTS, itemId = unloadedMissingWornId, assetId = UUID.randomUUID(), name = "Missing Pants"),
+            ),
+        )
+        val activeGestures = listOf(
+            ActiveGesture(itemId = loadedActiveGestureId, assetId = loadedGesture.assetId!!, name = "Loaded Wave"),
+            ActiveGesture(itemId = unloadedMissingGestureId, assetId = UUID.randomUUID(), name = "Missing Gesture"),
+        )
+        val staleConfirmedMissing = setOf(
+            loadedCofShirtId,
+            loadedWornPantsId,
+            loadedActiveGestureId,
+            unloadedMissingCofId,
+            unloadedMissingWornId,
+            unloadedMissingGestureId,
+        )
+
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = wornWearables,
+            confirmedMissingItemIds = staleConfirmedMissing,
+            activeGestures = activeGestures,
+            resolveWearableSlot = { item, state ->
+                val resolved = state.resolveItem(item)
+                WearableType.fromCode(resolved.flags and 0xFF)
+            },
+        )
+
+        assertEquals(
+            listOf(loadedCofShirtId, loadedWornPantsId, loadedActiveGestureId),
+            plan.desiredLinksByTarget.keys.toList(),
+        )
+        assertEquals(1, plan.skippedBrokenLinkCount)
+    }
 }

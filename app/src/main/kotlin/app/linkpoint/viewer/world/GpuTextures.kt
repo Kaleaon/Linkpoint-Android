@@ -332,6 +332,12 @@ class GpuTextures(
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
 
+    /** Cumulative count of GPU textures evicted, trimmed, or flushed from VRAM. */
+    val gpuTextureEvictions: Long get() = coordinator.gpuTextureEvictions
+
+    /** Cumulative GPU bytes reclaimed by texture evictions, trims, and flushes. */
+    val gpuTextureEvictedBytes: Long get() = coordinator.gpuTextureEvictedBytes
+
     internal val localUploadStagingPoolPooledBytes: Long
         get() = if (sharedPool == null) uploadStagingPool.pooledBytes else 0L
 

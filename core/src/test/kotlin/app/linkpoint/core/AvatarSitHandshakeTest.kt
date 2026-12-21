@@ -890,6 +890,18 @@ class AvatarSitHandshakeTest {
         rig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
         assertEquals(-0.32f, rig.pitch, 1e-4f)
+
+        // Standing up via clearSitCamera() must exit sit-forced MOUSELOOK and restore ORBIT look direction and distance.
+        rig.distance = 2.0f
+        rig.clearSitCamera()
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+        assertTrue("Expected orbit distance >= 4.5f after standing up from forced mouselook", rig.distance >= 4.5f)
+        val restoredOrbitPose = rig.resolveMono(avatarPos)
+        assertTrue(
+            "Standing up from forced mouselook must restore downward ORBIT look direction",
+            (restoredOrbitPose.center - restoredOrbitPose.eye).z < 0f,
+        )
     }
 
     @Test

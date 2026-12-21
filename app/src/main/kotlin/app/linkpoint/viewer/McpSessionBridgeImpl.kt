@@ -325,6 +325,9 @@ class McpSessionBridgeImpl(
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return McpExecutionResult(isError = true, text = "Not connected to a region.")
                 }
+                if (!session.rlva.canRez()) {
+                    return McpExecutionResult(isError = true, text = "Rezzing objects is blocked by active RLVa @rez restriction.")
+                }
                 val shape = arguments.argLower("shape")
                 val preset = when (shape) {
                     "box", "cube" -> PrimPreset.BOX
@@ -334,7 +337,9 @@ class McpSessionBridgeImpl(
                     "torus" -> PrimPreset.TORUS
                     else -> return McpExecutionResult(isError = true, text = "Unsupported shape '$shape'. Use box, sphere, cylinder, prism, or torus.")
                 }
-                session.rezPrim(preset)
+                if (!session.rezPrim(preset)) {
+                    return McpExecutionResult(isError = true, text = "Rezzing objects is blocked by active RLVa @rez restriction.")
+                }
                 McpExecutionResult(text = "Rezzed ${preset.label} 2m ahead of avatar.")
             }
 
@@ -2541,6 +2546,7 @@ class McpSessionBridgeImpl(
         val list = s.rlvaRestrictions.value
         return buildJsonObject {
             put("enabled", s.rlva.enabled)
+            put("canRez", s.rlva.canRez())
             put("canSendLocalChat", s.rlva.canSendChat(0))
             put("canFly", s.rlva.canFly())
             put("canShowMinimap", s.rlva.canShowMinimap())

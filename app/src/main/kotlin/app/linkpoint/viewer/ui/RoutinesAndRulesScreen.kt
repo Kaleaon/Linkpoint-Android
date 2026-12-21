@@ -60,6 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
@@ -85,6 +88,7 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -344,6 +348,20 @@ fun RoutinesAndRulesContent(
     var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
     var nfcStatusIsError by remember { mutableStateOf(false) }
     var shortcutNotice by remember { mutableStateOf<String?>(null) }
+    val launchRoutineNfcWrite: (QuickRoutine) -> Unit = { routine ->
+        val adapter = runCatching { NfcAdapter.getDefaultAdapter(screenContext) }.getOrNull()
+        val nfcDisabled = adapter != null && runCatching { !adapter.isEnabled }.getOrDefault(true)
+        shortcutNotice = null
+        if (nfcDisabled) {
+            nfcStatusIsError = true
+            nfcStatusMessage = screenContext.getString(R.string.qr_nfc_error_disabled)
+            nfcWriteTargetRoutine = null
+        } else {
+            nfcStatusIsError = false
+            nfcStatusMessage = null
+            nfcWriteTargetRoutine = routine
+        }
+    }
 
     val routinesTabLabel = stringResource(R.string.automation_tab_routines)
     val autoRulesTabLabel = stringResource(R.string.automation_tab_auto_rules)
@@ -566,16 +584,7 @@ fun RoutinesAndRulesContent(
                                 canMoveDown = idx < customRoutines.lastIndex,
                                 nfcAvailable = nfcAvailable,
                                 onRun = { onRunRoutine(routine) },
-                                onWriteNfcTag = if (nfcAvailable) {
-                                    {
-                                        shortcutNotice = null
-                                        nfcStatusMessage = null
-                                        nfcStatusIsError = false
-                                        nfcWriteTargetRoutine = routine
-                                    }
-                                } else {
-                                    null
-                                },
+                                onWriteNfcTag = if (nfcAvailable) ({ launchRoutineNfcWrite(routine) }) else null,
                                 onPinShortcut = {
                                     val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(screenContext, routine)
                                     val displayName = LocalizedQuickRoutines.localizedName(screenContext, routine)
@@ -609,16 +618,7 @@ fun RoutinesAndRulesContent(
                             canMoveDown = false,
                             nfcAvailable = nfcAvailable,
                             onRun = { onRunRoutine(routine) },
-                            onWriteNfcTag = if (nfcAvailable) {
-                                {
-                                    shortcutNotice = null
-                                    nfcStatusMessage = null
-                                    nfcStatusIsError = false
-                                    nfcWriteTargetRoutine = routine
-                                }
-                            } else {
-                                null
-                            },
+                            onWriteNfcTag = if (nfcAvailable) ({ launchRoutineNfcWrite(routine) }) else null,
                             onPinShortcut = {
                                 val pinned = LauncherShortcutPublisher.requestPinRoutineShortcut(context, routine)
                                 val displayName = LocalizedQuickRoutines.localizedName(context, routine)
@@ -1524,7 +1524,10 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = {
+                                    val status = routinePresenceStatusOrNull(opt)
+                                    Text(status?.localizedShortLabel() ?: stringResource(routinePresenceLabelRes(opt)))
+                                },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1539,7 +1542,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineCameraPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1554,7 +1557,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineWeatherPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1569,7 +1572,7 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam == opt,
                                 onClick = { presetParam = opt },
-                                label = { Text(opt.replaceFirstChar { it.uppercase() }) },
+                                label = { Text(stringResource(routineGraphicsPresetLabelRes(opt))) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1884,20 +1887,7 @@ private fun RoutineEepPresetSelector(
             ThemedChip(
                 selected = selectedPreset.equals(opt, ignoreCase = true),
                 onClick = { onSelectPreset(opt) },
-                label = {
-                    Text(
-                        stringResource(
-                            when (opt) {
-                                "Region" -> R.string.world_quick_prefs_sky_preset_region
-                                "Sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
-                                "Midday" -> R.string.world_quick_prefs_sky_preset_midday
-                                "Sunset" -> R.string.world_quick_prefs_sky_preset_sunset
-                                "Midnight" -> R.string.world_quick_prefs_sky_preset_midnight
-                                else -> R.string.world_quick_prefs_sky_preset_region
-                            },
-                        ),
-                    )
-                },
+                label = { Text(stringResource(skyPresetLabelRes(opt))) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             )
         }
@@ -2405,13 +2395,28 @@ private fun RoutineNfcWriteDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
+    var nfcEnabled by remember(context) {
+        val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+        val enabled = adapter == null || runCatching { adapter.isEnabled }.getOrDefault(false)
+        mutableStateOf(enabled)
+    }
 
-    DisposableEffect(routine.id, targetUri, context) {
+    DisposableEffect(routine.id, targetUri, context, lifecycleOwner) {
         val activity = context.findActivityForRoutineNfc()
         val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
-        if (activity != null && adapter != null && targetUri.isNotEmpty()) {
-            val _ = runCatching {
+        if (activity == null || adapter == null || targetUri.isEmpty()) {
+            return@DisposableEffect onDispose {}
+        }
+
+        var readerModeEnabled = false
+
+        fun isAdapterEnabled(): Boolean = runCatching { adapter.isEnabled }.getOrDefault(false)
+
+        fun enableReaderMode() {
+            if (readerModeEnabled || !isAdapterEnabled()) return
+            val enabled = runCatching {
                 adapter.enableReaderMode(
                     activity,
                     { tag ->
@@ -2458,12 +2463,42 @@ private fun RoutineNfcWriteDialog(
                     NfcPairingHelper.READER_MODE_FLAGS,
                     null,
                 )
+            }.isSuccess
+            if (enabled) {
+                readerModeEnabled = true
             }
         }
-        onDispose {
-            if (activity != null && adapter != null) {
-                val _ = runCatching { adapter.disableReaderMode(activity) }
+
+        fun disableReaderMode() {
+            if (!readerModeEnabled) return
+            readerModeEnabled = false
+            val _ = runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        fun refreshAndSyncReaderMode(lifecycle: Lifecycle) {
+            val currentlyEnabled = isAdapterEnabled()
+            nfcEnabled = currentlyEnabled
+            if (currentlyEnabled && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                enableReaderMode()
+            } else {
+                disableReaderMode()
             }
+        }
+
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> refreshAndSyncReaderMode(lifecycle)
+                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        refreshAndSyncReaderMode(lifecycle)
+
+        onDispose {
+            lifecycle.removeObserver(observer)
+            disableReaderMode()
         }
     }
 
@@ -2480,9 +2515,15 @@ private fun RoutineNfcWriteDialog(
                     ),
                 )
                 Text(
-                    text = stringResource(R.string.qr_nfc_waiting_body),
+                    text = stringResource(
+                        if (nfcEnabled) {
+                            R.string.qr_nfc_waiting_body
+                        } else {
+                            R.string.qr_nfc_error_disabled
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.primary,
+                    color = if (nfcEnabled) cs.primary else cs.error,
                 )
                 statusMessage?.let { status ->
                     Text(

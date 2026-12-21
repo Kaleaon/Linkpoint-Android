@@ -180,15 +180,10 @@ object CatalogScreenRegistry {
             id = "notices",
             displayName = "Notices",
             tier = "secondary",
-            composableName = "NotificationCenterDrawer",
-            primaryRootTag = "notification_center_drawer",
+            composableName = "NoticesScreen",
+            primaryRootTag = "notices_screen",
             splitDestination = NavDestination.MORE,
-            content = { host ->
-                NotificationCenterDrawer(
-                    host = host,
-                    onDismiss = {},
-                )
-            },
+            content = { host -> NoticesScreen(host = host) },
         ),
         CatalogScreenEntry(
             id = "teleport",

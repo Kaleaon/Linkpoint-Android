@@ -42,6 +42,7 @@ import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
@@ -591,22 +592,26 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("128.4", substring = true)
             .assertTextContains("24.6", substring = true)
             .assertTextContains("1.5%", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_eq_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("48", substring = true)
             .assertTextContains("140", substring = true)
             .assertTextContains("420", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("44.8", substring = true)
             .assertTextContains("0.99", substring = true)
             .assertTextContains("18", substring = true)
             .assertTextContains("320", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("22.1", substring = true)
             .assertTextContains("1.3", substring = true)
@@ -651,8 +656,115 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_evictions_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlaySurfacesThermalGovernorSimTimesSculptAndVramEvictions() {
+        val thermal = ThermalGovernorTelemetry(
+            budgetTier = "REDUCED",
+            emaFrameTimeMs = 19.4f,
+            targetFrameTimeMs = 16.7f,
+            thermalPressure = "MODERATE",
+            thermalHeadroom = 0.72f,
+            thermalHeadroomTier = "WARM",
+            effectiveBatterySaver = true,
+            androidGameMode = "BATTERY",
+            preferPowerEfficiency = true,
+            gpuOverloaded = false,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 52,
+                        targetFps = 60,
+                        frameTimeMs = 19.2f,
+                        gpuTextureEvictions = 17L,
+                        gpuTextureEvictedBytes = 12L * 1024L * 1024L,
+                        thermalGovernor = thermal,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = true,
+                    onDisableOverlay = {},
+                    maxWidth = 340.dp,
+                    assetTelemetry = AssetPipelineTelemetry(
+                        sculpts = AssetFetcherTelemetry(
+                            decodeCount = 5L,
+                            decodeAvgMs = 3.4f,
+                            decodeMaxMs = 6.1f,
+                        ),
+                    ),
+                    networkTelemetry = NetworkTelemetry(
+                        eventQueuePollCount = 12L,
+                        eventQueueLastPollMs = 90L,
+                        eventQueueAvgPollMs = 110f,
+                        eventQueueMaxPollMs = 240L,
+                        eventQueueIdleTimeouts = 4L,
+                    ),
+                    simTelemetry = SimTelemetry(
+                        simFps = 45.0f,
+                        timeDilation = 1.0f,
+                        updatedAtMs = 1_000L,
+                        frameTimeMs = 22.1f,
+                        netTimeMs = 1.4f,
+                        physicsTimeMs = 3.6f,
+                        scriptsTimeMs = 9.8f,
+                        agentTimeMs = 2.5f,
+                        imageTimeMs = 0.7f,
+                    ),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("REDUCED", substring = true)
+            .assertTextContains("MODERATE", substring = true)
+            .assertTextContains("WARM", substring = true)
+            .assertTextContains("BATTERY", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_evictions_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("3.4", substring = true)
+            .assertTextContains("17", substring = true)
+            .assertTextContains("12.0", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_eq_idle_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("4", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("22.1", substring = true)
+            .assertTextContains("1.4", substring = true)
+            .assertTextContains("3.6", substring = true)
+            .assertTextContains("9.8", substring = true)
+            .assertTextContains("2.5", substring = true)
+            .assertTextContains("0.7", substring = true)
     }
 
     @Test
@@ -1030,7 +1142,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
 
-        // Emit avatar nameplate + hover text (including low-alpha and zero-alpha hover text).
+        // Emit avatar nameplate + overhead chat bubble + hover text (including low-alpha and zero-alpha hover text).
         labelsFlow.value = listOf(
             ProjectedWorldLabel(
                 localId = 1L,
@@ -1040,6 +1152,15 @@ class WorldHudOverlaysComposeRobolectricTest {
                 screenX = 240f,
                 screenY = 320f,
                 distanceMeters = 8.4f,
+            ),
+            ProjectedWorldLabel(
+                localId = 1L,
+                kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                text = "Meet by the fountain after the live set!",
+                screenX = 240f,
+                screenY = 270f,
+                distanceMeters = 8.4f,
+                alpha = 0.85f,
             ),
             ProjectedWorldLabel(
                 localId = 2L,

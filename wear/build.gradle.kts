@@ -279,13 +279,44 @@ abstract class StampReleaseManifestTask : DefaultTask() {
         outFile.parentFile?.mkdirs()
         outFile.writeText(manifest, Charsets.UTF_8)
     }
+
+    companion object {
+        const val WEAR_VERSION_CODE_OFFSET = 100_000_000
+        const val MAX_PLAY_VERSION_CODE = 2_100_000_000
+
+        fun parseExplicitWearVersionCode(raw: String): Int = raw.trim().toIntOrNull()?.takeIf { it in 1..MAX_PLAY_VERSION_CODE }
+            ?: error(
+                "Invalid LINKPOINT_WEAR_VERSION_CODE/linkpointWearVersionCode '$raw' (expected 1..$MAX_PLAY_VERSION_CODE)",
+            )
+
+        fun deriveWearVersionCode(raw: String): Int {
+            val baseCode =
+                raw.trim().toIntOrNull()?.takeIf { it > 0 }
+                    ?: error("Invalid LINKPOINT_VERSION_CODE/linkpointVersionCode '$raw' (expected positive integer)")
+            val wearCode = baseCode.toLong() + WEAR_VERSION_CODE_OFFSET.toLong()
+            require(wearCode in 1L..MAX_PLAY_VERSION_CODE.toLong()) {
+                "Derived Wear OS versionCode $wearCode exceeds Google Play limit $MAX_PLAY_VERSION_CODE"
+            }
+            return wearCode.toInt()
+        }
+    }
 }
 
-val releaseVersionCode =
+val explicitWearVersionCode =
+    providers
+        .environmentVariable("LINKPOINT_WEAR_VERSION_CODE")
+        .filter { it.isNotBlank() }
+        .orElse(providers.gradleProperty("linkpointWearVersionCode").filter { it.isNotBlank() })
+        .map(StampReleaseManifestTask::parseExplicitWearVersionCode)
+val derivedWearVersionCode =
     providers
         .environmentVariable("LINKPOINT_VERSION_CODE")
-        .orElse(providers.gradleProperty("linkpointVersionCode"))
-        .map { it.toIntOrNull() ?: 1 }
+        .filter { it.isNotBlank() }
+        .orElse(providers.gradleProperty("linkpointVersionCode").filter { it.isNotBlank() })
+        .map(StampReleaseManifestTask::deriveWearVersionCode)
+val releaseVersionCode =
+    explicitWearVersionCode
+        .orElse(derivedWearVersionCode)
         .orElse(1)
 val releaseVersionName =
     providers

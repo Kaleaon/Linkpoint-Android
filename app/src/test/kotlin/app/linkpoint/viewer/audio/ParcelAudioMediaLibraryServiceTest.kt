@@ -16,11 +16,17 @@ import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.data.StreamLibrarySnapshot
+import app.linkpoint.viewer.data.StreamLibraryStore
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +36,12 @@ import org.robolectric.Shadows.shadowOf
 import org.w3c.dom.Element
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.Collections
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.xml.parsers.DocumentBuilderFactory
 
 @OptIn(UnstableApi::class)
@@ -458,6 +470,342 @@ class ParcelAudioMediaLibraryServiceTest {
             ),
         )
     }
+
+    @Test
+    fun coldPlaybackHandlersDoNotInitializeViewerHostAndKeepBridgePlayerIdle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+        val service = controller.create().get()
+        try {
+            assertNull("Service onCreate must not initialize ViewerHost", app.hostOrNull)
+            val player = requireNotNull(service.bridgePlayer)
+
+            player.playWhenReady = true
+            assertNull("handleSetPlayWhenReady(true) must not initialize ViewerHost", app.hostOrNull)
+
+            player.prepare()
+            assertNull("handlePrepare() must not initialize ViewerHost", app.hostOrNull)
+
+            val mediaIds = listOf(
+                ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC,
+                ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MEDIA,
+                ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO,
+                ParcelAudioBrowseTree.bookmarkMediaId("bm-cold"),
+                "unknown_default_item",
+            )
+            for (mediaId in mediaIds) {
+                val item = MediaItem.Builder().setMediaId(mediaId).build()
+                player.setMediaItems(mutableListOf(item), 0, 0L)
+                assertNull("handleSetMediaItems($mediaId) must not initialize ViewerHost", app.hostOrNull)
+            }
+
+            player.playWhenReady = false
+            player.stop()
+            assertNull("Pause/stop on cold service must not initialize ViewerHost", app.hostOrNull)
+
+            assertEquals(Player.STATE_IDLE, player.playbackState)
+            assertFalse(player.playWhenReady)
+        } finally {
+            val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun coldBrowseCallbacksLoadStreamLibraryOnIoDispatcherWithoutInitializingHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        Prefs(app).customMusicUrl = "https://custom.example/radio.mp3"
+        val bookmark = StreamBookmark(
+            id = "bm-auto",
+            label = "Auto Station",
+            url = "https://auto.example/live.mp3",
+            createdAtMs = 42_000L,
+        )
+        assertTrue(
+            StreamLibraryStore(StreamLibraryStore.defaultFile(app))
+                .save(StreamLibrarySnapshot(bookmarks = listOf(bookmark))),
+        )
+
+        val ioThreadName = "test-media-browse-io"
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, ioThreadName)
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val loaderThreads = Collections.synchronizedList(mutableListOf<String>())
+        val callerThreadName = Thread.currentThread().name
+        val mainThread = Looper.getMainLooper().thread
+
+        val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+        val service = controller.get()
+        service.ioDispatcher = ioDispatcher
+        service.streamLibraryLoader = { ctx ->
+            val current = Thread.currentThread()
+            assertNotEquals("StreamLibraryStore.load() must not run on caller thread", callerThreadName, current.name)
+            assertTrue("StreamLibraryStore.load() must not run on main looper thread", current !== mainThread)
+            loaderThreads += current.name
+            StreamLibraryStore(StreamLibraryStore.defaultFile(ctx)).load()
+        }
+
+        val _ = controller.create()
+        try {
+            val session = requireNotNull(service.librarySession)
+            val callback = requireNotNull(service.libraryCallback)
+            val browser = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.example.auto",
+                1001,
+                10001,
+                1,
+                1,
+                true,
+                Bundle.EMPTY,
+            )
+
+            val childrenResult = callback.onGetChildren(
+                session,
+                browser,
+                ParcelAudioBrowseTree.MEDIA_ID_FAVORITES,
+                0,
+                20,
+                null,
+            ).get(5, TimeUnit.SECONDS)
+            assertEquals(1, childrenResult.value?.size)
+            assertEquals(ParcelAudioBrowseTree.bookmarkMediaId("bm-auto"), childrenResult.value?.single()?.mediaId)
+
+            val itemResult = callback.onGetItem(
+                session,
+                browser,
+                ParcelAudioBrowseTree.bookmarkMediaId("bm-auto"),
+            ).get(5, TimeUnit.SECONDS)
+            assertEquals("Auto Station", itemResult.value?.mediaMetadata?.title?.toString())
+
+            val searchResult = callback.onGetSearchResult(
+                session,
+                browser,
+                "Auto Station",
+                0,
+                20,
+                null,
+            ).get(5, TimeUnit.SECONDS)
+            assertEquals(
+                listOf(ParcelAudioBrowseTree.bookmarkMediaId("bm-auto")),
+                searchResult.value?.map { it.mediaId },
+            )
+
+            val resolvedItems = callback.onAddMediaItems(
+                session,
+                browser,
+                mutableListOf(
+                    MediaItem.Builder().setMediaId(ParcelAudioBrowseTree.bookmarkMediaId("bm-auto")).build(),
+                    MediaItem.Builder().setMediaId(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO).build(),
+                ),
+            ).get(5, TimeUnit.SECONDS)
+            assertEquals(
+                listOf(
+                    ParcelAudioBrowseTree.bookmarkMediaId("bm-auto"),
+                    ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO,
+                ),
+                resolvedItems.map { it.mediaId },
+            )
+
+            assertEquals(4, loaderThreads.size)
+            assertTrue(
+                "Expected all loads on IO dispatcher thread, got $loaderThreads",
+                loaderThreads.all { it.startsWith(ioThreadName) },
+            )
+            assertNull("Offline browse callbacks must not initialize ViewerHost", app.hostOrNull)
+        } finally {
+            val _ = controller.destroy()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun destroyingServiceCancelsPendingOfflineBrowseFutures() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-media-browse-cancel-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val loaderStarted = CountDownLatch(1)
+        val allowLoaderFinish = CountDownLatch(1)
+
+        val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+        val service = controller.get()
+        service.ioDispatcher = ioDispatcher
+        service.streamLibraryLoader = { _ ->
+            loaderStarted.countDown()
+            val _ = allowLoaderFinish.await(5, TimeUnit.SECONDS)
+            StreamLibrarySnapshot()
+        }
+
+        val _ = controller.create()
+        val session = requireNotNull(service.librarySession)
+        val callback = requireNotNull(service.libraryCallback)
+        val browser = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "com.example.auto",
+            1002,
+            10002,
+            1,
+            1,
+            true,
+            Bundle.EMPTY,
+        )
+
+        val pendingFuture = callback.onGetChildren(
+            session,
+            browser,
+            ParcelAudioBrowseTree.MEDIA_ID_FAVORITES,
+            0,
+            20,
+            null,
+        )
+        try {
+            assertTrue("Expected offline browse IO to start", loaderStarted.await(5, TimeUnit.SECONDS))
+            val _ = controller.destroy()
+            allowLoaderFinish.countDown()
+
+            var sawCancellation = false
+            try {
+                val _ = pendingFuture.get(5, TimeUnit.SECONDS)
+            } catch (_: CancellationException) {
+                sawCancellation = true
+            }
+            assertTrue("Pending browse future should cancel when service is destroyed", sawCancellation || pendingFuture.isCancelled)
+
+            val postDestroyFuture = callback.onGetChildren(
+                session,
+                browser,
+                ParcelAudioBrowseTree.MEDIA_ID_FAVORITES,
+                0,
+                20,
+                null,
+            )
+            assertTrue("Browse calls after onDestroy must return cancelled future", postDestroyFuture.isCancelled)
+        } finally {
+            allowLoaderFinish.countDown()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun warmViewerHostAttachesPlaysAndServesBrowseSynchronouslyWithoutOfflineDiskIo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val warmHost = app.host
+        assertSame(warmHost, app.hostOrNull)
+
+        Prefs(app).customMusicUrl = "https://warm.example/custom.mp3"
+        val savedBookmark = requireNotNull(
+            warmHost.parcelAudio.addBookmark(
+                label = "Warm Station",
+                url = "https://warm.example/bookmark.mp3",
+            ),
+        )
+        val offlineLoaderCalls = AtomicInteger(0)
+
+        val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+        val service = controller.get()
+        service.streamLibraryLoader = { ctx ->
+            val _ = offlineLoaderCalls.incrementAndGet()
+            StreamLibraryStore(StreamLibraryStore.defaultFile(ctx)).load()
+        }
+
+        val _ = controller.create()
+        try {
+            val session = requireNotNull(service.librarySession)
+            val callback = requireNotNull(service.libraryCallback)
+            val player = requireNotNull(service.bridgePlayer)
+            val browser = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.example.auto",
+                1003,
+                10003,
+                1,
+                1,
+                true,
+                Bundle.EMPTY,
+            )
+
+            // Fast-path synchronous browse reads from in-memory ViewerHost snapshot without disk IO.
+            val childrenFuture = callback.onGetChildren(
+                session,
+                browser,
+                ParcelAudioBrowseTree.MEDIA_ID_FAVORITES,
+                0,
+                20,
+                null,
+            )
+            assertTrue("Warm browse should complete synchronously", childrenFuture.isDone)
+            assertEquals(
+                listOf(ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id)),
+                childrenFuture.get().value?.map { it.mediaId },
+            )
+
+            val itemFuture = callback.onGetItem(
+                session,
+                browser,
+                ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id),
+            )
+            assertTrue(itemFuture.isDone)
+            assertEquals("Warm Station", itemFuture.get().value?.mediaMetadata?.title?.toString())
+
+            val searchFuture = callback.onGetSearchResult(
+                session,
+                browser,
+                "Warm Station",
+                0,
+                20,
+                null,
+            )
+            assertTrue(searchFuture.isDone)
+            assertEquals(
+                listOf(ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id)),
+                searchFuture.get().value?.map { it.mediaId },
+            )
+
+            val addFuture = callback.onAddMediaItems(
+                session,
+                browser,
+                mutableListOf(
+                    MediaItem.Builder().setMediaId(ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id)).build(),
+                ),
+            )
+            assertTrue(addFuture.isDone)
+            assertEquals(
+                listOf(ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id)),
+                addFuture.get().map { it.mediaId },
+            )
+            assertEquals(0, offlineLoaderCalls.get())
+
+            // Playback commands attach and route to the initialized ViewerHost.parcelAudio normally.
+            val customItem = MediaItem.Builder()
+                .setMediaId(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO)
+                .build()
+            player.setMediaItems(mutableListOf(customItem), 0, 0L)
+            assertEquals("https://warm.example/custom.mp3", warmHost.parcelAudio.browseStateSnapshot().customMusicUrl)
+
+            val bookmarkItem = MediaItem.Builder()
+                .setMediaId(ParcelAudioBrowseTree.bookmarkMediaId(savedBookmark.id))
+                .build()
+            player.setMediaItems(mutableListOf(bookmarkItem), 0, 0L)
+            val updatedBookmark = warmHost.parcelAudio.browseStateSnapshot().bookmarks.first { it.id == savedBookmark.id }
+            assertTrue(
+                "Playing bookmark through bridgePlayer should update lastPlayedAtMs",
+                (updatedBookmark.lastPlayedAtMs ?: 0L) > 0L,
+            )
+            assertEquals("https://warm.example/bookmark.mp3", warmHost.parcelAudio.browseStateSnapshot().customMusicUrl)
+
+            player.prepare()
+            player.playWhenReady = true
+            assertSame(warmHost, app.hostOrNull)
+        } finally {
+            val _ = controller.destroy()
+        }
+    }
+
 
     @Test
     fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnlyOnViewerService() {
