@@ -80,7 +80,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -92,7 +91,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
@@ -104,26 +102,6 @@ private fun cachePresetLabel(presetMb: Int): String = if (presetMb >= 1024 && pr
     stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
 } else {
     stringResource(R.string.settings_cache_size_mb, presetMb)
-}
-
-private const val SLIDER_CURVE = 2.2
-
-private fun mbToSliderPosition(mb: Int): Float {
-    val min = AssetCacheManager.MIN_TOTAL_CACHE_MB.toDouble()
-    val max = AssetCacheManager.MAX_TOTAL_CACHE_MB.toDouble()
-    val norm = ((mb.toDouble() - min) / (max - min)).coerceIn(0.0, 1.0)
-    return norm.pow(1.0 / SLIDER_CURVE).toFloat()
-}
-
-private fun sliderPositionToMb(pos: Float): Int {
-    val min = AssetCacheManager.MIN_TOTAL_CACHE_MB.toDouble()
-    val max = AssetCacheManager.MAX_TOTAL_CACHE_MB.toDouble()
-    val curved = pos.toDouble().coerceIn(0.0, 1.0).pow(SLIDER_CURVE)
-    val raw = min + curved * (max - min)
-    // Snap cleanly to 64 MB steps below 4 GB and 512 MB steps above 4 GB (with 102400 exact top).
-    val step = if (raw < 4096.0) 64.0 else 512.0
-    return ((raw / step).roundToInt() * step.toInt())
-        .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
 }
 
 internal object CacheLimitInputCodec {
@@ -737,18 +715,14 @@ private fun CacheBudgetAndLocationControls(
             color = cs.tertiary,
         )
     }
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_cache_max_total_limit_label),
-        value = mbToSliderPosition(sliderMb).coerceIn(0f, 1f),
-        onValueChange = { pos ->
-            val nextMb = sliderPositionToMb(pos)
+    SharedCacheBudgetSlider(
+        sliderMb = sliderMb,
+        onSliderMbChange = { nextMb ->
             onSliderMbChange(nextMb)
             limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
         },
         onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
-        valueFormatter = { pos -> AssetCacheManager.formatMbBudget(sliderPositionToMb(pos)) },
-        showHeader = false,
-        sliderModifier = Modifier.testTag("settings_cache_budget_slider"),
+        sliderTestTag = "settings_cache_budget_slider",
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
