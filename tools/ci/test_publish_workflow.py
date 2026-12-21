@@ -10,14 +10,46 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import struct
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
+DEFAULT_RELEASE_CERT_SHA256 = "a" * 64
+
+FAKE_APKSIGNER_SCRIPT = """#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+apk_arg = args[-1] if args else ""
+apk_name = Path(apk_arg).name
+
+cert_map_raw = os.environ.get("FAKE_APKSIGNER_MAP", "").strip()
+cert_sha = os.environ.get("FAKE_APKSIGNER_CERT_SHA256", "")
+cert_dn = os.environ.get("FAKE_APKSIGNER_DN", "CN=Linkpoint Release, O=Linkpoint")
+if cert_map_raw:
+    cert_map = json.loads(cert_map_raw)
+    if apk_name in cert_map:
+        entry = cert_map[apk_name]
+        if isinstance(entry, dict):
+            cert_sha = entry.get("sha256", cert_sha)
+            cert_dn = entry.get("dn", cert_dn)
+        else:
+            cert_sha = str(entry)
+
+print(f"Signer #1 certificate DN: {cert_dn}")
+if cert_sha:
+    print(f"Signer #1 certificate SHA-256 digest: {cert_sha}")
+"""
 
 FAKE_GH_SCRIPT = """#!/usr/bin/env python3
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -95,6 +127,7 @@ if len(args) >= 2 and args[0] == "api":
             releases_list.append({
                 "tag_name": tag,
                 "draft": bool(rel.get("isDraft", False)),
+                "assets": rel.get("assets", []),
             })
 
         save()
@@ -241,7 +274,14 @@ if len(args) >= 3 and args[0] == "release":
                 save()
                 sys.stderr.write(f"asset already exists without --clobber: {name}\\n")
                 sys.exit(1)
-            by_name[name] = {"name": name, "size": p.stat().st_size}
+            digest_mode = state.get("upload_digest_mode", "sha256")
+            if digest_mode == "null":
+                digest = None
+            elif digest_mode == "corrupt":
+                digest = "sha256:" + ("0" * 64)
+            else:
+                digest = "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
+            by_name[name] = {"name": name, "size": p.stat().st_size, "digest": digest}
         rel["assets"] = list(by_name.values())
         save()
         sys.exit(0)
@@ -323,6 +363,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         super().setUpClass()
         cls._scripts = _load_publish_release_steps()
         cls._check_changes_scripts = _load_publish_job_steps("check-changes")
+        cls._build_scripts = _load_publish_job_steps("build")
+        cls._build_wear_scripts = _load_publish_job_steps("build-wear")
 
     def _setup_workspace(
         self,
@@ -338,6 +380,10 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         gh_bin = bin_dir / "gh"
         gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
         gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+        apksigner_bin = bin_dir / "apksigner"
+        apksigner_bin.write_text(FAKE_APKSIGNER_SCRIPT, encoding="utf-8")
+        apksigner_bin.chmod(apksigner_bin.stat().st_mode | stat.S_IXUSR)
 
         state_file = workdir / "gh_state.json"
         state_file.write_text(json.dumps(initial_state, indent=2), encoding="utf-8")
@@ -383,6 +429,9 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "COMMIT_SHA": "0123456789abcdef0123456789abcdef01234567",
             "UPLOAD_RETRY_BASE_SECONDS": "0",
             "INSTRUMENTATION_OVERRIDE": "false",
+            "APKSIGNER_BIN": str(apksigner_bin),
+            "RELEASE_SIGNING_CERT_SHA256": DEFAULT_RELEASE_CERT_SHA256,
+            "FAKE_APKSIGNER_CERT_SHA256": DEFAULT_RELEASE_CERT_SHA256,
         })
         return workdir, state_file, base_env
 
@@ -394,7 +443,13 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         *,
         job: str = "release",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-        scripts = self._scripts if job == "release" else self._check_changes_scripts
+        scripts_by_job = {
+            "release": self._scripts,
+            "check-changes": self._check_changes_scripts,
+            "build": self._build_scripts,
+            "build-wear": self._build_wear_scripts,
+        }
+        scripts = scripts_by_job[job]
         out_file = workdir / f"github_output_{job}_{step_key.replace(' ', '_')}.txt"
         out_file.write_text("", encoding="utf-8")
         step_env = env.copy()
@@ -1099,6 +1154,10 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("--min-sdk-version 30", verify_runs[0])
         self.assertIn("CN=Android Debug", verify_runs[0])
         self.assertIn("bd1f908d53b8cd33bbc57cba968791a2dfe219cf8299cb17b4a530fece521487", verify_runs[0])
+        self.assertIn("RELEASE_SIGNING_CERT_SHA256", verify_runs[0])
+        self.assertIn("verify_apk_native_alignment.py", verify_runs[0])
+        self.assertIn("--allow-no-native-libs", verify_runs[0])
+        self.assertIn("--max-apk-bytes 52428800", verify_runs[0])
 
         for step in steps:
             if not isinstance(step, dict):
@@ -1280,6 +1339,237 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                     self.assertIn("**Instrumentation override:**", body)
                 else:
                     self.assertNotIn("**Instrumentation override:**", body)
+
+    def test_metadata_verifies_phone_and_wear_cert_parity_and_pinning(self) -> None:
+        other_cert = "b" * 64
+
+        # 1. Phone and Wear signed with different certificates -> fail.
+        workdir, _, base_env = self._setup_workspace(
+            run_number=260,
+            initial_state={"releases": {}},
+        )
+        mismatch_env = base_env.copy()
+        mismatch_env["FAKE_APKSIGNER_MAP"] = json.dumps({
+            "Linkpoint-2.0.158.apk": DEFAULT_RELEASE_CERT_SHA256,
+            "Linkpoint-Wear-2.0.158.apk": other_cert,
+        })
+        proc, _ = self._run_step("metadata", workdir, mismatch_env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Phone and Wear OS APK signing certificates do not match", proc.stderr)
+
+        # 2. Both signed with the same unpinned certificate -> fail.
+        wrong_pin_env = base_env.copy()
+        wrong_pin_env["FAKE_APKSIGNER_CERT_SHA256"] = other_cert
+        proc2, _ = self._run_step("metadata", workdir, wrong_pin_env)
+        self.assertNotEqual(proc2.returncode, 0)
+        self.assertIn("signing certificate SHA-256 mismatch", proc2.stderr)
+
+        # 3. Unset or malformed RELEASE_SIGNING_CERT_SHA256 -> fail.
+        for bad_pin in ("", "not-hex", "A" * 64, "a" * 63):
+            with self.subTest(bad_pin=bad_pin):
+                bad_env = base_env.copy()
+                bad_env["RELEASE_SIGNING_CERT_SHA256"] = bad_pin
+                proc_bad, _ = self._run_step("metadata", workdir, bad_env)
+                self.assertNotEqual(proc_bad.returncode, 0)
+                self.assertIn("RELEASE_SIGNING_CERT_SHA256", proc_bad.stderr)
+
+    def _setup_build_verify_workspace(self) -> tuple[Path, dict[str, str]]:
+        workdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (workdir / "tools").symlink_to(REPO_ROOT / "tools")
+
+        sdk_dir = workdir / "android-sdk"
+        bt_dir = sdk_dir / "build-tools" / "37.0.0"
+        bt_dir.mkdir(parents=True)
+
+        apksigner = bt_dir / "apksigner"
+        apksigner.write_text(FAKE_APKSIGNER_SCRIPT, encoding="utf-8")
+        apksigner.chmod(apksigner.stat().st_mode | stat.S_IXUSR)
+
+        zipalign = bt_dir / "zipalign"
+        zipalign.write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
+        zipalign.chmod(zipalign.stat().st_mode | stat.S_IXUSR)
+
+        # Build minimal valid ELF64 (16 KB aligned) and ELF32 headers for phone APK.
+        elf64_ident = bytearray(16)
+        elf64_ident[0:4] = b"\x7fELF"
+        elf64_ident[4] = 2  # ELFCLASS64
+        elf64_ident[5] = 1  # ELFDATA2LSB
+        elf64_ident[6] = 1
+        elf64_ehdr = struct.pack("<HHIQQQIHHHHHH", 3, 183, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+        elf64_phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 0x100, 0x100, 0x4000)
+        elf64 = bytes(elf64_ident) + elf64_ehdr + elf64_phdr
+
+        elf32 = bytearray(52)
+        elf32[0:4] = b"\x7fELF"
+        elf32[4] = 1
+        elf32[5] = 1
+        elf32[6] = 1
+
+        phone_apk = workdir / "app/build/outputs/apk/release/app-release.apk"
+        phone_apk.parent.mkdir(parents=True)
+        with zipfile.ZipFile(phone_apk, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("AndroidManifest.xml", b"manifest")
+            zf.writestr("lib/arm64-v8a/libfoo.so", elf64)
+            zf.writestr("lib/armeabi-v7a/libfoo.so", bytes(elf32))
+
+        wear_apk = workdir / "wear/build/outputs/apk/release/wear-release.apk"
+        wear_apk.parent.mkdir(parents=True)
+        with zipfile.ZipFile(wear_apk, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("AndroidManifest.xml", b"manifest")
+            zf.writestr("classes.dex", b"dex\n035\x00")
+
+        env = os.environ.copy()
+        env.update({
+            "VERSION_NAME": "2.0.200",
+            "SDK_DIR": str(sdk_dir),
+            "GITHUB_WORKSPACE": str(workdir),
+            "RELEASE_SIGNING_CERT_SHA256": DEFAULT_RELEASE_CERT_SHA256,
+            "FAKE_APKSIGNER_CERT_SHA256": DEFAULT_RELEASE_CERT_SHA256,
+        })
+        return workdir, env
+
+    def test_build_and_build_wear_pin_release_signing_cert(self) -> None:
+        other_cert = "c" * 64
+        retired_debug_cert = "bd1f908d53b8cd33bbc57cba968791a2dfe219cf8299cb17b4a530fece521487"
+
+        for job_name, step_key in (("build", "apk"), ("build-wear", "wear-apk")):
+            with self.subTest(job=job_name, case="matching_pin"):
+                workdir, env = self._setup_build_verify_workspace()
+                proc, _ = self._run_step(step_key, workdir, env, job=job_name)
+                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+
+            with self.subTest(job=job_name, case="mismatched_pin"):
+                workdir, env = self._setup_build_verify_workspace()
+                env["FAKE_APKSIGNER_CERT_SHA256"] = other_cert
+                proc, _ = self._run_step(step_key, workdir, env, job=job_name)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("signing certificate SHA-256 mismatch", proc.stderr)
+
+            with self.subTest(job=job_name, case="unset_pin"):
+                workdir, env = self._setup_build_verify_workspace()
+                env["RELEASE_SIGNING_CERT_SHA256"] = ""
+                proc, _ = self._run_step(step_key, workdir, env, job=job_name)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("RELEASE_SIGNING_CERT_SHA256", proc.stderr)
+
+            with self.subTest(job=job_name, case="debug_dn_rejected"):
+                workdir, env = self._setup_build_verify_workspace()
+                env["FAKE_APKSIGNER_DN"] = "CN=Android Debug, O=Android"
+                proc, _ = self._run_step(step_key, workdir, env, job=job_name)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("Android Debug", proc.stderr)
+
+            with self.subTest(job=job_name, case="retired_debug_cert_rejected"):
+                workdir, env = self._setup_build_verify_workspace()
+                env["FAKE_APKSIGNER_CERT_SHA256"] = retired_debug_cert
+                env["RELEASE_SIGNING_CERT_SHA256"] = retired_debug_cert
+                proc, _ = self._run_step(step_key, workdir, env, job=job_name)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("retired debug.keystore", proc.stderr)
+
+    def test_release_guard_and_publish_verify_remote_asset_digests_and_null_fallback(self) -> None:
+        run_number = 270
+        # 1. Matching size + mismatched digest in release-guard -> partial_published (triggers repair).
+        workdir, _, base_env = self._setup_workspace(
+            run_number=run_number,
+            initial_state={"releases": {}},
+            include_native_symbols=False,
+        )
+        metadata = self._run_metadata(workdir, base_env)
+        env = self._env_with_metadata(base_env, metadata, run_number)
+
+        assets_dir = workdir / "release-assets"
+        expected_names = [
+            metadata["apk_filename"],
+            metadata["sha256_filename"],
+            metadata["wear_apk_filename"],
+            metadata["wear_sha256_filename"],
+        ]
+        matching_assets = [
+            {
+                "name": name,
+                "size": (assets_dir / name).stat().st_size,
+                "digest": "sha256:" + hashlib.sha256((assets_dir / name).read_bytes()).hexdigest(),
+            }
+            for name in expected_names
+        ]
+        state_file = workdir / "gh_state.json"
+
+        # Case A: All digests match -> skip publish.
+        state_file.write_text(
+            json.dumps({
+                "releases": {
+                    f"v2.0.0.{run_number}": {"isDraft": False, "isLatest": True, "assets": matching_assets},
+                },
+            }),
+            encoding="utf-8",
+        )
+        guard_ok, guard_ok_out = self._run_step("release-guard", workdir, env)
+        self.assertEqual(guard_ok.returncode, 0, msg=guard_ok.stderr)
+        self.assertEqual(guard_ok_out["should_publish"], "false")
+        self.assertEqual(guard_ok_out["release_state"], "published")
+
+        # Case B: Same byte sizes, one asset digest mismatched -> partial_published (repair).
+        corrupted_assets = [dict(a) for a in matching_assets]
+        corrupted_assets[0]["digest"] = "sha256:" + ("0" * 64)
+        state_file.write_text(
+            json.dumps({
+                "releases": {
+                    f"v2.0.0.{run_number}": {"isDraft": False, "isLatest": True, "assets": corrupted_assets},
+                },
+            }),
+            encoding="utf-8",
+        )
+        guard_bad, guard_bad_out = self._run_step("release-guard", workdir, env)
+        self.assertEqual(guard_bad.returncode, 0, msg=guard_bad.stderr)
+        self.assertEqual(guard_bad_out["should_publish"], "true")
+        self.assertEqual(guard_bad_out["release_state"], "partial_published")
+        self.assertIn("asset digest mismatch", guard_bad.stdout)
+
+        # Case C: Null remote digests -> fallback to byte-size match -> skip publish.
+        null_digest_assets = [dict(a, digest=None) for a in matching_assets]
+        state_file.write_text(
+            json.dumps({
+                "releases": {
+                    f"v2.0.0.{run_number}": {"isDraft": False, "isLatest": True, "assets": null_digest_assets},
+                },
+            }),
+            encoding="utf-8",
+        )
+        guard_null, guard_null_out = self._run_step("release-guard", workdir, env)
+        self.assertEqual(guard_null.returncode, 0, msg=guard_null.stderr)
+        self.assertEqual(guard_null_out["should_publish"], "false")
+        self.assertEqual(guard_null_out["release_state"], "published")
+
+        # Case D: Post-upload digest mismatch in Publish GitHub Release -> fails before promotion.
+        workdir_corrupt, state_file_corrupt, base_env_corrupt = self._setup_workspace(
+            run_number=271,
+            initial_state={"releases": {}, "upload_digest_mode": "corrupt"},
+        )
+        meta_corrupt = self._run_metadata(workdir_corrupt, base_env_corrupt)
+        env_corrupt = self._env_with_metadata(base_env_corrupt, meta_corrupt, 271)
+        env_corrupt["IS_LATEST"] = "true"
+        env_corrupt["RELEASE_STATE"] = "missing"
+        pub_corrupt, _ = self._run_step("Publish GitHub Release", workdir_corrupt, env_corrupt)
+        self.assertNotEqual(pub_corrupt.returncode, 0)
+        self.assertIn("Remote asset digest verification failed", pub_corrupt.stderr)
+        state_corrupt = json.loads(state_file_corrupt.read_text(encoding="utf-8"))
+        self.assertTrue(state_corrupt["releases"]["v2.0.0.271"]["isDraft"])
+
+        # Case E: Post-upload null digest in Publish GitHub Release -> falls back to byte size and promotes.
+        workdir_null, state_file_null, base_env_null = self._setup_workspace(
+            run_number=272,
+            initial_state={"releases": {}, "upload_digest_mode": "null"},
+        )
+        meta_null = self._run_metadata(workdir_null, base_env_null)
+        env_null = self._env_with_metadata(base_env_null, meta_null, 272)
+        env_null["IS_LATEST"] = "true"
+        env_null["RELEASE_STATE"] = "missing"
+        pub_null, _ = self._run_step("Publish GitHub Release", workdir_null, env_null)
+        self.assertEqual(pub_null.returncode, 0, msg=f"{pub_null.stdout}\n{pub_null.stderr}")
+        self.assertIn("remote digest unavailable, fell back to byte size", pub_null.stdout)
+        state_null = json.loads(state_file_null.read_text(encoding="utf-8"))
+        self.assertFalse(state_null["releases"]["v2.0.0.272"]["isDraft"])
 
 
 if __name__ == "__main__":
