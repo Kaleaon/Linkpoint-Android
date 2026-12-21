@@ -30,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -114,22 +114,22 @@ fun BomLayerManagerTab(
     modifier: Modifier = Modifier,
     onBackToOutfits: (() -> Unit)? = null,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val liveMap by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val objectProps by host.session.objectProperties.collectAsState()
-    val connState by host.session.state.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val liveMap by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val canMutateOutfit = isConnected && !isOutfitMutationBusy
-    val syncState by host.session.appearanceSyncState.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val materialRevision by host.materials.completionRevision.collectAsState()
-    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
+    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme

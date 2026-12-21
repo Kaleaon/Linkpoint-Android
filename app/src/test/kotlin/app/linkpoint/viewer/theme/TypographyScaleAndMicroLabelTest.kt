@@ -109,8 +109,8 @@ class TypographyScaleAndMicroLabelTest {
         assertFalse(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.0f, largeTypeEnabled = false))
         assertTrue(shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.0f, largeTypeEnabled = true))
 
-        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.0f, largeTypeEnabled = false))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.0f, largeTypeEnabled = true))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f, largeTypeEnabled = false))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f, largeTypeEnabled = true))
 
         assertFalse(
             shouldScrollSegmentedSubViewBar(

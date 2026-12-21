@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
@@ -539,16 +539,16 @@ fun BomWearablesStatusCard(
     showSyncBanner: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val inv by host.session.inventory.collectAsState()
-    val liveWearables by host.session.wornWearables.collectAsState()
-    val syncState by host.session.appearanceSyncState.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val liveWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
 
     val selfId = host.session.selfId
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val materialRevision by host.materials.completionRevision.collectAsState()
-    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
+    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val selfAttachments = remember(selfId, structuralRevision, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.bodyAttachmentsOf(me.localId)

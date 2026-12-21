@@ -972,6 +972,8 @@
     <string name="inventory_share_empty_search">Digite pelo menos 2 caracteres para pesquisar no diretório ou insira um UUID de residente abaixo.</string>
     <string name="inventory_share_empty_search_no_matches">Nenhum residente correspondeu à sua pesquisa.</string>
     <string name="inventory_share_failed">Não poderia compartilhar o item.</string>
+    <string name="inventory_share_friend_status_offline">Desconectado</string>
+    <string name="inventory_share_friend_status_online">Conectado</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" não é uma cópia, dar para o %2$s irá removê-lo permanentemente do seu inventário.</string>
     <string name="inventory_share_nocopy_confirm">Dê Item</string>
     <string name="inventory_share_nocopy_title">Não dá nenhum artigo de cópia?</string>

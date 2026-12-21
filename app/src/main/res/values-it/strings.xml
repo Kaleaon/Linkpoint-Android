@@ -972,6 +972,8 @@
     <string name="inventory_share_empty_search">Digita almeno 2 caratteri per cercare nella directory o inserisci un UUID residente qui sotto.</string>
     <string name="inventory_share_empty_search_no_matches">Nessun residente trovato per la ricerca.</string>
     <string name="inventory_share_failed">Impossibile condividere l\'elemento.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" non è copiabile. Darlo a %2$s lo rimuoverà definitivamente dal tuo inventario.</string>
     <string name="inventory_share_nocopy_confirm">Invia elemento</string>
     <string name="inventory_share_nocopy_title">Inviare elemento non copiabile?</string>

@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">请输入至少 2 个字符以搜索目录，或在下方输入居民 UUID。</string>
     <string name="inventory_share_empty_search_no_matches">没有匹配您搜索的居民。</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_friend_status_offline">离线</string>
+    <string name="inventory_share_friend_status_online">在线</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>

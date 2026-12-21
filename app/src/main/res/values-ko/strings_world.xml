@@ -1762,6 +1762,7 @@
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
     <string name="world_gestures_no_search_matches">\"%1$s\"와 일치하는 제스처가 없습니다.</string>
+    <string name="world_gestures_open_manager">제스처 관리자 열기</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gestures_play_cd">%1$s 재생</string>
     <string name="world_gestures_search_placeholder">제스처 또는 트리거 검색</string>
@@ -2869,7 +2870,6 @@
     <string name="world_tools_more_area_search">지역검색</string>
     <string name="world_tools_more_asset_blacklist">자산 블랙리스트</string>
     <string name="world_tools_more_diagnostics">진단</string>
-    <string name="world_tools_more_gestures">인기 있는</string>
     <string name="world_tools_more_mcp_agent">MCP 에이전트</string>
     <string name="world_tools_panic_stop">공황 정지</string>
     <string name="world_tools_photo">의 특징</string>

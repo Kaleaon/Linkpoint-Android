@@ -941,6 +941,8 @@
     <string name="inventory_share_empty_search">Type at least 2 characters to search the directory or enter a resident UUID below.</string>
     <string name="inventory_share_empty_search_no_matches">No residents matched your search.</string>
     <string name="inventory_share_failed">Could not share item.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
     <string name="inventory_share_nocopy_confirm">Give Item</string>
     <string name="inventory_share_nocopy_title">Give no-copy item?</string>
