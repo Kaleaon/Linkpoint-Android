@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,6 +74,36 @@ class ShellErgonomicsAndA11yContractTest {
     fun resolvePackRailBaseWidth_preservesStandardsContractsAndScalesDesktopSideDocksWithinBounds() {
         // LCARS declares a 76dp direct rail contract which must be preserved verbatim.
         assertEquals(76.dp, resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars")))
+
+        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp).
+        val ruleRailGeometry = LpLayoutModel.geometryFor("rule_rail")
+        assertEquals(280, ruleRailGeometry.dockRailWidthDp)
+        assertEquals(104.dp, resolvePackRailBaseWidth(ruleRailGeometry))
+
+        // Standard phone viewports (360-430dp) preserve 104dp at default font scale, while extra-narrow
+        // split-screen windows (< 320dp) clamp gracefully to 35% of window width (floored at 68dp).
+        for (phoneWidth in listOf(360.dp, 390.dp, 411.dp, 430.dp)) {
+            assertEquals(
+                104.dp,
+                computeAdaptiveRailWidth(
+                    baseWidth = 104.dp,
+                    fontScale = 1.0f,
+                    windowWidthDp = phoneWidth,
+                ),
+            )
+        }
+        assertEquals(
+            98.dp,
+            computeAdaptiveRailWidth(baseWidth = 104.dp, fontScale = 1.0f, windowWidthDp = 280.dp),
+        )
+        assertEquals(
+            70.dp,
+            computeAdaptiveRailWidth(baseWidth = 104.dp, fontScale = 1.0f, windowWidthDp = 200.dp),
+        )
+        assertEquals(
+            SHELL_PACK_RAIL_MIN_WIDTH,
+            computeAdaptiveRailWidth(baseWidth = 104.dp, fontScale = 1.0f, windowWidthDp = 180.dp),
+        )
 
         // Synthetic standards contract (<= 148dp) is preserved directly while respecting the min width floor.
         val directContract = LpLayoutModel.geometryFor("lcars").copy(dockRailWidthDp = 96)
@@ -188,6 +221,16 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
+    }
+
+    @Test
+    fun resolveShellBottomBarBorder_omitsOuterBorderWhenDoubleEditorialDividerOwnsEdge() {
+        val chromeBorder = BorderStroke(1.dp, Color.Black)
+        assertNull(resolveShellBottomBarBorder(chromeBorder, ThemedDividerStyle.DOUBLE_EDITORIAL))
+        assertEquals(chromeBorder, resolveShellBottomBarBorder(chromeBorder, ThemedDividerStyle.SINGLE))
+        assertEquals(chromeBorder, resolveShellBottomBarBorder(chromeBorder, ThemedDividerStyle.SUBTLE))
+        assertEquals(chromeBorder, resolveShellBottomBarBorder(chromeBorder, topDividerStyle = null))
+        assertNull(resolveShellBottomBarBorder(chromeBorder = null, topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL))
     }
 
     @Test

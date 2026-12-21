@@ -111,6 +111,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
@@ -125,6 +126,8 @@ internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 internal val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
+internal val SHELL_RULE_RAIL_BASE_WIDTH: Dp = 104.dp
+internal val SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD: Dp = 320.dp
 
 /**
  * Shared responsive scaling policy matching [shouldCollapseHeaderActions] in `Root.kt`.
@@ -170,7 +173,10 @@ internal fun rememberShouldScrollCompactNavBar(): Boolean {
 /**
  * Scales a side navigation rail's [baseWidth] proportionally with [fontScale] (for `fontScale > 1f`),
  * capped at the lesser of [maxWidth] (`148.dp`) and `windowWidthDp * maxViewportFraction` (`35%`),
- * while preserving [baseWidth] at default `1.0f` font scale.
+ * while preserving [baseWidth] at default `1.0f` font scale on standard viewports (`>= 320.dp`).
+ * On extra-narrow split-screen windows (`< 320.dp`), the effective base width clamps gracefully to
+ * `windowWidthDp * maxViewportFraction` (floored at `minOf(baseWidth, SHELL_PACK_RAIL_MIN_WIDTH)`)
+ * so main content retains usable width.
  */
 internal fun computeAdaptiveRailWidth(
     baseWidth: Dp,
@@ -181,10 +187,16 @@ internal fun computeAdaptiveRailWidth(
     largeTypeEnabled: Boolean = false,
 ): Dp {
     val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
-    val scaled = baseWidth * effectiveScale
     val viewportCap = if (windowWidthDp > 0.dp) windowWidthDp * maxViewportFraction else maxWidth
-    val cap = minOf(maxWidth, viewportCap).coerceAtLeast(baseWidth)
-    return scaled.coerceIn(baseWidth, cap)
+    val effectiveBase = if (windowWidthDp > 0.dp && windowWidthDp < SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD) {
+        val minFloor = minOf(baseWidth, SHELL_PACK_RAIL_MIN_WIDTH)
+        minOf(baseWidth, viewportCap.coerceAtLeast(minFloor))
+    } else {
+        baseWidth
+    }
+    val scaled = effectiveBase * effectiveScale
+    val cap = minOf(maxWidth, viewportCap).coerceAtLeast(effectiveBase)
+    return scaled.coerceIn(effectiveBase, cap)
 }
 
 @Composable
@@ -208,10 +220,17 @@ internal fun rememberAdaptiveRailWidth(
 
 /**
  * Maps a layout pack's declared [LpPackGeometry.dockRailWidthDp] into the wide navigation rail
- * band while preserving exact standards contracts (such as LCARS `76.dp`) verbatim and keeping
- * desktop side-dock budgets (`260dp-328dp`) within `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
+ * band while preserving exact standards contracts (such as LCARS `76.dp` and Art Deco `rule_rail`
+ * `104.dp`) and keeping desktop side-dock budgets (`260dp-328dp`) within
+ * `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
  */
 internal fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
+    if (packGeometry.packKey == "rule_rail") {
+        return SHELL_RULE_RAIL_BASE_WIDTH.coerceIn(
+            SHELL_PACK_RAIL_MIN_WIDTH,
+            SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+        )
+    }
     val declared = packGeometry.dockRailWidthDp
     if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
         return declared.dp.coerceIn(SHELL_PACK_RAIL_MIN_WIDTH, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)
@@ -876,6 +895,16 @@ private fun DecoratedChromeSurface(
 }
 
 /**
+ * Resolves the outer [BorderStroke] for [ShellBottomBarContainer], omitting [chromeBorder] when
+ * [topDividerStyle] is [ThemedDividerStyle.DOUBLE_EDITORIAL] so the double editorial hairline rule
+ * owns the top separation without stacking a third outer border line.
+ */
+internal fun resolveShellBottomBarBorder(
+    chromeBorder: BorderStroke?,
+    topDividerStyle: ThemedDividerStyle? = null,
+): BorderStroke? = if (topDividerStyle == ThemedDividerStyle.DOUBLE_EDITORIAL) null else chromeBorder
+
+/**
  * Shared edge-to-edge bottom-bar container for Linkpoint layout shells.
  *
  * Draws the outer chrome background, shape, border, and elevation continuously behind the system
@@ -890,6 +919,7 @@ internal fun ShellBottomBarContainer(
     containerModifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
+    topDividerStyle: ThemedDividerStyle? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     applySystemBarPadding: Boolean = true,
@@ -903,7 +933,7 @@ internal fun ShellBottomBarContainer(
         color = color,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = shape,
-        border = border,
+        border = resolveShellBottomBarBorder(border, topDividerStyle),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
