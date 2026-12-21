@@ -1685,7 +1685,7 @@ internal fun SettingsScreen(
                                                 val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
                                                 if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
                                                     lovenseFeedback =
-                                                        "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
+                                                        ctx.getString(R.string.settings_lovense_endpoint_host_invalid)
                                                 } else {
                                                     host.updateLovenseEndpoint(
                                                         host = candidateHost,
@@ -1694,9 +1694,12 @@ internal fun SettingsScreen(
                                                         useHttps = lovenseConfig.useHttps,
                                                     )
                                                     lovenseFeedback =
-                                                        "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(
-                                                            host.lovenseConfig.value,
-                                                        )}"
+                                                        ctx.getString(
+                                                            R.string.settings_lovense_endpoint_saved,
+                                                            LovenseLocalTlsPolicy.buildCommandUrl(
+                                                                host.lovenseConfig.value,
+                                                            ),
+                                                        )
                                                 }
                                             },
                                             shape = buttonShape,
@@ -1735,12 +1738,16 @@ internal fun SettingsScreen(
                                                             val res = host.discoverLovenseToys()
                                                             lovenseFeedback = if (res.ok) {
                                                                 if (res.toys.isEmpty()) {
-                                                                    "Connected — no paired toys reported"
+                                                                    ctx.getString(R.string.settings_lovense_connected_no_toys)
                                                                 } else {
-                                                                    "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
+                                                                    ctx.getString(
+                                                                        R.string.settings_lovense_found_toys,
+                                                                        res.toys.size,
+                                                                        res.toys.joinToString { it.displayName },
+                                                                    )
                                                                 }
                                                             } else {
-                                                                "Discovery failed: ${res.message}"
+                                                                ctx.getString(R.string.settings_lovense_discovery_failed, res.message)
                                                             }
                                                         } catch (e: CancellationException) {
                                                             throw e
@@ -2485,15 +2492,15 @@ internal fun LocalRegionSettingsPanel(
         val prev = previousStatus
         if (prev != null && prev != status) {
             statusLiveAnnouncement = when (status) {
-                is LocalGridStatus.Starting -> "Starting local region simulator"
+                is LocalGridStatus.Starting -> context.getString(R.string.settings_local_region_announce_starting)
 
                 is LocalGridStatus.Hosting -> if (shareable) {
-                    "Local region running and shared on Wi-Fi or LAN"
+                    context.getString(R.string.settings_local_region_announce_hosting_lan)
                 } else {
-                    "Local region running on this device only"
+                    context.getString(R.string.settings_local_region_announce_hosting_device)
                 }
 
-                is LocalGridStatus.Stopped -> "Local region simulator stopped"
+                is LocalGridStatus.Stopped -> context.getString(R.string.settings_local_region_announce_stopped)
 
                 is LocalGridStatus.Failed -> null
             }

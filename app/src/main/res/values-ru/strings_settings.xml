@@ -1202,6 +1202,10 @@
     <string name="settings_large_type_title">Крупный шрифт</string>
     <string name="settings_local_region_access_device_only">Только это устройство</string>
     <string name="settings_local_region_access_share_lan">Открыть в Wi-Fi и локальной сети</string>
+    <string name="settings_local_region_announce_hosting_device">Локальный регион работает только на этом устройстве</string>
+    <string name="settings_local_region_announce_hosting_lan">Локальный регион работает и доступен по Wi-Fi или LAN</string>
+    <string name="settings_local_region_announce_starting">Запуск симулятора локального региона</string>
+    <string name="settings_local_region_announce_stopped">Симулятор локального региона остановлен</string>
     <string name="settings_local_region_copied_invite_code">Код приглашения локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_copied_login_url">URL входа локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_copied_pairing_uri">URI сопряжения локального региона скопирован в буфер обмена</string>
@@ -1217,6 +1221,7 @@
     <string name="settings_local_region_status_idle">Запустите локальную песочницу одного региона Linkpoint</string>
     <string name="settings_local_region_status_starting">Запуск симулятора одного региона</string>
     <string name="settings_lovense_active_objects_header">Активные объекты со скриптами (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Подключено — спаренных игрушек не обнаружено</string>
     <string name="settings_lovense_consent_allow_session">Разрешить на сессию</string>
     <string name="settings_lovense_consent_deny">Отклонить</string>
     <string name="settings_lovense_consent_requested">Запрошено: %1$s (интенсивность ограничена %2$d/20)</string>
@@ -1228,9 +1233,13 @@
     <string name="settings_lovense_discovered_toys_header">Найденные устройства (%1$d)</string>
     <string name="settings_lovense_discovering">Поиск устройств…</string>
     <string name="settings_lovense_discovery_error">Ошибка поиска: %1$s</string>
+    <string name="settings_lovense_discovery_failed">Поиск не удался: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Отключено по умолчанию — нет локального сетевого трафика и не требуются разрешения Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Передаёт разрешённые команды OwnerSay в Lovense Remote / Connect на телефоне или в LAN</string>
     <string name="settings_lovense_enable_title">Включить Lovense Standard API</string>
+    <string name="settings_lovense_endpoint_host_invalid">Хост должен быть 127.0.0.1, localhost или частным LAN IP / хостом .lovense.club.</string>
+    <string name="settings_lovense_endpoint_saved">Конечная точка сохранена: %1$s</string>
+    <string name="settings_lovense_found_toys">Найдено игрушек: %1$d: %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Скрыть панель управления и стоп</string>
     <string name="settings_lovense_host_label">Хост компаньона (127.0.0.1 или IP в LAN)</string>
     <string name="settings_lovense_http_port_label">Порт HTTP</string>

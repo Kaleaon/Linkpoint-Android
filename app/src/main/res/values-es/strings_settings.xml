@@ -1177,6 +1177,10 @@
     <string name="settings_large_type_title">Texto grande</string>
     <string name="settings_local_region_access_device_only">Solo este dispositivo</string>
     <string name="settings_local_region_access_share_lan">Compartir en Wi-Fi/LAN</string>
+    <string name="settings_local_region_announce_hosting_device">La región local se ejecuta solo en este dispositivo</string>
+    <string name="settings_local_region_announce_hosting_lan">La región local se ejecuta y se comparte por Wi-Fi o LAN</string>
+    <string name="settings_local_region_announce_starting">Iniciando el simulador de región local</string>
+    <string name="settings_local_region_announce_stopped">Simulador de región local detenido</string>
     <string name="settings_local_region_copied_invite_code">Código de invitación de región local copiado al portapapeles</string>
     <string name="settings_local_region_copied_login_url">URL de acceso de región local copiada al portapapeles</string>
     <string name="settings_local_region_copied_pairing_uri">URI de emparejamiento de región local copiado al portapapeles</string>
@@ -1192,6 +1196,7 @@
     <string name="settings_local_region_status_idle">Aloja el entorno local fijo de una región de Linkpoint</string>
     <string name="settings_local_region_status_starting">Iniciando el simulador de una sola región</string>
     <string name="settings_lovense_active_objects_header">Objetos scripts activos (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Conectado — no se informaron juguetes emparejados</string>
     <string name="settings_lovense_consent_allow_session">Permiso de período de sesiones</string>
     <string name="settings_lovense_consent_deny">Negación</string>
     <string name="settings_lovense_consent_requested">Solicitado: %1$s (intensidad cubierta en %2$d/20)</string>
@@ -1203,9 +1208,13 @@
     <string name="settings_lovense_discovered_toys_header">Juguetes descubiertos (%1$d)</string>
     <string name="settings_lovense_discovering">Buscando dispositivos…</string>
     <string name="settings_lovense_discovery_error">Error de búsqueda: %1$s</string>
+    <string name="settings_lovense_discovery_failed">La búsqueda falló: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Desactivado por defecto — no hay tráfico de red local y no se requieren permisos Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Reenvía comandos hápticos OwnerSay autorizados a Lovense Remote / Connect en tu teléfono o LAN</string>
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
+    <string name="settings_lovense_endpoint_host_invalid">El host debe ser 127.0.0.1, localhost o una IP LAN privada / host .lovense.club.</string>
+    <string name="settings_lovense_endpoint_saved">Punto de conexión guardado: %1$s</string>
+    <string name="settings_lovense_found_toys">Se encontraron %1$d juguete(s): %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Ocultar control y parada de pánico</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 o LAN IP)</string>
     <string name="settings_lovense_http_port_label">Puerto HTTP</string>
