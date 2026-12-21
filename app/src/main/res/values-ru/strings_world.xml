@@ -1635,6 +1635,7 @@
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
+    <string name="world_chat_channel_label">Канал %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">Позиция 3D-камеры недоступна</string>
     <string name="world_chat_error_command_failed">Ошибка выполнения команды</string>
     <string name="world_chat_error_invalid_expression">Недопустимое выражение: %1$s</string>
@@ -1674,6 +1675,7 @@
         <item quantity="many">Показать недавний локальный чат, %1$d непрочитанных сообщений</item>
         <item quantity="other">Показать недавний локальный чат, %1$d непрочитанного сообщения</item>
     </plurals>
+    <string name="world_chat_input_description_cd">Сообщение локального чата на канале %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">Автопилот остановлен</string>
     <string name="world_chat_status_chat_cleared">История чата очищена</string>
     <string name="world_chat_status_client_ao_disabled">Клиентский AO отключён</string>

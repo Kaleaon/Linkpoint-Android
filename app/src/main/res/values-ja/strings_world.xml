@@ -1476,6 +1476,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
+    <string name="world_chat_channel_label">Ch %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">3Dカメラの位置を取得できません</string>
     <string name="world_chat_error_command_failed">コマンドの実行に失敗しました</string>
     <string name="world_chat_error_invalid_expression">無効な式: %1$s</string>
@@ -1512,6 +1513,7 @@
     <plurals name="world_chat_history_show_unread_cd">
         <item quantity="other">最近のローカルチャットを表示、未読メッセージ %1$d 件</item>
     </plurals>
+    <string name="world_chat_input_description_cd">チャンネル %1$d のローカルチャットメッセージ (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">オートパイロットを停止しました</string>
     <string name="world_chat_status_chat_cleared">チャット履歴を消去しました</string>
     <string name="world_chat_status_client_ao_disabled">クライアントAOを無効化しました</string>

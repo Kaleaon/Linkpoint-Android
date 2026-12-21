@@ -1741,6 +1741,7 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
     <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>
@@ -1782,6 +1783,7 @@
         <item quantity="many">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="world_chat_input_description_cd">رسالة دردشة محلية على القناة %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
     <string name="world_chat_status_chat_cleared">تم مسح سجل المحادثة</string>
     <string name="world_chat_status_client_ao_disabled">تم تعطيل AO للعميل</string>

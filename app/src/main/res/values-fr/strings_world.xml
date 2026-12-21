@@ -1582,6 +1582,7 @@
     <string name="world_cam_state_following">Suivi de %1$s</string>
     <string name="world_cam_state_orbit">Orbite libre active</string>
     <string name="world_cam_state_pan">Panoramique actif</string>
+    <string name="world_chat_channel_label">Canal %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">La position de la caméra 3D est indisponible</string>
     <string name="world_chat_error_command_failed">Échec de la commande</string>
     <string name="world_chat_error_invalid_expression">Expression invalide : %1$s</string>
@@ -1620,6 +1621,7 @@
         <item quantity="many">Afficher le chat local récent, %1$d messages non lus</item>
         <item quantity="other">Afficher le chat local récent, %1$d messages non lus</item>
     </plurals>
+    <string name="world_chat_input_description_cd">Message de chat local sur le canal %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">Pilote automatique arrêté</string>
     <string name="world_chat_status_chat_cleared">Historique du chat effacé</string>
     <string name="world_chat_status_client_ao_disabled">AO client désactivé</string>
