@@ -4717,6 +4717,8 @@ internal fun FolderRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_folder_action),
+                    onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onOpen,
                     onLongClick = onEnterMultiSelect,
                 )
@@ -4893,6 +4895,8 @@ internal fun ItemRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_item_action),
+                    onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onPrimaryTap,
                     onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
                 )

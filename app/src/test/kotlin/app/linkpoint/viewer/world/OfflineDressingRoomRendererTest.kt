@@ -1536,4 +1536,189 @@ class OfflineDressingRoomRendererTest {
         val linearKey = OfflineTextureKey(sharedId, TextureColorSpace.LINEAR)
         assertNotEquals(srgbKey, linearKey)
     }
+
+    @Test
+    fun evaluateDressingRoomPreFlightHonorsBackendPreferencesAndVulkanAutoFallback() {
+        val vulkanCapable = VulkanCapabilityInfo(
+            supported = true,
+            major = 1,
+            minor = 3,
+            patch = 0,
+            hardwareLevel = 1,
+            sdkInt = 34,
+            gpuRenderer = "Adreno (TM) 740",
+        )
+
+        val autoVulkan = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = false,
+        )
+        assertTrue(autoVulkan.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, autoVulkan.activeFilamentApi)
+        assertNull(autoVulkan.fallbackReason)
+
+        val glesPreference = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = false,
+        )
+        assertTrue(glesPreference.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, glesPreference.activeFilamentApi)
+
+        val vulkanCrashFallback = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertTrue(vulkanCrashFallback.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, vulkanCrashFallback.activeFilamentApi)
+        assertNotNull(vulkanCrashFallback.fallbackReason)
+
+        val legacyGlesBackend = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = false,
+        )
+        assertFalse(legacyGlesBackend.isFilamentSupported)
+        assertEquals(RenderEngineBackend.OPENGL_ES, legacyGlesBackend.activeBackend)
+    }
+
+    @Test
+    fun frameSchedulerRendersOnlyWhenDirtyAndPacesActiveGestures() {
+        var postedCallbacks = 0
+        var removedCallbacks = 0
+        val scheduler = DressingRoomFrameScheduler(
+            postFrameCallback = { postedCallbacks++ },
+            removeFrameCallback = { removedCallbacks++ },
+        )
+        val vsync60 = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        scheduler.onStarted()
+        scheduler.onSurfaceReady()
+        assertEquals(1, postedCallbacks)
+        assertTrue(scheduler.isFrameCallbackScheduled)
+
+        var renderedFrames = 0
+        var lastFlags = listOf<Boolean>()
+        val firstRendered = scheduler.onDoFrame(1_000_000_000L, vsync60) { l, p, s, c, sf ->
+            renderedFrames++
+            lastFlags = listOf(l, p, s, c, sf)
+            true
+        }
+        assertTrue(firstRendered)
+        assertEquals(1, renderedFrames)
+        assertEquals(listOf(true, true, false, true, true), lastFlags)
+        assertFalse(scheduler.isAnyDirty)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+        assertEquals(1, postedCallbacks)
+
+        // Idle doFrame must neither submit a frame nor repost Choreographer.
+        val idleRendered = scheduler.onDoFrame(1_016_666_666L, vsync60) { _, _, _, _, _ ->
+            renderedFrames++
+            true
+        }
+        assertFalse(idleRendered)
+        assertEquals(1, renderedFrames)
+        assertEquals(1, postedCallbacks)
+
+        // Each dirty source schedules exactly one render and returns to idle.
+        val dirtyTriggers: List<Pair<() -> Unit, List<Boolean>>> = listOf(
+            { scheduler.markCameraDirty() } to listOf(false, false, false, true, false),
+            { scheduler.markPoseDirty() } to listOf(false, true, false, false, false),
+            { scheduler.markLightingDirty() } to listOf(true, false, false, false, false),
+            { scheduler.markSurfaceDirty() } to listOf(false, false, false, true, true),
+            { scheduler.markSceneDirty() } to listOf(false, false, true, false, false),
+        )
+        var nowNs = 2_000_000_000L
+        for ((trigger, expectedFlags) in dirtyTriggers) {
+            val prevPosts = postedCallbacks
+            val prevFrames = renderedFrames
+            trigger()
+            assertEquals(prevPosts + 1, postedCallbacks)
+            assertTrue(scheduler.isFrameCallbackScheduled)
+            val didRender = scheduler.onDoFrame(nowNs, vsync60) { l, p, s, c, sf ->
+                renderedFrames++
+                lastFlags = listOf(l, p, s, c, sf)
+                true
+            }
+            assertTrue(didRender)
+            assertEquals(prevFrames + 1, renderedFrames)
+            assertEquals(expectedFlags, lastFlags)
+            assertFalse(scheduler.isAnyDirty)
+            assertFalse(scheduler.isFrameCallbackScheduled)
+            nowNs += 50_000_000L
+        }
+
+        // Constrained tier (30 FPS cap on 120 Hz display) paces rapid gesture frames without dropping dirty state.
+        val vsyncConstrained30 = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 120f,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        scheduler.markCameraDirty()
+        val beforePacedFrames = renderedFrames
+        // Only 8 ms after previous frame -> must defer and repost callback.
+        val deferred = scheduler.onDoFrame(nowNs - 50_000_000L + 8_000_000L, vsyncConstrained30) { _, _, _, _, _ ->
+            renderedFrames++
+            true
+        }
+        assertFalse(deferred)
+        assertEquals(beforePacedFrames, renderedFrames)
+        assertTrue(scheduler.cameraDirty)
+        assertTrue(scheduler.isFrameCallbackScheduled)
+
+        // 40 ms after previous frame -> eligible to render and return to idle.
+        val pacedRendered = scheduler.onDoFrame(nowNs - 50_000_000L + 40_000_000L, vsyncConstrained30) { _, _, _, _, _ ->
+            renderedFrames++
+            true
+        }
+        assertTrue(pacedRendered)
+        assertEquals(beforePacedFrames + 1, renderedFrames)
+        assertFalse(scheduler.isAnyDirty)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+
+        // Portrait capture renders synchronously even when idle.
+        val captureRendered = scheduler.renderForCapture(nowNs + 100_000_000L) { _, _, _, _, _ ->
+            renderedFrames++
+            true
+        }
+        assertTrue(captureRendered)
+        assertEquals(beforePacedFrames + 2, renderedFrames)
+
+        scheduler.markCameraDirty()
+        scheduler.onSurfaceDestroyed()
+        assertEquals(1, removedCallbacks)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+    }
+
+    @Test
+    fun rendererImplementsRenderMemoryTrimmableAndScalesGpuTextureCapByTier() {
+        assertTrue(RenderMemoryTrimmable::class.java.isAssignableFrom(OfflineDressingRoomRenderer::class.java))
+        assertTrue(maxOfflineGpuTexturesForTier(DeviceTier.CONSTRAINED) < maxOfflineGpuTexturesForTier(DeviceTier.STANDARD))
+        assertTrue(maxOfflineGpuTexturesForTier(DeviceTier.STANDARD) < maxOfflineGpuTexturesForTier(DeviceTier.HIGH_END))
+    }
+
 }
