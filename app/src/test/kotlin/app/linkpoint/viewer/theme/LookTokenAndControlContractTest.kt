@@ -160,9 +160,19 @@ class LookTokenAndControlContractTest {
             )
             if (id == "winamp") {
                 assertEquals(
+                    "winamp navChrome must be WINAMP_CLASSIC in canonical-tokens.json",
+                    "WINAMP_CLASSIC",
+                    entry.getValue("navChrome").jsonPrimitive.content,
+                )
+                assertEquals(
                     "winamp look.card must be BEVEL in canonical-tokens.json",
                     "BEVEL",
                     entry.getValue("look").jsonObject.getValue("card").jsonPrimitive.content,
+                )
+                assertEquals(
+                    "winamp shadowPolicy must be BEVEL in canonical-tokens.json",
+                    "BEVEL",
+                    shadowPolicy,
                 )
             }
         }
@@ -331,7 +341,7 @@ class LookTokenAndControlContractTest {
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
         )
-        val expectedBevelKeys = setOf(LayoutPacks.WIN95.key)
+        val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
 
         assertEquals(21, LayoutPacks.ALL.size)
@@ -1816,7 +1826,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 17 ShadowPolicy.ELEVATED packs", 17, elevatedCount)
+        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
     }
 
     @Test

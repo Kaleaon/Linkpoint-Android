@@ -823,6 +823,17 @@ class ThemeAndLayoutTest {
             assertAllZeroCorners("${pack.key}.dragHandleShape", pack.dragHandleShape())
         }
 
+        // Winamp preserves micro-corner tokens (0/1/2dp) while reporting isSharpCorners = true
+        // so sheet/drawer helpers and drag handles render crisp 0dp bars.
+        val winamp = LayoutPacks.WINAMP
+        assertTrue("winamp must report isSharpCorners", winamp.isSharpCorners)
+        assertEquals(0.dp, winamp.cornerSmall)
+        assertEquals(1.dp, winamp.cornerMedium)
+        assertEquals(2.dp, winamp.cornerLarge)
+        assertAllZeroCorners("winamp.topSheetShape", winamp.topSheetShape())
+        assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
+        assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)
