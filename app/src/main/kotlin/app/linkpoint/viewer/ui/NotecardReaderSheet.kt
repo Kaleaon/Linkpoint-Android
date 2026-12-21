@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -161,7 +163,7 @@ internal object NotecardReaderLogic {
  * Themed bottom sheet for reading a notecard's UTF-8 body text, inspecting and copying its
  * embedded inventory attachments, and launching embedded SLURL teleports.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NotecardReaderBottomSheet(
     notecardKey: Any,
@@ -470,10 +472,14 @@ internal fun NotecardReaderBottomSheet(
                                                         )
                                                     }
                                                 }
-                                                Row(
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(
+                                                        look.densityTokens.listSpacing,
+                                                        Alignment.End,
+                                                    ),
+                                                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                                    itemVerticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     if (directAction != null && directHandler != null) {
                                                         ThemedButton(

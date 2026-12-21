@@ -443,6 +443,7 @@ private fun MediaErrorBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaSummaryCard(
     inspectedEntry: MediaEntry?,
@@ -528,17 +529,17 @@ private fun BuildStudioMediaSummaryCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 ThemedButton(
                     enabled = authoringEnabled,
                     variant = ThemedButtonVariant.PRIMARY,
                     onClick = onApply,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_apply"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_apply))
@@ -548,8 +549,7 @@ private fun BuildStudioMediaSummaryCard(
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = onAlignUv,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_align_uv"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_align_uv))
@@ -560,7 +560,7 @@ private fun BuildStudioMediaSummaryCard(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     onClick = onRequestRemove,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_remove"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_remove))

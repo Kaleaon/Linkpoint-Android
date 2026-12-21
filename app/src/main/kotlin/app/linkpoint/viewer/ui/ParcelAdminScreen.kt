@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -3055,6 +3057,7 @@ internal fun parcelCanvasPointToRegionMeters(
     return rx to ry
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParcelBoundsSelectorSection(
     host: ViewerHost,
@@ -3267,43 +3270,48 @@ internal fun ParcelBoundsSelectorSection(
             }
         }
 
-        Row(
+        val zoomBarSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+            verticalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedButton(
-                onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
-                enabled = zoom > PARCEL_GRID_MIN_ZOOM,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_grid_zoom_out"),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
-            }
-            Text(
-                text = stringResource(
-                    R.string.settings_parcel_bounds_zoom_level,
-                    LocaleFormatters.formatDecimal(zoom, decimals = 1),
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .testTag("parcel_grid_zoom_label"),
-            )
-            ThemedButton(
-                onClick = { zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM) },
-                enabled = zoom < PARCEL_GRID_MAX_ZOOM,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_grid_zoom_in"),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                ThemedButton(
+                    onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
+                    enabled = zoom > PARCEL_GRID_MIN_ZOOM,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("parcel_grid_zoom_out"),
+                ) {
+                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
+                }
+                Text(
+                    text = stringResource(
+                        R.string.settings_parcel_bounds_zoom_level,
+                        LocaleFormatters.formatDecimal(zoom, decimals = 1),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .testTag("parcel_grid_zoom_label"),
+                )
+                ThemedButton(
+                    onClick = { zoom = (zoom + PARCEL_GRID_ZOOM_STEP).coerceAtMost(PARCEL_GRID_MAX_ZOOM) },
+                    enabled = zoom < PARCEL_GRID_MAX_ZOOM,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("parcel_grid_zoom_in"),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                }
             }
             ThemedButton(
                 onClick = {
@@ -3315,13 +3323,12 @@ internal fun ParcelBoundsSelectorSection(
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("parcel_grid_reset"),
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.settings_parcel_bounds_reset), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.settings_parcel_bounds_reset))
             }
         }
 
