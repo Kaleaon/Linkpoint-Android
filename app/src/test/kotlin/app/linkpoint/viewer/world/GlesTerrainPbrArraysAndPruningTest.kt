@@ -13,8 +13,10 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
@@ -487,6 +489,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(hw.allowOffscreenPostProcessing)
         assertTrue(hw.allowShaderWarmup)
         assertEquals(4096, hw.maxTerrainArrayDimension)
+        assertEquals(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET, hw.maxShaderCompilesPerFrame)
+        assertEquals(Int.MAX_VALUE, hw.maxTerrainChunksPerFrame)
 
         val sw = resolveGlesSoftwareRendererCapabilities(
             isSoftwareRenderer = true,
@@ -497,6 +501,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertFalse(sw.allowOffscreenPostProcessing)
         assertFalse(sw.allowShaderWarmup)
         assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, sw.maxTerrainArrayDimension)
+        assertEquals(1, sw.maxShaderCompilesPerFrame)
+        assertEquals(GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME, sw.maxTerrainChunksPerFrame)
 
         val swSmall = resolveGlesSoftwareRendererCapabilities(
             isSoftwareRenderer = true,

@@ -1627,7 +1627,19 @@ class GlesWorldRenderer(
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
-        Choreographer.getInstance().postFrameCallback(this)
+        try {
+            executeDoFrame(frameTimeNanos)
+        } finally {
+            // Schedule the next VSYNC callback after the current frame finishes so slow software
+            // GLES frames (SwiftShader) always yield to queued main-thread Handler messages
+            // (UI input, thermal overrides, diagnostics, teardown) instead of starving the Looper.
+            if (started && !destroyed) {
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+    }
+
+    private fun executeDoFrame(frameTimeNanos: Long) {
         if (!glInitialized) return
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
@@ -2064,11 +2076,14 @@ class GlesWorldRenderer(
         if (region != null) {
             val minTerrainStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
             val maxTerrainChunksPerFrame =
-                GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
-                    deviceTier = deviceTier,
-                    isEs3 = glContext.isEs3,
-                    budgetTier = currentBudget.tier,
-                    batterySaverEnabled = effectiveBatterySaver,
+                minOf(
+                    GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                        deviceTier = deviceTier,
+                        isEs3 = glContext.isEs3,
+                        budgetTier = currentBudget.tier,
+                        batterySaverEnabled = effectiveBatterySaver,
+                    ),
+                    softwareRendererCaps.maxTerrainChunksPerFrame,
                 )
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
@@ -4017,7 +4032,7 @@ class GlesWorldRenderer(
     private fun renderFrame(frameTimeNanos: Long) {
         val lib = shaders ?: return
         val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
-        lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        lib.beginFrame(softwareRendererCaps.maxShaderCompilesPerFrame)
         lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
         val tex = textures ?: return
         val env = envPasses ?: return
@@ -4546,12 +4561,13 @@ class GlesWorldRenderer(
                 aurora,
                 directToneMap = directToneMap,
                 allowAurora =
-                isGlesOptionalPostAllowed(
-                    batterySaverEnabled = effectiveBatterySaver,
-                    deviceTier = deviceTier,
-                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-                    gpuOverloaded = framePacing.isGpuOverloaded,
-                ) &&
+                softwareRendererCaps.allowOffscreenPostProcessing &&
+                    isGlesOptionalPostAllowed(
+                        batterySaverEnabled = effectiveBatterySaver,
+                        deviceTier = deviceTier,
+                        allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                        gpuOverloaded = framePacing.isGpuOverloaded,
+                    ) &&
                     !pictureInPictureMode,
             )
         }
@@ -4702,6 +4718,7 @@ class GlesWorldRenderer(
             !studioOverride &&
             effectsBudget.allowWeather &&
             weatherFrame.isPrecipitationVisible &&
+            softwareRendererCaps.allowOffscreenPostProcessing &&
             isGlesOptionalPostAllowed(
                 batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
@@ -4721,7 +4738,8 @@ class GlesWorldRenderer(
         }
 
         // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
-        if (shouldDrawGlesGodRays(
+        if (softwareRendererCaps.allowOffscreenPostProcessing &&
+            shouldDrawGlesGodRays(
                 allowScreenSpaceOverlays = allowScreenSpaceOverlays,
                 showSky = effectiveFilter.showSky,
                 studioOverride = studioOverride,
@@ -7402,6 +7420,8 @@ internal data class GlesSoftwareRendererCapabilities(
     val allowOffscreenPostProcessing: Boolean,
     val allowShaderWarmup: Boolean,
     val maxTerrainArrayDimension: Int,
+    val maxShaderCompilesPerFrame: Int = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+    val maxTerrainChunksPerFrame: Int = Int.MAX_VALUE,
 ) {
     companion object {
         val HARDWARE_DEFAULT: GlesSoftwareRendererCapabilities =
@@ -7411,6 +7431,8 @@ internal data class GlesSoftwareRendererCapabilities(
                 allowOffscreenPostProcessing = true,
                 allowShaderWarmup = true,
                 maxTerrainArrayDimension = Int.MAX_VALUE,
+                maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+                maxTerrainChunksPerFrame = Int.MAX_VALUE,
             )
     }
 }
@@ -7427,6 +7449,8 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
+            maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+            maxTerrainChunksPerFrame = Int.MAX_VALUE,
         )
     }
     return GlesSoftwareRendererCapabilities(
@@ -7435,6 +7459,8 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         allowOffscreenPostProcessing = false,
         allowShaderWarmup = false,
         maxTerrainArrayDimension = minOf(safeMaxTex, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED),
+        maxShaderCompilesPerFrame = 1,
+        maxTerrainChunksPerFrame = GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
     )
 }
 
