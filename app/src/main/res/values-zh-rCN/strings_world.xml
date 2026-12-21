@@ -1007,6 +1007,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
@@ -1465,6 +1466,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
     <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
     <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">已将 %1$s 移动到库存</string>
     <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>

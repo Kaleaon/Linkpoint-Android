@@ -363,6 +363,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/CODEOWNERS",
             ".githooks/pre-commit",
             ".githooks/pre-push",
+            "gradle/verification-metadata.xml",
         ):
             with self.subTest(ci_helper_path=path):
                 flags = detector.classify_changed_files([path])
@@ -707,6 +708,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/verify_thermal_stability_report.py",
+            ".github/workflows/thermal-stability-baseline-refresh.yml",
             "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):

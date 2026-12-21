@@ -926,6 +926,8 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_open_folder_action">Ouvrir le dossier</string>
+    <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_asset_uuid">UUID de la ressource</string>
@@ -1422,6 +1424,7 @@
     <string name="outfits_tag_facet_style">Thème</string>
     <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
+    <string name="outfits_updating_folder_status">Mise à jour de %1$s…</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
