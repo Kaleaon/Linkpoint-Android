@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,7 +53,9 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -601,7 +602,7 @@ internal fun GraphicsSettingsPanel(
             )
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
         ThemedSectionTitle(stringResource(R.string.settings_graphics_section_quality_speed))
@@ -639,7 +640,7 @@ internal fun GraphicsSettingsPanel(
         }
 
         // ---- 2. Saved Custom Graphics Presets (SL / Firestorm parity) ----
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -718,7 +719,7 @@ internal fun GraphicsSettingsPanel(
         }
 
         // ---- 3. Categorized Custom Graphics Tuning Tabs ----
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.settings_graphics_section_custom))
 
         ThemedFlowActionRow(
@@ -818,7 +819,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_pbr_materials_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_draw_distance_label),
                     summary = stringResource(R.string.settings_graphics_draw_distance_summary),
@@ -1004,7 +1005,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_glow_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1108,7 +1109,7 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.settings_graphics_section_aurora_shaders))
                 val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
                 val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()

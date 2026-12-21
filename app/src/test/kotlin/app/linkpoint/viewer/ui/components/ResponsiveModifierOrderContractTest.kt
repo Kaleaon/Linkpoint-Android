@@ -166,16 +166,25 @@ class ResponsiveModifierOrderContractTest {
             hingeBoundsPx = HingeBoundsPx(350, 0, 370, 800),
             isSeparating = true,
         )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+            isSeparating = true,
+        )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.BOOK, resolveNonWorldSplitMode(720f, bookPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(412f, tabletopPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(720f, tabletopPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(960f, tabletopPosture))
 
         // Detail destinations
         val expectedDetail = setOf(
             NavDestination.CHAT,
             NavDestination.INVENTORY,
             NavDestination.RADAR,
+            NavDestination.MAP,
             NavDestination.OUTFITS,
             NavDestination.OBJECTS,
             NavDestination.PARCEL,

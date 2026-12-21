@@ -590,7 +590,12 @@ internal fun FrutigerAeroShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val railContainerShape = RoundedCornerShape(layout.cornerLarge)
     val headerContainerShape = RoundedCornerShape(layout.cornerMedium)
 
@@ -610,7 +615,7 @@ internal fun FrutigerAeroShell(
                     .shadow(chromeElevation, railContainerShape)
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
-                        base = cs.surfaceContainerHigh.copy(alpha = 0.86f),
+                        base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.86f else 1f),
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
                         cornerRadius = layout.cornerLarge,
@@ -738,7 +743,7 @@ internal fun FrutigerAeroShell(
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
-                            base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                            base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.88f else 1f),
                             accent = cs.primary,
                             highlight = lp.specularHighlight,
                             cornerRadius = layout.cornerLarge,

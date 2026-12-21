@@ -1,8 +1,8 @@
 package app.linkpoint.core.tools
 
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.MapBlockInfo
 import java.io.ByteArrayOutputStream
-import java.net.URI
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import kotlin.math.floor
@@ -178,14 +178,10 @@ object MapTiles {
     }
 
     private fun sanitizeMapServerBase(raw: String?): String? {
-        val trimmed = raw?.trim()?.trimEnd('/') ?: return null
-        if (trimmed.isEmpty()) return null
-        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank() || uri.userInfo != null) {
-            return null
-        }
-        return trimmed
+        if (raw.isNullOrBlank()) return null
+        return LoginClient.sanitizeOptionalHttpUrl(raw)
+            .trimEnd('/')
+            .takeIf { it.isNotEmpty() }
     }
 
     /**

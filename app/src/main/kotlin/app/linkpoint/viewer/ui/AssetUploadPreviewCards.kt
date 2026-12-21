@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,7 +51,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,14 +61,17 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -223,7 +224,7 @@ internal fun ColladaToGltfPipelineCard(
             }
 
             if (isCollada && rawByteSize > 0) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSwitchRow(
                     title = stringResource(R.string.world_upload_convert_z_up_title),
                     summary = stringResource(R.string.world_upload_convert_z_up_summary),
@@ -295,7 +296,7 @@ internal fun ColladaToGltfPipelineCard(
 
             meshInspection?.let { mesh ->
                 val conv = mesh.conversionResult
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_upload_section_geometry_telemetry))
 
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -415,7 +416,7 @@ internal fun ColladaToGltfPipelineCard(
                             Text(
                                 text = conv.gltfJson,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 modifier = Modifier
@@ -507,7 +508,7 @@ private fun PipelineStepPill(
             Text(
                 text = stepGlyph,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = if (done) {
@@ -612,7 +613,7 @@ internal fun NonMeshAssetInspectionCard(
                             ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
                     if (inspection.isBvhSource && onBvhOptionsChanged != null) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         Text(
                             text = stringResource(R.string.commerce_upload_animation_priority_range),
                             style = MaterialTheme.typography.labelSmall,
@@ -707,7 +708,7 @@ internal fun NonMeshAssetInspectionCard(
                                 LocaleFormatters.formatDecimal(bc.getOrElse(2) { 1f }, decimals = 2),
                                 LocaleFormatters.formatDecimal(bc.getOrElse(3) { 1f }, decimals = 2),
                             ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         )
                     }
                     TelemetryStatRow(
@@ -742,9 +743,8 @@ internal fun NonMeshAssetInspectionCard(
                         ) {
                             Text(
                                 text = inspection.previewSnippet,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 6,
@@ -821,7 +821,7 @@ internal fun UploadReceiptsCard(
                         Text(
                             text = r.assetId.toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = cs.onSurfaceVariant,
@@ -860,7 +860,7 @@ private fun TelemetryStatRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Medium,
             ),
@@ -1019,7 +1019,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                     ),
                     color = cs.onSurfaceVariant,
@@ -1038,7 +1038,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_quoted_fee_remaining, feeText, remText),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.SemiBold,
                     ),

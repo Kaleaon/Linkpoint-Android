@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,6 +64,8 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -526,9 +527,9 @@ internal fun InventoryMediaPreviewSheetContent(
         }
 
         // 2. Subtle Horizontal Divider
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        ThemedHorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
+            style = ThemedDividerStyle.SUBTLE,
         )
 
         // 3. Loading / Error / Playback Status Row (fixed minimum height to prevent vertical layout shift)
@@ -795,11 +796,11 @@ internal fun InventoryMediaPreviewSheetContent(
 
         // 6. Optional Animation AO assignment row
         if (onAddToAo != null) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            ThemedHorizontalDivider(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .padding(top = 16.dp),
+                style = ThemedDividerStyle.SUBTLE,
             )
             Row(
                 modifier = Modifier
@@ -825,11 +826,11 @@ internal fun InventoryMediaPreviewSheetContent(
         }
 
         // 7. Divider + Compact "More actions" Secondary List Row
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        ThemedHorizontalDivider(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .padding(top = if (onAddToAo != null) 0.dp else 16.dp),
+            style = ThemedDividerStyle.SUBTLE,
         )
         Row(
             modifier = Modifier

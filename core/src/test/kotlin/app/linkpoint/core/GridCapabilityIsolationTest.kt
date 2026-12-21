@@ -93,6 +93,42 @@ class GridCapabilityIsolationTest {
     }
 
     @Test
+    fun gridPlatformDetectClassifiesAllTrustedLindenLabDomainsAsSecondLife() {
+        val secondLifeLoginUrls = listOf(
+            "https://lindenlab.com/login",
+            "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            "https://secondlife.com/login",
+            "https://login.secondlife.com/cgi-bin/login.cgi",
+            "https://secondlife.io/login",
+            "https://simhost-123.agni.secondlife.io/cgi-bin/login.cgi",
+            "https://login.aditi.secondlife.io/cgi-bin/login.cgi",
+            "https://secondlifegrid.net/login",
+            "https://status.secondlifegrid.net/api/v2/summary.json",
+        )
+        for (url in secondLifeLoginUrls) {
+            assertEquals(
+                "Expected SECOND_LIFE for $url",
+                GridPlatform.SECOND_LIFE,
+                GridPlatform.detect(loginUrl = url),
+            )
+        }
+
+        val nonSecondLifeLoginUrls = listOf(
+            "https://evilsecondlife.io/login",
+            "https://simhost.agni.secondlife.io.evil.example/login",
+            "https://notsecondlifegrid.net/login",
+            "https://grid.example.org:8002/",
+        )
+        for (url in nonSecondLifeLoginUrls) {
+            assertEquals(
+                "Expected OPENSIM for non-Linden Lab URL $url",
+                GridPlatform.OPENSIM,
+                GridPlatform.detect(loginUrl = url),
+            )
+        }
+    }
+
+    @Test
     fun capabilitySeparatorIsolatesUrlsFlagsAndLimitsAcrossSecondLifeOpenSimAndLocalGrid() {
         val separator = GridCapabilitySeparator(initialGrid = Grid.AGNI)
         val agniKey = GridCacheKey.fromGrid(Grid.AGNI)

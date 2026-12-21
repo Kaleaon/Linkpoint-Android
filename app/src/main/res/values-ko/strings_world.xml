@@ -2027,6 +2027,17 @@
     <string name="world_map_home_set_success">현재 위치가 홈으로 설정되었습니다</string>
     <string name="world_map_hud_coords">그리드 %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">잘못된 숫자</string>
+    <string name="world_map_item_type_adult_event">성인 이벤트</string>
+    <string name="world_map_item_type_adult_land_for_sale">판매 중인 성인 토지</string>
+    <string name="world_map_item_type_classified">분류 광고</string>
+    <string name="world_map_item_type_general_event">일반 이벤트</string>
+    <string name="world_map_item_type_infohub">인포허브</string>
+    <string name="world_map_item_type_land_for_sale">판매 중인 토지</string>
+    <string name="world_map_item_type_moderate_event">중간 등급 이벤트</string>
+    <string name="world_map_item_type_popular_place">인기 장소</string>
+    <string name="world_map_item_type_residents">주민</string>
+    <string name="world_map_item_type_telehub">텔레허브</string>
+    <string name="world_map_item_type_unknown">지도 항목</string>
     <string name="world_map_jump_dialog_title">그리드 좌표로 이동</string>
     <string name="world_map_jump_go">이동</string>
     <string name="world_map_jump_grid_x">그리드 X (0–65535)</string>
@@ -3110,7 +3121,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">탭: 도보 · 파악: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 개체%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">아바타: %1$s · Att: %2$s · GPU 스킨: %3$s · 젤리: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">드로우: %1$s 호출 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3118,8 +3129,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">단계: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">큐: %1$sm/%2$st (%3$s 실패) · Ptcl: %4$s · 선하: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">장면: %1$s/%2$s 그려 (%3$s culled) · %4$s 빛 · %5$s 물</string>
-    <string name="world_world_performance_source_fallback">대체</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">렌더 루프</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · 동기화: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">앉기</string>
     <string name="world_world_tap_any_3d_object_or">3D 객체나 첨부 파일을 검사하기</string>
