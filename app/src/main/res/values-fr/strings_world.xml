@@ -2157,6 +2157,17 @@
     <string name="world_map_home_set_success">Domicile défini sur la position actuelle</string>
     <string name="world_map_hud_coords">Grille %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Nombre non valide</string>
+    <string name="world_map_item_type_adult_event">Événement adulte</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terrain adulte à vendre</string>
+    <string name="world_map_item_type_classified">Petite annonce</string>
+    <string name="world_map_item_type_general_event">Événement général</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terrain à vendre</string>
+    <string name="world_map_item_type_moderate_event">Événement modéré</string>
+    <string name="world_map_item_type_popular_place">Lieu populaire</string>
+    <string name="world_map_item_type_residents">Résidents</string>
+    <string name="world_map_item_type_telehub">Téléhub</string>
+    <string name="world_map_item_type_unknown">Élément de la carte</string>
     <string name="world_map_jump_dialog_title">Aller aux coordonnées de la grille</string>
     <string name="world_map_jump_go">Aller</string>
     <string name="world_map_jump_grid_x">Grille X (0–65535)</string>
@@ -3286,7 +3297,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Touche : Marche · Maintenez : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Atta: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s · UI→Swap : %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU : %1$s · GPU : %2$s · HUD UI→Swap : %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Rendu : %1$s appels · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU : %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS : %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99 : %1$s/%2$s/%3$s · Jank : %4$s</string>
@@ -3294,8 +3305,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phases : sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Date de réponse: %1$sm/%2$st (faut %3$s) · Ptcl: %4$s · Précharge: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scène : %1$s/%2$s tiré (exterminé par %3$s) · Feux %4$s · Eau %5$s</string>
-    <string name="world_world_performance_source_fallback">Secours</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Boucle de rendu</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchronisation: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Asseyez-vous</string>
     <string name="world_world_tap_any_3d_object_or">Tapez sur tout objet 3D ou pièce jointe à inspecter</string>

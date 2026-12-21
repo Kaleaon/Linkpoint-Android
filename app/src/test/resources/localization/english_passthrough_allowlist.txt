@@ -174,7 +174,6 @@ string:world_unit_meters_format
 string:world_world_action_uuid
 string:world_world_performance_cpu_gpu_ui_source
 string:world_world_performance_memory_gpu_pss
-string:world_world_performance_source_frame_metrics
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
@@ -871,7 +870,6 @@ string:world_world_objs_fps_mb
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
-string:world_world_performance_source_fallback
 [values-it]
 plurals:settings_settings_theme_style_preset_count_badge[many]
 plurals:settings_settings_theme_style_preset_count_badge[one]
@@ -907,7 +905,6 @@ string:presence_status_offline
 string:presence_status_online
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
-string:world_world_performance_source_fallback
 [values-it]
 plurals:settings_settings_theme_style_preset_count_badge[many]
 plurals:settings_settings_theme_style_preset_count_badge[one]
@@ -1095,7 +1092,6 @@ string:world_world_cam
 string:world_world_menu
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
-string:world_world_performance_source_fallback
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on
@@ -1136,7 +1132,6 @@ string:world_world_cam
 string:world_world_menu
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
-string:world_world_performance_source_fallback
 string:world_world_performance_vram_mb_sync_csm_ibl
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook

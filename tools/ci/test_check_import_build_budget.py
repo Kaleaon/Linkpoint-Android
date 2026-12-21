@@ -264,7 +264,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertIn("import-build file count is 2 / 999 (997 files of headroom remaining", stdout)
         self.assertEqual(stderr, "")
 
-    def test_historical_commit_3aa797f11_reports_836_when_present(self) -> None:
+    def test_historical_commit_3aa797f11_reports_781_projected_when_present(self) -> None:
         check_commit = subprocess.run(
             ["git", "cat-file", "-e", "3aa797f11^{commit}"],
             cwd=REPO_ROOT,
@@ -278,11 +278,11 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ["--repo-root", str(REPO_ROOT), "--git-ref", "3aa797f11"]
         )
         self.assertEqual(code, 0)
-        self.assertIn("836 / 999", stdout)
-        self.assertIn("163 files of headroom remaining", stdout)
+        self.assertIn("781 / 999", stdout)
+        self.assertIn("218 files of headroom remaining", stdout)
         self.assertIn("app/src/main/kotlin: 378", stdout)
         self.assertIn("core/src/main/kotlin: 210", stdout)
-        self.assertIn("app/src/main/res: 89", stdout)
+        self.assertIn("app/src/main/res: 34", stdout)
         self.assertIn("app/src/main/cpp/third_party/openjpeg: 54", stdout)
         self.assertIn("materials/: 29", stdout)
         self.assertEqual(stderr, "")
@@ -315,11 +315,151 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ["--repo-root", str(fixture), "--max-files", "0"],
             ["--repo-root", str(fixture), "--warn-files", "-1"],
             ["--repo-root", str(fixture), "--warn-files", "1000", "--max-files", "999"],
+            ["--repo-root", str(fixture), "--block-growth-below-headroom", "-1"],
         ):
             with self.subTest(args=bad_args):
                 code, _stdout, stderr = self._run_main(bad_args)
                 self.assertEqual(code, 2)
                 self.assertIn("check_import_build_budget error:", stderr)
+
+    def test_projected_split_locale_strings_counted_as_one_file_per_locale(self) -> None:
+        fixture = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._populate_files(
+            fixture,
+            [
+                "app/src/main/res/values/strings.xml",
+                "app/src/main/res/values/strings_commerce.xml",
+                "app/src/main/res/values/strings_world.xml",
+                "app/src/main/res/values-ja/strings.xml",
+                "app/src/main/res/values-ja/strings_world.xml",
+                "app/src/main/res/values/themes.xml",
+            ],
+        )
+
+        code, stdout, stderr = self._run_main(["--repo-root", str(fixture)])
+        self.assertEqual(code, 0)
+        self.assertIn("import-build file count is 3 / 999 (996 files of headroom remaining", stdout)
+        self.assertIn("app/src/main/res: 3", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_pr_delta_gate_allows_growth_at_or_above_headroom_threshold(self) -> None:
+        repo = self._init_git_repo()
+        self._populate_files(repo, [f"app/src/main/kotlin/File{i:03d}.kt" for i in range(73)])
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "base")
+        base_sha = self._git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # Add 2 files -> 75 / 100 (headroom == 25, at threshold -> allowed).
+        self._populate_files(
+            repo,
+            ["app/src/main/kotlin/New1.kt", "app/src/main/kotlin/New2.kt"],
+        )
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "add two files")
+
+        code, stdout, stderr = self._run_main(
+            [
+                "--repo-root",
+                str(repo),
+                "--max-files",
+                "100",
+                "--warn-files",
+                "70",
+                "--base-ref",
+                base_sha,
+                "--block-growth-below-headroom",
+                "25",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("75 / 100 (25 files of headroom remaining", stdout)
+        self.assertIn(f"delta vs {base_sha}: +2 (73 -> 75;", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_pr_delta_gate_blocks_positive_growth_below_headroom_threshold(self) -> None:
+        repo = self._init_git_repo()
+        self._populate_files(repo, [f"app/src/main/kotlin/File{i:03d}.kt" for i in range(75)])
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "base")
+        base_sha = self._git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # Add 1 file -> 76 / 100 (headroom == 24 < 25, delta == +1 -> blocked).
+        self._populate_files(repo, ["app/src/main/kotlin/Extra.kt"])
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "add one file")
+
+        code, stdout, stderr = self._run_main(
+            [
+                "--repo-root",
+                str(repo),
+                "--max-files",
+                "100",
+                "--warn-files",
+                "70",
+                "--base-ref",
+                base_sha,
+                "--block-growth-below-headroom",
+                "25",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("::error title=Import-build low-headroom file growth blocked::", stderr)
+        self.assertIn(f"delta vs {base_sha}: +1 (75 -> 76;", stderr)
+        self.assertIn("remediation:", stderr)
+
+    def test_pr_delta_gate_allows_zero_and_negative_delta_below_headroom_threshold(self) -> None:
+        repo = self._init_git_repo()
+        self._populate_files(repo, [f"app/src/main/kotlin/File{i:03d}.kt" for i in range(80)])
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "base")
+        base_sha = self._git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # Zero net delta (add 1, remove 1) at headroom 20 < 25 -> allowed.
+        self._populate_files(repo, ["app/src/main/kotlin/Replacement.kt"])
+        self._git(repo, "add", "app/src/main/kotlin/Replacement.kt")
+        self._git(repo, "rm", "app/src/main/kotlin/File000.kt")
+        self._git(repo, "commit", "-m", "swap one file")
+
+        code_zero, stdout_zero, stderr_zero = self._run_main(
+            [
+                "--repo-root",
+                str(repo),
+                "--max-files",
+                "100",
+                "--warn-files",
+                "70",
+                "--base-ref",
+                base_sha,
+                "--block-growth-below-headroom",
+                "25",
+            ]
+        )
+        self.assertEqual(code_zero, 0)
+        self.assertIn(f"delta vs {base_sha}: 0 (80 -> 80;", stdout_zero)
+        self.assertEqual(stderr_zero, "")
+
+        # Negative net delta (remove 2 more) at headroom 22 < 25 -> allowed.
+        self._git(repo, "rm", "app/src/main/kotlin/File001.kt", "app/src/main/kotlin/File002.kt")
+        self._git(repo, "commit", "-m", "remove two files")
+
+        code_neg, stdout_neg, stderr_neg = self._run_main(
+            [
+                "--repo-root",
+                str(repo),
+                "--max-files",
+                "100",
+                "--warn-files",
+                "70",
+                "--base-ref",
+                base_sha,
+                "--block-growth-below-headroom",
+                "25",
+            ]
+        )
+        self.assertEqual(code_neg, 0)
+        self.assertIn(f"delta vs {base_sha}: -2 (80 -> 78;", stdout_neg)
+        self.assertEqual(stderr_neg, "")
 
 
 if __name__ == "__main__":

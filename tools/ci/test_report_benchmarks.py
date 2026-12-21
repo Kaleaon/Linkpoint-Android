@@ -1203,13 +1203,81 @@ class ReportBenchmarksTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
         data = report_benchmarks.load_baseline(baseline_path)
         assert data is not None
+        defaults = data["defaults"]
+        self.assertLessEqual(defaults["hardThresholdPct"], 100.0)
+        self.assertLessEqual(defaults["p95HardThresholdPct"], 150.0)
+        self.assertLessEqual(defaults["minDeltaAbs"], 10.0)
         benchmarks = data["benchmarks"]
         self.assertIn("StartupBenchmark::startupCold.timeToInitialDisplayMs", benchmarks)
         self.assertIn("StartupBenchmark::startupColdUncompiled.timeToInitialDisplayMs", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportGlesLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P95", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesSparseBaselineFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesCrowdedAvatarsFrameTiming.frameDurationCpuMs.P95", benchmarks)
         self.assertIn("FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+
+    def test_macrobenchmark_cpu_fallback_diagnostic_and_write_baseline(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "macro")
+            summary_path = os.path.join(tmp, "summary.md")
+            candidate_path = os.path.join(tmp, "candidate.json")
+            _write_json(
+                os.path.join(report_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "repeatIterations": 5,
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 1.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0, 1.0, 1.0, 1.0, 1.0],
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 62.0,
+                                    "P95": 130.0,
+                                    "P99": 195.0,
+                                    "runs": [[60.0, 62.0, 64.0, 130.0, 195.0]],
+                                },
+                                "frameOverrunMs": {
+                                    "P50": 45.3,
+                                    "P95": 113.3,
+                                    "P99": 178.3,
+                                    "runs": [[43.3, 45.3, 47.3, 113.3, 178.3]],
+                                },
+                            },
+                        }
+                    ]
+                },
+            )
+            rc = report_benchmarks.main([
+                "--title", "Macrobenchmark Fallback Check",
+                "--results-dir", report_dir,
+                "--baseline", baseline_path,
+                "--write-baseline", candidate_path,
+                "--no-fail-on-regression",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("cpu_only_fallback", summary)
+            self.assertIn("GPU/presentation latency excluded", summary)
+            self.assertIn("viewportFilamentDensePbrFrameTiming", summary)
+            candidate = report_benchmarks.load_baseline(candidate_path)
+            assert candidate is not None
+            self.assertEqual(candidate.get("environment"), "pixel6Api34Atd-swiftshader_indirect")
+            self.assertIn(
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                candidate["benchmarks"],
+            )
 
     def test_parses_opensim_workload_report_and_filters_by_suite(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")

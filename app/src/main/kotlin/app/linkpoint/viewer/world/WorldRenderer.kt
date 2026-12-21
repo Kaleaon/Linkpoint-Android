@@ -168,25 +168,25 @@ data class WorldStats(
     val shaderVariantsWarmed: Int = 0,
     /** Background Filament shader variant warmups scheduled via `Material.compile`. */
     val shaderVariantsScheduled: Int = 0,
-    /** Rolling median (p50) frame duration in milliseconds (`0f` when unmeasured). */
+    /** Rolling median (p50) 3D render-loop frame duration in milliseconds (`0f` when unmeasured). */
     val p50FrameMs: Float = 0f,
-    /** Rolling 95th-percentile (p95) frame duration in milliseconds (`0f` when unmeasured). */
+    /** Rolling 95th-percentile (p95) 3D render-loop frame duration in milliseconds (`0f` when unmeasured). */
     val p95FrameMs: Float = 0f,
-    /** Rolling 99th-percentile (p99) frame duration in milliseconds (`0f` when unmeasured). */
+    /** Rolling 99th-percentile (p99) 3D render-loop frame duration in milliseconds (`0f` when unmeasured). */
     val p99FrameMs: Float = 0f,
-    /** Rolling mean CPU frame duration in milliseconds (`0f` when unmeasured). */
+    /** Rolling mean 3D render-loop CPU frame duration in milliseconds (`0f` when unmeasured). */
     val cpuFrameMs: Float = 0f,
-    /** Rolling mean GPU frame duration in milliseconds (`0f` when unmeasured). */
+    /** Rolling mean 3D render-loop GPU wait duration in milliseconds (`0f` when unmeasured). */
     val gpuFrameMs: Float = 0f,
-    /** Dropped/jank frame count in the rolling telemetry window. */
+    /** Dropped/jank 3D render-loop frame count in the rolling telemetry window. */
     val jankFrames: Int = 0,
-    /** Number of frames in the active rolling telemetry window. */
+    /** Number of 3D render-loop frames in the active rolling telemetry window. */
     val frameSampleCount: Int = 0,
-    /** Percentage of jank frames in the rolling telemetry window (`0f` when no samples). */
+    /** Percentage of jank 3D render-loop frames in the rolling telemetry window (`0f` when no samples). */
     val jankPercent: Float = 0f,
-    /** Rolling mean UI-to-swap latency in milliseconds from Android `FrameMetrics` (`0f` when unavailable). */
+    /** Rolling mean Compose/Activity HWUI HUD UI-to-swap latency in milliseconds from Android `FrameMetrics` (`0f` when unavailable). */
     val uiToSwapMs: Float = 0f,
-    /** True when percentiles are sourced from Android `Window.OnFrameMetricsAvailableListener`. */
+    /** True when optional Compose/Activity HWUI `FrameMetrics` HUD samples have been recorded. */
     val frameMetricsActive: Boolean = false,
     /** Rolling mean scene-sync phase time in milliseconds. */
     val syncPhaseMs: Float = 0f,
@@ -5946,6 +5946,8 @@ class WorldRenderer(
             hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
             avatarPoseProvider = { avatarRenderer.poseFor(it) },
             hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+            hideSelfHeadOnly = isMouselookNow &&
+                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
         )
         gizmoController.updateFrame(
             pose = pose,
@@ -14241,6 +14243,7 @@ class WorldRenderer(
             shaderVariantsWarmed = materials.warmedVariantCount,
             shaderVariantsScheduled = materials.scheduledWarmupCount,
         )
+        val pacingSnapshot = frameTelemetry.snapshot()
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
             drawn = toDiagnosticDrawnMap(),
@@ -14274,6 +14277,10 @@ class WorldRenderer(
                 fps = stats.fps,
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
+                snapshot = pacingSnapshot,
+            ),
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
+                snapshot = pacingSnapshot,
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,
