@@ -200,7 +200,7 @@ internal fun NonWorldSplitHost(
             ) {
                 primaryContent()
             }
-            ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedVerticalDivider()
             sidePaneToggleRail()
         }
         return
@@ -251,11 +251,9 @@ internal fun NonWorldSplitHost(
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedVerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     ThemedVerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -278,7 +276,7 @@ internal fun NonWorldSplitHost(
                 ) {
                     primaryContent()
                 }
-                ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedVerticalDivider()
                 secondaryContent(
                     Modifier
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)
@@ -385,7 +383,7 @@ internal fun NonWorldDetailSidePane(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
-                ThemedHorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (destination == NavDestination.RADAR) {
                     MapScreen(host = host)
                 } else {
@@ -463,7 +461,7 @@ internal fun PersistentRadarMapPane(
                     .testTag("persistent_pane_mode_map"),
             )
         }
-        ThemedHorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         when (paneMode) {
             PersistentSidePaneMode.BOTH -> {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -475,7 +473,7 @@ internal fun PersistentRadarMapPane(
                     ) {
                         RadarScreen(host = host)
                     }
-                    ThemedHorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     Box(
                         modifier = Modifier
                             .weight(1f)

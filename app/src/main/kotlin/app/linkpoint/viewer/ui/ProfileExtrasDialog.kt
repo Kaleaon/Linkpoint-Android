@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2051,7 +2053,7 @@ private fun ProfileLocationDetailPanel(
         )
     }
     detail?.let { d ->
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2200,7 +2202,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedFlowActionRow {
         if (!isOwnProfile) {
             onSendIm?.let { imAction ->

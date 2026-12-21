@@ -129,7 +129,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1794,7 +1796,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_map_action_zoom_in))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { applyWorldZoom(0.8f) },
                         modifier = Modifier
@@ -1803,7 +1805,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_map_action_zoom_out))
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = {
                             onWorldZoomLevelChange(1)
@@ -1820,7 +1822,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
                     }
-                    HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
+                    ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     ThemedIconButton(
                         onClick = { showLegendSheet = true },
                         checked = showLegendSheet,
@@ -2430,7 +2432,7 @@ private fun MapInspectorSearchAndSelectionSection(
                             }
                         }
                         if (idx < searchResults.lastIndex) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
                     }
                 }

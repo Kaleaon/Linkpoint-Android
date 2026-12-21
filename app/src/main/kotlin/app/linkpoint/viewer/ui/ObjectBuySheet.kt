@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -70,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -430,7 +430,7 @@ fun ObjectBuySheet(
                         .linkpointHeading(),
                 )
 
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 when {
                     contents == null && contentsError != null -> {
                         Surface(
@@ -523,13 +523,13 @@ fun ObjectBuySheet(
                                     nextOwnerMask = item.nextOwnerMask,
                                 )
                                 if (index < contents.lastIndex) {
-                                    HorizontalDivider(color = cs.outlineVariant)
+                                    ThemedHorizontalDivider()
                                 }
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
 
                 // Delivery Info Line
                 Row(

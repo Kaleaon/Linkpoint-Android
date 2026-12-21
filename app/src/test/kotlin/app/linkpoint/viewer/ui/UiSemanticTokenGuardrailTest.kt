@@ -354,108 +354,10 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Core chrome wrapper files permitted to call raw Material 3 `HorizontalDivider` /
-     * `VerticalDivider` outside [legacyRawDividerAllowlist].
+     * `VerticalDivider`.
      */
     private val coreDividerWrapperFiles = setOf(
         "components/ThemedControls.kt",
-        "components/ThemedToolChrome.kt",
-    )
-
-    /**
-     * Ratcheted legacy allowlist of UI files outside [coreDividerWrapperFiles] that still call raw
-     * Material `HorizontalDivider(` or `VerticalDivider(`, mapped to their exact observed
-     * occurrence count. Migrate these incrementally to `ThemedHorizontalDivider` /
-     * `ThemedVerticalDivider` and lower or remove entries as files are migrated.
-     */
-    private val legacyRawDividerAllowlist = mapOf(
-        "AdaptiveSplitCockpit.kt" to 1,
-        "AnimationExplorerPanel.kt" to 3,
-        "AppearancePicker.kt" to 2,
-        "AssetBlacklistScreen.kt" to 2,
-        "AssetUploadPreviewCards.kt" to 3,
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "BackupRestoreResetSection.kt" to 3,
-        "BlockedListScreen.kt" to 4,
-        "BugReportUi.kt" to 4,
-        "BuildStudioFeaturesTab.kt" to 1,
-        "BuildStudioMediaSection.kt" to 6,
-        "BuyLandModal.kt" to 1,
-        "CacheSettingsSection.kt" to 6,
-        "CalendarScreen.kt" to 1,
-        "ChangeThumbnailSheet.kt" to 2,
-        "ChatRichContent.kt" to 2,
-        "ChatTranslationComponents.kt" to 2,
-        "ChatTranslationSettingsSection.kt" to 1,
-        "ContactSetsUi.kt" to 4,
-        "ControllerMappingDiagram.kt" to 1,
-        "ControlsSettingsScreen.kt" to 2,
-        "CustomThemeStudioSection.kt" to 1,
-        "DestinationScreens.kt" to 6,
-        "EepEditorDialog.kt" to 6,
-        "EstateAdminTabs.kt" to 1,
-        "EstateToolsSection.kt" to 3,
-        "ExperiencesScreen.kt" to 2,
-        "GestureEditorDialog.kt" to 1,
-        "GraphicsSettingsSection.kt" to 6,
-        "GroupAdminPanels.kt" to 1,
-        "InboundShareDestinationSheet.kt" to 1,
-        "InventoryAssetPickerSheet.kt" to 1,
-        "InventoryDialogs.kt" to 6,
-        "InventoryLinkManagerSheet.kt" to 5,
-        "InventoryMediaPreviewSheet.kt" to 3,
-        "InventorySharePickerSheet.kt" to 1,
-        "LanguagePicker.kt" to 1,
-        "LindenPaymentModal.kt" to 2,
-        "LslScriptEditorDialog.kt" to 4,
-        "MapScreen.kt" to 4,
-        "McpControlCenterScreen.kt" to 1,
-        "MeshUploadDialog.kt" to 1,
-        "MoreScreens.kt" to 3,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "NotecardReaderSheet.kt" to 3,
-        "NotificationsAndConnectionSettingsSection.kt" to 3,
-        "ObjectBuySheet.kt" to 3,
-        "OfflineCompanionHubScreen.kt" to 1,
-        "OutfitFolderActionBar.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 1,
-        "ParcelAdminScreen.kt" to 2,
-        "PlacesDrawer.kt" to 5,
-        "PoserDrawer.kt" to 4,
-        "PostDisconnectChatSheet.kt" to 1,
-        "PresenceAndLogsUi.kt" to 6,
-        "ProfileExtrasDialog.kt" to 2,
-        "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 1,
-        "ProfileSocialSheets.kt" to 2,
-        "RecentPeopleScreen.kt" to 2,
-        "ReportAbuseDialog.kt" to 1,
-        "ResourceInfoComponents.kt" to 1,
-        "RoutinesAndRulesScreen.kt" to 1,
-        "SavedOutfitContentsList.kt" to 2,
-        "ScriptDebugConsoleSheet.kt" to 6,
-        "SellLandModal.kt" to 2,
-        "SettingsScreen.kt" to 4,
-        "SharedMediaSheet.kt" to 1,
-        "SnapshotPreviewSheet.kt" to 1,
-        "SocialAndRlvaUi.kt" to 2,
-        "VoiceUi.kt" to 4,
-        "WorldActionSheet.kt" to 2,
-        "WorldAoDrawer.kt" to 1,
-        "WorldChatBar.kt" to 1,
-        "WorldLagMeterOverlay.kt" to 2,
-        "WorldMapLandmarksPanel.kt" to 1,
-        "WorldMapLegendSheet.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 1,
-        "WorldMapSimInfoCard.kt" to 1,
-        "WorldMinimapOverlay.kt" to 4,
-        "WorldScreen.kt" to 2,
-        "WorldTouchCockpit.kt" to 3,
-        "WornHudPanel.kt" to 2,
-        "components/TeleportHistoryDropdown.kt" to 1,
-        "components/ThemedCommerceConfirmationDialog.kt" to 3,
-        "components/TranscriptSearch.kt" to 1,
-        "lens/VisualLensSheet.kt" to 1,
-        "poser/PoserPublishDialog.kt" to 1,
     )
 
     /**
@@ -2102,43 +2004,23 @@ class UiSemanticTokenGuardrailTest {
 
     private fun evaluateRawDividerGuardrail(
         files: List<Pair<String, List<String>>>,
-        allowlist: Map<String, Int>,
         wrappers: Set<String>,
     ): List<String> {
         val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
         val seenFiles = mutableSetOf<String>()
 
         for ((relPath, lines) in files) {
             seenFiles += relPath
             if (relPath in wrappers) continue
             val hits = countRawDividerCalls(lines)
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = allowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo (unlisted raw divider call): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: raw divider count grew from ceiling $ceiling to ${hits.size}"
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo (unlisted raw divider call): $trimmed"
             }
         }
 
         for (wrapperPath in wrappers) {
             if (wrapperPath !in seenFiles) {
                 violations += "$wrapperPath: stale coreDividerWrapperFiles entry (file not found under viewer/ui/)"
-            }
-        }
-
-        for ((relPath, ceiling) in allowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyRawDividerAllowlist entry " +
-                    "(0 remaining raw divider calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyRawDividerAllowlist cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
             }
         }
 
@@ -2243,13 +2125,12 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRawDividerGuardrail(
             files = files,
-            allowlist = legacyRawDividerAllowlist,
             wrappers = coreDividerWrapperFiles,
         )
 
         assertTrue(
-            "Found new raw HorizontalDivider(/VerticalDivider( calls outside core divider wrappers and the " +
-                "ratcheted legacy allowlist (use ThemedHorizontalDivider or ThemedVerticalDivider instead):\n" +
+            "Found raw HorizontalDivider(/VerticalDivider( calls outside core divider wrappers " +
+                "(use ThemedHorizontalDivider or ThemedVerticalDivider instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2272,27 +2153,28 @@ class UiSemanticTokenGuardrailTest {
                 "* VerticalDivider() in KDoc",
                 "/* HorizontalDivider() in block comment */",
                 "HorizontalDivider(color = cs.outlineVariant)",
-            ),
-            "MigratedScreen.kt" to listOf(
-                "ThemedHorizontalDivider()",
+                "VerticalDivider(color = cs.outlineVariant)",
             ),
         )
         val violations = evaluateRawDividerGuardrail(
             files = syntheticFiles,
-            allowlist = mapOf("MigratedScreen.kt" to 2),
-            wrappers = coreDividerWrapperFiles,
+            wrappers = coreDividerWrapperFiles + "components/MissingWrapper.kt",
         )
         assertTrue(
-            "Expected synthetic raw divider call violation, got: $violations",
+            "Expected synthetic raw HorizontalDivider call violation, got: $violations",
             violations.any { it.startsWith("NewFeatureScreen.kt:6 (unlisted raw divider call)") },
         )
         assertTrue(
-            "Expected stale allowlist entry violation for MigratedScreen.kt, got: $violations",
-            violations.any { it.startsWith("MigratedScreen.kt: stale legacyRawDividerAllowlist entry") },
+            "Expected synthetic raw VerticalDivider call violation, got: $violations",
+            violations.any { it.startsWith("NewFeatureScreen.kt:7 (unlisted raw divider call)") },
         )
         assertTrue(
-            "Expected exactly 2 violations (1 synthetic raw call + 1 stale allowlist entry), got: $violations",
-            violations.size == 2,
+            "Expected stale coreDividerWrapperFiles entry violation, got: $violations",
+            violations.any { it.startsWith("components/MissingWrapper.kt: stale coreDividerWrapperFiles entry") },
+        )
+        assertTrue(
+            "Expected exactly 3 violations (2 synthetic raw calls + 1 stale wrapper entry), got: $violations",
+            violations.size == 3,
         )
     }
 

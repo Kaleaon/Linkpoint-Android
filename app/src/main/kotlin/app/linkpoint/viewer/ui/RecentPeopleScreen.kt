@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -320,7 +320,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     canClear = recentPeople.isNotEmpty(),
                     onRequestClear = { confirmClearRecent = true },
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (visibleRecent.isEmpty()) {
                     val isFilteredEmpty = recentPeople.isNotEmpty()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -379,7 +379,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                                 onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
                                 onOpenProfile = { profileOf = person.id to (rawName ?: "") },
                             )
-                            HorizontalDivider(color = cs.outlineVariant)
+                            ThemedHorizontalDivider()
                         }
                     }
                 }
