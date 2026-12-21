@@ -1,0 +1,156 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.ResolvedLook
+
+@Immutable
+internal data class ChatTranscriptRowSurfaceStyle(
+    val containerColor: Color,
+    val border: BorderStroke?,
+    val bottomRuleWidth: Dp,
+    val bottomRuleColor: Color,
+    val startAccentBarWidth: Dp,
+    val startAccentBarColor: Color,
+) {
+    val useDefaultBorder: Boolean
+        get() = bottomRuleWidth == 0.dp && startAccentBarWidth == 0.dp
+}
+
+internal fun resolveChatTranscriptRowSurfaceStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    bubbleBg: Color,
+    bubbleBorder: Color,
+    resolvedAlertStyle: ResolvedKeywordAlertStyle,
+    isKeywordMatch: Boolean,
+    isHistorical: Boolean,
+    isActiveSearchMessage: Boolean,
+): ChatTranscriptRowSurfaceStyle {
+    if (look.look.card == CardStyle.QUIET) {
+        val baseRuleWidth = look.cardBottomRuleWidth.coerceAtLeast(1.dp)
+        return when {
+            isActiveSearchMessage -> {
+                val activeAccent = ColorContrast.ensureMinContrast(
+                    fg = colorScheme.secondary,
+                    bg = colorScheme.surface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                ChatTranscriptRowSurfaceStyle(
+                    containerColor = Color.Transparent,
+                    border = null,
+                    bottomRuleWidth = 2.dp,
+                    bottomRuleColor = activeAccent,
+                    startAccentBarWidth = 3.dp,
+                    startAccentBarColor = activeAccent,
+                )
+            }
+
+            isKeywordMatch -> {
+                val rawAlertAccent = if (isHistorical) {
+                    resolvedAlertStyle.historicalBubbleBorder
+                } else {
+                    resolvedAlertStyle.bubbleBorder
+                }
+                val alertAccent = ColorContrast.ensureMinContrast(
+                    fg = rawAlertAccent,
+                    bg = colorScheme.surface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                ChatTranscriptRowSurfaceStyle(
+                    containerColor = Color.Transparent,
+                    border = null,
+                    bottomRuleWidth = baseRuleWidth,
+                    bottomRuleColor = alertAccent,
+                    startAccentBarWidth = 3.dp,
+                    startAccentBarColor = alertAccent,
+                )
+            }
+
+            else -> ChatTranscriptRowSurfaceStyle(
+                containerColor = Color.Transparent,
+                border = null,
+                bottomRuleWidth = baseRuleWidth,
+                bottomRuleColor = look.headerDividerColor,
+                startAccentBarWidth = 0.dp,
+                startAccentBarColor = Color.Transparent,
+            )
+        }
+    }
+
+    return ChatTranscriptRowSurfaceStyle(
+        containerColor = bubbleBg,
+        border = look.borderStroke(
+            color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
+            width = if (isActiveSearchMessage) {
+                look.controlBorderWidth.coerceAtLeast(2.dp)
+            } else {
+                look.controlBorderWidth.coerceAtLeast(1.dp)
+            },
+        ),
+        bottomRuleWidth = 0.dp,
+        bottomRuleColor = Color.Transparent,
+        startAccentBarWidth = 0.dp,
+        startAccentBarColor = Color.Transparent,
+    )
+}
+
+internal fun resolveEffectiveTranscriptBodyColor(
+    look: ResolvedLook,
+    isKeywordMatch: Boolean,
+    bodyColor: Color,
+    surfaceColor: Color,
+): Color = if (look.look.card == CardStyle.QUIET && isKeywordMatch) {
+    ColorContrast.ensureMinContrast(
+        fg = bodyColor,
+        bg = surfaceColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+} else {
+    bodyColor
+}
+
+internal fun Modifier.chatTranscriptRowDecoration(
+    rowSurfaceStyle: ChatTranscriptRowSurfaceStyle,
+): Modifier = if (rowSurfaceStyle.bottomRuleWidth > 0.dp || rowSurfaceStyle.startAccentBarWidth > 0.dp) {
+    drawWithContent {
+        drawContent()
+        if (
+            rowSurfaceStyle.startAccentBarWidth > 0.dp &&
+            rowSurfaceStyle.startAccentBarColor != Color.Transparent
+        ) {
+            val barPx = rowSurfaceStyle.startAccentBarWidth.toPx()
+            val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
+            drawRect(
+                color = rowSurfaceStyle.startAccentBarColor,
+                topLeft = Offset(xOffset, 0f),
+                size = Size(barPx, size.height),
+            )
+        }
+        if (
+            rowSurfaceStyle.bottomRuleWidth > 0.dp &&
+            rowSurfaceStyle.bottomRuleColor != Color.Transparent
+        ) {
+            val rulePx = rowSurfaceStyle.bottomRuleWidth.toPx()
+            drawRect(
+                color = rowSurfaceStyle.bottomRuleColor,
+                topLeft = Offset(0f, size.height - rulePx),
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
+}

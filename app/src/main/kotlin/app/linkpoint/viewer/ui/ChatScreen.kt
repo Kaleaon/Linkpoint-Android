@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -45,10 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -58,8 +54,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -67,8 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,15 +111,12 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -4736,9 +4729,9 @@ internal fun TranscriptList(
                 val bubbleBg = when {
                     isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
                     isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                    msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                    msg.isHistorical && msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
                     msg.isHistorical -> cs.surfaceContainerLow
-                    msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                    msg.outgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
                     else -> cs.surfaceContainer
                 }
                 val bubbleBorder = when {
@@ -4797,6 +4790,9 @@ internal fun TranscriptList(
                     null
                 }
 
+                val messageActionLabel = stringResource(
+                    if (readOnly) R.string.chat_link_copy_message else R.string.social_chat_message_actions,
+                )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (msg.outgoing) Alignment.End else Alignment.Start,
@@ -4807,8 +4803,16 @@ internal fun TranscriptList(
                         horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioCombinedClickable(
+                                role = Role.Button,
+                                onClickLabel = messageActionLabel,
+                                onLongClickLabel = messageActionLabel,
+                                onClick = openActions,
+                                onLongClick = openActions,
+                            )
                             .padding(horizontal = 4.dp)
-                            .semantics(mergeDescendants = true) {},
+                            .testTag("${rowTestTagPrefix}actions_${msg.id}"),
                     ) {
                         Text(
                             text = buildSearchHighlightedText(
@@ -4848,82 +4852,34 @@ internal fun TranscriptList(
                         }
                     }
                     val bubbleLook = LocalLinkpointLook.current
-                    val isQuietCard = bubbleLook.look.card == CardStyle.QUIET
                     val rowSurfaceStyle = resolveChatTranscriptRowSurfaceStyle(
-                        look = bubbleLook,
-                        colorScheme = cs,
-                        bubbleBg = bubbleBg,
-                        bubbleBorder = bubbleBorder,
-                        resolvedAlertStyle = resolvedAlertStyle,
-                        isKeywordMatch = isKeywordMatch,
-                        isHistorical = msg.isHistorical,
-                        isActiveSearchMessage = isActiveSearchMessage,
+                        bubbleLook, cs, bubbleBg, bubbleBorder, resolvedAlertStyle, isKeywordMatch, msg.isHistorical, isActiveSearchMessage,
                     )
-                    val effectiveBodyColor = if (isQuietCard && isKeywordMatch) {
-                        ColorContrast.ensureMinContrast(
-                            fg = bodyColor,
-                            bg = cs.surface,
-                            minRatio = ColorContrast.WCAG_AA_TEXT,
-                        )
-                    } else {
-                        bodyColor
-                    }
-                    val quietDecorationModifier = if (
-                        rowSurfaceStyle.bottomRuleWidth > 0.dp || rowSurfaceStyle.startAccentBarWidth > 0.dp
-                    ) {
-                        Modifier.drawWithContent {
-                            drawContent()
-                            if (
-                                rowSurfaceStyle.startAccentBarWidth > 0.dp &&
-                                rowSurfaceStyle.startAccentBarColor != Color.Transparent
-                            ) {
-                                val barPx = rowSurfaceStyle.startAccentBarWidth.toPx()
-                                val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
-                                drawRect(
-                                    color = rowSurfaceStyle.startAccentBarColor,
-                                    topLeft = Offset(xOffset, 0f),
-                                    size = Size(barPx, size.height),
-                                )
-                            }
-                            if (
-                                rowSurfaceStyle.bottomRuleWidth > 0.dp &&
-                                rowSurfaceStyle.bottomRuleColor != Color.Transparent
-                            ) {
-                                val rulePx = rowSurfaceStyle.bottomRuleWidth.toPx()
-                                drawRect(
-                                    color = rowSurfaceStyle.bottomRuleColor,
-                                    topLeft = Offset(0f, size.height - rulePx),
-                                    size = Size(size.width, rulePx),
-                                )
-                            }
-                        }
-                    } else {
-                        Modifier
-                    }
+                    val effectiveBodyColor = resolveEffectiveTranscriptBodyColor(bubbleLook, isKeywordMatch, bodyColor, cs.surface)
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = rowSurfaceStyle.containerColor,
                         border = rowSurfaceStyle.border,
-                        useDefaultBorder = !isQuietCard,
+                        useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
                         modifier = Modifier
                             .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                             .clip(bubbleLook.cardShape)
-                            .then(quietDecorationModifier)
+                            .chatTranscriptRowDecoration(rowSurfaceStyle)
                             .semantics {
                                 if (isKeywordMatch) {
                                     stateDescription = keywordAlertStateA11y
                                 }
+                                customActions = listOf(
+                                    CustomAccessibilityAction(label = messageActionLabel) {
+                                        openActions()
+                                        true
+                                    },
+                                )
                             }
-                            .audioCombinedClickable(
-                                onClick = openActions,
-                                onLongClick = openActions,
-                            )
                             .testTag("$rowTestTagPrefix${msg.id}"),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .padding(start = rowSurfaceStyle.startAccentBarWidth)
-                                .padding(12.dp),
+                            modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (readOnly) {
@@ -4999,94 +4955,6 @@ internal fun TranscriptList(
                 .padding(end = 16.dp, bottom = 12.dp),
         )
     }
-}
-
-@Immutable
-internal data class ChatTranscriptRowSurfaceStyle(
-    val containerColor: Color,
-    val border: BorderStroke?,
-    val bottomRuleWidth: Dp,
-    val bottomRuleColor: Color,
-    val startAccentBarWidth: Dp,
-    val startAccentBarColor: Color,
-)
-
-internal fun resolveChatTranscriptRowSurfaceStyle(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    bubbleBg: Color,
-    bubbleBorder: Color,
-    resolvedAlertStyle: ResolvedKeywordAlertStyle,
-    isKeywordMatch: Boolean,
-    isHistorical: Boolean,
-    isActiveSearchMessage: Boolean,
-): ChatTranscriptRowSurfaceStyle {
-    if (look.look.card == CardStyle.QUIET) {
-        val baseRuleWidth = look.cardBottomRuleWidth.coerceAtLeast(1.dp)
-        return when {
-            isActiveSearchMessage -> {
-                val activeAccent = ColorContrast.ensureMinContrast(
-                    fg = colorScheme.secondary,
-                    bg = colorScheme.surface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                ChatTranscriptRowSurfaceStyle(
-                    containerColor = Color.Transparent,
-                    border = null,
-                    bottomRuleWidth = 2.dp,
-                    bottomRuleColor = activeAccent,
-                    startAccentBarWidth = 3.dp,
-                    startAccentBarColor = activeAccent,
-                )
-            }
-
-            isKeywordMatch -> {
-                val rawAlertAccent = if (isHistorical) {
-                    resolvedAlertStyle.historicalBubbleBorder
-                } else {
-                    resolvedAlertStyle.bubbleBorder
-                }
-                val alertAccent = ColorContrast.ensureMinContrast(
-                    fg = rawAlertAccent,
-                    bg = colorScheme.surface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                ChatTranscriptRowSurfaceStyle(
-                    containerColor = Color.Transparent,
-                    border = null,
-                    bottomRuleWidth = baseRuleWidth,
-                    bottomRuleColor = alertAccent,
-                    startAccentBarWidth = 3.dp,
-                    startAccentBarColor = alertAccent,
-                )
-            }
-
-            else -> ChatTranscriptRowSurfaceStyle(
-                containerColor = Color.Transparent,
-                border = null,
-                bottomRuleWidth = baseRuleWidth,
-                bottomRuleColor = look.headerDividerColor,
-                startAccentBarWidth = 0.dp,
-                startAccentBarColor = Color.Transparent,
-            )
-        }
-    }
-
-    return ChatTranscriptRowSurfaceStyle(
-        containerColor = bubbleBg,
-        border = look.borderStroke(
-            color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
-            width = if (isActiveSearchMessage) {
-                look.controlBorderWidth.coerceAtLeast(2.dp)
-            } else {
-                look.controlBorderWidth.coerceAtLeast(1.dp)
-            },
-        ),
-        bottomRuleWidth = 0.dp,
-        bottomRuleColor = Color.Transparent,
-        startAccentBarWidth = 0.dp,
-        startAccentBarColor = Color.Transparent,
-    )
 }
 
 @Composable

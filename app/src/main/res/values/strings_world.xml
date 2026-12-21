@@ -1054,6 +1054,7 @@
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
+    <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
@@ -1523,6 +1524,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Invalid Normal Texture UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Invalid Texture UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">Moved %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Moved %1$s to Inventory</string>
     <string name="world_build_studio_status_multi_select_off">Multi-select off</string>
     <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
@@ -2782,6 +2784,8 @@
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
+    <string name="world_quick_buy_sale_details_failed">Unable to load sale details for %1$s</string>
     <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
