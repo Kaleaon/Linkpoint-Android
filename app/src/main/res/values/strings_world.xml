@@ -404,6 +404,15 @@
     <string name="planet_viewport_content_description_named">3D planet viewport: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Message hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_chat_sender">Private chat</string>
+    <string name="quick_routine_status_blocked_tool">Blocked: Quick Routines cannot execute world-building or restricted tool \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s complete (%2$d step)</item>
+        <item quantity="other">%1$s complete (%2$d steps)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Halted by Emergency Kill Switch</string>
+    <string name="quick_routine_status_stopped_by_user">Stopped by user</string>
+    <string name="quick_routine_trigger_source_nfc">NFC tag</string>
+    <string name="quick_routine_trigger_source_uri">URI link</string>
     <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dismiss</string>
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
@@ -1870,6 +1879,27 @@
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
     <string name="world_grief_guard_action_undo">Undo</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s attachment</item>
+        <item quantity="other">%1$s attachments</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s attachment)</item>
+        <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s sprite</item>
+        <item quantity="other">%1$s sprites</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s sprite (%2$s%% budget)</item>
+        <item quantity="other">%1$s sprites (%2$s%% budget)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s trigger/%2$s</item>
+        <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
     <string name="world_grief_guard_incidents_header">Staged Incidents (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Particles off, 3D audio muted, nearby avatars clamped</string>

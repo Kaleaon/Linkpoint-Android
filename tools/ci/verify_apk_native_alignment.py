@@ -221,12 +221,13 @@ def verify_apk(
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     env: dict[str, str] | None = None,
     max_apk_bytes: int | None = None,
+    allow_no_native_libs: bool = False,
 ) -> VerificationResult:
     """Inspect an APK for size budget, ABI allowlist, ABI parity, 16 KB ELF alignment, and zipalign."""
     if max_apk_bytes is not None and max_apk_bytes <= 0:
         raise ValueError(f"max_apk_bytes must be a positive integer (got {max_apk_bytes}).")
 
-    expected_set = set(expected_abis)
+    expected_set = set() if allow_no_native_libs else set(expected_abis)
     errors: list[str] = []
     libs_by_abi: dict[str, set[str]] = {}
     checked_64bit_libs = 0
@@ -314,7 +315,7 @@ def verify_apk(
     if unexpected_abis:
         errors.append(
             f"Unexpected ABI directory(ies) in lib/: {', '.join(unexpected_abis)} "
-            f"(expected only: {', '.join(sorted(expected_set))})"
+            f"(expected only: {', '.join(sorted(expected_set)) or 'none'})"
         )
     if missing_abis:
         errors.append(
@@ -376,6 +377,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--allow-no-native-libs",
+        action="store_true",
+        default=False,
+        help=(
+            "Allow pure-JVM APKs with no native libraries under lib/ "
+            "(rejects any lib/<abi>/*.so entries while still enforcing size budget, "
+            "ZIP validity, and zipalign)."
+        ),
+    )
+    parser.add_argument(
         "--min-page-size",
         type=int,
         default=DEFAULT_MIN_PAGE_SIZE,
@@ -410,11 +421,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    try:
-        expected_abis = parse_abi_list(args.expected_abis)
-    except ValueError as exc:
-        print(f"[verify_apk_native_alignment] ERROR: {exc}", file=sys.stderr)
-        return 2
+    if args.allow_no_native_libs:
+        expected_abis: tuple[str, ...] = ()
+    else:
+        try:
+            expected_abis = parse_abi_list(args.expected_abis)
+        except ValueError as exc:
+            print(f"[verify_apk_native_alignment] ERROR: {exc}", file=sys.stderr)
+            return 2
 
     if args.min_page_size <= 0:
         print(
@@ -437,6 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         zipalign_override=args.zipalign,
         sdk_dir=args.sdk_dir,
         max_apk_bytes=args.max_apk_bytes,
+        allow_no_native_libs=args.allow_no_native_libs,
     )
 
     if not result.ok:
@@ -457,7 +472,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             size_summary = f", size={result.apk_size_bytes:,} B"
     print(
         f"[verify_apk_native_alignment] OK: {result.apk_path} "
-        f"(ABIs={','.join(result.abis_found)}, {lib_count} .so/ABI, "
+        f"(ABIs={','.join(result.abis_found) or 'none'}, {lib_count} .so/ABI, "
         f"{result.checked_64bit_libs} 64-bit ELF .so >= {args.min_page_size} B PT_LOAD aligned, "
         f"zipalign -c -P 16 4 passed via {result.zipalign_path}{size_summary})."
     )

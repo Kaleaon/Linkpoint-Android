@@ -227,22 +227,18 @@ internal fun KeywordAlertsSettingsPanel(
 
     fun openChannelSettings() {
         val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                host.backgroundNotifications.ensureChannelsRegistered()
-            }
-            val _ = runCatching {
-                val intent = BackgroundNotificationManager.buildChannelSettingsIntent(
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
+            buildIntent = {
+                BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = activeRevision,
+                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
                 )
-                if (ctx !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(intent)
-            }
-        }
+            },
+        )
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
