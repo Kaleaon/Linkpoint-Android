@@ -798,6 +798,8 @@ class Prefs(
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
+        const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
+        const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
         const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
         const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
@@ -3630,6 +3632,14 @@ class Prefs(
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+
+    var poseStandAutoStand: Boolean
+        get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)
+        set(v) = sp.edit { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
+
+    var poseStandSelectedStance: String
+        get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
+        set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
 
     var cameraBookmarksJson: String
         get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"

@@ -120,6 +120,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -4184,6 +4185,15 @@ internal fun AppearanceEditorTab(
                         }
                     }
                 }
+            }
+
+            // 1c. Built-in Client-Side Pose Stand
+            item(key = "appearance_pose_stand") {
+                PoseStandControlCard(
+                    host = host,
+                    tagPrefix = "appearance",
+                    showAutoStandToggle = false,
+                )
             }
 
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
