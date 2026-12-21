@@ -1242,6 +1242,8 @@
     <string name="shell_root_by">によって %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">下部コックピットを折りたたむ</string>
     <string name="shell_root_collapse_side_cockpit">サイドコックピットを折りたたむ</string>
+    <string name="shell_side_pane_hide">サイドパネルを隠す</string>
+    <string name="shell_side_pane_show">サイドパネルを表示</string>
     <string name="shell_root_confirm_logout_message">現在のSecond Life / OpenSimセッションから切断し、ログイン画面に戻りますか?</string>
     <string name="shell_root_confirm_logout_title">ログアウト</string>
     <string name="shell_root_connecting">コネクティング</string>

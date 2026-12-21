@@ -1377,6 +1377,8 @@
     <string name="shell_root_by">от %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Свернуть нижнюю панель</string>
     <string name="shell_root_collapse_side_cockpit">Свернуть боковую панель</string>
+    <string name="shell_side_pane_hide">Скрыть боковую панель</string>
+    <string name="shell_side_pane_show">Показать боковую панель</string>
     <string name="shell_root_confirm_logout_message">Отключиться от текущего сеанса Second Life / OpenSim и вернуться на экран входа?</string>
     <string name="shell_root_confirm_logout_title">Выйти из аккаунта?</string>
     <string name="shell_root_connecting">Подключение…</string>

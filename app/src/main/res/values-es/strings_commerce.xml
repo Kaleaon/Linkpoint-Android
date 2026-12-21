@@ -465,6 +465,7 @@
     <string name="transactions_window_session">Sesión</string>
     <string name="transactions_window_today">Hoy</string>
     <string name="upload_camera_capturing">Capturando…</string>
+    <string name="upload_camera_decode_failed">No se pudo decodificar el fotograma capturado</string>
     <string name="upload_camera_dialog_title">Capturar foto de textura</string>
     <string name="upload_camera_encoding">Preparando…</string>
     <string name="upload_camera_flip">Girar cámara</string>

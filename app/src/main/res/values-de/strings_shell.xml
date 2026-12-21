@@ -1287,6 +1287,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">von %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Unteres Cockpit einklappen</string>
     <string name="shell_root_collapse_side_cockpit">Seitliches Cockpit einklappen</string>
+    <string name="shell_side_pane_hide">Seitenbereich ausblenden</string>
+    <string name="shell_side_pane_show">Seitenbereich anzeigen</string>
     <string name="shell_root_confirm_logout_message">Trennen Sie die Verbindung von der aktuellen Second Life / OpenSim-Sitzung und kehren Sie zum Anmeldebildschirm zurück?</string>
     <string name="shell_root_confirm_logout_title">Abmelden?</string>
     <string name="shell_root_connecting">Anschluss…</string>
