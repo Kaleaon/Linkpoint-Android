@@ -111,6 +111,8 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+        maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -131,6 +133,8 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
+        maxActiveWorldAnimesh = maxActiveWorldAnimesh,
     )
 
     fun updatePoses(
@@ -154,6 +158,8 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+        maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -175,6 +181,8 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
+        maxActiveWorldAnimesh = maxActiveWorldAnimesh,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
@@ -185,6 +193,7 @@ internal class AvatarRenderer(
     fun animeshPoseRevision(objectLocalId: Long): Long = coordinator.animeshPoseRevision(objectLocalId)
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
+    val jellyDollStateVersion: Long get() = coordinator.jellyDollStateVersion
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
     fun selfComplexityReport(): AvatarComplexityReport? = coordinator.selfComplexityReport()
 

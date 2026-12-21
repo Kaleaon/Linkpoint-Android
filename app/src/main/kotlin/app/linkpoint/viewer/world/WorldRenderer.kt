@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -6215,6 +6216,11 @@ class WorldRenderer(
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         val drawDist = effectiveDrawDistanceMeters()
+        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
+        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = tierPolicyForSync,
+            budget = budget,
+        )
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -6246,6 +6252,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         val keep = HashSet<Long>()
@@ -6268,6 +6276,7 @@ class WorldRenderer(
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
+        val jellyStateVer = avatarRenderer.jellyDollStateVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -6286,6 +6295,10 @@ class WorldRenderer(
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
                     meshDecodeVersion = meshDecodeVer,
+                    jellyDollStateVersion = jellyStateVer,
+                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                    maxDrawnObjects = maxObjects,
+                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -6309,6 +6322,7 @@ class WorldRenderer(
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -6342,8 +6356,17 @@ class WorldRenderer(
                 priorVisibleLocalIds = lastVisibleCandidateIds,
                 meshDecodeVersion = meshDecodeVer,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                jellyDollStateVersion = jellyStateVer,
+                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxObjects,
+                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
             )
         }
+        val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
+            candidates = candidates,
+            maxDrawnObjects = maxObjects,
+            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+        )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -6363,10 +6386,9 @@ class WorldRenderer(
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
         val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
-        val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         sceneAddBatch.clear()
-        for (c in candidates) {
+        for (c in budgetedCandidates) {
             if (drawnCount >= maxObjects) break
             val o = c.obj
             val dist = sqrt(c.distSq)
@@ -7372,6 +7394,10 @@ class WorldRenderer(
         if (!posesAlreadyUpdated) {
             val effectiveMaxArc = effectiveMaxAvatarComplexity()
             lastEffectiveMaxAvatarComplexity = effectiveMaxArc
+            val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                tierPolicy = RenderTierPolicy.forTier(deviceTier),
+                budget = currentBudget,
+            )
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -7391,6 +7417,8 @@ class WorldRenderer(
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
                 faceCountLookup = attachmentFaceCountLookup,
+                maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
+                maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
             )
         }
         ownerTransformCache.beginFrame()
