@@ -22,7 +22,18 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.coroutineContext
 
 /** Typed conversation destination for an inline direct-reply notification action. */
 sealed interface DirectReplyTarget {
@@ -804,8 +815,27 @@ class ChatDirectReplyDispatcher(
 /**
  * Non-exported broadcast receiver handling Android `RemoteInput` direct replies from 1-on-1 IM
  * and group chat notifications without reopening the 3D viewer.
+ *
+ * Parses [Intent] extras synchronously on Main, then uses [goAsync] and a bounded [Dispatchers.IO]
+ * coroutine so [Prefs] reads, channel registration, and notification IPCs never block the Main thread.
  */
-class ChatDirectReplyReceiver : BroadcastReceiver() {
+class ChatDirectReplyReceiver internal constructor(
+    private val ioDispatcher: CoroutineDispatcher,
+    private val timeoutMs: Long,
+    private val beginAsync: (ChatDirectReplyReceiver) -> (() -> Unit)?,
+    private val workHandler: suspend (Context, MarkAsReadRequest?, DirectReplyRequest?) -> Unit,
+) : BroadcastReceiver() {
+
+    constructor() : this(
+        ioDispatcher = Dispatchers.IO,
+        timeoutMs = DEFAULT_TIMEOUT_MS,
+        beginAsync = { receiver ->
+            val pendingResult: PendingResult? = receiver.goAsync()
+            pendingResult?.let { pending -> { pending.finish() } }
+        },
+        workHandler = ::handleDirectReplyWork,
+    )
+
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val markAsReadRequest = if (action == ChatDirectReply.ACTION_MARK_AS_READ) {
@@ -821,152 +851,199 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         if (markAsReadRequest == null && replyRequest == null) return
 
         val appContext = context.applicationContext ?: context
-        val localizedContext = LocalizedContextProvider.wrap(appContext)
-        val app = appContext as? LinkpointApp
-        val host = app?.hostOrNull
-        val prefs = host?.prefs ?: Prefs(appContext)
-        val privacyShieldProvider: () -> Boolean = { host?.privacyShieldState?.value?.isActive == true }
-        val canSendImProvider: (UUID?) -> Boolean = { targetId ->
-            host == null || !host.rlvaEnabled.value || host.session.rlva.canSendIm(targetId)
+        val finishPendingResult = beginAsync(this)
+        try {
+            val job = receiverScope.launch(ioDispatcher, CoroutineStart.LAZY) {
+                try {
+                    withTimeout(timeoutMs) {
+                        workHandler(appContext, markAsReadRequest, replyRequest)
+                    }
+                } catch (_: Throwable) {
+                    // Prevent uncaught exceptions or timeouts from crashing the process;
+                    // pendingResult.finish() still runs in finally below.
+                } finally {
+                    finishPendingResult?.invoke()
+                }
+            }
+            val _ = activeJobs.add(job)
+            val _ = job.invokeOnCompletion {
+                val _ = activeJobs.remove(job)
+            }
+            val _ = job.start()
+        } catch (_: Throwable) {
+            finishPendingResult?.invoke()
         }
-        val poster = AndroidBackgroundNotificationPoster(
-            context = localizedContext,
-            channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
-            isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
-            sessionScopeProvider = { host?.activeDirectReplySessionScope() },
-            onChannelRevisionUpdated = { channel, nextRevision ->
-                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                host?.syncNotificationChannelRevision(channel, nextRevision)
-            },
-            isPrivacyShieldActive = privacyShieldProvider,
-            canSendIm = canSendImProvider,
-        )
-        val nowMs = System.currentTimeMillis()
-        val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
+    }
 
-        val dispatcher = ChatDirectReplyDispatcher(
-            isConnected = { host?.session?.state?.value == ConnectionState.CONNECTED },
-            resolvePeerIdForSession = { sessionId ->
-                val chat = host?.session?.chat?.value.orEmpty()
-                chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId && !it.outgoing }?.fromId
-                    ?: chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId }?.fromId
-            },
-            sendPrivateIm = { peerId, text, peerName ->
-                host?.session?.sendInstantMessage(peerId, text, peerName = peerName)
-            },
-            sendGroupChat = { groupId, text ->
-                host?.session?.sendGroupChat(groupId, text)
-            },
-            sendConferenceChat = { sessionId, text ->
-                host?.session?.sendConferenceChat(sessionId, text)
-            },
-            isConferenceSessionActive = { sessionId ->
-                host?.session?.conferenceSessions?.value?.containsKey(sessionId) == true
-            },
-            markImRead = { peerId, sessionId ->
-                val session = host?.session ?: return@ChatDirectReplyDispatcher
-                val computedSessionId = session.selfId?.let { Messages.imSessionId(it, peerId) }
-                val primarySessionId = sessionId ?: computedSessionId ?: peerId
-                session.markImSessionRead(primarySessionId)
-                if (computedSessionId != null && computedSessionId != primarySessionId) {
-                    session.markImSessionRead(computedSessionId)
+    companion object {
+        internal const val DEFAULT_TIMEOUT_MS = 8_000L
+
+        private val receiverScope = CoroutineScope(SupervisorJob())
+        private val activeJobs = CopyOnWriteArrayList<Job>()
+
+        internal suspend fun awaitPendingWorkForTesting() {
+            while (true) {
+                val snapshot = buildList { for (job in activeJobs) add(job) }
+                if (snapshot.isEmpty()) return
+                for (job in snapshot) {
+                    job.join()
                 }
-            },
-            markGroupRead = { groupId ->
-                host?.session?.markGroupChatRead(groupId)
-            },
-            markConferenceRead = { sessionId ->
-                host?.session?.markConferenceRead(sessionId)
-            },
-            onReplySent = { req ->
-                val handledByManager = host?.backgroundNotifications?.onDirectReplySent(
-                    request = req,
-                    senderName = selfName,
-                    timestampMs = nowMs,
-                ) == true
-                if (!handledByManager) {
-                    poster.postDirectReplySent(
+            }
+        }
+
+        internal suspend fun handleDirectReplyWork(
+            appContext: Context,
+            markAsReadRequest: MarkAsReadRequest?,
+            replyRequest: DirectReplyRequest?,
+        ) {
+            coroutineContext.ensureActive()
+            val localizedContext = LocalizedContextProvider.wrap(appContext)
+            val app = appContext as? LinkpointApp
+            val host = app?.hostOrNull
+            val prefs = host?.prefs ?: Prefs(appContext)
+            val privacyShieldProvider: () -> Boolean = { host?.privacyShieldState?.value?.isActive == true }
+            val canSendImProvider: (UUID?) -> Boolean = { targetId ->
+                host == null || !host.rlvaEnabled.value || host.session.rlva.canSendIm(targetId)
+            }
+            val poster = AndroidBackgroundNotificationPoster(
+                context = localizedContext,
+                channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
+                isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
+                sessionScopeProvider = { host?.activeDirectReplySessionScope() },
+                onChannelRevisionUpdated = { channel, nextRevision ->
+                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                    host?.syncNotificationChannelRevision(channel, nextRevision)
+                },
+                isPrivacyShieldActive = privacyShieldProvider,
+                canSendIm = canSendImProvider,
+            )
+            val nowMs = System.currentTimeMillis()
+            val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
+
+            val dispatcher = ChatDirectReplyDispatcher(
+                isConnected = { host?.session?.state?.value == ConnectionState.CONNECTED },
+                resolvePeerIdForSession = { sessionId ->
+                    val chat = host?.session?.chat?.value.orEmpty()
+                    chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId && !it.outgoing }?.fromId
+                        ?: chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId }?.fromId
+                },
+                sendPrivateIm = { peerId, text, peerName ->
+                    host?.session?.sendInstantMessage(peerId, text, peerName = peerName)
+                },
+                sendGroupChat = { groupId, text ->
+                    host?.session?.sendGroupChat(groupId, text)
+                },
+                sendConferenceChat = { sessionId, text ->
+                    host?.session?.sendConferenceChat(sessionId, text)
+                },
+                isConferenceSessionActive = { sessionId ->
+                    host?.session?.conferenceSessions?.value?.containsKey(sessionId) == true
+                },
+                markImRead = { peerId, sessionId ->
+                    val session = host?.session ?: return@ChatDirectReplyDispatcher
+                    val computedSessionId = session.selfId?.let { Messages.imSessionId(it, peerId) }
+                    val primarySessionId = sessionId ?: computedSessionId ?: peerId
+                    session.markImSessionRead(primarySessionId)
+                    if (computedSessionId != null && computedSessionId != primarySessionId) {
+                        session.markImSessionRead(computedSessionId)
+                    }
+                },
+                markGroupRead = { groupId ->
+                    host?.session?.markGroupChatRead(groupId)
+                },
+                markConferenceRead = { sessionId ->
+                    host?.session?.markConferenceRead(sessionId)
+                },
+                onReplySent = { req ->
+                    val handledByManager = host?.backgroundNotifications?.onDirectReplySent(
                         request = req,
                         senderName = selfName,
                         timestampMs = nowMs,
-                    )
-                }
-            },
-            onReplyDisconnected = { req ->
-                if (host != null) {
-                    host.backgroundNotifications.onDirectReplyDisconnected(req)
-                } else {
-                    poster.postDirectReplyDisconnected(req)
-                }
-            },
-            canQueueWhileReconnecting = { host?.canQueueOutboundChat() == true },
-            enqueuePrivateIm = { peerId, text, peerName, sessionId ->
-                host?.enqueuePrivateIm(
-                    peerId = peerId,
-                    text = text,
-                    peerName = peerName,
-                    sessionId = sessionId,
-                )?.clientId
-            },
-            enqueueGroupChat = { groupId, text, groupName ->
-                host?.enqueueGroupChat(
-                    groupId = groupId,
-                    text = text,
-                    groupName = groupName,
-                )?.clientId
-            },
-            enqueueConferenceChat = { sessionId, text, conferenceTitle ->
-                host?.enqueueConferenceChat(
-                    sessionId = sessionId,
-                    text = text,
-                    conferenceTitle = conferenceTitle,
-                )?.clientId
-            },
-            onReplyQueued = { req, queuedId ->
-                if (host != null) {
-                    host.backgroundNotifications.onDirectReplyQueued(
-                        request = req,
-                        senderName = selfName,
-                        timestampMs = nowMs,
-                        clientId = queuedId,
-                    )
-                } else {
-                    poster.postDirectReplyQueued(
-                        request = req,
-                        senderName = selfName,
-                        timestampMs = nowMs,
-                    )
-                }
-            },
-            activeSessionScope = { host?.activeDirectReplySessionScope() },
-            onReplyStaleSession = { req ->
-                if (host != null) {
-                    host.backgroundNotifications.onDirectReplyStaleSession(req)
-                } else {
-                    poster.postDirectReplyStaleSession(req)
-                }
-            },
-            isPrivacyShieldActive = privacyShieldProvider,
-            canSendIm = canSendImProvider,
-            onReplyBlocked = { req ->
-                if (host != null) {
-                    host.backgroundNotifications.onDirectReplyBlocked(req)
-                } else {
-                    poster.postDirectReplyBlocked(req)
-                }
-            },
-            onMarkedRead = { req ->
-                if (host != null) {
-                    host.backgroundNotifications.onDirectReplyMarkedRead(req)
-                } else {
-                    poster.cancel(req.notificationId)
-                }
-            },
-        )
-        if (markAsReadRequest != null) {
-            val _ = dispatcher.dispatchMarkAsRead(markAsReadRequest)
-        } else if (replyRequest != null) {
-            val _ = dispatcher.dispatch(replyRequest)
+                    ) == true
+                    if (!handledByManager) {
+                        poster.postDirectReplySent(
+                            request = req,
+                            senderName = selfName,
+                            timestampMs = nowMs,
+                        )
+                    }
+                },
+                onReplyDisconnected = { req ->
+                    if (host != null) {
+                        host.backgroundNotifications.onDirectReplyDisconnected(req)
+                    } else {
+                        poster.postDirectReplyDisconnected(req)
+                    }
+                },
+                canQueueWhileReconnecting = { host?.canQueueOutboundChat() == true },
+                enqueuePrivateIm = { peerId, text, peerName, sessionId ->
+                    host?.enqueuePrivateIm(
+                        peerId = peerId,
+                        text = text,
+                        peerName = peerName,
+                        sessionId = sessionId,
+                    )?.clientId
+                },
+                enqueueGroupChat = { groupId, text, groupName ->
+                    host?.enqueueGroupChat(
+                        groupId = groupId,
+                        text = text,
+                        groupName = groupName,
+                    )?.clientId
+                },
+                enqueueConferenceChat = { sessionId, text, conferenceTitle ->
+                    host?.enqueueConferenceChat(
+                        sessionId = sessionId,
+                        text = text,
+                        conferenceTitle = conferenceTitle,
+                    )?.clientId
+                },
+                onReplyQueued = { req, queuedId ->
+                    if (host != null) {
+                        host.backgroundNotifications.onDirectReplyQueued(
+                            request = req,
+                            senderName = selfName,
+                            timestampMs = nowMs,
+                            clientId = queuedId,
+                        )
+                    } else {
+                        poster.postDirectReplyQueued(
+                            request = req,
+                            senderName = selfName,
+                            timestampMs = nowMs,
+                        )
+                    }
+                },
+                activeSessionScope = { host?.activeDirectReplySessionScope() },
+                onReplyStaleSession = { req ->
+                    if (host != null) {
+                        host.backgroundNotifications.onDirectReplyStaleSession(req)
+                    } else {
+                        poster.postDirectReplyStaleSession(req)
+                    }
+                },
+                isPrivacyShieldActive = privacyShieldProvider,
+                canSendIm = canSendImProvider,
+                onReplyBlocked = { req ->
+                    if (host != null) {
+                        host.backgroundNotifications.onDirectReplyBlocked(req)
+                    } else {
+                        poster.postDirectReplyBlocked(req)
+                    }
+                },
+                onMarkedRead = { req ->
+                    if (host != null) {
+                        host.backgroundNotifications.onDirectReplyMarkedRead(req)
+                    } else {
+                        poster.cancel(req.notificationId)
+                    }
+                },
+            )
+            if (markAsReadRequest != null) {
+                val _ = dispatcher.dispatchMarkAsRead(markAsReadRequest)
+            } else if (replyRequest != null) {
+                val _ = dispatcher.dispatch(replyRequest)
+            }
         }
     }
 }
