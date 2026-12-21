@@ -2027,6 +2027,17 @@
     <string name="world_map_home_set_success">已将当前位置设为主页</string>
     <string name="world_map_hud_coords">网格 %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">无效数字</string>
+    <string name="world_map_item_type_adult_event">成人活动</string>
+    <string name="world_map_item_type_adult_land_for_sale">待售成人土地</string>
+    <string name="world_map_item_type_classified">分类广告</string>
+    <string name="world_map_item_type_general_event">常规活动</string>
+    <string name="world_map_item_type_infohub">信息中心</string>
+    <string name="world_map_item_type_land_for_sale">待售土地</string>
+    <string name="world_map_item_type_moderate_event">中等活动</string>
+    <string name="world_map_item_type_popular_place">热门地点</string>
+    <string name="world_map_item_type_residents">居民</string>
+    <string name="world_map_item_type_telehub">传送枢纽</string>
+    <string name="world_map_item_type_unknown">地图项目</string>
     <string name="world_map_jump_dialog_title">跳转到网格坐标</string>
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
