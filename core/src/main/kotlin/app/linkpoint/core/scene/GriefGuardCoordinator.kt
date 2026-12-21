@@ -15,6 +15,28 @@ enum class GriefGuardAnomalyKind {
     AVATAR_ATTACHMENT_BURST,
 }
 
+/** Typed metric payload explaining why [GriefGuardCoordinator] quarantined a source. */
+sealed interface GriefGuardIncidentDetail {
+    data class ParticleFlood(
+        val spriteCount: Int,
+        val budgetSharePercent: Int? = null,
+    ) : GriefGuardIncidentDetail
+
+    data class SoundSpam(
+        val triggeredCount: Int,
+        val windowSeconds: Long,
+    ) : GriefGuardIncidentDetail
+
+    data class AvatarCrasherArc(
+        val arcScore: Int,
+        val attachmentCount: Int,
+    ) : GriefGuardIncidentDetail
+
+    data class AvatarAttachmentBurst(
+        val burstDelta: Int,
+    ) : GriefGuardIncidentDetail
+}
+
 /** Tunable thresholds for automated GriefGuard anomaly detection and temporary quarantine. */
 data class GriefGuardConfig(
     /** Rolling detection window in milliseconds (default 2 seconds). */
@@ -56,7 +78,7 @@ data class GriefGuardIncident(
     val objectName: String? = null,
     val soundId: UUID? = null,
     val reason: GriefGuardAnomalyKind,
-    val detail: String,
+    val detail: GriefGuardIncidentDetail,
     val timestampMs: Long,
     val regionName: String,
     val regionId: UUID? = null,
@@ -211,11 +233,10 @@ class GriefGuardCoordinator(
 
         val _ = particleStreaks.remove(objectId)
         val sharePct = (budgetShare * 100f).toInt().coerceIn(0, 100)
-        val detail = if (sharePct > 0) {
-            "$spriteCount sprites ($sharePct% budget)"
-        } else {
-            "$spriteCount sprites"
-        }
+        val detail = GriefGuardIncidentDetail.ParticleFlood(
+            spriteCount = spriteCount,
+            budgetSharePercent = sharePct.takeIf { it > 0 },
+        )
         return quarantineSource(
             targetId = objectId,
             targetType = AssetBlacklistType.OBJECT,
@@ -329,7 +350,10 @@ class GriefGuardCoordinator(
             objectName = objectName,
             soundId = validSoundId,
             reason = GriefGuardAnomalyKind.SOUND_SPAM,
-            detail = "$triggeredCount triggers/${windowSec}s",
+            detail = GriefGuardIncidentDetail.SoundSpam(
+                triggeredCount = triggeredCount,
+                windowSeconds = windowSec,
+            ),
             nowMs = now,
             position = position,
             selfId = selfId,
@@ -370,7 +394,10 @@ class GriefGuardCoordinator(
                 objectName = topAttachment?.displayName,
                 soundId = null,
                 reason = GriefGuardAnomalyKind.AVATAR_CRASHER_ARC,
-                detail = "ARC ${report.score} (${report.attachmentCount} attachments)",
+                detail = GriefGuardIncidentDetail.AvatarCrasherArc(
+                    arcScore = report.score,
+                    attachmentCount = report.attachmentCount,
+                ),
                 nowMs = now,
                 position = position,
                 selfId = selfId,
@@ -414,7 +441,9 @@ class GriefGuardCoordinator(
                 objectName = topAttachment?.displayName,
                 soundId = null,
                 reason = GriefGuardAnomalyKind.AVATAR_ATTACHMENT_BURST,
-                detail = "+$burstDelta attachments",
+                detail = GriefGuardIncidentDetail.AvatarAttachmentBurst(
+                    burstDelta = burstDelta,
+                ),
                 nowMs = now,
                 position = position,
                 selfId = selfId,
@@ -539,7 +568,7 @@ class GriefGuardCoordinator(
         objectName: String?,
         soundId: UUID?,
         reason: GriefGuardAnomalyKind,
-        detail: String,
+        detail: GriefGuardIncidentDetail,
         nowMs: Long,
         position: Vec3?,
         selfId: UUID?,

@@ -341,6 +341,7 @@
     <string name="commerce_upload_error_empty_payload">الحمولة المرمّزة فارغة؛ أعد اختيار ملف الأصل.</string>
     <string name="commerce_upload_error_invalid_material_json">JSON مادة glTF PBR غير صالح.</string>
     <string name="commerce_upload_error_load_selected_asset">فشل تحميل الأصل المحدد.</string>
+    <string name="commerce_upload_error_mesh_packaging_incomplete">تغليف الشبكة غير مكتمل</string>
     <string name="commerce_upload_error_open_image_file">تعذر فتح ملف الصورة \"%1$s\".</string>
     <string name="commerce_upload_error_open_output_stream">تعذر فتح دفق الإخراج.</string>
     <string name="commerce_upload_error_parse_gltf">فشل تحليل نموذج glTF ثلاثي الأبعاد.</string>
