@@ -299,3 +299,57 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         }
     }
 }
+
+abstract class ResolveVerificationDependenciesTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFiles
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+    abstract val resolvedArtifacts: org.gradle.api.file.ConfigurableFileCollection
+
+    @get:org.gradle.api.tasks.Input
+    abstract val configurationNames: org.gradle.api.provider.ListProperty<String>
+
+    @org.gradle.api.tasks.TaskAction
+    fun resolve() {
+        val fileCount = resolvedArtifacts.files.size
+        logger.lifecycle(
+            "Resolved {} external verification artifact(s) across {} configuration(s) for {}.",
+            fileCount,
+            configurationNames.get().size,
+            path,
+        )
+    }
+}
+
+val verificationResolutionProjects = listOf(":app", ":wear", ":macrobenchmark")
+verificationResolutionProjects.forEach { projectPath ->
+    findProject(projectPath)?.let { targetProject ->
+        targetProject.afterEvaluate {
+            targetProject.tasks.register<ResolveVerificationDependenciesTask>(
+                "resolveVerificationDependencies",
+            ) {
+                group = "verification"
+                description =
+                    "Resolves all resolvable external dependency configurations for Gradle dependency verification " +
+                    "without running unit tests, Android Lint analysis, or native C++ builds."
+                val resolvableConfigurations =
+                    targetProject.configurations
+                        .filter { config ->
+                            config.isCanBeResolved &&
+                                !config.name.contains("testFixtures", ignoreCase = true)
+                        }.sortedBy { it.name }
+                configurationNames.set(resolvableConfigurations.map { it.name })
+                resolvableConfigurations.forEach { config ->
+                    resolvedArtifacts.from(
+                        config.incoming
+                            .artifactView {
+                                componentFilter {
+                                    it is org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                                }
+                            }.files,
+                    )
+                }
+                outputs.upToDateWhen { false }
+            }
+        }
+    }
+}

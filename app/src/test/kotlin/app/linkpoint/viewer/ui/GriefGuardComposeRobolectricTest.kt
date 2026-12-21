@@ -17,13 +17,16 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -119,7 +123,10 @@ class GriefGuardComposeRobolectricTest {
             objectId = objectId,
             objectName = "Heavy Crasher Mesh",
             reason = GriefGuardAnomalyKind.AVATAR_CRASHER_ARC,
-            detail = "ARC 420000 (18 attachments)",
+            detail = GriefGuardIncidentDetail.AvatarCrasherArc(
+                arcScore = 420_000,
+                attachmentCount = 18,
+            ),
             timestampMs = 123_456L,
             regionName = "Sandcastle",
             position = Vec3(128f, 64f, 24f),
@@ -177,5 +184,186 @@ class GriefGuardComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Crasher Griefer ($offenderId)", substring = true).assertIsDisplayed()
         val _ = composeRule.onAllNodesWithText("Sandcastle (128, 64, 24)", substring = true).onLast().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("report_abuse_submit_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun griefGuardDetailLabelFormatsAllFiveVariantsInEnglish() {
+        val previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            val formatted = mutableListOf<String>()
+            val bannerIncident = GriefGuardIncident(
+                id = 1L,
+                targetId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001"),
+                targetType = AssetBlacklistType.OBJECT,
+                objectName = "Particle Bomb",
+                reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
+                detail = GriefGuardIncidentDetail.ParticleFlood(spriteCount = 1_200, budgetSharePercent = 75),
+                timestampMs = 1_000L,
+                regionName = "Sandbox",
+            )
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    formatted.clear()
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 1_200, budgetSharePercent = 75),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = null),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 1, budgetSharePercent = 0),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.SoundSpam(triggeredCount = 12, windowSeconds = 2L),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarCrasherArc(arcScore = 420_000, attachmentCount = 18),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarAttachmentBurst(burstDelta = 15),
+                    )
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = GriefGuardState(
+                            incidents = listOf(bannerIncident),
+                            latestBannerIncident = bannerIncident,
+                        ),
+                        onOpenQuarantineTray = {},
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = {},
+                        onDismissBanner = {},
+                    )
+                }
+            }
+
+            assertEquals(
+                listOf(
+                    "1,200 sprites (75% budget)",
+                    "300 sprites",
+                    "1 sprite",
+                    "12 triggers/2s",
+                    "ARC 420,000 (18 attachments)",
+                    "+15 attachments",
+                ),
+                formatted,
+            )
+            val _ = composeRule
+                .onNodeWithText("Particle flood • 1,200 sprites (75% budget)")
+                .assertIsDisplayed()
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w480dp-h1400dp")
+    fun griefGuardDetailLabelFormatsAllFiveVariantsInGerman() {
+        val previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            val formatted = mutableListOf<String>()
+            val incident = GriefGuardIncident(
+                id = 2L,
+                targetId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000002"),
+                targetType = AssetBlacklistType.AVATAR,
+                offenderName = "Crasher Bot",
+                reason = GriefGuardAnomalyKind.AVATAR_CRASHER_ARC,
+                detail = GriefGuardIncidentDetail.AvatarCrasherArc(arcScore = 420_000, attachmentCount = 18),
+                timestampMs = 2_000L,
+                regionName = "Sandbox",
+            )
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    formatted.clear()
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 1_200, budgetSharePercent = 75),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = null),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.SoundSpam(triggeredCount = 12, windowSeconds = 2L),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarCrasherArc(arcScore = 420_000, attachmentCount = 18),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarAttachmentBurst(burstDelta = 15),
+                    )
+                    GriefGuardHudBanner(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = GriefGuardState(
+                            incidents = listOf(incident),
+                            latestBannerIncident = incident,
+                        ),
+                        onOpenQuarantineTray = {},
+                        onTurnOffPanicShield = {},
+                        onUndoIncident = {},
+                        onDismissBanner = {},
+                    )
+                }
+            }
+
+            assertEquals(
+                listOf(
+                    "1.200 Partikel-Sprites (75 % Budget)",
+                    "300 Partikel-Sprites",
+                    "12 Auslösungen/2 s",
+                    "ARC 420.000 (18 Anhänge)",
+                    "+15 Anhänge",
+                ),
+                formatted,
+            )
+            val _ = composeRule
+                .onNodeWithText("Crasher-Avatar (ARC) • ARC 420.000 (18 Anhänge)")
+                .assertIsDisplayed()
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w480dp-h1400dp")
+    fun griefGuardDetailLabelFormatsAndIsolatesRtlTokensInArabic() {
+        val previousLocale = Locale.getDefault()
+        val arabicLocale = Locale.forLanguageTag("ar")
+        Locale.setDefault(arabicLocale)
+        try {
+            val formatted = mutableListOf<String>()
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    formatted.clear()
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = 75),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.ParticleFlood(spriteCount = 300, budgetSharePercent = null),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.SoundSpam(triggeredCount = 12, windowSeconds = 2L),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarCrasherArc(arcScore = 420_000, attachmentCount = 18),
+                    )
+                    formatted += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.AvatarAttachmentBurst(burstDelta = 15),
+                    )
+                }
+            }
+
+            assertEquals(5, formatted.size)
+            assertTrue("Expected Arabic budget label, got ${formatted[0]}", formatted[0].contains("من الميزانية"))
+            assertFalse("Expected no budget clause when null, got ${formatted[1]}", formatted[1].contains("%"))
+            assertTrue("Expected Arabic seconds unit, got ${formatted[2]}", formatted[2].contains("ث"))
+            assertTrue("Expected Arabic attachments label, got ${formatted[3]}", formatted[3].contains("مرفقًا"))
+            val expectedSignedToken = "${LocaleFormatters.LRI}+${LocaleFormatters.formatInteger(15, arabicLocale)}${LocaleFormatters.PDI}"
+            assertTrue(
+                "Expected LTR-isolated signed burst delta $expectedSignedToken in ${formatted[4]}",
+                formatted[4].contains(expectedSignedToken),
+            )
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
     }
 }

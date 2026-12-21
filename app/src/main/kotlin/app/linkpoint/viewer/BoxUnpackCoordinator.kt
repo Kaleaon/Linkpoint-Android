@@ -71,6 +71,7 @@ internal interface BoxUnpackGateway {
     fun inspectObject(localId: Long)
     fun requestTaskInventory(localId: Long)
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID
+    suspend fun removeInventoryFolderAsync(folderId: UUID)
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID)
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false)
     fun takeObject(localId: Long)
@@ -504,6 +505,24 @@ internal class BoxUnpackCoordinator(
         boxName: String,
         alsoWear: Boolean,
     ) {
+        val initialObj = obj.fullId?.let { obj }
+            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }
+            ?: obj
+        val initialProps = initialObj.fullId?.let { gateway.objectProperties()[it] }
+        if (!ObjectPermissionsLogic.canUnpackObject(
+                objectProperties = initialProps,
+                objectOwnerId = initialObj.ownerId ?: obj.ownerId,
+                agentId = gateway.selfId(),
+                activeGroupId = gateway.activeGroupId(),
+            )
+        ) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(R.string.unpack_not_owner, boxName),
+            )
+            return
+        }
+
         val loadResult = loadTaskInventory(obj, reuseCached = false)
         if (loadResult.failureReason != null) {
             _unpackProgress.value = UnpackProgressState.Error(boxName, UiText.DynamicString(loadResult.failureReason))
@@ -525,7 +544,29 @@ internal class BoxUnpackCoordinator(
             return
         }
 
-        val expectedCount = contents.size
+        val resolvedObj = obj.fullId?.let { obj }
+            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }
+            ?: obj
+        val resolvedProps = resolvedObj.fullId?.let { gateway.objectProperties()[it] }
+        val eligibility = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = resolvedProps,
+            objectOwnerId = resolvedObj.ownerId ?: obj.ownerId,
+            items = contents,
+            agentId = gateway.selfId(),
+            activeGroupId = gateway.activeGroupId(),
+        )
+        if (!eligibility.hasEligibleItems) {
+            val reason = if (eligibility.skippedNotOwnerCount > 0 && eligibility.skippedNoCopyCount == 0) {
+                UiText.StringResource(R.string.unpack_not_owner, boxName)
+            } else {
+                UiText.StringResource(R.string.unpack_no_copyable, boxName)
+            }
+            _unpackProgress.value = UnpackProgressState.Error(boxName, reason)
+            return
+        }
+
+        val eligibleContents = eligibility.eligibleItems
+        val expectedCount = eligibleContents.size
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
             UiText.PluralResource(R.plurals.unpack_copying_to_inventory, expectedCount, expectedCount),
@@ -546,7 +587,7 @@ internal class BoxUnpackCoordinator(
         val verification = copyAndVerifyDelivery(
             boxLocalId = obj.localId,
             destFolderId = destFolderId,
-            contents = contents,
+            contents = eligibleContents,
             onProgress = { verified, expected ->
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
@@ -560,6 +601,13 @@ internal class BoxUnpackCoordinator(
         )
 
         if (verification.verifiedCount == 0) {
+            try {
+                gateway.removeInventoryFolderAsync(destFolderId)
+            } catch (err: CancellationException) {
+                throw err
+            } catch (_: Exception) {
+                // Best-effort rollback; preserve the original unpack error below.
+            }
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
                 if (verification.fetchFailed) {

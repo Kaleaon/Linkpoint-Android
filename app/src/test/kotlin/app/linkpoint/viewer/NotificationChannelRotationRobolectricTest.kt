@@ -797,6 +797,93 @@ class RadarImportanceMigrationRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migratedV2!!.importance)
         assertNull("Explicitly silent RADAR_ALERTS tone must keep null sound after migration", migratedV2.sound)
     }
+
+    @Test
+    fun receiverPostsRedactedBlockedNotificationWhenPrivacyShieldActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+
+        app.host.setPrivacyShieldManualEnabled(true)
+
+        val peerId = UUID.randomUUID()
+        val intent = ChatDirectReply.createReplyIntent(
+            context = app,
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+            notificationId = 2201,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val remoteInput = RemoteInput.Builder(ChatDirectReply.KEY_TEXT_REPLY).build()
+        val results = Bundle().apply {
+            putCharSequence(ChatDirectReply.KEY_TEXT_REPLY, "Secret reply")
+        }
+        RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, results)
+
+        ChatDirectReplyReceiver().onReceive(app, intent)
+
+        val posted = shadowNm.getNotification(2201)
+        assertNotNull("Blocked notification should be posted to clear RemoteInput spinner", posted)
+        assertEquals(Notification.CATEGORY_ERROR, posted.category)
+        assertTrue(posted.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals(
+            app.getString(R.string.privacy_shield_redacted_chat_sender),
+            posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+        )
+        assertEquals(
+            app.getString(R.string.notif_direct_reply_blocked_text),
+            posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+        )
+        assertTrue(
+            "Blocked notification must not keep RemoteInput actions",
+            posted.actions.orEmpty().none { !it.remoteInputs.isNullOrEmpty() },
+        )
+    }
+
+    @Test
+    fun receiverPostsBlockedNotificationWhenRlvaBlocksSendIm() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+
+        app.host.setPrivacyShieldManualEnabled(false)
+        app.host.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@sendim=n")
+
+        val peerId = UUID.randomUUID()
+        val intent = ChatDirectReply.createReplyIntent(
+            context = app,
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+            notificationId = 2202,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val remoteInput = RemoteInput.Builder(ChatDirectReply.KEY_TEXT_REPLY).build()
+        val results = Bundle().apply {
+            putCharSequence(ChatDirectReply.KEY_TEXT_REPLY, "Blocked by RLVa")
+        }
+        RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, results)
+
+        ChatDirectReplyReceiver().onReceive(app, intent)
+
+        val posted = shadowNm.getNotification(2202)
+        assertNotNull("Blocked notification should be posted to clear RemoteInput spinner", posted)
+        assertEquals(Notification.CATEGORY_ERROR, posted.category)
+        assertTrue(posted.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals("Alice", posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals(
+            app.getString(R.string.notif_direct_reply_blocked_text),
+            posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+        )
+        assertTrue(
+            "Blocked notification must not keep RemoteInput actions",
+            posted.actions.orEmpty().none { !it.remoteInputs.isNullOrEmpty() },
+        )
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

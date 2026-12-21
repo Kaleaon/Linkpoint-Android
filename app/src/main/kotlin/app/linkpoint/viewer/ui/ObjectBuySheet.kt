@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -440,7 +441,7 @@ fun ObjectBuySheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 12.dp)
-                                .linkpointPoliteStatus()
+                                .linkpointAssertiveAlert()
                                 .testTag("object_buy_contents_error"),
                         ) {
                             Column(
@@ -565,7 +566,7 @@ fun ObjectBuySheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .linkpointPoliteStatus()
+                            .linkpointAssertiveAlert()
                             .testTag("object_buy_balance_error"),
                     ) {
                         Column(

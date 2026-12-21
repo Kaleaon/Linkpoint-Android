@@ -406,6 +406,9 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun purgeIncompatible(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA) {
         val _ = sharedPool?.removeTexture(id)
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            fetcher.evictLocalPrepared(id, usage)
+        }
         fetcher.release(id, usage)
     }
 
@@ -1295,6 +1298,9 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun evictTexture(id: UUID): Boolean {
         val matchingKeys = textures.keys.filter { it.id == id }
         val _ = queuedHints.remove(id)
+        if (LocalTextureRegistry.isLocalTextureId(id)) {
+            fetcher.evictLocalPrepared(id)
+        }
         if (matchingKeys.isEmpty()) return false
         for (key in matchingKeys) {
             evictResident(key)
@@ -1315,6 +1321,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         for (key in localKeys) {
             evictResident(key)
         }
+        fetcher.evictAllLocalPrepared()
         return localKeys.size
     }
 

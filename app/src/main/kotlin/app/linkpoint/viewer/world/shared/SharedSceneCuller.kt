@@ -4,6 +4,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.math.tan
 
 /**
@@ -175,6 +176,7 @@ object SharedSceneCuller {
         exemptLocalIds: Set<Long> = emptySet(),
         priorVisibleLocalIds: Set<Long> = emptySet(),
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        cullWorldAnimeshByScreenSize: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
@@ -360,11 +362,10 @@ object SharedSceneCuller {
                 continue
             }
             if (sizeCull.enabled &&
-                !o.isAnimesh &&
-                animeshRoot == null &&
+                (cullWorldAnimeshByScreenSize || (!o.isAnimesh && animeshRoot == null)) &&
                 sizeCull.shouldCull(
                     obj = o,
-                    radius = rawBoundingRadius(o),
+                    radius = if (animeshRoot != null) maxOf(rawBoundingRadius(o), rawBoundingRadius(animeshRoot)) else rawBoundingRadius(o),
                     d2 = d2,
                     isIsolated = isIsolated,
                     isSelfAttachment = false,
@@ -412,6 +413,7 @@ object SharedSceneCuller {
         exemptLocalIds: Set<Long> = emptySet(),
         priorVisibleLocalIds: Set<Long> = emptySet(),
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        cullWorldAnimeshByScreenSize: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -622,11 +624,10 @@ object SharedSceneCuller {
                 continue
             }
             if (sizeCull.enabled &&
-                !o.isAnimesh &&
-                animeshRoot == null &&
+                (cullWorldAnimeshByScreenSize || (!o.isAnimesh && animeshRoot == null)) &&
                 sizeCull.shouldCull(
                     obj = o,
-                    radius = rawBoundingRadius(o),
+                    radius = if (animeshRoot != null) maxOf(rawBoundingRadius(o), rawBoundingRadius(animeshRoot)) else rawBoundingRadius(o),
                     d2 = d2,
                     isIsolated = false,
                     isSelfAttachment = false,
@@ -648,6 +649,67 @@ object SharedSceneCuller {
             culledCount = culled,
             culledAvatarIds = culledAvatarIds,
         )
+    }
+
+    /**
+     * Select up to [maxDrawnObjects] draw candidates from [candidates] (sorted by ascending
+     * [SceneDrawCandidate.priorityTier] then [SceneDrawCandidate.distSq]) while reserving at least
+     * [minWorldGeometryShare] of [maxDrawnObjects] for tier-2 world geometry:
+     *
+     * 1. Tier-0 self avatar and self attachments are guaranteed first.
+     * 2. Tier-2 world geometry receives up to `round(maxDrawnObjects * minWorldGeometryShare)`
+     *    reserved slots (clamped to remaining budget).
+     * 3. Tier-1 nearby avatars and attachments fill remaining slots (including any unused tier-2
+     *    slots when the world has fewer than the reserved quota).
+     * 4. Any remaining unused tier-1 slots spill back into tier-2 world geometry so total drawn
+     *    objects still reach `minOf(candidates.size, maxDrawnObjects)`.
+     */
+    fun selectDrawBudgetCandidates(
+        candidates: List<SceneDrawCandidate>,
+        maxDrawnObjects: Int,
+        minWorldGeometryShare: Float = 0f,
+    ): List<SceneDrawCandidate> {
+        if (maxDrawnObjects <= 0 || candidates.isEmpty()) return emptyList()
+        if (candidates.size <= maxDrawnObjects) return candidates
+        val safeShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
+        if (safeShare <= 0f) return candidates.subList(0, maxDrawnObjects)
+
+        var t0End = 0
+        while (t0End < candidates.size && candidates[t0End].priorityTier <= 0) {
+            t0End++
+        }
+        var t1End = t0End
+        while (t1End < candidates.size && candidates[t1End].priorityTier == 1) {
+            t1End++
+        }
+
+        val tier0Count = t0End
+        val tier1Count = t1End - t0End
+        val tier2Count = candidates.size - t1End
+
+        val take0 = minOf(tier0Count, maxDrawnObjects)
+        val remainingAfter0 = maxDrawnObjects - take0
+        if (remainingAfter0 <= 0) {
+            return candidates.subList(0, take0)
+        }
+
+        val desiredWorldQuota = (maxDrawnObjects * safeShare).roundToInt().coerceAtMost(remainingAfter0)
+        val take2Base = minOf(tier2Count, desiredWorldQuota)
+        val remainingForTier1 = remainingAfter0 - take2Base
+        val take1 = minOf(tier1Count, remainingForTier1)
+        val remainingForExtraTier2 = remainingForTier1 - take1
+        val take2 = minOf(tier2Count, take2Base + remainingForExtraTier2)
+
+        if (take0 + take1 == t1End) {
+            // Contiguous prefix [0, take0 + take1 + take2) — zero copy.
+            return candidates.subList(0, take0 + take1 + take2)
+        }
+
+        val selected = ArrayList<SceneDrawCandidate>(take0 + take1 + take2)
+        for (i in 0 until take0) selected += candidates[i]
+        for (i in t0End until t0End + take1) selected += candidates[i]
+        for (i in t1End until t1End + take2) selected += candidates[i]
+        return selected
     }
 }
 

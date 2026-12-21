@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.util.UUID
 
@@ -275,5 +276,219 @@ class SnapshotJournalStoreTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, "content://media/external/images/media/999999999"))
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, ""))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun loadThumbnailBitmapBoundsOversizedOnDiskWebpToMaxThumbEdge() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_oversized"))
+        val scope = "agni_oversized_journal"
+        val entryId = UUID.randomUUID()
+        val oversized = testBitmap(width = 1024, height = 1024)
+        val webpBytes = try {
+            SnapshotJournalStore.encodeWebp(oversized, quality = 85)
+        } finally {
+            oversized.recycle()
+        }
+        assertTrue(webpBytes.isNotEmpty())
+
+        val targetFile = store.thumbnailFile(scope, entryId)
+        val _ = targetFile.parentFile?.mkdirs()
+        targetFile.writeBytes(webpBytes)
+
+        val decoded = store.loadThumbnailBitmap(scope, entryId)
+        assertNotNull(decoded)
+        try {
+            val bmp = decoded!!
+            assertFalse(bmp.isRecycled)
+            assertTrue(
+                "Decoded width ${bmp.width} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.width <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertTrue(
+                "Decoded height ${bmp.height} must fit within ${SnapshotJournalStore.MAX_THUMB_EDGE_PX}",
+                bmp.height <= SnapshotJournalStore.MAX_THUMB_EDGE_PX,
+            )
+            assertEquals(256, bmp.width)
+            assertEquals(256, bmp.height)
+        } finally {
+            decoded?.recycle()
+        }
+    }
+
+    @Test
+    fun updateLimitsImmediatelyTrimsExcessEntriesAndOldestThumbnails() {
+        val store = SnapshotJournalStore(
+            rootDir = tempFolder.newFolder("journal_update_limits"),
+            maxTotalBytes = 1024L * 1024L,
+            maxEntriesPerAccount = 10,
+        )
+        val scope = "agni_${"a".repeat(64)}"
+        val recorded = (1..5).map { idx ->
+            val entry = store.recordSnapshotWithThumbnailBytes(
+                accountScope = scope,
+                saved = SavedMediaStoreSnapshot("snap_$idx.jpg", Uri.parse("content://media/$idx")),
+                format = SnapshotFormat.JPEG,
+                is360Panorama = false,
+                metadata = SnapshotMetadata(
+                    regionName = "Ahern",
+                    includeLocation = true,
+                    capturedAt = Instant.ofEpochMilli(1_700_000_000_000L + idx * 1_000L),
+                ),
+                thumbnailWebpBytes = ByteArray(1_000) { idx.toByte() },
+            )
+            val _ = store.thumbnailFile(scope, entry.id).setLastModified(1_700_000_000_000L + idx * 1_000L)
+            entry
+        }
+        assertEquals(5, store.loadEntries(scope).size)
+        assertEquals(5, store.loadEntries(scope).count { it.hasThumbnail })
+
+        val revisionBefore = store.revision.value
+        // Tighten to max 3 entries per account and max 1,500 bytes of thumbnails total (fits only 1 newest thumbnail).
+        store.updateLimits(maxTotalBytes = 1_500L, maxEntriesPerAccount = 3)
+
+        assertEquals(1_500L, store.maxTotalBytes)
+        assertEquals(3, store.maxEntriesPerAccount)
+        assertTrue(store.revision.value > revisionBefore)
+
+        val afterEntries = store.loadEntries(scope)
+        assertEquals(3, afterEntries.size)
+        assertEquals(listOf(recorded[4].id, recorded[3].id, recorded[2].id), afterEntries.map { it.id })
+        // Only the newest thumbnail remains on disk after byte-budget trim.
+        assertTrue(afterEntries[0].hasThumbnail)
+        assertFalse(afterEntries[1].hasThumbnail)
+        assertFalse(afterEntries[2].hasThumbnail)
+        assertFalse(store.thumbnailFile(scope, recorded[0].id).exists())
+        assertFalse(store.thumbnailFile(scope, recorded[1].id).exists())
+    }
+
+    @Test
+    fun clearThumbnailsForGridAndAllThumbnailsPreserveJournalIndexAndBumpRevision() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_thumbs_only"))
+        val aliceAgni = "agni_${"a".repeat(64)}"
+        val bobAgni = "agni_${"b".repeat(64)}"
+        val aliceOsgrid = "osgrid_${"c".repeat(64)}"
+        val meta = SnapshotMetadata(
+            regionName = "Ahern",
+            parcelName = "Plaza",
+            x = 128,
+            y = 128,
+            z = 25,
+            gridX = 1000,
+            gridY = 1000,
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        val aEntry = store.recordSnapshotWithThumbnailBytes(
+            aliceAgni,
+            SavedMediaStoreSnapshot("a.jpg", Uri.parse("content://media/1")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(256) { 1 },
+        )
+        val bEntry = store.recordSnapshotWithThumbnailBytes(
+            bobAgni,
+            SavedMediaStoreSnapshot("b.jpg", Uri.parse("content://media/2")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(384) { 2 },
+        )
+        val oEntry = store.recordSnapshotWithThumbnailBytes(
+            aliceOsgrid,
+            SavedMediaStoreSnapshot("o.jpg", Uri.parse("content://media/3")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(512) { 3 },
+        )
+
+        // Blank gridScope must be a no-op.
+        val revBeforeBlank = store.revision.value
+        assertEquals(0, store.clearThumbnailsForGrid(""))
+        assertEquals(0, store.clearThumbnailsForGrid("   "))
+        assertEquals(revBeforeBlank, store.revision.value)
+        assertTrue(store.thumbnailFile(aliceAgni, aEntry.id).isFile)
+
+        // Clearing agni thumbnails deletes only agni .webp files and keeps all journal.tsv indices.
+        val revBeforeAgni = store.revision.value
+        assertEquals(2, store.clearThumbnailsForGrid("agni"))
+        assertTrue(store.revision.value > revBeforeAgni)
+        assertFalse(store.thumbnailFile(aliceAgni, aEntry.id).exists())
+        assertFalse(store.thumbnailFile(bobAgni, bEntry.id).exists())
+        assertTrue(store.thumbnailFile(aliceOsgrid, oEntry.id).isFile)
+        assertEquals(1, store.loadEntries(aliceAgni).size)
+        assertEquals(1, store.loadGeoTaggedEntries(aliceAgni).size)
+        assertEquals(1, store.loadEntries(bobAgni).size)
+        assertEquals(1, store.loadGeoTaggedEntries(bobAgni).size)
+        assertEquals(1, store.loadEntries(aliceOsgrid).size)
+
+        // Clearing all thumbnails deletes osgrid thumbnail too while preserving all journal.tsv indices.
+        val revBeforeAll = store.revision.value
+        assertEquals(1, store.clearAllThumbnails())
+        assertTrue(store.revision.value > revBeforeAll)
+        assertFalse(store.thumbnailFile(aliceOsgrid, oEntry.id).exists())
+        assertEquals(1, store.loadEntries(aliceOsgrid).size)
+        assertEquals(1, store.loadGeoTaggedEntries(aliceOsgrid).size)
+        assertEquals(0, store.clearAllThumbnails())
+    }
+
+    @Test
+    fun perGridThumbnailAndIndexBytesSplitTotalAccurately() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_byte_split"))
+        val agniA = "agni_${"1".repeat(64)}"
+        val agniB = "agni_${"2".repeat(64)}"
+        val osgridA = "osgrid_${"3".repeat(64)}"
+        val meta = SnapshotMetadata(
+            regionName = "Sandboxes",
+            x = 64,
+            y = 64,
+            z = 24,
+            gridX = 1000,
+            gridY = 1000,
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            agniA,
+            SavedMediaStoreSnapshot("a1.jpg", Uri.parse("content://media/10")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(120) { 7 },
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            agniB,
+            SavedMediaStoreSnapshot("b1.jpg", Uri.parse("content://media/11")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(240) { 8 },
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            osgridA,
+            SavedMediaStoreSnapshot("o1.jpg", Uri.parse("content://media/12")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            ByteArray(360) { 9 },
+        )
+
+        val thumbs = store.perGridThumbnailBytesOnDisk()
+        val indices = store.perGridIndexBytesOnDisk()
+        val combined = store.perGridBytesOnDisk()
+
+        assertEquals(360L, thumbs["agni"])
+        assertEquals(360L, thumbs["osgrid"])
+        assertTrue((indices["agni"] ?: 0L) > 0L)
+        assertTrue((indices["osgrid"] ?: 0L) > 0L)
+        assertEquals(combined["agni"], (thumbs["agni"] ?: 0L) + (indices["agni"] ?: 0L))
+        assertEquals(combined["osgrid"], (thumbs["osgrid"] ?: 0L) + (indices["osgrid"] ?: 0L))
+
+        val _ = store.clearThumbnailsForGrid("agni")
+        assertFalse(store.perGridThumbnailBytesOnDisk().containsKey("agni"))
+        assertEquals(360L, store.perGridThumbnailBytesOnDisk()["osgrid"])
+        assertEquals(indices["agni"], store.perGridIndexBytesOnDisk()["agni"])
     }
 }
