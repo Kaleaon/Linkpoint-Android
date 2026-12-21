@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -422,11 +423,22 @@ private fun DressingRoomStatusBanners(
         }
 
         audit != null && audit.hasMissingAssets -> {
+            val missingTexturesCount = audit.missingTextures + audit.missingMaterials
+            val missingMeshesLabel = pluralStringResource(
+                R.plurals.offline_dressing_room_missing_meshes,
+                audit.missingMeshes,
+                audit.missingMeshes,
+            )
+            val missingTexturesLabel = pluralStringResource(
+                R.plurals.offline_dressing_room_missing_textures,
+                missingTexturesCount,
+                missingTexturesCount,
+            )
             ThemedInlineStatusBanner(
                 message = stringResource(
                     R.string.offline_dressing_room_partial_assets_banner,
-                    audit.missingMeshes,
-                    audit.missingTextures + audit.missingMaterials,
+                    missingMeshesLabel,
+                    missingTexturesLabel,
                 ),
                 tone = StatusBadgeTone.WARNING,
                 icon = Icons.Filled.Warning,

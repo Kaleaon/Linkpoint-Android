@@ -1314,7 +1314,11 @@
     <string name="outfits_search_clear_cd">Cancella ricerca abbigliamento</string>
     <string name="outfits_search_placeholder">Cerca abbigliamento ed elementi indossati…</string>
     <string name="outfits_tag_editor_add_cd">Aggiungi tag</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d tag</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d etichetta</item>
+        <item quantity="many">%1$d / %2$d etichette</item>
+        <item quantity="other">%1$d / %2$d etichette</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Nessun tag ancora. Scegli una categoria e aggiungine uno sopra.</string>
     <string name="outfits_tag_editor_placeholder">es. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Rimuovi tag %1$s</string>

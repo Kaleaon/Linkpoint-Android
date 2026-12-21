@@ -1214,7 +1214,9 @@
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
     <string name="outfits_tag_editor_add_cd">タグを追加</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d 件のタグ</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">%1$d / %2$d 件のタグ</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
     <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
     <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>

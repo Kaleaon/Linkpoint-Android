@@ -612,6 +612,8 @@
     <string name="visual_lens_model_download_title">Pacote de idioma offline necessário (%1$s → %2$s, ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">Falha no reconhecimento de texto — exibindo apenas resultados de QR.</string>
     <string name="visual_lens_partial_qr_failed">Falha na leitura do código QR — exibindo apenas resultados de texto.</string>
+    <string name="visual_lens_qr_source">Código QR</string>
+    <string name="visual_lens_qr_source_with_title">Código QR (%1$s)</string>
     <string name="visual_lens_scanning">Escaneando no dispositivo…</string>
     <string name="visual_lens_section_links">Links e QR detectados</string>
     <string name="visual_lens_section_text">Texto extraído</string>

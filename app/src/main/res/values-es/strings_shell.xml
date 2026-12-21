@@ -334,9 +334,19 @@
     <string name="offline_dressing_room_light_soft_studio">Estudio suave</string>
     <string name="offline_dressing_room_light_warm_portrait">Retrato cálido</string>
     <string name="offline_dressing_room_lighting_label">Iluminación de estudio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d malla</item>
+        <item quantity="many">%1$d mallas</item>
+        <item quantity="other">%1$d mallas</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d textura/material</item>
+        <item quantity="many">%1$d texturas/materiales</item>
+        <item quantity="other">%1$d texturas/materiales</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Aún no hay una instantánea de apariencia 3D en caché para este atuendo. Úsalo o guárdalo mientras estés conectado para habilitar la inspección 3D sin conexión.</string>
     <string name="offline_dressing_room_open_preview_cd">Abrir vista previa 3D de %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Faltan algunos recursos en caché (%1$d mallas, %2$d texturas/materiales). Se muestran las partes disponibles en caché.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Faltan algunos recursos en caché (%1$s, %2$s). Se muestran las partes disponibles en caché.</string>
     <string name="offline_dressing_room_portrait_failed">No se pudo capturar una nueva miniatura de retrato.</string>
     <string name="offline_dressing_room_portrait_saved">Nueva miniatura de retrato guardada en el catálogo.</string>
     <string name="offline_dressing_room_pose_editorial">Pasarela</string>
@@ -652,8 +662,8 @@
     <string name="service_action_mute_audio">Silenciar audio del mundo</string>
     <string name="service_action_unmute_audio">Activar audio del mundo</string>
     <string name="service_live_update_chip_event">Evento</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Reg %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Reg &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
     <string name="service_live_update_chip_unpack">Abrir</string>
     <string name="service_live_update_chip_upload">Subir</string>

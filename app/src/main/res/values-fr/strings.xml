@@ -1314,7 +1314,11 @@
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
     <string name="outfits_tag_editor_add_cd">Ajouter une étiquette</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d étiquettes</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d étiquette</item>
+        <item quantity="many">%1$d / %2$d étiquettes</item>
+        <item quantity="other">%1$d / %2$d étiquettes</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Aucune étiquette pour le moment. Choisissez une catégorie et ajoutez-en une ci-dessus.</string>
     <string name="outfits_tag_editor_placeholder">ex. Maitreya, EvoX, Addams, Décontracté</string>
     <string name="outfits_tag_editor_remove_cd">Supprimer l\'étiquette %1$s</string>

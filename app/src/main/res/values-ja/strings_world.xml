@@ -588,6 +588,8 @@
     <string name="visual_lens_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">文字認識に失敗しました — QR の結果のみ表示しています。</string>
     <string name="visual_lens_partial_qr_failed">QR コードの読み取りに失敗しました — テキストの結果のみ表示しています。</string>
+    <string name="visual_lens_qr_source">QRコード</string>
+    <string name="visual_lens_qr_source_with_title">QRコード（%1$s）</string>
     <string name="visual_lens_scanning">端末上でスキャン中…</string>
     <string name="visual_lens_section_links">検出されたリンクとQR</string>
     <string name="visual_lens_section_text">抽出されたテキスト</string>
@@ -1476,7 +1478,7 @@
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
-    <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_channel_label">チャンネル %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">3Dカメラの位置を取得できません</string>
     <string name="world_chat_error_command_failed">コマンドの実行に失敗しました</string>
     <string name="world_chat_error_invalid_expression">無効な式: %1$s</string>

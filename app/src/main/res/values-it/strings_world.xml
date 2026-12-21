@@ -612,6 +612,8 @@
     <string name="visual_lens_model_download_title">Pacchetto lingua offline necessario (%1$s → %2$s, ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">Riconoscimento testo non riuscito — mostrati solo i risultati QR.</string>
     <string name="visual_lens_partial_qr_failed">Scansione codice QR non riuscita — mostrati solo i risultati del testo.</string>
+    <string name="visual_lens_qr_source">Codice QR</string>
+    <string name="visual_lens_qr_source_with_title">Codice QR (%1$s)</string>
     <string name="visual_lens_scanning">Scansione sul dispositivo…</string>
     <string name="visual_lens_section_links">Link e QR rilevati</string>
     <string name="visual_lens_section_text">Testo estratto</string>
@@ -3227,7 +3229,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Fasi: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Coda: %1$sm/%2$st (%3$s err.) · Part.: %4$s · Precar.: %5$s/%6$s · HUD 3D=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scena: %1$s/%2$s dis. (%3$s escl.) · %4$s luci · %5$s acqua</string>
-    <string name="world_world_performance_source_fallback">Fallback</string>
+    <string name="world_world_performance_source_fallback">Riserva</string>
     <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Siediti</string>

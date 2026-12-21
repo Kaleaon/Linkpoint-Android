@@ -588,6 +588,8 @@
     <string name="visual_lens_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">텍스트 인식에 실패했습니다 — QR 결과만 표시합니다.</string>
     <string name="visual_lens_partial_qr_failed">QR 코드 스캔에 실패했습니다 — 텍스트 결과만 표시합니다.</string>
+    <string name="visual_lens_qr_source">QR 코드</string>
+    <string name="visual_lens_qr_source_with_title">QR 코드 (%1$s)</string>
     <string name="visual_lens_scanning">기기에서 스캔 중…</string>
     <string name="visual_lens_section_links">감지된 링크 및 QR</string>
     <string name="visual_lens_section_text">추출된 텍스트</string>

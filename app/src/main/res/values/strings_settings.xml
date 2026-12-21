@@ -1194,7 +1194,10 @@
     <string name="settings_lovense_enable_title">Enable Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host.</string>
     <string name="settings_lovense_endpoint_saved">Saved endpoint: %1$s</string>
-    <string name="settings_lovense_found_toys" tools:ignore="PluralsCandidate">Found %1$d toy(s): %2$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="one">Found %1$d toy: %2$s</item>
+        <item quantity="other">Found %1$d toys: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">Hide Control &amp; Panic Stop</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 or LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP Port</string>
@@ -1344,13 +1347,24 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS Relay URL updated</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
-    <string name="settings_mcp_hud_announce_approval_extended" tools:ignore="PluralsCandidate">Extended timer for %1$s. %2$d seconds remaining.</string>
-    <string name="settings_mcp_hud_announce_approval_request" tools:ignore="PluralsCandidate">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning" tools:ignore="PluralsCandidate">%1$d seconds remaining to approve or deny %2$s.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Extended timer for %1$s. %2$d second remaining.</item>
+        <item quantity="other">Extended timer for %1$s. %2$d seconds remaining.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d second.</item>
+        <item quantity="other">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">%1$d second remaining to approve or deny %2$s.</item>
+        <item quantity="other">%1$d seconds remaining to approve or deny %2$s.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP emergency kill switch engaged. All agent actions halted.</string>
-    <string name="settings_mcp_hud_announce_pending_many" tools:ignore="PluralsCandidate">%1$d pending MCP approvals.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d pending MCP approval.</item>
+        <item quantity="other">%1$d pending MCP approvals.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">No pending MCP approvals.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 pending MCP approval.</string>
     <string name="settings_mcp_hud_approve">Approve</string>
     <string name="settings_mcp_hud_chip_halted">MCP Halted</string>
     <string name="settings_mcp_hud_chip_kill">Kill MCP</string>
