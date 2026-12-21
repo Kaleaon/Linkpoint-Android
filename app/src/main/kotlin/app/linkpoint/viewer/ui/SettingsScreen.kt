@@ -875,6 +875,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -928,6 +929,9 @@ internal fun SettingsScreen(
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val reportCount by host.bugReporter.reports.collectAsStateWithLifecycle()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
@@ -1565,17 +1569,8 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
-                                val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
-                                val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-                                ThemedToolPanel(
-                                    title = stringResource(R.string.hud_layout_section_title),
-                                    subtitle = stringResource(
-                                        R.string.hud_layout_panel_subtitle,
-                                        hudOverlayLayout.globalScalePercent,
-                                        hudOverlayLayout.horizontalPaddingPercent,
-                                        hudOverlayLayout.topPaddingPercent,
-                                        hudOverlayLayout.bottomPaddingPercent,
-                                    ),
+                                SettingsHudOverlayLayoutPanel(
+                                    host = host,
                                     accentColor = SettingsThemeStyle.sectionAccent(
                                         SettingsSectionRole.CONTROLS,
                                         activeGroup,
@@ -1586,34 +1581,8 @@ internal fun SettingsScreen(
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
-                                    modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-                                ) {
-                                    HudOverlayLayoutControls(
-                                        settings = hudOverlayLayout,
-                                        onGlobalScaleChange = host::setGlobalHudScale,
-                                        onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
-                                        onMovementPadScaleChange = host::setHudMovementPadScale,
-                                        onActionClusterScaleChange = host::setHudActionClusterScale,
-                                        onChatBarScaleChange = host::setHudChatBarScale,
-                                        onMinimapScaleChange = host::setHudMinimapScale,
-                                        onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
-                                        onHorizontalPaddingChange = host::setHudHorizontalPadding,
-                                        onTopPaddingChange = host::setHudTopPadding,
-                                        onBottomPaddingChange = host::setHudBottomPadding,
-                                        onSelectPreset = host::applyHudPaddingPreset,
-                                        onReset = host::resetHudOverlayLayoutSettings,
-                                        tagPrefix = "settings_hud_layout",
-                                        showSummary = true,
-                                        visibility = hudClusterVisibility,
-                                        onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
-                                        onMovementPadVisibleChange = host::setHudMovementPadVisible,
-                                        onActionClusterVisibleChange = host::setHudActionClusterVisible,
-                                        onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
-                                        onMiniMapVisibleChange = host::setMiniMapVisible,
-                                        onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
-                                        onShowAllClusters = host::showAllHudClusters,
-                                    )
-                                }
+                                    onEdit2dHudLayout = onEdit2dHudLayout,
+                                )
                             }
 
                             SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
@@ -2750,6 +2719,63 @@ internal fun LocalRegionSettingsPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsHudOverlayLayoutPanel(
+    host: ViewerHost,
+    accentColor: androidx.compose.ui.graphics.Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+    onEdit2dHudLayout: (() -> Unit)?,
+) {
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    ThemedToolPanel(
+        title = stringResource(R.string.hud_layout_section_title),
+        subtitle = stringResource(
+            R.string.hud_layout_panel_subtitle,
+            hudOverlayLayout.globalScalePercent,
+            hudOverlayLayout.horizontalPaddingPercent,
+            hudOverlayLayout.topPaddingPercent,
+            hudOverlayLayout.bottomPaddingPercent,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+    ) {
+        HudOverlayLayoutControls(
+            settings = hudOverlayLayout,
+            onGlobalScaleChange = host::setGlobalHudScale,
+            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+            onMovementPadScaleChange = host::setHudMovementPadScale,
+            onActionClusterScaleChange = host::setHudActionClusterScale,
+            onChatBarScaleChange = host::setHudChatBarScale,
+            onMinimapScaleChange = host::setHudMinimapScale,
+            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
+            onHorizontalPaddingChange = host::setHudHorizontalPadding,
+            onTopPaddingChange = host::setHudTopPadding,
+            onBottomPaddingChange = host::setHudBottomPadding,
+            onSelectPreset = host::applyHudPaddingPreset,
+            onReset = host::resetHudOverlayLayoutSettings,
+            onEdit2dLayout = onEdit2dHudLayout,
+            tagPrefix = "settings_hud_layout",
+            showSummary = true,
+            visibility = hudClusterVisibility,
+            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+            onMovementPadVisibleChange = host::setHudMovementPadVisible,
+            onActionClusterVisibleChange = host::setHudActionClusterVisible,
+            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+            onMiniMapVisibleChange = host::setMiniMapVisible,
+            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onShowAllClusters = host::showAllHudClusters,
+        )
     }
 }
 

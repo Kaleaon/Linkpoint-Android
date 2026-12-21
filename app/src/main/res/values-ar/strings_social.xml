@@ -1180,6 +1180,7 @@
     <string name="social_profile_card_groups">المجموعات</string>
     <string name="social_profile_card_rezzed">تاريخ الإنشاء</string>
     <string name="social_profile_card_second_life">الحياة الثانية</string>
+    <string name="social_profile_classified_ad_default_title">إعلان مبوب</string>
     <string name="social_profile_classified_auto_renew_suffix">" · تجديد تلقائي"</string>
     <string name="social_profile_classified_details">تفاصيل الإعلان المبوب</string>
     <string name="social_profile_classified_err_invalid_fee">أدخل رسوم إعلان برقم صحيح قيمته &#x2066;L$ 0&#x2069; أو أكثر.</string>
@@ -1325,6 +1326,7 @@
     <string name="social_profile_request_tp_failed">تعذر إرسال طلب الانتقال.</string>
     <string name="social_profile_request_tp_sent">تم إرسال طلب الانتقال إلى %1$s.</string>
     <string name="social_profile_resident_profile">الملامح المقيمة</string>
+    <string name="social_profile_resident_uuid_clip_label">معرّف UUID للمقيم</string>
     <string name="social_profile_save_pick">حفظ المكان المميز</string>
     <string name="social_profile_share_profile">مشاركة الملف الشخصي</string>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>

@@ -1109,6 +1109,7 @@
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
+    <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_blue">Синий</string>
     <string name="world_build_studio_browse">Обзор</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
@@ -1562,6 +1563,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Некорректный UUID карты нормалей</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Некорректный UUID текстуры. %1$s</string>
     <string name="world_build_studio_status_moved_item">Перемещено: %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Множественный выбор выключен</string>
+    <string name="world_build_studio_status_multi_select_on">Множественный выбор включён: касайтесь примов в области просмотра (последний коснувшийся — корневой)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>

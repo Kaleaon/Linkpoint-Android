@@ -1332,8 +1332,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_by">di %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Comprimi cockpit inferiore</string>
     <string name="shell_root_collapse_side_cockpit">Comprimi cockpit laterale</string>
-    <string name="shell_side_pane_hide">Nascondi pannello laterale</string>
-    <string name="shell_side_pane_show">Mostra pannello laterale</string>
     <string name="shell_root_confirm_logout_message">Disconnetterti dalla sessione Second Life / OpenSim corrente e tornare alla schermata di accesso?</string>
     <string name="shell_root_confirm_logout_title">Disconnetterti?</string>
     <string name="shell_root_connecting">Connessione in corso…</string>
@@ -1390,6 +1388,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
     <string name="shell_script_debug_clipboard_label">Debug script</string>
+    <string name="shell_side_pane_hide">Nascondi pannello laterale</string>
+    <string name="shell_side_pane_show">Mostra pannello laterale</string>
     <string name="shell_skin_switch_metro_off">Disattivo</string>
     <string name="shell_skin_switch_metro_on">Attivo</string>
     <string name="shell_skin_switch_off">NO</string>

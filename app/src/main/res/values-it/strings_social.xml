@@ -1045,6 +1045,7 @@
     <string name="social_profile_card_groups">Gruppi</string>
     <string name="social_profile_card_rezzed">Creato</string>
     <string name="social_profile_card_second_life">2ª vita</string>
+    <string name="social_profile_classified_ad_default_title">Annuncio</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Rinnovo automatico"</string>
     <string name="social_profile_classified_details">Dettagli annuncio</string>
     <string name="social_profile_classified_err_invalid_fee">Inserisci una tariffa intera di L$ 0 o superiore.</string>
@@ -1184,6 +1185,7 @@
     <string name="social_profile_request_tp_failed">Impossibile inviare la richiesta di teletrasporto.</string>
     <string name="social_profile_request_tp_sent">Richiesta di teletrasporto inviata a %1$s.</string>
     <string name="social_profile_resident_profile">Profilo residente</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID residente</string>
     <string name="social_profile_save_pick">Salva luogo preferito</string>
     <string name="social_profile_share_profile">Condividi profilo</string>
     <string name="social_profile_status_blocked_resident">%1$s bloccato.</string>

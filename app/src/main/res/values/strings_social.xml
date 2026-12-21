@@ -1003,6 +1003,7 @@
     <string name="social_profile_card_groups">Groups</string>
     <string name="social_profile_card_rezzed">Rezzed</string>
     <string name="social_profile_card_second_life">2nd Life</string>
+    <string name="social_profile_classified_ad_default_title">Classified Ad</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
     <string name="social_profile_classified_err_invalid_fee">Enter a whole-number listing fee of L$ 0 or more.</string>
@@ -1140,6 +1141,7 @@
     <string name="social_profile_request_tp_failed">Could not send teleport request.</string>
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
+    <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>

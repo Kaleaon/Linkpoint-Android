@@ -464,6 +464,28 @@ private suspend fun showViewerErrorNotice(
     }
 }
 
+@Composable
+private fun SyncPersistedZenMode(
+    host: ViewerHost,
+    zenMode: Boolean,
+    onZenModeSync: (Boolean) -> Unit,
+) {
+    val persistedLayoutState by host.layoutState.collectAsStateWithLifecycle()
+    var skipInitialZenReport by remember { mutableStateOf(true) }
+    LaunchedEffect(persistedLayoutState.zen) {
+        if (zenMode != persistedLayoutState.zen) onZenModeSync(persistedLayoutState.zen)
+    }
+    LaunchedEffect(zenMode) {
+        if (skipInitialZenReport) {
+            skipInitialZenReport = false
+            return@LaunchedEffect
+        }
+        if (zenMode != host.layoutState.value.zen) {
+            host.reportZenMode(zenMode)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -482,11 +504,9 @@ private fun Main(
         }
     val initialSplitEligible =
         resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
-    val persistedLayoutState by host.layoutState.collectAsStateWithLifecycle()
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
-    var skipInitialZenReport by remember { mutableStateOf(true) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
@@ -496,9 +516,7 @@ private fun Main(
     // Declutter slice 4 (#2444): side pane opt-in, collapsed by default.
     var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(persistedLayoutState.zen) {
-        if (zenMode != persistedLayoutState.zen) zenMode = persistedLayoutState.zen
-    }
+    SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
     val profileTarget by host.profileTarget.collectAsStateWithLifecycle()
@@ -590,20 +608,17 @@ private fun Main(
         zenMode = req.second
         host.consumeZenModeRequest(req.first)
     }
+    val hud2dEditReq by host.pendingHud2dEditLayoutRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(hud2dEditReq) {
+        hud2dEditReq ?: return@LaunchedEffect
+        zenMode = false
+        destination = NavDestination.WORLD
+    }
     LaunchedEffect(destination) {
         if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null
         host.reportAppTab(destination.toTelemetryTabName())
         if (destination != NavDestination.MORE) {
             host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
-        }
-    }
-    LaunchedEffect(zenMode) {
-        if (skipInitialZenReport) {
-            skipInitialZenReport = false
-            return@LaunchedEffect
-        }
-        if (zenMode != host.layoutState.value.zen) {
-            host.reportZenMode(zenMode)
         }
     }
 
