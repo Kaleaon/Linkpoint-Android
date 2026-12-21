@@ -50,6 +50,8 @@ data class RenderTierPolicy(
     val maxLitMaskedMaterialInstances: Int,
     /** Maximum cached transparent lit `MaterialInstance` slots in `Materials`. */
     val maxLitBlendMaterialInstances: Int,
+    /** Maximum cached planar mirror `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
+    val maxMirrorMaterialInstances: Int = if (allowPlanarMirrors) STANDARD_MAX_MIRROR_INSTANCES else CONSTRAINED_MAX_MIRROR_INSTANCES,
     /** Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted on this tier. */
     val allowLitBlend: Boolean = true,
     /** Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is permitted on this tier. */
@@ -192,11 +194,13 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_LIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
         const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 0
+        const val CONSTRAINED_MAX_MIRROR_INSTANCES: Int = 0
 
         const val STANDARD_MAX_UNLIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
+        const val STANDARD_MAX_MIRROR_INSTANCES: Int = 32
 
         const val CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION: Int = 256
         const val STANDARD_TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
@@ -250,6 +254,7 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = CONSTRAINED_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = CONSTRAINED_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
+            maxMirrorMaterialInstances = CONSTRAINED_MAX_MIRROR_INSTANCES,
             allowLitBlend = false,
             allowTwoPassBlend = false,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
@@ -280,6 +285,7 @@ data class RenderTierPolicy(
             maxLitMaterialInstances = STANDARD_MAX_LIT_INSTANCES,
             maxLitMaskedMaterialInstances = STANDARD_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
+            maxMirrorMaterialInstances = STANDARD_MAX_MIRROR_INSTANCES,
             allowLitBlend = true,
             allowTwoPassBlend = true,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,

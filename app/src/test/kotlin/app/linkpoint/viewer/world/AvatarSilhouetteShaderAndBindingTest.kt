@@ -160,8 +160,17 @@ class AvatarSilhouetteShaderAndBindingTest {
         for (useEs3 in listOf(true, false)) {
             val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.AVATAR_SILHOUETTE, useEs3 = useEs3)
             val label = "AVATAR_SILHOUETTE (${pair.glslVersionLabel})"
+            val highpQualifier = if (useEs3) "highp" else "HIGHP"
             assertTrue("$label VS must support GPU skinning via uBones and uRevealParams.w", "uBones" in pair.vertexSource && "uRevealParams.w" in pair.vertexSource)
             assertTrue("$label VS must apply normal offset via uRevealParams.z", "uRevealParams.z" in pair.vertexSource)
+            assertTrue(
+                "$label FS must qualify uRevealParams with $highpQualifier for skybox altitudes and -100000.0 sentinel",
+                "uniform $highpQualifier vec4 uRevealParams;" in pair.fragmentSource,
+            )
+            assertTrue(
+                "$label FS must evaluate distAboveSweep in $highpQualifier",
+                "$highpQualifier float distAboveSweep = vWorldPos.z - uRevealParams.x;" in pair.fragmentSource,
+            )
             assertTrue("$label FS must clip below uRevealParams.x", "uRevealParams.x" in pair.fragmentSource && "discard" in pair.fragmentSource)
             assertTrue("$label FS must support lightweight fallback via uSilhouetteParams.z", "uSilhouetteParams.z" in pair.fragmentSource)
             assertTrue("$label FS must compute Fresnel rim from uCameraPos and uSilhouetteParams.x", "uCameraPos" in pair.fragmentSource && "uSilhouetteParams.x" in pair.fragmentSource)

@@ -20,9 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.chat.ChatDigestBullet
+import app.linkpoint.core.chat.ChatDigestMention
 import app.linkpoint.core.chat.ChatDigestMessage
 import app.linkpoint.core.chat.ChatDigestResult
 import app.linkpoint.core.chat.ChatDigestTier
+import app.linkpoint.core.chat.NotificationCatchUpSummary
+import app.linkpoint.core.chat.SmartReplyKey
+import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
@@ -37,7 +42,9 @@ import app.linkpoint.viewer.UnreadLine
 import app.linkpoint.viewer.UnreadNotificationStore
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
+import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.ChatCatchUpDigestCard
 import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel
@@ -101,8 +108,14 @@ class ChatDirectReplySmartChoicesTest {
         assertEquals(12, finalSnapshot.totalUnreadCount)
         assertEquals(12, finalSnapshot.burstMessageCount)
         val summary = requireNotNull(finalSnapshot.catchUpSummary)
-        assertTrue(summary.contains("12 unread"))
-        assertTrue(summary.contains("1 SLURL"))
+        assertEquals(12, summary.unreadCount)
+        assertEquals(1, summary.slurlCount)
+        assertEquals(1, summary.speakerCount)
+        assertEquals("Maya", summary.singleSpeakerName)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val formatted = ChatIntelligenceFormatter.formatNotificationCatchUp(context, summary)
+        assertTrue(formatted.contains("12 unread"))
+        assertTrue(formatted.contains("1 SLURL"))
     }
 
     @Test
@@ -140,13 +153,24 @@ class ChatDirectReplySmartChoicesTest {
         val state = ChatDigestUiState.Ready(
             digest = ChatDigestResult(
                 threadKey = "group_test",
-                bullets = listOf("Maya shared Moonbay SLURL", "Liam asked about timing"),
-                mentions = listOf("Liam: Kalea are you coming?"),
+                bullets = listOf(
+                    ChatDigestBullet.TeleportWithRegion("Maya", "Moonbay", "Meet at Moonbay"),
+                    ChatDigestBullet.Question("Liam", "Are we starting now?"),
+                ),
+                mentions = listOf(ChatDigestMention("Liam", "Kalea are you coming?")),
                 slurls = listOf("secondlife://Moonbay/64/64/22"),
                 speakerCount = 2,
                 messageCount = 7,
                 tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
-                compactSummaryLine = "7 unread (2 speakers)",
+                catchUpSummary = NotificationCatchUpSummary(
+                    unreadCount = 7,
+                    singleSpeakerName = null,
+                    speakerCount = 2,
+                    mentionCount = 1,
+                    slurlCount = 1,
+                    questionCount = 1,
+                    highlightSnippet = "Kalea are you coming?",
+                ),
             ),
             unreadCount = 7,
             expanded = true,
@@ -161,7 +185,11 @@ class ChatDirectReplySmartChoicesTest {
                         onDismiss = { dismissed = true },
                     )
                     SmartReplyChipStrip(
-                        suggestions = listOf("On my way!", "Send TP please", "Sounds good!"),
+                        suggestions = listOf(
+                            SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL),
+                            SmartReplySuggestion.Contextual(SmartReplyKey.SEND_TP_PLEASE),
+                            SmartReplySuggestion.Contextual(SmartReplyKey.SOUNDS_GOOD_EXCL),
+                        ),
                         onSelectSuggestion = { selectedReply = it },
                     )
                 }
@@ -198,7 +226,16 @@ class ChatDirectReplySmartChoicesTest {
 
         val peerId = UUID.randomUUID()
         val imNotificationId = 7301
-        val catchUpText = "10 unread · 1 SLURL"
+        val catchUpSummary = NotificationCatchUpSummary(
+            unreadCount = 10,
+            singleSpeakerName = "Maya",
+            speakerCount = 1,
+            mentionCount = 0,
+            slurlCount = 1,
+            questionCount = 0,
+            highlightSnippet = "Meet at Moonbay",
+        )
+        val catchUpText = ChatIntelligenceFormatter.formatNotificationCatchUp(context, catchUpSummary)
         val imSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.privateImKey(peerId),
             notificationId = imNotificationId,
@@ -211,7 +248,7 @@ class ChatDirectReplySmartChoicesTest {
             latestTimestampMs = 2_000L,
             messages = listOf(UnreadLine(text = "Hello", timestampMs = 2_000L, senderName = "Maya")),
             replyPeerId = peerId,
-            catchUpSummary = catchUpText,
+            catchUpSummary = catchUpSummary,
             burstMessageCount = 10,
         )
 
@@ -256,7 +293,7 @@ class ChatDirectReplySmartChoicesTest {
             inboxLines = listOf("Maya: Hello"),
             latestLine = "Maya: Hello",
             latestTimestampMs = 2_000L,
-            catchUpSummary = catchUpText,
+            catchUpSummary = catchUpSummary,
             burstMessageCount = 10,
         )
         prefs.chatAiDigestEnabled = false
@@ -320,17 +357,28 @@ class ChatDirectReplySmartChoicesTest {
         var openedSlurl: String? = null
         val firstDigest = ChatDigestResult(
             threadKey = "group_alpha",
-            bullets = listOf("Maya shared Moonbay SLURL"),
-            mentions = listOf("Liam: Kalea are you coming?", "Nora: Kalea check the map"),
+            bullets = listOf(ChatDigestBullet.RawText("Maya shared Moonbay SLURL")),
+            mentions = listOf(
+                ChatDigestMention("Liam", "Kalea are you coming?"),
+                ChatDigestMention("Nora", "Kalea check the map"),
+            ),
             slurls = listOf("secondlife://Moonbay/64/64/22", "secondlife://Ahern/128/128/24"),
             speakerCount = 3,
             messageCount = 8,
             tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
-            compactSummaryLine = "8 unread (3 speakers)",
+            catchUpSummary = NotificationCatchUpSummary(
+                unreadCount = 8,
+                singleSpeakerName = null,
+                speakerCount = 3,
+                mentionCount = 2,
+                slurlCount = 2,
+                questionCount = 1,
+                highlightSnippet = "Kalea are you coming?",
+            ),
         )
         val secondDigest = firstDigest.copy(
             threadKey = "group_beta",
-            mentions = listOf("Sam: Kalea pinged in Beta"),
+            mentions = listOf(ChatDigestMention("Sam", "Kalea pinged in Beta")),
         )
         var cardState by mutableStateOf<ChatDigestUiState>(
             ChatDigestUiState.Ready(digest = firstDigest, unreadCount = 8, expanded = true),
@@ -393,13 +441,13 @@ class ChatDirectReplySmartChoicesTest {
         val state = ChatDigestUiState.Ready(
             digest = ChatDigestResult(
                 threadKey = "im_offline",
-                bullets = listOf("Maya sent a landmark"),
+                bullets = listOf(ChatDigestBullet.RawText("Maya sent a landmark")),
                 mentions = emptyList(),
                 slurls = listOf("secondlife://Moonbay/64/64/22"),
                 speakerCount = 1,
                 messageCount = 5,
                 tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
-                compactSummaryLine = "5 unread",
+                catchUpSummary = null,
             ),
             unreadCount = 5,
             expanded = true,
@@ -511,6 +559,67 @@ class ChatDirectReplySmartChoicesTest {
         composeRule.waitForIdle()
         assertTrue(host.chatAiOptOutThreadIds.value.isEmpty())
         composeRule.onNodeWithTag("settings_chat_ai_paused_threads_section").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ChatIntelligenceFormatter renders localized bullets, catch-up plurals, and smart replies in ja, de, and ar with BiDi isolation`() {
+        val base = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val jaCtx = AppLocaleController.createTargetLocaleContext(base, "ja")
+        val deCtx = AppLocaleController.createTargetLocaleContext(base, "de")
+        val arCtx = AppLocaleController.createTargetLocaleContext(base, "ar")
+
+        val mentionBullet = ChatDigestBullet.Mention(senderName = null, snippet = "Kalea?")
+        val tpRegionBullet = ChatDigestBullet.TeleportWithRegion(
+            senderName = "Maya",
+            regionHint = "Moonbay",
+            snippet = "Come join us!",
+        )
+        val summary = NotificationCatchUpSummary(
+            unreadCount = 12,
+            singleSpeakerName = null,
+            speakerCount = 3,
+            mentionCount = 2,
+            slurlCount = 1,
+            questionCount = 2,
+            highlightSnippet = "Kalea are you coming?",
+        )
+
+        // Japanese
+        val jaMention = ChatIntelligenceFormatter.formatBullet(jaCtx, mentionBullet)
+        assertTrue("Expected Japanese resident fallback in '$jaMention'", jaMention.contains("住人"))
+        assertFalse("Unexpected English prefix in '$jaMention'", jaMention.contains("Mention from"))
+        val jaCatchUp = ChatIntelligenceFormatter.formatNotificationCatchUp(jaCtx, summary)
+        assertTrue("Expected Japanese unread count in '$jaCatchUp'", jaCatchUp.contains("未読 12件"))
+        assertTrue("Expected Japanese speaker count in '$jaCatchUp'", jaCatchUp.contains("発言者 3人"))
+        assertEquals(
+            "今向かっています！",
+            ChatIntelligenceFormatter.formatSmartReply(jaCtx, SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL)),
+        )
+
+        // German
+        val deTp = ChatIntelligenceFormatter.formatBullet(deCtx, tpRegionBullet)
+        assertTrue("Expected German teleport prefix in '$deTp'", deTp.startsWith("Ort/TP von Maya (Moonbay):"))
+        val deCatchUp = ChatIntelligenceFormatter.formatNotificationCatchUp(deCtx, summary)
+        assertTrue("Expected German unread in '$deCatchUp'", deCatchUp.contains("12 ungelesen"))
+        assertTrue("Expected German questions in '$deCatchUp'", deCatchUp.contains("2 Fragen"))
+        assertEquals(
+            "Bin unterwegs!",
+            ChatIntelligenceFormatter.formatSmartReply(deCtx, SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL)),
+        )
+
+        // Arabic (RTL with BiDi isolate markers U+2068..U+2069 around dynamic names/snippets)
+        val arTp = ChatIntelligenceFormatter.formatBullet(arCtx, tpRegionBullet)
+        assertTrue("Expected Arabic prefix in '$arTp'", arTp.contains("موقع/انتقال من"))
+        assertTrue("Expected FSI/PDI bidi isolation around Maya in '$arTp'", arTp.contains("\u2068Maya\u2069"))
+        assertTrue("Expected FSI/PDI bidi isolation around Moonbay in '$arTp'", arTp.contains("\u2068Moonbay\u2069"))
+        val arCatchUp = ChatIntelligenceFormatter.formatNotificationCatchUp(arCtx, summary)
+        assertTrue("Expected Arabic speakers plural in '$arCatchUp'", arCatchUp.contains("متحدثين"))
+        assertTrue("Expected Arabic questions dual in '$arCatchUp'", arCatchUp.contains("سؤالان"))
+        assertTrue("Expected bidi-isolated highlight in '$arCatchUp'", arCatchUp.contains("\u2068Kalea are you coming?\u2069"))
+        assertEquals(
+            "أنا في طريقي!",
+            ChatIntelligenceFormatter.formatSmartReply(arCtx, SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL)),
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

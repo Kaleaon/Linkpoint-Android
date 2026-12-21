@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -14,6 +15,8 @@ import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.PreparedFilamentPixelFormat
+import app.linkpoint.viewer.world.shared.PreparedFilamentTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
@@ -121,6 +124,12 @@ class GpuTextures(
         if (compressionProfile.isEnabled && blockCompressor != null) {
             fetcher.configureCompression(compressionProfile, blockCompressor)
         }
+        sharedPool?.textureStreamer?.updateFilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+            supportsSrgb8A8 = supportsSrgb8A8,
+            supportsRgb565 = supportsRgb565,
+            enabled = true,
+        )
     }
 
     private val uploadStagingPool =
@@ -343,6 +352,12 @@ class GpuTextures(
     /** Called once per frame so a burst of arrivals does not stall one frame. */
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        sharedPool?.textureStreamer?.updateFilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+            supportsSrgb8A8 = supportsSrgb8A8,
+            supportsRgb565 = supportsRgb565,
+            enabled = true,
+        )
         coordinator.beginFrameBudget(budget)
         sharedPool?.pumpAsyncStreams(fetcher)
     }
@@ -377,6 +392,7 @@ class GpuTextures(
             highPriority = highPriority,
             enqueueGpuUploadIfPooled = false,
             usage = usage,
+            allowCompactRgb565 = allowCompactRgb565,
         )
     }
 
@@ -572,7 +588,7 @@ class GpuTextures(
     private fun uploadTexture(
         id: UUID,
         d: TextureData,
-        @Suppress("UNUSED_PARAMETER") entry: SharedTextureEntry?,
+        entry: SharedTextureEntry?,
         colorSpace: TextureColorSpace,
         allowCompactRgb565: Boolean,
     ): GpuTexture {
@@ -634,24 +650,18 @@ class GpuTextures(
                 }
                 tex
             } else {
-                val requestedLevels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
-                val useRgb565 = shouldUseCompactRgb565(
+                val uploadPlan = resolveUncompressedUploadPlan(
                     data = d,
+                    entry = entry,
                     colorSpace = colorSpace,
                     preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                     allowCompactRgb565 = allowCompactRgb565,
                     supportsRgb565 = supportsRgb565,
-                )
-                val internalFormat = resolveUncompressedInternalFormat(
-                    colorSpace = colorSpace,
-                    useCompactRgb565 = useRgb565,
                     supportsSrgb8A8 = supportsSrgb8A8,
+                    isFormatMipmappable = ::isUncompressedFormatMipmappable,
                 )
-                requiresShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
-                val mipPlan = resolveUncompressedMipPlan(
-                    requestedLevels = requestedLevels,
-                    formatMipmappable = isUncompressedFormatMipmappable(internalFormat),
-                )
+                requiresShaderSrgbDecode = uploadPlan.requiresShaderSrgbDecode
+                val mipPlan = uploadPlan.mipPlan
                 val tex =
                     Texture
                         .Builder()
@@ -659,28 +669,59 @@ class GpuTextures(
                         .height(d.height)
                         .levels(mipPlan.levels)
                         .sampler(Texture.Sampler.SAMPLER_2D)
-                        .format(internalFormat)
+                        .format(uploadPlan.internalFormat)
                         .usage(Texture.Usage.DEFAULT or mipPlan.usage)
                         .build(engine)
-                // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
-                // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
-                // Borrow a direct staging slab from textureStagingPool and return it strictly inside
-                // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
-                // Generate mipmaps on the GPU only when Texture.isTextureFormatMipmappable confirms
-                // hardware blit/filter support (required on Vulkan to avoid black uninitialized mips);
-                // when internalFormat is SRGB8_A8, hardware mipmap generation filters in linear space.
-                val descriptor = if (useRgb565) {
-                    createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
+                // Consume off-thread prepared top-down staging buffers from SharedTextureEntry when
+                // available and matching the active compaction/mipmap plan; otherwise fall back safely.
+                // Direct slabs borrowed from uploadStagingPool are always returned strictly inside
+                // Filament's PixelBufferDescriptor completion callback.
+                if (uploadPlan.useCpuSrgbMipChain) {
+                    val levelsToUpload = uploadPlan.preparedToUse?.levels
+                        ?: TextureOps.buildSrgbMipChain(
+                            rgba = d.levels[0],
+                            w = d.width,
+                            h = d.height,
+                            flipSourceVertically = !d.isTopDown,
+                            packRgb565 = uploadPlan.useCompactRgb565,
+                        )
+                    val uploadLevels = minOf(mipPlan.levels, levelsToUpload.size)
+                    for (level in 0 until uploadLevels) {
+                        val descriptor = if (uploadPlan.useCompactRgb565) {
+                            createPreparedRgb565LevelDescriptor(levelsToUpload[level], uploadStagingPool)
+                        } else {
+                            createRawUncompressedLevelDescriptor(levelsToUpload[level], Texture.Format.RGBA, uploadStagingPool)
+                        }
+                        try {
+                            tex.setImage(engine, level, descriptor)
+                        } catch (err: Throwable) {
+                            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                            throw err
+                        }
+                    }
                 } else {
-                    createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+                    val preparedLevel0 = uploadPlan.preparedToUse?.levels?.firstOrNull()
+                    val descriptor = when {
+                        preparedLevel0 != null && uploadPlan.useCompactRgb565 ->
+                            createPreparedRgb565LevelDescriptor(preparedLevel0, uploadStagingPool)
+
+                        preparedLevel0 != null ->
+                            createRawUncompressedLevelDescriptor(preparedLevel0, Texture.Format.RGBA, uploadStagingPool)
+
+                        uploadPlan.useCompactRgb565 ->
+                            createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
+
+                        else ->
+                            createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+                    }
+                    try {
+                        tex.setImage(engine, 0, descriptor)
+                    } catch (err: Throwable) {
+                        uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                        throw err
+                    }
+                    if (mipPlan.generateGpuMipmaps) tex.generateMipmaps(engine)
                 }
-                try {
-                    tex.setImage(engine, 0, descriptor)
-                } catch (err: Throwable) {
-                    uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-                    throw err
-                }
-                if (mipPlan.generateGpuMipmaps) tex.generateMipmaps(engine)
                 tex
             }
         if (!d.isPreviewMip) {
@@ -736,26 +777,131 @@ class GpuTextures(
         /**
          * Resolve the safe mipmap allocation and usage plan for an uncompressed 2D texture.
          *
-         * When [requestedLevels] > 1 and [formatMipmappable] is true, allocates the full mip chain
-         * with `Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE` and schedules GPU mipmap
-         * generation. When the GPU/Vulkan driver reports the format as non-mipmappable, clamps
-         * `levels` to `1` and omits `GEN_MIPMAPPABLE` / `generateMipmaps` so `LINEAR_MIPMAP_LINEAR`
-         * samplers always read the uploaded level-0 image instead of uninitialized black mip levels.
+         * - When [useCpuMipChain] is true and [requestedLevels] > 1 (e.g. sRGB `RGB565` or fallback
+         *   `RGBA8` textures with linear-space CPU mipmaps), allocates the full mip chain with
+         *   `Texture.Usage.DEFAULT` and sets `generateGpuMipmaps = false` so every level is uploaded
+         *   directly without hardware linear box-filtering.
+         * - Otherwise, when [requestedLevels] > 1 and [formatMipmappable] is true, allocates the full
+         *   mip chain with `Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE` and schedules GPU
+         *   mipmap generation.
+         * - When the GPU/Vulkan driver reports the format as non-mipmappable, clamps `levels` to `1`
+         *   and omits `GEN_MIPMAPPABLE` / `generateMipmaps` so `LINEAR_MIPMAP_LINEAR` samplers always
+         *   read the uploaded level-0 image instead of uninitialized black mip levels.
          */
         internal fun resolveUncompressedMipPlan(
             requestedLevels: Int,
             formatMipmappable: Boolean,
-        ): UncompressedMipPlan = if (requestedLevels > 1 && formatMipmappable) {
-            UncompressedMipPlan(
+            useCpuMipChain: Boolean = false,
+        ): UncompressedMipPlan = when {
+            useCpuMipChain && requestedLevels > 1 -> UncompressedMipPlan(
+                levels = requestedLevels,
+                usage = Texture.Usage.DEFAULT,
+                generateGpuMipmaps = false,
+            )
+
+            requestedLevels > 1 && formatMipmappable -> UncompressedMipPlan(
                 levels = requestedLevels,
                 usage = Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE,
                 generateGpuMipmaps = true,
             )
-        } else {
-            UncompressedMipPlan(
+
+            else -> UncompressedMipPlan(
                 levels = 1,
                 usage = Texture.Usage.DEFAULT,
                 generateGpuMipmaps = false,
+            )
+        }
+
+        /** Complete upload decision for an uncompressed 2D texture, including optional matched off-thread buffers. */
+        internal data class UncompressedUploadPlan(
+            val useCompactRgb565: Boolean,
+            val internalFormat: Texture.InternalFormat,
+            val requiresShaderSrgbDecode: Boolean,
+            val useCpuSrgbMipChain: Boolean,
+            val mipPlan: UncompressedMipPlan,
+            val preparedToUse: PreparedFilamentTexture?,
+        )
+
+        /**
+         * Return [prepared] only when its format, compaction state, dimensions, and mip chain
+         * satisfy the active render-thread upload request; otherwise return `null` so the caller
+         * falls back safely to synchronous preparation.
+         */
+        internal fun matchPreparedFilamentTexture(
+            prepared: PreparedFilamentTexture?,
+            data: TextureData,
+            useCompactRgb565: Boolean,
+            useCpuSrgbMipChain: Boolean,
+            expectedMipLevels: Int,
+        ): PreparedFilamentTexture? {
+            if (prepared == null) return null
+            if (prepared.isCompactedRgb565 != useCompactRgb565) return null
+            val expectedFormat = if (useCompactRgb565) PreparedFilamentPixelFormat.RGB565 else PreparedFilamentPixelFormat.RGBA8
+            if (prepared.format != expectedFormat) return null
+            if (prepared.levels.isEmpty()) return null
+            val expectedLevel0Bytes = data.width * data.height * (if (useCompactRgb565) 2 else 4)
+            if (prepared.levels[0].size != expectedLevel0Bytes) return null
+            if (useCpuSrgbMipChain) {
+                if (!prepared.hasFullMipChain || !prepared.isSrgbMipped || prepared.levels.size != expectedMipLevels) {
+                    return null
+                }
+            }
+            return prepared
+        }
+
+        /**
+         * Resolve format, shader sRGB decode flag, CPU vs GPU mipmap strategy, and off-thread
+         * prepared buffer match for an uncompressed Filament texture upload.
+         */
+        internal fun resolveUncompressedUploadPlan(
+            data: TextureData,
+            entry: SharedTextureEntry?,
+            colorSpace: TextureColorSpace,
+            preferCompactOpaqueRgb565: Boolean,
+            allowCompactRgb565: Boolean,
+            supportsRgb565: Boolean,
+            supportsSrgb8A8: Boolean,
+            isFormatMipmappable: (Texture.InternalFormat) -> Boolean,
+        ): UncompressedUploadPlan {
+            val useRgb565 = shouldUseCompactRgb565(
+                data = data,
+                colorSpace = colorSpace,
+                preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                allowCompactRgb565 = allowCompactRgb565,
+                supportsRgb565 = supportsRgb565,
+            )
+            val internalFormat = resolveUncompressedInternalFormat(
+                colorSpace = colorSpace,
+                useCompactRgb565 = useRgb565,
+                supportsSrgb8A8 = supportsSrgb8A8,
+            )
+            val needsShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
+            val expectedMips = data.expectedGpuMipLevels().coerceAtLeast(1)
+            val requestedLevels = if (needsShaderSrgbDecode) {
+                expectedMips
+            } else {
+                maxOf(data.levels.size, expectedMips).coerceAtLeast(1)
+            }
+            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && data.levels.isNotEmpty()
+            val mipPlan = resolveUncompressedMipPlan(
+                requestedLevels = requestedLevels,
+                formatMipmappable = isFormatMipmappable(internalFormat),
+                useCpuMipChain = useCpuSrgbMipChain,
+            )
+            val matchedPrepared = matchPreparedFilamentTexture(
+                prepared = entry?.currentFilamentPrepared(),
+                data = data,
+                useCompactRgb565 = useRgb565,
+                useCpuSrgbMipChain = useCpuSrgbMipChain,
+                expectedMipLevels = mipPlan.levels,
+            )
+            return UncompressedUploadPlan(
+                useCompactRgb565 = useRgb565,
+                internalFormat = internalFormat,
+                requiresShaderSrgbDecode = needsShaderSrgbDecode,
+                useCpuSrgbMipChain = useCpuSrgbMipChain,
+                mipPlan = mipPlan,
+                preparedToUse = matchedPrepared,
             )
         }
 
@@ -978,6 +1124,27 @@ class GpuTextures(
                 TexturePixelFormat.RG8,
                 -> null
             }
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` backed by a direct staging slab containing one
+         * pre-packed top-down `RGB565` mip level (`Texture.Format.RGB`, `Texture.Type.USHORT_565`).
+         * The slab is recycled strictly inside the completion callback.
+         */
+        internal fun createPreparedRgb565LevelDescriptor(
+            levelBytes: ByteArray,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val buf = stagingPool.acquire(levelBytes.size)
+            val _ = buf.put(levelBytes)
+            val _ = buf.flip()
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGB,
+                type = Texture.Type.USHORT_565,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
         }
 
         /**

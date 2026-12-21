@@ -1,8 +1,91 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.scene.HudLayout
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * Identifiers for the six independently positionable 2D World HUD clusters.
+ */
+enum class Hud2dClusterId(
+    val key: String,
+) {
+    TOP_ESSENTIALS("top_essentials"),
+    MOVEMENT_PAD("movement_pad"),
+    ACTION_CLUSTER("action_cluster"),
+    CHAT_BAR("chat_bar"),
+    MINIMAP("minimap"),
+    PERF_LAG("perf_lag"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): Hud2dClusterId? = entries.firstOrNull { it.key.equals(key?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Normalized `[0f, 1f]` safe-area grid coordinate for a 2D HUD cluster.
+ *
+ * `x = 0f` aligns with the safe-area start edge, `x = 0.5f` centers horizontally, and `x = 1f`
+ * aligns with the safe-area end edge. `y = 0f` aligns with the safe-area top edge and `y = 1f`
+ * aligns with the safe-area bottom edge.
+ */
+data class Hud2dClusterPosition(
+    val x: Float,
+    val y: Float,
+) {
+    val isFinite: Boolean
+        get() = x.isFinite() && y.isFinite()
+
+    fun clamped(): Hud2dClusterPosition = Hud2dClusterPosition(
+        x = if (x.isFinite()) x.coerceIn(0f, 1f) else 0f,
+        y = if (y.isFinite()) y.coerceIn(0f, 1f) else 0f,
+    )
+
+    fun snapped(
+        columns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+        rows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    ): Hud2dClusterPosition {
+        val safeCols = columns.coerceAtLeast(1)
+        val safeRows = rows.coerceAtLeast(1)
+        val clamped = clamped()
+        val col = (clamped.x * safeCols).roundToInt().coerceIn(0, safeCols)
+        val row = (clamped.y * safeRows).roundToInt().coerceIn(0, safeRows)
+        return Hud2dClusterPosition(
+            x = col.toFloat() / safeCols.toFloat(),
+            y = row.toFloat() / safeRows.toFloat(),
+        )
+    }
+
+    fun cellIndices(
+        columns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+        rows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    ): Pair<Int, Int> {
+        val safeCols = columns.coerceAtLeast(1)
+        val safeRows = rows.coerceAtLeast(1)
+        val clamped = clamped()
+        return (clamped.x * safeCols).roundToInt().coerceIn(0, safeCols) to
+            (clamped.y * safeRows).roundToInt().coerceIn(0, safeRows)
+    }
+
+    fun nudged(
+        dxCells: Int,
+        dyCells: Int,
+        columns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+        rows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    ): Hud2dClusterPosition {
+        val safeCols = columns.coerceAtLeast(1)
+        val safeRows = rows.coerceAtLeast(1)
+        val (col, row) = cellIndices(safeCols, safeRows)
+        val nextCol = (col + dxCells).coerceIn(0, safeCols)
+        val nextRow = (row + dyCells).coerceIn(0, safeRows)
+        return Hud2dClusterPosition(
+            x = nextCol.toFloat() / safeCols.toFloat(),
+            y = nextRow.toFloat() / safeRows.toFloat(),
+        )
+    }
+}
 
 /**
  * Curated edge-padding presets for repositioning HUD overlays inward from screen edges,
@@ -46,9 +129,10 @@ enum class HudOverlayPaddingPreset(
 }
 
 /**
- * Persisted HUD overlay scaling and edge-padding settings applied consistently to:
+ * Persisted HUD overlay scaling, edge-padding, and custom 2D HUD cluster grid coordinates
+ * applied consistently to:
  * - Worn Second Life 3D HUD attachments via [globalScale] (Filament + OpenGL ES renderers, ray picking, and TalkBack bounds).
- * - 2D World cockpit HUD overlay insets (bounded safely to protect touch targets and layout gutters).
+ * - 2D World cockpit HUD overlay insets and customizable drag-to-snap grid positions (bounded safely to protect touch targets and layout gutters).
  * - Independent per-cluster 2D HUD scale factors (`0.75f..1.40f`) for all six 2D cockpit clusters.
  */
 data class HudOverlayLayoutSettings(
@@ -56,6 +140,7 @@ data class HudOverlayLayoutSettings(
     val horizontalPadding: Float = DEFAULT_PADDING,
     val topPadding: Float = DEFAULT_PADDING,
     val bottomPadding: Float = DEFAULT_PADDING,
+    val clusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
     val topEssentialsScale: Float = DEFAULT_CLUSTER_SCALE,
     val movementPadScale: Float = DEFAULT_CLUSTER_SCALE,
     val actionClusterScale: Float = DEFAULT_CLUSTER_SCALE,
@@ -73,6 +158,7 @@ data class HudOverlayLayoutSettings(
         horizontalPadding = clampPadding(horizontalPadding),
         topPadding = clampPadding(topPadding),
         bottomPadding = clampPadding(bottomPadding),
+        clusterPositions = normalizeClusterPositions(clusterPositions),
         topEssentialsScale = clampClusterScale(topEssentialsScale),
         movementPadScale = clampClusterScale(movementPadScale),
         actionClusterScale = clampClusterScale(actionClusterScale),
@@ -86,12 +172,16 @@ data class HudOverlayLayoutSettings(
             horizontalPadding < EPSILON &&
             topPadding < EPSILON &&
             bottomPadding < EPSILON &&
+            clusterPositions.isEmpty() &&
             abs(topEssentialsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(movementPadScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(actionClusterScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(chatBarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(minimapScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON
+
+    val hasCustomClusterPositions: Boolean
+        get() = clusterPositions.isNotEmpty()
 
     val globalScalePercent: Int
         get() = (normalized().globalScale * 100f).roundToInt()
@@ -151,6 +241,29 @@ data class HudOverlayLayoutSettings(
         bottomPadding = preset.bottomPadding,
     ).normalized()
 
+    fun withClusterPosition(
+        clusterId: Hud2dClusterId,
+        position: Hud2dClusterPosition,
+    ): HudOverlayLayoutSettings {
+        if (!position.isFinite) return normalized()
+        val updated = LinkedHashMap(clusterPositions)
+        updated[clusterId] = position.clamped()
+        return copy(clusterPositions = updated).normalized()
+    }
+
+    fun withoutClusterPosition(clusterId: Hud2dClusterId): HudOverlayLayoutSettings {
+        if (clusterId !in clusterPositions) return normalized()
+        val updated = LinkedHashMap(clusterPositions)
+        updated.remove(clusterId)
+        return copy(clusterPositions = updated).normalized()
+    }
+
+    fun withClearedClusterPositions(): HudOverlayLayoutSettings = if (clusterPositions.isEmpty()) {
+        normalized()
+    } else {
+        copy(clusterPositions = emptyMap()).normalized()
+    }
+
     companion object {
         const val DEFAULT_GLOBAL_SCALE = 1.0f
         const val MIN_GLOBAL_SCALE = 0.50f
@@ -160,6 +273,8 @@ data class HudOverlayLayoutSettings(
         const val MAX_CLUSTER_SCALE = 1.40f
         const val DEFAULT_PADDING = 0f
         const val MAX_PADDING = 0.30f
+        const val DEFAULT_GRID_COLUMNS = 6
+        const val DEFAULT_GRID_ROWS = 6
         private const val OVERLAY_DP_MULTIPLIER = 80f
         private const val EPSILON = 0.001f
         private const val PRESET_MATCH_TOLERANCE = 0.006f
@@ -177,5 +292,106 @@ data class HudOverlayLayoutSettings(
         } else {
             DEFAULT_PADDING
         }
+
+        fun normalizeClusterPositions(
+            raw: Map<Hud2dClusterId, Hud2dClusterPosition>,
+        ): Map<Hud2dClusterId, Hud2dClusterPosition> {
+            if (raw.isEmpty()) return emptyMap()
+            val cleaned = LinkedHashMap<Hud2dClusterId, Hud2dClusterPosition>(raw.size)
+            for (clusterId in Hud2dClusterId.entries) {
+                val pos = raw[clusterId] ?: continue
+                if (!pos.isFinite) continue
+                cleaned[clusterId] = pos.clamped()
+            }
+            return cleaned
+        }
+
+        fun encodeClusterPositions(
+            positions: Map<Hud2dClusterId, Hud2dClusterPosition>,
+        ): String {
+            val cleaned = normalizeClusterPositions(positions)
+            if (cleaned.isEmpty()) return ""
+            return cleaned.entries.joinToString(separator = ";") { (id, pos) ->
+                String.format(Locale.US, "%s=%.4f,%.4f", id.key, pos.x, pos.y)
+            }
+        }
+
+        fun decodeClusterPositions(raw: String?): Map<Hud2dClusterId, Hud2dClusterPosition> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            val decoded = LinkedHashMap<Hud2dClusterId, Hud2dClusterPosition>()
+            for (entry in raw.split(';')) {
+                val trimmed = entry.trim()
+                if (trimmed.isEmpty()) continue
+                val eqIndex = trimmed.indexOf('=')
+                if (eqIndex <= 0 || eqIndex == trimmed.lastIndex) continue
+                val clusterId = Hud2dClusterId.fromKey(trimmed.substring(0, eqIndex)) ?: continue
+                val coords = trimmed.substring(eqIndex + 1).split(',')
+                if (coords.size != 2) continue
+                val x = coords[0].trim().toFloatOrNull() ?: continue
+                val y = coords[1].trim().toFloatOrNull() ?: continue
+                if (!x.isFinite() || !y.isFinite()) continue
+                decoded[clusterId] = Hud2dClusterPosition(x, y).clamped()
+            }
+            return normalizeClusterPositions(decoded)
+        }
+    }
+}
+
+/**
+ * Unified persisted visibility model for all six 2D World HUD clusters:
+ * 1. Top Essentials Bar (`showTopEssentialsBar`)
+ * 2. Movement Pad (`showMovementPad`)
+ * 3. Action Cluster (`showActionCluster`)
+ * 4. Bottom Chat Bar (`showBottomChatBar`)
+ * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
+ * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
+ *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
+ *    and `show_lag_meter`).
+ */
+data class HudClusterVisibilitySettings(
+    val showTopEssentialsBar: Boolean = DEFAULT_SHOW_TOP_ESSENTIALS_BAR,
+    val showMovementPad: Boolean = DEFAULT_SHOW_MOVEMENT_PAD,
+    val showActionCluster: Boolean = DEFAULT_SHOW_ACTION_CLUSTER,
+    val showBottomChatBar: Boolean = DEFAULT_SHOW_BOTTOM_CHAT_BAR,
+    val showMiniMap: Boolean = DEFAULT_SHOW_MINIMAP,
+    val performanceMonitorEnabled: Boolean = DEFAULT_PERFORMANCE_MONITOR_ENABLED,
+    val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
+    val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
+) {
+    /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
+    val showPerformanceOverlays: Boolean
+        get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+
+    /** True when all four primary 2D HUD clusters are visible. */
+    val allPrimaryClustersVisible: Boolean
+        get() = showTopEssentialsBar && showMovementPad && showActionCluster && showBottomChatBar
+
+    /** True when at least one primary 2D HUD cluster is hidden. */
+    val hasHiddenPrimaryClusters: Boolean
+        get() = !allPrimaryClustersVisible
+
+    /** True when every visibility flag matches first-launch defaults. */
+    val isDefault: Boolean
+        get() = this == DEFAULT
+
+    /** Restores all four primary 2D HUD clusters to visible while preserving opt-in Minimap and Performance toggles. */
+    fun withAllPrimaryClustersShown(): HudClusterVisibilitySettings = copy(
+        showTopEssentialsBar = true,
+        showMovementPad = true,
+        showActionCluster = true,
+        showBottomChatBar = true,
+    )
+
+    companion object {
+        const val DEFAULT_SHOW_TOP_ESSENTIALS_BAR = true
+        const val DEFAULT_SHOW_MOVEMENT_PAD = true
+        const val DEFAULT_SHOW_ACTION_CLUSTER = true
+        const val DEFAULT_SHOW_BOTTOM_CHAT_BAR = true
+        const val DEFAULT_SHOW_MINIMAP = false
+        const val DEFAULT_PERFORMANCE_MONITOR_ENABLED = false
+        const val DEFAULT_SHOW_RENDER_STATS = false
+        const val DEFAULT_SHOW_LAG_METER = false
+
+        val DEFAULT = HudClusterVisibilitySettings()
     }
 }

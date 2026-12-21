@@ -226,6 +226,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Tiempo agotado</string>
     <string name="enum_mcp_permission_profile_full_app_test">Modo completo de app y pruebas</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Permite a MCP controlar la navegación de la interfaz, gráficos/ajustes, controles del avatar y pruebas completas; construir en el mundo sigue pidiendo confirmación.</string>
+    <string name="enum_mcp_permission_profile_full_control">Control total</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Se permiten todas las herramientas de MCP, incluida la construcción del mundo y la captura e interacción completas de la interfaz. Siguen aplicándose la autenticación por token, el interruptor de emergencia y la auditoría; finaliza ante cualquier cambio manual de permisos, perfil o sesión.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guiado (Preguntar)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Lectura y diagnósticos permitidos; todas las herramientas de modificación y navegación requieren confirmación táctil.</string>
     <string name="enum_mcp_permission_profile_safe_default">Predeterminado seguro</string>
@@ -1177,6 +1179,10 @@
     <string name="settings_large_type_title">Texto grande</string>
     <string name="settings_local_region_access_device_only">Solo este dispositivo</string>
     <string name="settings_local_region_access_share_lan">Compartir en Wi-Fi/LAN</string>
+    <string name="settings_local_region_announce_hosting_device">La región local se ejecuta solo en este dispositivo</string>
+    <string name="settings_local_region_announce_hosting_lan">La región local se ejecuta y se comparte por Wi-Fi o LAN</string>
+    <string name="settings_local_region_announce_starting">Iniciando el simulador de región local</string>
+    <string name="settings_local_region_announce_stopped">Simulador de región local detenido</string>
     <string name="settings_local_region_copied_invite_code">Código de invitación de región local copiado al portapapeles</string>
     <string name="settings_local_region_copied_login_url">URL de acceso de región local copiada al portapapeles</string>
     <string name="settings_local_region_copied_pairing_uri">URI de emparejamiento de región local copiado al portapapeles</string>
@@ -1192,6 +1198,7 @@
     <string name="settings_local_region_status_idle">Aloja el entorno local fijo de una región de Linkpoint</string>
     <string name="settings_local_region_status_starting">Iniciando el simulador de una sola región</string>
     <string name="settings_lovense_active_objects_header">Objetos scripts activos (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Conectado — no se informaron juguetes emparejados</string>
     <string name="settings_lovense_consent_allow_session">Permiso de período de sesiones</string>
     <string name="settings_lovense_consent_deny">Negación</string>
     <string name="settings_lovense_consent_requested">Solicitado: %1$s (intensidad cubierta en %2$d/20)</string>
@@ -1203,9 +1210,17 @@
     <string name="settings_lovense_discovered_toys_header">Juguetes descubiertos (%1$d)</string>
     <string name="settings_lovense_discovering">Buscando dispositivos…</string>
     <string name="settings_lovense_discovery_error">Error de búsqueda: %1$s</string>
+    <string name="settings_lovense_discovery_failed">La búsqueda falló: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Desactivado por defecto — no hay tráfico de red local y no se requieren permisos Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Reenvía comandos hápticos OwnerSay autorizados a Lovense Remote / Connect en tu teléfono o LAN</string>
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
+    <string name="settings_lovense_endpoint_host_invalid">El host debe ser 127.0.0.1, localhost o una IP LAN privada / host .lovense.club.</string>
+    <string name="settings_lovense_endpoint_saved">Punto de conexión guardado: %1$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="one">Se encontró %1$d juguete: %2$s</item>
+        <item quantity="many">Se encontraron %1$d juguetes: %2$s</item>
+        <item quantity="other">Se encontraron %1$d juguetes: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">Ocultar control y parada de pánico</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 o LAN IP)</string>
     <string name="settings_lovense_http_port_label">Puerto HTTP</string>

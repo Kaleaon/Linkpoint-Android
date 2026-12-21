@@ -1209,6 +1209,7 @@
     <string name="offline_grid_reset_password_btn">Reset Password</string>
     <string name="outfits_action_add_count">Add (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Action is restricted by RLVa.</string>
+    <string name="outfits_action_edit_tags">Edit Tags</string>
     <string name="outfits_action_failed">Outfit action failed.</string>
     <string name="outfits_action_mandatory_body_part">Cannot remove required %1$s without a replacement.</string>
     <string name="outfits_action_mandatory_body_part_generic">Cannot remove required body part without a replacement.</string>
@@ -1264,6 +1265,20 @@
     <string name="outfits_save_in_place_cd">Save changes to active outfit</string>
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
+    <string name="outfits_tag_editor_add_cd">Add tag</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d / %2$d tag</item>
+        <item quantity="other">%1$d / %2$d tags</item>
+    </plurals>
+    <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
+    <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>
+    <string name="outfits_tag_editor_title">Tags for %1$s</string>
+    <string name="outfits_tag_facet_body">Body</string>
+    <string name="outfits_tag_facet_brand">Brand</string>
+    <string name="outfits_tag_facet_head">Head</string>
+    <string name="outfits_tag_facet_style">Style</string>
+    <string name="outfits_tag_filter_all">All tags</string>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>

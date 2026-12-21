@@ -36,6 +36,8 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.security.GateDecision
@@ -423,6 +425,60 @@ class OfflineCompanionHubTest {
         )
         assertTrue(
             OfflineCompanionHubLogic.filterOutfits(all, query = "cyberpunk", pinnedOnly = false, fallbackTitle = "Saved Outfit").isEmpty(),
+        )
+    }
+
+    @Test
+    fun filterOutfitsMatchesSavedTagsByQueryAndSelectedTag() {
+        val maitreya = OutfitTag(OutfitTagFacet.BODY, "Maitreya")
+        val legacy = OutfitTag(OutfitTagFacet.BODY, "Legacy")
+        val formal = OutfitTag(OutfitTagFacet.STYLE, "Formal")
+        val gala = OfflineOutfitEntry(
+            folderId = UUID.randomUUID(),
+            name = "Gala Dress",
+            itemCount = 9,
+            isPinned = true,
+            hasThumbnail = true,
+            tags = listOf(maitreya, formal),
+        )
+        val casual = OfflineOutfitEntry(
+            folderId = UUID.randomUUID(),
+            name = "Daily Wear",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            tags = listOf(legacy),
+        )
+        val all = listOf(gala, casual)
+
+        assertEquals(
+            listOf(gala),
+            OfflineCompanionHubLogic.filterOutfits(
+                entries = all,
+                query = "maitreya",
+                pinnedOnly = false,
+                fallbackTitle = "Saved Outfit",
+            ),
+        )
+        assertEquals(
+            listOf(casual),
+            OfflineCompanionHubLogic.filterOutfits(
+                entries = all,
+                query = "",
+                pinnedOnly = false,
+                fallbackTitle = "Saved Outfit",
+                selectedTag = legacy,
+            ),
+        )
+        assertEquals(
+            listOf(gala),
+            OfflineCompanionHubLogic.filterOutfits(
+                entries = all,
+                query = "style:formal",
+                pinnedOnly = true,
+                fallbackTitle = "Saved Outfit",
+                selectedTag = maitreya,
+            ),
         )
     }
 

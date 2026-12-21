@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Rect
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.*
@@ -167,6 +168,8 @@ object SharedSceneDiagnostics {
         sharedPool: SharedRenderResourcePool? = null,
         assetTelemetry: AssetPipelineTelemetry? = null,
         networkTelemetry: NetworkTelemetry? = null,
+        networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry? = null,
+        textureDecodeTelemetry: TextureDecodeTelemetry? = null,
         streamerStats: TextureStreamerTelemetry? = null,
         simTelemetry: SimTelemetry? = null,
         thermalGovernor: ThermalGovernorTelemetry? = null,
@@ -340,6 +343,8 @@ object SharedSceneDiagnostics {
             texturePreloadPending = textureFetcher.preloadPending,
         )
         val resolvedNetworkTelemetry = networkTelemetry ?: session.networkTelemetrySnapshot()
+        val resolvedNetworkDiagnosticsTelemetry = networkDiagnosticsTelemetry ?: buildNetworkTelemetry(session)
+        val resolvedTextureDecodeTelemetry = textureDecodeTelemetry ?: buildTextureDecodeTelemetry(textureFetcher)
         val resolvedStreamerStats = streamerStats ?: sharedPool?.stats()?.toTextureStreamerTelemetry()
         val resolvedSimTelemetry = simTelemetry ?: session.simTelemetry.value.takeIf { it.hasLiveSample }
 
@@ -372,9 +377,45 @@ object SharedSceneDiagnostics {
             frameTelemetry = frameTelemetry,
             assetTelemetry = resolvedAssetTelemetry,
             networkTelemetry = resolvedNetworkTelemetry,
+            networkDiagnosticsTelemetry = resolvedNetworkDiagnosticsTelemetry,
+            textureDecodeTelemetry = resolvedTextureDecodeTelemetry,
             streamerStats = resolvedStreamerStats,
             simTelemetry = resolvedSimTelemetry,
             thermalGovernor = thermalGovernor,
+        )
+    }
+
+    internal fun buildNetworkTelemetry(session: ViewerSession): NetworkDiagnosticsTelemetry {
+        val sim = session.simTelemetry.value
+        val circuit = session.currentCircuit
+        val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+        return NetworkDiagnosticsTelemetry(
+            simFps = sim.simFps,
+            timeDilation = sim.timeDilation,
+            physicsFps = sim.physicsFps,
+            pingRttMs = liveRtt,
+            packetLossRatio = liveLoss,
+            packetsSentCount = circuit?.packetsSent,
+            packetsResentCount = circuit?.packetsResent,
+            packetsLostCount = circuit?.packetsLost,
+            activeAgents = sim.activeAgents,
+            activeScripts = sim.activeScripts,
+            eventQueueLatencyMs = session.eventQueueLatencyMs,
+        )
+    }
+
+    internal fun buildTextureDecodeTelemetry(textureFetcher: TextureFetcher): TextureDecodeTelemetry {
+        val j2k = J2kDecoder.telemetrySnapshot()
+        return TextureDecodeTelemetry(
+            j2kDecodeCount = j2k.decodeCount,
+            j2kMeanDecodeMs = j2k.meanDecodeMs,
+            j2kP95DecodeMs = j2k.p95DecodeMs,
+            j2kLastDecodeMs = j2k.lastDecodeMs,
+            j2kNativeDecodeCount = j2k.nativeDecodeCount,
+            textureCacheHits = textureFetcher.cacheHitCount,
+            textureCacheMisses = textureFetcher.cacheMissCount,
+            textureCacheHitRate = textureFetcher.cacheHitRate,
         )
     }
 

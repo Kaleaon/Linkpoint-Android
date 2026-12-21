@@ -216,6 +216,8 @@
     <string name="enum_mcp_audit_decision_timed_out">タイムアウト</string>
     <string name="enum_mcp_permission_profile_full_app_test">フルアプリ＆テストモード</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">MCPによるUI操作、グラフィック・設定、アバター操作、アプリ内テスト全体の実行を許可します。ワールド構築は確認が必要です。</string>
+    <string name="enum_mcp_permission_profile_full_control">フルコントロール</string>
+    <string name="enum_mcp_permission_profile_full_control_description">ワールド構築や完全な UI キャプチャ・操作を含むすべての MCP ツールを許可します。トークン認証、緊急キルスイッチ、監査は引き続き有効で、権限・プロファイル・セッションを手動変更すると終了します。</string>
     <string name="enum_mcp_permission_profile_interactive_ask">ガイド（確認）</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">読み取りと診断のみ許可。変更・移動ツールはすべてタップ確認が必要です。</string>
     <string name="enum_mcp_permission_profile_safe_default">安全なデフォルト</string>
@@ -1127,6 +1129,10 @@
     <string name="settings_large_type_title">大きい文字</string>
     <string name="settings_local_region_access_device_only">この端末のみ</string>
     <string name="settings_local_region_access_share_lan">Wi-Fi・ローカルLANで共有</string>
+    <string name="settings_local_region_announce_hosting_device">ローカルリージョンはこのデバイスのみで実行中</string>
+    <string name="settings_local_region_announce_hosting_lan">ローカルリージョンが実行中で Wi-Fi または LAN で共有されています</string>
+    <string name="settings_local_region_announce_starting">ローカルリージョンシミュレーターを起動中</string>
+    <string name="settings_local_region_announce_stopped">ローカルリージョンシミュレーターが停止しました</string>
     <string name="settings_local_region_copied_invite_code">ローカルリージョンの招待コードをクリップボードにコピーしました</string>
     <string name="settings_local_region_copied_login_url">ローカルリージョンのログインURLをクリップボードにコピーしました</string>
     <string name="settings_local_region_copied_pairing_uri">ローカルリージョンのペアリングURIをクリップボードにコピーしました</string>
@@ -1142,6 +1148,7 @@
     <string name="settings_local_region_status_idle">Linkpointのローカル単一リージョン・サンドボックスをホスト</string>
     <string name="settings_local_region_status_starting">単一リージョン・シミュレーターを起動中</string>
     <string name="settings_lovense_active_objects_header">アクティブスクリプトオブジェクト(%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">接続済み — ペアリングされたトイは報告されていません</string>
     <string name="settings_lovense_consent_allow_session">セッションの許可</string>
     <string name="settings_lovense_consent_deny">デンディ</string>
     <string name="settings_lovense_consent_requested">要求される: %1$s (%2$d/20でおおわれる強度)</string>
@@ -1153,9 +1160,15 @@
     <string name="settings_lovense_discovered_toys_header">発見されたおもちゃ(%1$d)</string>
     <string name="settings_lovense_discovering">デバイスを検索中…</string>
     <string name="settings_lovense_discovery_error">検索エラー: %1$s</string>
+    <string name="settings_lovense_discovery_failed">検索に失敗しました: %1$s</string>
     <string name="settings_lovense_enable_summary_off">デフォルトでオフ — ローカルネットワークトラフィックとBluetooth権限は必要ありません。</string>
     <string name="settings_lovense_enable_summary_on">リレーは、所有者に同意したハプティックコマンドをLovenseにリモート/電話またはLANに接続します</string>
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
+    <string name="settings_lovense_endpoint_host_invalid">ホストは 127.0.0.1、localhost、またはプライベート LAN IP / .lovense.club ホストである必要があります。</string>
+    <string name="settings_lovense_endpoint_saved">エンドポイントを保存しました: %1$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="other">%1$d 個のトイが見つかりました: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">コントロールとパニックストップを非表示</string>
     <string name="settings_lovense_host_label">コンパニオンホスト (127.0.0.1 または LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTPポート</string>

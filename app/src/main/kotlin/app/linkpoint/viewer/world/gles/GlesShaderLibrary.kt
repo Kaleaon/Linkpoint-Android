@@ -592,7 +592,7 @@ object GlesShaderCatalog {
                 indentBlock(
                     """
                     ${srgbToLinearSnippet("                    ")}
-                    float hash21(vec2 p) {
+                    ${d.highp} float hash21(${d.highp} vec2 p) {
                         p = fract(p * vec2(123.34, 456.21));
                         p += dot(p, p + 45.32);
                         return fract(p.x * p.y);
@@ -639,8 +639,8 @@ object GlesShaderCatalog {
                         col = mix(col, cloudCol, cloud * uCloudTint.a * 0.65);
                     }
                     if (elev > 0.06 && uStarIntensity > 0.01) {
-                        vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);
-                        float h = hash21(grid);
+                        ${d.highp} vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);
+                        ${d.highp} float h = hash21(grid);
                         if (h > 0.994) {
                             float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + h * 100.0);
                             vec3 starTint = (uLinearOutput > 0.5) ? srgbToLinear(vec3(0.9, 0.94, 1.0)) : vec3(0.9, 0.94, 1.0);
@@ -725,103 +725,36 @@ object GlesShaderCatalog {
         )
     }
 
+    private fun evalPbrLightF0Snippet(indent: String): String = indentBlock(
+        """
+            vec3 evalPbrLightF0(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0) {
+                float NdotL = max(dot(N, L), 0.0);
+                if (NdotL <= 0.0) return vec3(0.0);
+                vec3 H = normalize(V + L);
+                float NdotV = max(dot(N, V), 0.001);
+                float NdotH = max(dot(N, H), 0.0);
+                float HdotV = max(dot(H, V), 0.0);
+                vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - HdotV, 5.0);
+                float a = roughness * roughness;
+                float a2 = max(a * a, 0.0001);
+                float denomD = NdotH * NdotH * (a2 - 1.0) + 1.0;
+                float D = a2 / max(3.14159265 * denomD * denomD, 0.0001);
+                float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
+                float gV = NdotV / (NdotV * (1.0 - k) + k);
+                float gL = NdotL / (NdotL * (1.0 - k) + k);
+                float G = gV * gL;
+                vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
+                vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+                return (kD * albedo / 3.14159265 + spec) * radiance * NdotL;
+            }
+            """,
+        indent,
+    )
+
     private fun terrainShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val viewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
-        val frameDecls =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    ${frameUniformsBlock("                    ")}
-                    uniform highp mat4 uLightViewProj;
-                    uniform highp sampler2D uShadowMap;
-                    uniform highp vec4 uShadowParams;
-                    uniform float uLinearOutput;
-                    ${spotProjectorDeclsSnippet("                    ")}
-                    """,
-                    "                ",
-                )
-            } else {
-                indentBlock(
-                    """
-                    uniform vec3 uLightDir;
-                    uniform vec3 uLightColor;
-                    uniform vec3 uAmbientColor;
-                    uniform int uLightCount;
-                    uniform ${d.highp} vec4 uLightPosRange[$MAX_POINT_LIGHTS];
-                    uniform vec4 uLightColorInt[$MAX_POINT_LIGHTS];
-                    uniform vec3 uFogColor;
-                    uniform float uFogDensity;
-                    uniform float uFogHeightFalloff;
-                    uniform vec3 uFogInscatterColor;
-                    uniform ${d.highp} float uWaterHeight;
-                    uniform vec3 uWaterFogColor;
-                    uniform float uWaterFogDensity;
-                    uniform float uWaterFogKS;
-                    uniform ${d.highp} vec3 uCameraPos;
-                    """,
-                    "                ",
-                )
-            }
-        val shadowHelper =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    ${acesFilmSnippet("                    ")}
-                    ${srgbToLinearSnippet("                    ")}
-                    ${linearToSrgbSnippet("                    ")}
-                    ${sampleShadowPcfSnippet("                    ")}
-                    ${spotProjectorDiffuseHelperSnippet("                    ")}
-                    """,
-                    "                ",
-                )
-            } else {
-                ""
-            }
-        val lightingBlock =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    vec3 albedoLin = srgbToLinear(albedo);
-                    vec3 n = normalize(vNormal);
-                    vec3 lDir = normalize(uLightDir);
-                    float ndl = max(dot(n, lDir), 0.0);
-                    float shadow = sampleShadowPcf(vWorldPos, ndl);
-                    float hemi = 0.5 + 0.5 * n.z;
-                    vec3 accum = uAmbientColor * mix(0.78, 1.12, hemi) + uLightColor * (ndl * shadow);
-                    ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    vec3 lit = albedoLin * accum + evalSpotProjectorsDiffuse(vWorldPos, n, albedoLin);
-                    """,
-                    "                    ",
-                )
-            } else {
-                indentBlock(
-                    """
-                    vec3 n = normalize(vNormal);
-                    vec3 lDir = normalize(uLightDir);
-                    float ndl = max(dot(n, lDir), 0.0);
-                    vec3 accum = uAmbientColor + uLightColor * ndl;
-                    ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    vec3 lit = albedo * accum;
-                    """,
-                    "                    ",
-                )
-            }
-        val terrainSkyFogExpr =
-            if (isEs3) {
-                "vec3 fogTint = mix(srgbToLinear(uFogColor), srgbToLinear(uFogInscatterColor), sunScatter);"
-            } else {
-                "vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);"
-            }
-        val terrainToneMap =
-            if (isEs3) {
-                "if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));\n                    "
-            } else {
-                ""
-            }
-        return GlesShaderPair(
-            glslVersionLabel = d.label,
-            vertexSource =
+        val vertexSource =
             """
                 ${d.header}
                 precision highp float;
@@ -838,81 +771,763 @@ object GlesShaderCatalog {
                     vUv = aUv;
                     gl_Position = uViewProj * vec4(aPosition, 1.0);
                 }
-            """.trimIndent(),
-            fragmentSource =
-            """
-                ${d.header}
-                ${d.fragPrecisionPreamble("                ")}
-                ${d.vIn} ${d.highp} vec3 vWorldPos;
-                ${d.vIn} vec3 vNormal;
-                ${d.vIn} vec2 vUv;
-                uniform sampler2D uComposition;
-                uniform sampler2D uDetail0;
-                uniform sampler2D uDetail1;
-                uniform sampler2D uDetail2;
-                uniform sampler2D uDetail3;
-                uniform vec4 uDetailUse;
-                uniform vec4 uDetailFlipY;
-                uniform vec3 uFallback0;
-                uniform vec3 uFallback1;
-                uniform vec3 uFallback2;
-                uniform vec3 uFallback3;
-                uniform float uTileScale;
-                $frameDecls
-                ${d.outDecl}
-                $shadowHelper
-                ${applyWaterFogSnippet(d.highp, "                ", linearSpace = isEs3)}
-                void main() {
-                    float comp = ${d.texFn}(uComposition, vUv).r * 3.0;
-                    vec2 tuv = vUv * uTileScale;
-                    vec2 tuv0 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.x));
-                    vec2 tuv1 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.y));
-                    vec2 tuv2 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.z));
-                    vec2 tuv3 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.w));
-                    vec3 d0 = mix(uFallback0, ${d.texFn}(uDetail0, tuv0).rgb, uDetailUse.x);
-                    vec3 d1 = mix(uFallback1, ${d.texFn}(uDetail1, tuv1).rgb, uDetailUse.y);
-                    vec3 d2 = mix(uFallback2, ${d.texFn}(uDetail2, tuv2).rgb, uDetailUse.z);
-                    vec3 d3 = mix(uFallback3, ${d.texFn}(uDetail3, tuv3).rgb, uDetailUse.w);
-                    vec3 albedo;
-                    if (comp < 1.0) {
-                        albedo = mix(d0, d1, clamp(comp, 0.0, 1.0));
-                    } else if (comp < 2.0) {
-                        albedo = mix(d1, d2, clamp(comp - 1.0, 0.0, 1.0));
-                    } else {
-                        albedo = mix(d2, d3, clamp(comp - 2.0, 0.0, 1.0));
-                    }
-                    $lightingBlock
-
-                    vec3 finalCol;
-                    if (vWorldPos.z <= uWaterHeight) {
-                        finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                    } else if (uCameraPos.z > uWaterHeight) {
-                        ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
-                        ${d.highp} float dist = length(toFrag);
-                        vec3 viewRay = toFrag / max(dist, 0.001);
-                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
-                        float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
-                        float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
-                        $terrainSkyFogExpr
-                        finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
-                    } else {
-                        ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
-                        ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
-                        ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
-                        ${d.highp} float airDist = length(vWorldPos - surfacePos);
-                        vec3 viewRay = toFrag / max(length(toFrag), 0.001);
-                        float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
-                        float fogFactor = clamp((1.0 - exp(-max(airDist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
-                        float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
-                        $terrainSkyFogExpr
-                        vec3 aboveCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
-                        finalCol = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                    }
-                    $terrainToneMap${d.outAssign} = vec4(finalCol, 1.0);
-                }
-            """.trimIndent(),
+            """.trimIndent()
+        val fragmentSource =
+            if (isEs3) {
+                terrainEs3FragmentShader(d)
+            } else {
+                terrainEs2FragmentShader(d)
+            }
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource = vertexSource,
+            fragmentSource = fragmentSource,
         )
     }
+
+    private fun terrainEs3FragmentShader(d: GlslDialect): String =
+        """
+            ${d.header}
+            ${d.fragPrecisionPreamble("            ")}
+            precision mediump sampler2DArray;
+            ${d.vIn} ${d.highp} vec3 vWorldPos;
+            ${d.vIn} vec3 vNormal;
+            ${d.vIn} vec2 vUv;
+            uniform sampler2D uComposition;
+            uniform sampler2DArray uDetailArray;
+            uniform sampler2DArray uNormalArray;
+            uniform sampler2DArray uMrArray;
+            uniform sampler2DArray uEmissiveArray;
+            uniform vec4 uDetailUse;
+            uniform vec4 uNormalUse;
+            uniform vec4 uMrUse;
+            uniform vec4 uOcclusionUse;
+            uniform vec4 uEmissiveUse;
+            uniform vec3 uFallback0;
+            uniform vec3 uFallback1;
+            uniform vec3 uFallback2;
+            uniform vec3 uFallback3;
+            uniform vec3 uBaseColorFactor0;
+            uniform vec3 uBaseColorFactor1;
+            uniform vec3 uBaseColorFactor2;
+            uniform vec3 uBaseColorFactor3;
+            uniform vec3 uEmissiveFactor0;
+            uniform vec3 uEmissiveFactor1;
+            uniform vec3 uEmissiveFactor2;
+            uniform vec3 uEmissiveFactor3;
+            uniform vec4 uRoughnessFactors;
+            uniform vec4 uMetallicFactors;
+            uniform vec4 uNormalScales;
+            uniform vec4 uOcclusionStrengths;
+            uniform vec4 uBaseXform0;
+            uniform vec4 uBaseXform1;
+            uniform vec4 uBaseXform2;
+            uniform vec4 uBaseXform3;
+            uniform vec4 uBaseOffset01;
+            uniform vec4 uBaseOffset23;
+            uniform vec4 uNormalXform0;
+            uniform vec4 uNormalXform1;
+            uniform vec4 uNormalXform2;
+            uniform vec4 uNormalXform3;
+            uniform vec4 uNormalOffset01;
+            uniform vec4 uNormalOffset23;
+            uniform vec4 uMrXform0;
+            uniform vec4 uMrXform1;
+            uniform vec4 uMrXform2;
+            uniform vec4 uMrXform3;
+            uniform vec4 uMrOffset01;
+            uniform vec4 uMrOffset23;
+            uniform vec4 uOcclusionXform0;
+            uniform vec4 uOcclusionXform1;
+            uniform vec4 uOcclusionXform2;
+            uniform vec4 uOcclusionXform3;
+            uniform vec4 uOcclusionOffset01;
+            uniform vec4 uOcclusionOffset23;
+            uniform vec4 uEmissiveXform0;
+            uniform vec4 uEmissiveXform1;
+            uniform vec4 uEmissiveXform2;
+            uniform vec4 uEmissiveXform3;
+            uniform vec4 uEmissiveOffset01;
+            uniform vec4 uEmissiveOffset23;
+            uniform float uTileScale;
+            uniform float uUseTriplanar;
+            ${frameUniformsBlock("            ")}
+            uniform highp mat4 uLightViewProj;
+            uniform highp sampler2D uShadowMap;
+            uniform highp vec4 uShadowParams;
+            uniform float uLinearOutput;
+            ${spotProjectorDeclsSnippet("            ")}
+            ${d.outDecl}
+            ${acesFilmSnippet("            ")}
+            ${srgbToLinearSnippet("            ")}
+            ${linearToSrgbSnippet("            ")}
+            ${sampleShadowPcfSnippet("            ")}
+            ${spotProjectorDiffuseHelperSnippet("            ")}
+            ${evalPbrLightF0Snippet("            ")}
+            ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
+            vec2 khrUv(vec2 uv, vec4 xform, vec2 offset) {
+                return vec2(xform.x * uv.x + xform.y * uv.y, xform.z * uv.x + xform.w * uv.y) + offset;
+            }
+            vec2 khrGrad(vec2 g, vec4 xform) {
+                return vec2(xform.x * g.x + xform.y * g.y, xform.z * g.x + xform.w * g.y);
+            }
+            vec3 safeNormalize(vec3 v, vec3 fallback) {
+                float lenSq = dot(v, v);
+                return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
+            }
+            vec3 sampleLayerDetail(
+                float layer,
+                vec2 uvXY,
+                vec2 ddxXY,
+                vec2 ddyXY,
+                vec2 uvXZ,
+                vec2 ddxXZ,
+                vec2 ddyXZ,
+                vec2 uvYZ,
+                vec2 ddxYZ,
+                vec2 ddyYZ,
+                bool useTriplanar,
+                vec3 triW,
+                float useDetail,
+                vec4 xform,
+                vec2 offset,
+                vec3 baseColorFactor
+            ) {
+                if (!useTriplanar) {
+                    vec3 cXY = textureGrad(
+                        uDetailArray,
+                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrGrad(ddxXY, xform),
+                        khrGrad(ddyXY, xform)
+                    ).rgb;
+                    if (useDetail > 1.5) {
+                        cXY = srgbToLinear(cXY);
+                    }
+                    return cXY * baseColorFactor;
+                }
+                vec3 accum = vec3(0.0);
+                if (triW.z > 0.0) {
+                    vec3 cXY = textureGrad(
+                        uDetailArray,
+                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrGrad(ddxXY, xform),
+                        khrGrad(ddyXY, xform)
+                    ).rgb;
+                    if (useDetail > 1.5) {
+                        cXY = srgbToLinear(cXY);
+                    }
+                    accum += cXY * triW.z;
+                }
+                if (triW.y > 0.0) {
+                    vec3 cXZ = textureGrad(
+                        uDetailArray,
+                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrGrad(ddxXZ, xform),
+                        khrGrad(ddyXZ, xform)
+                    ).rgb;
+                    if (useDetail > 1.5) {
+                        cXZ = srgbToLinear(cXZ);
+                    }
+                    accum += cXZ * triW.y;
+                }
+                if (triW.x > 0.0) {
+                    vec3 cYZ = textureGrad(
+                        uDetailArray,
+                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrGrad(ddxYZ, xform),
+                        khrGrad(ddyYZ, xform)
+                    ).rgb;
+                    if (useDetail > 1.5) {
+                        cYZ = srgbToLinear(cYZ);
+                    }
+                    accum += cYZ * triW.x;
+                }
+                return accum * baseColorFactor;
+            }
+            vec3 sampleLayerEmissive(
+                float layer,
+                vec2 uvXY,
+                vec2 ddxXY,
+                vec2 ddyXY,
+                vec2 uvXZ,
+                vec2 ddxXZ,
+                vec2 ddyXZ,
+                vec2 uvYZ,
+                vec2 ddxYZ,
+                vec2 ddyYZ,
+                bool useTriplanar,
+                vec3 triW,
+                float useEmissive,
+                vec4 xform,
+                vec2 offset,
+                vec3 emissiveFactor
+            ) {
+                if (useEmissive <= 0.5) {
+                    return emissiveFactor;
+                }
+                if (!useTriplanar) {
+                    vec3 eXY = textureGrad(
+                        uEmissiveArray,
+                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrGrad(ddxXY, xform),
+                        khrGrad(ddyXY, xform)
+                    ).rgb;
+                    if (useEmissive > 1.5) {
+                        eXY = srgbToLinear(eXY);
+                    }
+                    return eXY * emissiveFactor;
+                }
+                vec3 accum = vec3(0.0);
+                if (triW.z > 0.0) {
+                    vec3 eXY = textureGrad(
+                        uEmissiveArray,
+                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrGrad(ddxXY, xform),
+                        khrGrad(ddyXY, xform)
+                    ).rgb;
+                    if (useEmissive > 1.5) {
+                        eXY = srgbToLinear(eXY);
+                    }
+                    accum += eXY * triW.z;
+                }
+                if (triW.y > 0.0) {
+                    vec3 eXZ = textureGrad(
+                        uEmissiveArray,
+                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrGrad(ddxXZ, xform),
+                        khrGrad(ddyXZ, xform)
+                    ).rgb;
+                    if (useEmissive > 1.5) {
+                        eXZ = srgbToLinear(eXZ);
+                    }
+                    accum += eXZ * triW.y;
+                }
+                if (triW.x > 0.0) {
+                    vec3 eYZ = textureGrad(
+                        uEmissiveArray,
+                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrGrad(ddxYZ, xform),
+                        khrGrad(ddyYZ, xform)
+                    ).rgb;
+                    if (useEmissive > 1.5) {
+                        eYZ = srgbToLinear(eYZ);
+                    }
+                    accum += eYZ * triW.x;
+                }
+                return accum * emissiveFactor;
+            }
+            vec3 sampleLayerNormalPlane(
+                float layer,
+                vec2 uv,
+                vec2 ddx,
+                vec2 ddy,
+                float normalScale,
+                vec4 xform,
+                vec2 offset
+            ) {
+                vec2 nuv = khrUv(uv, xform, offset);
+                vec2 nddx = khrGrad(ddx, xform);
+                vec2 nddy = khrGrad(ddy, xform);
+                vec3 n = textureGrad(uNormalArray, vec3(nuv, layer), nddx, nddy).rgb * 2.0 - 1.0;
+                n.xy *= normalScale;
+                return safeNormalize(n, vec3(0.0, 0.0, 1.0));
+            }
+            vec3 sampleLayerNormal(
+                float layer,
+                vec2 tiled,
+                vec2 ddx,
+                vec2 ddy,
+                vec2 uvXZ,
+                vec2 ddxXZ,
+                vec2 ddyXZ,
+                vec2 uvYZ,
+                vec2 ddxYZ,
+                vec2 ddyYZ,
+                bool useTriplanar,
+                vec3 triW,
+                vec3 worldGeoNormal,
+                mat3 worldTbn,
+                float signX,
+                float signY,
+                float useNormal,
+                float normalScale,
+                vec4 xform,
+                vec2 offset
+            ) {
+                if (useNormal <= 0.5) {
+                    return vec3(0.0, 0.0, 1.0);
+                }
+                if (!useTriplanar) {
+                    return sampleLayerNormalPlane(layer, tiled, ddx, ddy, normalScale, xform, offset);
+                }
+                vec3 worldAccum = vec3(0.0);
+                if (triW.z > 0.0) {
+                    vec3 nXY = sampleLayerNormalPlane(layer, tiled, ddx, ddy, normalScale, xform, offset);
+                    vec3 worldNXY = worldTbn * nXY;
+                    worldAccum += worldNXY * triW.z;
+                }
+                if (triW.y > 0.0) {
+                    vec3 nXZ = sampleLayerNormalPlane(layer, uvXZ, ddxXZ, ddyXZ, normalScale, xform, offset);
+                    vec3 worldNXZ = vec3(-signY * nXZ.x + worldGeoNormal.x, nXZ.z * worldGeoNormal.y, nXZ.y + worldGeoNormal.z);
+                    worldAccum += worldNXZ * triW.y;
+                }
+                if (triW.x > 0.0) {
+                    vec3 nYZ = sampleLayerNormalPlane(layer, uvYZ, ddxYZ, ddyYZ, normalScale, xform, offset);
+                    vec3 worldNYZ = vec3(nYZ.z * worldGeoNormal.x, signX * nYZ.x + worldGeoNormal.y, nYZ.y + worldGeoNormal.z);
+                    worldAccum += worldNYZ * triW.x;
+                }
+                vec3 worldBlended = safeNormalize(worldAccum, worldGeoNormal);
+                return safeNormalize(transpose(worldTbn) * worldBlended, vec3(0.0, 0.0, 1.0));
+            }
+            vec3 sampleLayerMrPlane(
+                float layer,
+                vec2 uv,
+                vec2 ddx,
+                vec2 ddy,
+                float useMr,
+                float roughFactor,
+                float metalFactor,
+                float useOcc,
+                float occStrength,
+                vec4 mrXform,
+                vec2 mrOffset,
+                vec4 occXform,
+                vec2 occOffset
+            ) {
+                float roughness = roughFactor;
+                float metallic = metalFactor;
+                float packedOcc = 1.0;
+                if (useMr > 0.5) {
+                    vec2 mruv = khrUv(uv, mrXform, mrOffset);
+                    vec2 mrddx = khrGrad(ddx, mrXform);
+                    vec2 mrddy = khrGrad(ddy, mrXform);
+                    vec4 mr = textureGrad(uMrArray, vec3(mruv, layer), mrddx, mrddy);
+                    roughness = mr.g * roughFactor;
+                    metallic = mr.b * metalFactor;
+                    packedOcc = mr.r;
+                }
+                float ao = 1.0;
+                if (useOcc > 1.5) {
+                    vec2 occuv = khrUv(uv, occXform, occOffset);
+                    vec2 occddx = khrGrad(ddx, occXform);
+                    vec2 occddy = khrGrad(ddy, occXform);
+                    float occ = textureGrad(uMrArray, vec3(occuv, layer), occddx, occddy).a;
+                    ao = mix(1.0, occ, occStrength);
+                } else if (useOcc > 0.5 && useMr > 0.5) {
+                    ao = mix(1.0, packedOcc, occStrength);
+                }
+                return vec3(roughness, metallic, ao);
+            }
+            vec3 sampleLayerMr(
+                float layer,
+                vec2 tiled,
+                vec2 ddx,
+                vec2 ddy,
+                vec2 uvXZ,
+                vec2 ddxXZ,
+                vec2 ddyXZ,
+                vec2 uvYZ,
+                vec2 ddxYZ,
+                vec2 ddyYZ,
+                bool useTriplanar,
+                vec3 triW,
+                float useMr,
+                float roughFactor,
+                float metalFactor,
+                float useOcc,
+                float occStrength,
+                vec4 mrXform,
+                vec2 mrOffset,
+                vec4 occXform,
+                vec2 occOffset
+            ) {
+                if (useMr <= 0.5 && useOcc <= 1.5) {
+                    return vec3(roughFactor, metalFactor, 1.0);
+                }
+                if (!useTriplanar) {
+                    return sampleLayerMrPlane(layer, tiled, ddx, ddy, useMr, roughFactor, metalFactor, useOcc, occStrength, mrXform, mrOffset, occXform, occOffset);
+                }
+                vec3 accum = vec3(0.0);
+                if (triW.z > 0.0) {
+                    accum += sampleLayerMrPlane(layer, tiled, ddx, ddy, useMr, roughFactor, metalFactor, useOcc, occStrength, mrXform, mrOffset, occXform, occOffset) * triW.z;
+                }
+                if (triW.y > 0.0) {
+                    accum += sampleLayerMrPlane(layer, uvXZ, ddxXZ, ddyXZ, useMr, roughFactor, metalFactor, useOcc, occStrength, mrXform, mrOffset, occXform, occOffset) * triW.y;
+                }
+                if (triW.x > 0.0) {
+                    accum += sampleLayerMrPlane(layer, uvYZ, ddxYZ, ddyYZ, useMr, roughFactor, metalFactor, useOcc, occStrength, mrXform, mrOffset, occXform, occOffset) * triW.x;
+                }
+                return accum;
+            }
+            void main() {
+                float value = clamp(texture(uComposition, vUv).r * 3.0, 0.0, 3.0);
+                float base = min(floor(value), 2.0);
+                float f = value - base;
+                const float layerWeightEps = 0.004;
+                bool sampleLower = f < (1.0 - layerWeightEps);
+                bool sampleUpper = f > layerWeightEps;
+                f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
+
+                vec2 tiled = vUv * uTileScale;
+                vec2 ddx = dFdx(tiled);
+                vec2 ddy = dFdy(tiled);
+
+                // Analytic heightfield tangent frame from vNormal (no vertex tangent attribute required).
+                vec3 worldGeoNormal = safeNormalize(vNormal, vec3(0.0, 0.0, 1.0));
+                vec3 hT = (worldGeoNormal.x * worldGeoNormal.x < 0.998)
+                    ? safeNormalize(vec3(1.0, 0.0, 0.0) - worldGeoNormal * worldGeoNormal.x, vec3(1.0, 0.0, 0.0))
+                    : vec3(0.0, 1.0, 0.0);
+                vec3 hB = safeNormalize(cross(worldGeoNormal, hT), vec3(0.0, 1.0, 0.0));
+                mat3 worldTbn = mat3(hT, hB, worldGeoNormal);
+
+                // World-space XZ/YZ triplanar coordinates and derivatives computed before dynamic branches.
+                float triScale = uTileScale / 256.0;
+                vec2 rawUvXZ = vWorldPos.xz * triScale;
+                vec2 rawUvYZ = vWorldPos.yz * triScale;
+                vec2 rawDdxXZ = dFdx(rawUvXZ);
+                vec2 rawDdyXZ = dFdy(rawUvXZ);
+                vec2 rawDdxYZ = dFdx(rawUvYZ);
+                vec2 rawDdyYZ = dFdy(rawUvYZ);
+
+                const float slopeThreshold = 0.90;
+                bool useTriplanar = uUseTriplanar > 0.5 && abs(worldGeoNormal.z) < slopeThreshold;
+                float signX = worldGeoNormal.x < 0.0 ? -1.0 : 1.0;
+                float signY = worldGeoNormal.y < 0.0 ? -1.0 : 1.0;
+                vec2 uvXZ = vec2(-signY * rawUvXZ.x, rawUvXZ.y);
+                vec2 ddxXZ = vec2(-signY * rawDdxXZ.x, rawDdxXZ.y);
+                vec2 ddyXZ = vec2(-signY * rawDdyXZ.x, rawDdyXZ.y);
+                vec2 uvYZ = vec2(signX * rawUvYZ.x, rawUvYZ.y);
+                vec2 ddxYZ = vec2(signX * rawDdxYZ.x, rawDdxYZ.y);
+                vec2 ddyYZ = vec2(signX * rawDdyYZ.x, rawDdyYZ.y);
+
+                const float triWeightEps = 0.01;
+                vec3 triW = vec3(0.0, 0.0, 1.0);
+                if (useTriplanar) {
+                    vec3 triAbsN = abs(worldGeoNormal);
+                    triW = pow(triAbsN, vec3(4.0));
+                    float sideFade = smoothstep(slopeThreshold, slopeThreshold - 0.15, triAbsN.z);
+                    triW.xy *= sideFade;
+                    float triWSum = triW.x + triW.y + triW.z;
+                    triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
+                    triW *= step(vec3(triWeightEps), triW);
+                    float prunedTriWSum = triW.x + triW.y + triW.z;
+                    triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);
+                    if (triW.x <= 0.0 && triW.y <= 0.0) {
+                        useTriplanar = false;
+                    }
+                }
+
+                bool anyNormal = false;
+                vec3 lowerNormal = vec3(0.0, 0.0, 1.0);
+                vec3 upperNormal = vec3(0.0, 0.0, 1.0);
+                vec3 lower = vec3(0.0);
+                vec3 upper = vec3(0.0);
+                vec3 lowerMrAo = vec3(1.0, 0.0, 1.0);
+                vec3 upperMrAo = vec3(1.0, 0.0, 1.0);
+                vec3 lowerEmissive = vec3(0.0);
+                vec3 upperEmissive = vec3(0.0);
+
+                if (base < 0.5) {
+                    anyNormal = (sampleLower && uNormalUse.x > 0.5) || (sampleUpper && uNormalUse.y > 0.5);
+                    if (sampleLower) {
+                        if (anyNormal) {
+                            lowerNormal = sampleLayerNormal(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.x, uNormalScales.x, uNormalXform0, uNormalOffset01.xy);
+                        }
+                        lower = uDetailUse.x > 0.5
+                            ? sampleLayerDetail(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.x, uBaseXform0, uBaseOffset01.xy, uBaseColorFactor0)
+                            : uFallback0;
+                        lowerMrAo = sampleLayerMr(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.x, uRoughnessFactors.x, uMetallicFactors.x, uOcclusionUse.x, uOcclusionStrengths.x, uMrXform0, uMrOffset01.xy, uOcclusionXform0, uOcclusionOffset01.xy);
+                        lowerEmissive = sampleLayerEmissive(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.x, uEmissiveXform0, uEmissiveOffset01.xy, uEmissiveFactor0);
+                    }
+                    if (sampleUpper) {
+                        if (anyNormal) {
+                            upperNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.y, uNormalScales.y, uNormalXform1, uNormalOffset01.zw);
+                        }
+                        upper = uDetailUse.y > 0.5
+                            ? sampleLayerDetail(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.y, uBaseXform1, uBaseOffset01.zw, uBaseColorFactor1)
+                            : uFallback1;
+                        upperMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.y, uRoughnessFactors.y, uMetallicFactors.y, uOcclusionUse.y, uOcclusionStrengths.y, uMrXform1, uMrOffset01.zw, uOcclusionXform1, uOcclusionOffset01.zw);
+                        upperEmissive = sampleLayerEmissive(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.y, uEmissiveXform1, uEmissiveOffset01.zw, uEmissiveFactor1);
+                    }
+                } else if (base < 1.5) {
+                    anyNormal = (sampleLower && uNormalUse.y > 0.5) || (sampleUpper && uNormalUse.z > 0.5);
+                    if (sampleLower) {
+                        if (anyNormal) {
+                            lowerNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.y, uNormalScales.y, uNormalXform1, uNormalOffset01.zw);
+                        }
+                        lower = uDetailUse.y > 0.5
+                            ? sampleLayerDetail(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.y, uBaseXform1, uBaseOffset01.zw, uBaseColorFactor1)
+                            : uFallback1;
+                        lowerMrAo = sampleLayerMr(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.y, uRoughnessFactors.y, uMetallicFactors.y, uOcclusionUse.y, uOcclusionStrengths.y, uMrXform1, uMrOffset01.zw, uOcclusionXform1, uOcclusionOffset01.zw);
+                        lowerEmissive = sampleLayerEmissive(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.y, uEmissiveXform1, uEmissiveOffset01.zw, uEmissiveFactor1);
+                    }
+                    if (sampleUpper) {
+                        if (anyNormal) {
+                            upperNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.z, uNormalScales.z, uNormalXform2, uNormalOffset23.xy);
+                        }
+                        upper = uDetailUse.z > 0.5
+                            ? sampleLayerDetail(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.z, uBaseXform2, uBaseOffset23.xy, uBaseColorFactor2)
+                            : uFallback2;
+                        upperMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.z, uRoughnessFactors.z, uMetallicFactors.z, uOcclusionUse.z, uOcclusionStrengths.z, uMrXform2, uMrOffset23.xy, uOcclusionXform2, uOcclusionOffset23.xy);
+                        upperEmissive = sampleLayerEmissive(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.z, uEmissiveXform2, uEmissiveOffset23.xy, uEmissiveFactor2);
+                    }
+                } else {
+                    anyNormal = (sampleLower && uNormalUse.z > 0.5) || (sampleUpper && uNormalUse.w > 0.5);
+                    if (sampleLower) {
+                        if (anyNormal) {
+                            lowerNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.z, uNormalScales.z, uNormalXform2, uNormalOffset23.xy);
+                        }
+                        lower = uDetailUse.z > 0.5
+                            ? sampleLayerDetail(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.z, uBaseXform2, uBaseOffset23.xy, uBaseColorFactor2)
+                            : uFallback2;
+                        lowerMrAo = sampleLayerMr(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.z, uRoughnessFactors.z, uMetallicFactors.z, uOcclusionUse.z, uOcclusionStrengths.z, uMrXform2, uMrOffset23.xy, uOcclusionXform2, uOcclusionOffset23.xy);
+                        lowerEmissive = sampleLayerEmissive(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.z, uEmissiveXform2, uEmissiveOffset23.xy, uEmissiveFactor2);
+                    }
+                    if (sampleUpper) {
+                        if (anyNormal) {
+                            upperNormal = sampleLayerNormal(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.w, uNormalScales.w, uNormalXform3, uNormalOffset23.zw);
+                        }
+                        upper = uDetailUse.w > 0.5
+                            ? sampleLayerDetail(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uDetailUse.w, uBaseXform3, uBaseOffset23.zw, uBaseColorFactor3)
+                            : uFallback3;
+                        upperMrAo = sampleLayerMr(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uMrUse.w, uRoughnessFactors.w, uMetallicFactors.w, uOcclusionUse.w, uOcclusionStrengths.w, uMrXform3, uMrOffset23.zw, uOcclusionXform3, uOcclusionOffset23.zw);
+                        upperEmissive = sampleLayerEmissive(3.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, uEmissiveUse.w, uEmissiveXform3, uEmissiveOffset23.zw, uEmissiveFactor3);
+                    }
+                }
+
+                if (!sampleUpper) {
+                    upper = lower;
+                    upperNormal = lowerNormal;
+                    upperMrAo = lowerMrAo;
+                    upperEmissive = lowerEmissive;
+                } else if (!sampleLower) {
+                    lower = upper;
+                    lowerNormal = upperNormal;
+                    lowerMrAo = upperMrAo;
+                    lowerEmissive = upperEmissive;
+                }
+
+                vec3 albedoLin = mix(lower, upper, f);
+                vec3 mrAo = mix(lowerMrAo, upperMrAo, f);
+                vec3 emissive = mix(lowerEmissive, upperEmissive, f);
+                vec3 n = worldGeoNormal;
+                if (anyNormal) {
+                    vec3 blendedTanN = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));
+                    n = safeNormalize(worldTbn * blendedTanN, worldGeoNormal);
+                }
+
+                vec3 lDir = normalize(uLightDir);
+                highp vec3 toCam = uCameraPos - vWorldPos;
+                vec3 viewDir = toCam / max(length(toCam), 0.001);
+                float ndl = max(dot(n, lDir), 0.0);
+                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float hemi = 0.5 + 0.5 * n.z;
+                float roughness = clamp(mrAo.x, 0.04, 1.0);
+                float metallic = clamp(mrAo.y, 0.0, 1.0);
+                float ao = clamp(mrAo.z, 0.0, 1.0);
+                vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                vec3 direct = evalPbrLightF0(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness, F0);
+                vec3 ambEnv = uAmbientColor * mix(0.78, 1.12, hemi) * ao;
+                float ndv = max(dot(n, viewDir), 0.0);
+                vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
+                vec3 fogLin = srgbToLinear(uFogColor);
+                vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
+                vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;
+                vec3 accum = vec3(0.0);
+                ${blinnPhongPointLightsSnippet(d.highp, "                ")}
+                vec3 localLights = albedoLin * accum + evalSpotProjectorsDiffuse(vWorldPos, n, albedoLin);
+                vec3 lit = envDiff + envSpec + direct + localLights + emissive;
+
+                vec3 finalCol;
+                if (vWorldPos.z <= uWaterHeight) {
+                    finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                } else if (uCameraPos.z > uWaterHeight) {
+                    ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                    ${d.highp} float dist = length(toFrag);
+                    vec3 viewRay = toFrag / max(dist, 0.001);
+                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                    float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                    float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                    vec3 fogTint = mix(fogLin, srgbToLinear(uFogInscatterColor), sunScatter);
+                    finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                } else {
+                    ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                    ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                    ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                    ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                    vec3 viewRay = toFrag / max(length(toFrag), 0.001);
+                    float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                    float fogFactor = clamp((1.0 - exp(-max(airDist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                    float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                    vec3 fogTint = mix(fogLin, srgbToLinear(uFogInscatterColor), sunScatter);
+                    vec3 aboveCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                    finalCol = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                }
+                if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));
+                ${d.outAssign} = vec4(finalCol, 1.0);
+            }
+        """.trimIndent()
+
+    private fun terrainEs2FragmentShader(d: GlslDialect): String =
+        """
+            ${d.header}
+            ${d.fragPrecisionPreamble("            ")}
+            ${d.vIn} ${d.highp} vec3 vWorldPos;
+            ${d.vIn} vec3 vNormal;
+            ${d.vIn} vec2 vUv;
+            uniform sampler2D uComposition;
+            uniform sampler2D uDetail0;
+            uniform sampler2D uDetail1;
+            uniform sampler2D uDetail2;
+            uniform sampler2D uDetail3;
+            uniform vec4 uDetailUse;
+            uniform vec4 uDetailFlipY;
+            uniform vec3 uFallback0;
+            uniform vec3 uFallback1;
+            uniform vec3 uFallback2;
+            uniform vec3 uFallback3;
+            uniform vec3 uBaseColorFactor0;
+            uniform vec3 uBaseColorFactor1;
+            uniform vec3 uBaseColorFactor2;
+            uniform vec3 uBaseColorFactor3;
+            uniform vec3 uEmissiveFactor0;
+            uniform vec3 uEmissiveFactor1;
+            uniform vec3 uEmissiveFactor2;
+            uniform vec3 uEmissiveFactor3;
+            uniform float uTileScale;
+            uniform vec3 uLightDir;
+            uniform vec3 uLightColor;
+            uniform vec3 uAmbientColor;
+            uniform int uLightCount;
+            uniform ${d.highp} vec4 uLightPosRange[$MAX_POINT_LIGHTS];
+            uniform vec4 uLightColorInt[$MAX_POINT_LIGHTS];
+            uniform vec3 uFogColor;
+            uniform float uFogDensity;
+            uniform float uFogHeightFalloff;
+            uniform vec3 uFogInscatterColor;
+            uniform ${d.highp} float uWaterHeight;
+            uniform vec3 uWaterFogColor;
+            uniform float uWaterFogDensity;
+            uniform float uWaterFogKS;
+            uniform ${d.highp} vec3 uCameraPos;
+            ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
+            void main() {
+                float value = clamp(${d.texFn}(uComposition, vUv).r * 3.0, 0.0, 3.0);
+                float base = min(floor(value), 2.0);
+                float f = value - base;
+                const float layerWeightEps = 0.004;
+                bool sampleLower = f < (1.0 - layerWeightEps);
+                bool sampleUpper = f > layerWeightEps;
+                f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
+                vec2 tuv = vUv * uTileScale;
+
+                vec3 lower = vec3(0.0);
+                vec3 upper = vec3(0.0);
+                vec3 lowerEmissive = vec3(0.0);
+                vec3 upperEmissive = vec3(0.0);
+                if (base < 0.5) {
+                    if (sampleLower) {
+                        if (uDetailUse.x > 0.5) {
+                            vec2 tuv0 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.x));
+                            lower = ${d.texFn}(uDetail0, tuv0).rgb * uBaseColorFactor0;
+                        } else {
+                            lower = uFallback0;
+                        }
+                        lowerEmissive = uEmissiveFactor0;
+                    }
+                    if (sampleUpper) {
+                        if (uDetailUse.y > 0.5) {
+                            vec2 tuv1 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.y));
+                            upper = ${d.texFn}(uDetail1, tuv1).rgb * uBaseColorFactor1;
+                        } else {
+                            upper = uFallback1;
+                        }
+                        upperEmissive = uEmissiveFactor1;
+                    }
+                } else if (base < 1.5) {
+                    if (sampleLower) {
+                        if (uDetailUse.y > 0.5) {
+                            vec2 tuv1 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.y));
+                            lower = ${d.texFn}(uDetail1, tuv1).rgb * uBaseColorFactor1;
+                        } else {
+                            lower = uFallback1;
+                        }
+                        lowerEmissive = uEmissiveFactor1;
+                    }
+                    if (sampleUpper) {
+                        if (uDetailUse.z > 0.5) {
+                            vec2 tuv2 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.z));
+                            upper = ${d.texFn}(uDetail2, tuv2).rgb * uBaseColorFactor2;
+                        } else {
+                            upper = uFallback2;
+                        }
+                        upperEmissive = uEmissiveFactor2;
+                    }
+                } else {
+                    if (sampleLower) {
+                        if (uDetailUse.z > 0.5) {
+                            vec2 tuv2 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.z));
+                            lower = ${d.texFn}(uDetail2, tuv2).rgb * uBaseColorFactor2;
+                        } else {
+                            lower = uFallback2;
+                        }
+                        lowerEmissive = uEmissiveFactor2;
+                    }
+                    if (sampleUpper) {
+                        if (uDetailUse.w > 0.5) {
+                            vec2 tuv3 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.w));
+                            upper = ${d.texFn}(uDetail3, tuv3).rgb * uBaseColorFactor3;
+                        } else {
+                            upper = uFallback3;
+                        }
+                        upperEmissive = uEmissiveFactor3;
+                    }
+                }
+                if (!sampleUpper) {
+                    upper = lower;
+                    upperEmissive = lowerEmissive;
+                } else if (!sampleLower) {
+                    lower = upper;
+                    lowerEmissive = upperEmissive;
+                }
+                vec3 albedo = mix(lower, upper, f);
+                vec3 emissive = mix(lowerEmissive, upperEmissive, f);
+
+                vec3 n = normalize(vNormal);
+                vec3 lDir = normalize(uLightDir);
+                float ndl = max(dot(n, lDir), 0.0);
+                vec3 accum = uAmbientColor + uLightColor * ndl;
+                ${blinnPhongPointLightsSnippet(d.highp, "                ")}
+                vec3 lit = albedo * accum + emissive;
+
+                vec3 finalCol;
+                if (vWorldPos.z <= uWaterHeight) {
+                    finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                } else if (uCameraPos.z > uWaterHeight) {
+                    ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                    ${d.highp} float dist = length(toFrag);
+                    vec3 viewRay = toFrag / max(dist, 0.001);
+                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                    float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                    float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                    vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
+                    finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                } else {
+                    ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                    ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                    ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                    ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                    vec3 viewRay = toFrag / max(length(toFrag), 0.001);
+                    float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                    float fogFactor = clamp((1.0 - exp(-max(airDist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                    float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                    vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
+                    vec3 aboveCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                    finalCol = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                }
+                ${d.outAssign} = vec4(finalCol, 1.0);
+            }
+        """.trimIndent()
 
     private fun primLitShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
@@ -1244,7 +1859,7 @@ object GlesShaderCatalog {
                 uniform vec4 uSilhouetteColor;
                 uniform vec4 uFillColor;
                 uniform vec4 uSilhouetteParams;
-                uniform vec4 uRevealParams;
+                uniform ${d.highp} vec4 uRevealParams;
                 $linearDecl
                 ${d.outDecl}
                 $linearHelper
@@ -1878,24 +2493,24 @@ object GlesShaderCatalog {
                     return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
                 }
 
-                vec3 agxTone(vec3 val, int look) {
-                    mat3 agxInset = mat3(
+                ${d.highp} vec3 agxTone(${d.highp} vec3 val, int look) {
+                    ${d.highp} mat3 agxInset = mat3(
                         0.842479062253094, 0.0423282422610123, 0.0423756549057051,
                         0.0784335999999992, 0.878468636469772, 0.0784336,
                         0.0792237451477643, 0.0791661274605434, 0.879142973793104
                     );
-                    mat3 agxOutset = mat3(
+                    ${d.highp} mat3 agxOutset = mat3(
                         1.19687900512017, -0.0528968517574562, -0.0529716355144438,
                         -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
                         -0.0990297440797205, -0.0989611768448433, 1.15107367264116
                     );
-                    float minEv = -12.47393;
-                    float maxEv = 4.026069;
-                    vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-10));
+                    ${d.highp} float minEv = -12.47393;
+                    ${d.highp} float maxEv = 4.026069;
+                    ${d.highp} vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));
                     v = clamp(log2(v), minEv, maxEv);
                     v = (v - minEv) / (maxEv - minEv);
-                    vec3 x2 = v * v;
-                    vec3 x4 = x2 * x2;
+                    ${d.highp} vec3 x2 = v * v;
+                    ${d.highp} vec3 x4 = x2 * x2;
                     v = 15.5 * x4 * x2
                         - 40.14 * x4 * v
                         + 31.96 * x4
@@ -1904,13 +2519,13 @@ object GlesShaderCatalog {
                         + 0.1191 * v
                         - 0.00232;
                     if (look == 1) {
-                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        float luma = dot(v, lw);
+                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        ${d.highp} float luma = dot(v, lw);
                         v = pow(max(v, vec3(0.0)), vec3(1.35));
                         v = vec3(luma) + 1.4 * (v - vec3(luma));
                     } else if (look == 2) {
-                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        float luma = dot(v, lw);
+                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        ${d.highp} float luma = dot(v, lw);
                         v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
                         v = vec3(luma) + 0.8 * (v - vec3(luma));
                     }
@@ -2267,26 +2882,7 @@ object GlesShaderCatalog {
 
             ${sampleShadowPcfSnippet("            ")}
 
-            vec3 evalPbrLightF0(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0) {
-                float NdotL = max(dot(N, L), 0.0);
-                if (NdotL <= 0.0) return vec3(0.0);
-                vec3 H = normalize(V + L);
-                float NdotV = max(dot(N, V), 0.001);
-                float NdotH = max(dot(N, H), 0.0);
-                float HdotV = max(dot(H, V), 0.0);
-                vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - HdotV, 5.0);
-                float a = roughness * roughness;
-                float a2 = max(a * a, 0.0001);
-                float denomD = NdotH * NdotH * (a2 - 1.0) + 1.0;
-                float D = a2 / max(3.14159265 * denomD * denomD, 0.0001);
-                float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
-                float gV = NdotV / (NdotV * (1.0 - k) + k);
-                float gL = NdotL / (NdotL * (1.0 - k) + k);
-                float G = gV * gL;
-                vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
-                vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
-                return (kD * albedo / 3.14159265 + spec) * radiance * NdotL;
-            }
+            ${evalPbrLightF0Snippet("            ")}
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));

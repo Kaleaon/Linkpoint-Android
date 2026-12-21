@@ -295,6 +295,10 @@ class McpLocalServer(
             return errorResponse(JsonNull, -32700, "Parse error: invalid JSON")
         }
 
+        if (McpRelayProtocol.isNonJsonRpcRelayControlFrame(root)) {
+            return null
+        }
+
         val id: JsonElement? = root["id"]
         val method = root["method"]?.jsonPrimitive?.contentOrNull
         if (method.isNullOrBlank()) {

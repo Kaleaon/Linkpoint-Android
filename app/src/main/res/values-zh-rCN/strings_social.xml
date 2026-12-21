@@ -7,6 +7,21 @@
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="other">%1$d 位发言人</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="other">%1$d 条未读（%2$s）</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">来自 %1$s 的提及：%2$s</string>
+    <string name="chat_ai_digest_bullet_question">来自 %1$s 的提问：%2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s：%2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">来自 %1$s 的传送/位置：%2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">来自 %1$s 的位置/传送（%2$s）：%3$s</string>
     <string name="chat_ai_digest_collapse_cd">收起摘要</string>
     <string name="chat_ai_digest_dismiss_cd">关闭摘要</string>
     <string name="chat_ai_digest_expand_cd">展开摘要</string>
@@ -23,6 +38,31 @@
         <item quantity="other">%1$d 个 SLURL</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">共享的 SLURL</string>
+    <string name="chat_ai_resident_fallback">居民</string>
+    <string name="chat_ai_smart_reply_anytime">随时欢迎！</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">马上就到</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">收到，谢谢！</string>
+    <string name="chat_ai_smart_reply_happy_to_help">乐意帮忙</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">嗨！很高兴见到你</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">嗨！最近怎么样？</string>
+    <string name="chat_ai_smart_reply_hi_there">你好呀！</string>
+    <string name="chat_ai_smart_reply_just_landed">刚落地</string>
+    <string name="chat_ai_smart_reply_let_me_check">我查看一下</string>
+    <string name="chat_ai_smart_reply_no_rush">不着急！</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">现在不太方便，抱歉</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">好的，慢慢来</string>
+    <string name="chat_ai_smart_reply_on_my_way">正在路上</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">正在路上！</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">稍等，正在查看</string>
+    <string name="chat_ai_smart_reply_ready">准备好了！</string>
+    <string name="chat_ai_smart_reply_see_you_soon">待会见！</string>
+    <string name="chat_ai_smart_reply_send_tp_please">请发一下传送</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">正在发送传送</string>
+    <string name="chat_ai_smart_reply_sounds_good">听起来不错</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">听起来不错！</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">好的，待会见</string>
+    <string name="chat_ai_smart_reply_yes_im_here">在的，我在这里！</string>
+    <string name="chat_ai_smart_reply_youre_welcome">不客气！</string>
     <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
@@ -182,6 +222,14 @@
     <string name="inventory_create_new_script">新建脚本</string>
     <string name="inventory_create_upload_local_asset">上传本地资产</string>
     <string name="inventory_create_wearable_notice">已创建“%1$s”。</string>
+    <string name="inventory_demo_filter_chip">试用版</string>
+    <string name="inventory_demo_filter_toggle">仅显示试用版</string>
+    <string name="inventory_demo_trash_action">移至回收站 (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="other">将 %1$d 个试用版项目移至回收站？当前装扮、资料库和受保护的系统文件夹将被跳过，不会永久删除任何内容。</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">移至回收站</string>
+    <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
@@ -825,6 +873,7 @@
     <string name="social_people_detail_section_moderation">管理</string>
     <string name="social_people_detail_section_social">社交</string>
     <string name="social_people_detail_section_utilities">实用工具</string>
+    <string name="social_people_follow">跟随</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
@@ -876,6 +925,7 @@
     <string name="social_people_save_contact">保存联系人</string>
     <string name="social_people_saved_contact">已保存</string>
     <string name="social_people_see_online">见在线</string>
+    <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
@@ -954,6 +1004,7 @@
     <string name="social_profile_card_groups">群组</string>
     <string name="social_profile_card_rezzed">注册日期</string>
     <string name="social_profile_card_second_life">第二人生</string>
+    <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
     <string name="social_profile_classified_err_invalid_fee">请输入 L$ 0 或更高的整数刊登费。</string>
@@ -1089,6 +1140,7 @@
     <string name="social_profile_request_tp_failed">无法发送传送请求。</string>
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
+    <string name="social_profile_resident_uuid_clip_label">居民 UUID</string>
     <string name="social_profile_save_pick">保存精选地点</string>
     <string name="social_profile_share_profile">分享资料</string>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
@@ -1241,6 +1293,8 @@
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
+    <string name="social_teleport_default_offer_message">来加入我</string>
+    <string name="social_teleport_default_request_message">你能给我发一个传送吗？</string>
     <string name="social_teleport_dialog_friend_policy_title">来自好友的传入传送</string>
     <string name="social_teleport_dialog_offer_helper">留空将发送 \'Join me\'（最多 254 字节）</string>
     <string name="social_teleport_dialog_recipient">发送给：%1$s</string>

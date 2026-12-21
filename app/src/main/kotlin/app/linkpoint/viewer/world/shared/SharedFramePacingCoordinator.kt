@@ -356,13 +356,32 @@ class SharedFramePacingCoordinator(
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
+        val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
+        val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
+        val healthyAdpfGpuNanos = if (safeGpuWaitNanos <= 0L) {
+            0L
+        } else if (swapInterval <= 1) {
+            safeGpuWaitNanos
+        } else {
+            (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+        }
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)
         } else {
-            safeWorkNanos
+            safeWorkNanos + healthyAdpfGpuNanos
         }
-        val adpfGpuDurationNanos = countedGpuWaitNanos
+        val adpfGpuDurationNanos = if (backpressureActive) {
+            val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
+            val measuredBackpressureGpuNanos = if (swapInterval <= 1) {
+                safeGpuWaitNanos
+            } else {
+                (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+            }
+            maxOf(measuredBackpressureGpuNanos, backpressureGpuFloorNanos)
+        } else {
+            healthyAdpfGpuNanos
+        }
 
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
@@ -415,7 +434,7 @@ class SharedFramePacingCoordinator(
             deadlineThresholdNanos,
             (targetIntervalNanos * 5L) / 4L,
         )
-        val adpfGpuDurationNanos = 0L
+        val adpfGpuDurationNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
@@ -508,5 +527,70 @@ class SharedFramePacingCoordinator(
             powerState.inPictureInPicture ||
             pictureInPictureMode ||
             powerState.thermalPressure != ThermalPressure.NONE
+    }
+}
+
+/**
+ * Shared simulation clock and automatic-unfreeze policy used by both Filament
+ * (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`) backends to implement
+ * Firestorm / Official Second Life Viewer Freeze Frame parity.
+ *
+ * When [frozen] is `true`, [elapsedSeconds] and [envTimeSeconds] remain constant
+ * and [advance] returns `0f` so local avatars, Animesh, flexi prims, texture
+ * animations, water surfaces, weather, and particles stay paused while camera
+ * controls, EEP sky/sun adjustments, shadows, and post-processing remain live.
+ */
+internal class FreezeFrameClock {
+    var elapsedSeconds: Float = 0f
+        private set
+
+    var envTimeSeconds: Float = 0f
+        private set
+
+    private var wasFrozen: Boolean = false
+
+    /**
+     * Advance simulation clocks by [dtSeconds] when [frozen] is `false`.
+     * Returns the effective simulation delta (`0f` while frozen).
+     */
+    fun advance(dtSeconds: Float, frozen: Boolean): Float {
+        if (frozen) {
+            wasFrozen = true
+            return 0f
+        }
+        val clampedDt = if (dtSeconds.isFinite() && dtSeconds > 0f) dtSeconds else 0f
+        elapsedSeconds += clampedDt
+        envTimeSeconds += clampedDt
+        return clampedDt
+    }
+
+    /**
+     * Returns `true` exactly once when transitioning from frozen (`true`) back to
+     * running (`false`), signalling the renderer to force a clean scene resync for
+     * network updates accumulated while frozen.
+     */
+    fun consumeResumeEdge(frozen: Boolean): Boolean {
+        if (frozen) {
+            wasFrozen = true
+            return false
+        }
+        if (wasFrozen) {
+            wasFrozen = false
+            return true
+        }
+        return false
+    }
+
+    companion object {
+        /**
+         * Returns `true` when an active Freeze Frame session must be automatically
+         * cleared so the user is never stranded in a paused scene.
+         */
+        fun shouldAutoUnfreeze(
+            regionChanged: Boolean = false,
+            videoRecordingStarting: Boolean = false,
+            teleportActive: Boolean = false,
+            sessionDisconnected: Boolean = false,
+        ): Boolean = regionChanged || videoRecordingStarting || teleportActive || sessionDisconnected
     }
 }

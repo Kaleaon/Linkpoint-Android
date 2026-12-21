@@ -105,7 +105,7 @@ data class AutomationBannerState(
     val isRunning: Boolean,
 )
 
-/** Snapshot of restorable local viewer settings captured right before an automatic rule executes. */
+/** Snapshot of restorable local viewer settings captured right before a routine executes. */
 internal data class AutomationUndoSnapshot(
     val graphics: GraphicsQualitySnapshot,
     val miniMapVisible: Boolean,
@@ -118,6 +118,7 @@ internal data class AutomationUndoSnapshot(
     val skyActiveAssetId: UUID?,
     val weather: WeatherSettings,
     val cinematicLook: CinematicLookSettings,
+    val privacyShieldManualEnabled: Boolean,
 )
 
 /**
@@ -137,6 +138,9 @@ internal class ViewerHostMcpController(
 ) {
     @Volatile
     private var lastUndoSnapshot: AutomationUndoSnapshot? = null
+
+    @Volatile
+    private var lastManualUndoSnapshot: AutomationUndoSnapshot? = null
 
     private val startJobLock = Any()
 
@@ -443,7 +447,16 @@ internal class ViewerHostMcpController(
     )
 
     fun startQuickRoutine(routine: QuickRoutine) {
-        val started = host.quickRoutineRunner.start(routine, host.scope)
+        val started = host.quickRoutineRunner.start(
+            routine = routine,
+            scope = host.scope,
+            onBeforeStart = {
+                if (!host.mcpPolicy.killSwitchEngaged.value) {
+                    lastManualUndoSnapshot = captureUndoSnapshot()
+                    host.canUndoQuickRoutineStateFlow.value = true
+                }
+            },
+        )
         if (!started) {
             host.bugReporter.recordBreadcrumb(
                 "mcp",
@@ -525,6 +538,10 @@ internal class ViewerHostMcpController(
 
     fun dismissQuickRoutineStatus() {
         host.quickRoutineRunner.dismissStatus()
+        if (host.quickRoutineStatus.value is app.linkpoint.core.mcp.QuickRoutineStatus.Idle) {
+            lastManualUndoSnapshot = null
+            host.canUndoQuickRoutineStateFlow.value = false
+        }
     }
 
     fun resetMcpKillSwitch() {
@@ -617,9 +634,9 @@ internal class ViewerHostMcpController(
         host.prefs.saveAutomationRules(updated)
     }
 
-    fun onBeforeAutomaticRuleExecute(rule: AutomationRule, routine: QuickRoutine, reason: String) {
+    private fun captureUndoSnapshot(): AutomationUndoSnapshot {
         val sky = host.phototoolsSkyState.value
-        lastUndoSnapshot = AutomationUndoSnapshot(
+        return AutomationUndoSnapshot(
             graphics = host.currentGraphicsSnapshot(),
             miniMapVisible = host.miniMapState.value.visible,
             presenceStatus = host.session.presenceConfig.value.status,
@@ -631,7 +648,35 @@ internal class ViewerHostMcpController(
             skyActiveAssetId = sky.activeAssetId,
             weather = host.weatherSettings.value,
             cinematicLook = host.cinematicLook.value,
+            privacyShieldManualEnabled = host.privacyShieldState.value.manualEnabled,
         )
+    }
+
+    private fun restoreUndoSnapshot(snapshot: AutomationUndoSnapshot) {
+        host.applyGraphicsSnapshot(snapshot.graphics)
+        host.setMiniMapVisible(snapshot.miniMapVisible)
+        host.setPresenceStatus(snapshot.presenceStatus)
+        host.selectAoSet(snapshot.aoActiveSetId)
+        host.setAoEnabled(snapshot.aoEnabled)
+        if (snapshot.skyPreset.equals("Region", ignoreCase = true) && snapshot.skyActiveAssetId == null) {
+            host.useSharedEnvironment()
+        } else {
+            host.setPhototoolsSkyPreset(
+                preset = snapshot.skyPreset,
+                azimuthDeg = snapshot.skyAzimuthDeg,
+                elevationDeg = snapshot.skyElevationDeg,
+                activeAssetId = snapshot.skyActiveAssetId,
+            )
+        }
+        host.updateWeatherSettings(snapshot.weather)
+        host.updateCinematicLook(snapshot.cinematicLook)
+        host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
+    }
+
+    fun onBeforeAutomaticRuleExecute(rule: AutomationRule, routine: QuickRoutine, reason: String) {
+        lastManualUndoSnapshot = null
+        host.canUndoQuickRoutineStateFlow.value = false
+        lastUndoSnapshot = captureUndoSnapshot()
         host.automationBannerStateFlow.value = AutomationBannerState(
             executionId = System.nanoTime(),
             ruleName = rule.name,
@@ -676,28 +721,34 @@ internal class ViewerHostMcpController(
         }
     }
 
+    fun undoLastQuickRoutine() {
+        val snapshot = lastManualUndoSnapshot ?: return
+        lastManualUndoSnapshot = null
+        host.canUndoQuickRoutineStateFlow.value = false
+        restoreUndoSnapshot(snapshot)
+        host.quickRoutineRunner.dismissStatus()
+        host.mcpPolicy.recordAuditEvent(
+            clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
+            action = "ROUTINE_UNDO",
+            summary = "Restored viewer settings snapshot from before Quick Routine",
+            decision = McpAuditDecision.ALLOWED,
+            note = "Transient actions such as avatar pose or movement stop are not rolled back.",
+        )
+        host.bugReporter.recordBreadcrumb(
+            "mcp",
+            "Undid last Quick Routine settings (transient actions such as avatar pose or movement stop are not rolled back)",
+        )
+    }
+
     fun undoLastAutomationExecution() {
         val snapshot = lastUndoSnapshot ?: return
         lastUndoSnapshot = null
-        host.applyGraphicsSnapshot(snapshot.graphics)
-        host.setMiniMapVisible(snapshot.miniMapVisible)
-        host.setPresenceStatus(snapshot.presenceStatus)
-        host.selectAoSet(snapshot.aoActiveSetId)
-        host.setAoEnabled(snapshot.aoEnabled)
-        if (snapshot.skyPreset.equals("Region", ignoreCase = true) && snapshot.skyActiveAssetId == null) {
-            host.useSharedEnvironment()
-        } else {
-            host.setPhototoolsSkyPreset(
-                preset = snapshot.skyPreset,
-                azimuthDeg = snapshot.skyAzimuthDeg,
-                elevationDeg = snapshot.skyElevationDeg,
-                activeAssetId = snapshot.skyActiveAssetId,
-            )
-        }
-        host.updateWeatherSettings(snapshot.weather)
-        host.updateCinematicLook(snapshot.cinematicLook)
+        restoreUndoSnapshot(snapshot)
         host.automationBannerStateFlow.value = null
-        host.bugReporter.recordBreadcrumb("mcp", "Undid last automatic routine execution")
+        host.bugReporter.recordBreadcrumb(
+            "mcp",
+            "Undid last automatic routine execution (transient actions such as avatar pose or movement stop are not rolled back)",
+        )
     }
 
     fun dismissAutomationBanner() {

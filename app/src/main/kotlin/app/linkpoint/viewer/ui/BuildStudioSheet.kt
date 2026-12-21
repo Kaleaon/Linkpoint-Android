@@ -2405,11 +2405,13 @@ private fun BuildStudioCreateTab(
                 val next = !multiSelectEnabled
                 onToggleMultiSelect(next)
                 onStatus(
-                    if (next) {
-                        "Multi-select on: tap prims in viewport (last tapped is root)"
-                    } else {
-                        "Multi-select off"
-                    },
+                    resources.getString(
+                        if (next) {
+                            R.string.world_build_studio_status_multi_select_on
+                        } else {
+                            R.string.world_build_studio_status_multi_select_off
+                        },
+                    ),
                     false,
                 )
             },
@@ -3038,15 +3040,15 @@ private fun BuildStudioObjectTab(
     ThemedSectionTitle(stringResource(R.string.inventory_properties_for_sale))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         listOf(
-            0 to "Not for sale",
-            1 to "Original",
-            2 to "Copy",
-            3 to "Contents",
-        ).forEach { (code, lbl) ->
+            0 to R.string.inventory_properties_sale_none,
+            1 to R.string.inventory_properties_sale_original,
+            2 to R.string.inventory_properties_sale_copy,
+            3 to R.string.inventory_properties_sale_contents,
+        ).forEach { (code, labelRes) ->
             ThemedChip(
                 selected = extendedFields.saleType == code,
                 onClick = { extendedFields.saleType = code },
-                label = { Text(lbl) },
+                label = { Text(stringResource(labelRes)) },
             )
         }
     }
@@ -5638,7 +5640,8 @@ private fun BuildStudioTextureTab(
                 ThemedButton(
                     onClick = {
                         texUuidStr = FaceAppearance.BLANK_ID.toString()
-                        pickedLegacyTexName = "Blank Texture"
+                        pickedLegacyTexName =
+                            resources.getString(R.string.world_build_studio_blank_texture_name)
                         legacyTexUuidError = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),

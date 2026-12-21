@@ -1125,6 +1125,66 @@ class FilamentSharedCoreTest {
     }
 
     @Test
+    fun sharedAvatarPoseCoordinatorRefreshesFaceBoundedBomSlotsWhenMeshDecodes() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+        val regularTex = UUID.randomUUID()
+        val avatar = SimObject(
+            localId = 110L,
+            fullId = avatarId,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+        )
+        // 1-face mesh attachment with a stale BoM default and a regular explicit texture on face 0.
+        val overriddenMesh = SimObject(
+            localId = 211L,
+            fullId = UUID.randomUUID(),
+            parentId = 110L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+            textures = TextureEntry(
+                FaceAppearance(AvatarTextureSlots.BOM_HEAD, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                mapOf(0 to FaceAppearance(regularTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
+            ),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(overriddenMesh)
+
+        var decodedFaceCount: Int? = null
+        val faceCountLookup: (SimObject) -> Int? = { obj ->
+            if (obj.localId == 211L) decodedFaceCount else null
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        // Before mesh finishes decoding, undecoded fallback assumes 8 faces -> stale BoM default hides head.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = setOf(211L),
+            readyAttachmentsVersion = 1L,
+            meshDecodeVersion = 1L,
+            faceCountLookup = faceCountLookup,
+        )
+        assertTrue(coordinator.isClassicSlotHidden(110L, AvatarTextureSlots.HEAD_BAKED))
+
+        // Once mesh decodes with 1 face and meshDecodeVersion advances, BoM recomputes and restores classic head.
+        decodedFaceCount = 1
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            readyAttachmentIds = setOf(211L),
+            readyAttachmentsVersion = 1L,
+            meshDecodeVersion = 2L,
+            faceCountLookup = faceCountLookup,
+        )
+        assertFalse(coordinator.isClassicSlotHidden(110L, AvatarTextureSlots.HEAD_BAKED))
+    }
+
+    @Test
     fun drawnFacesNeedTextureRefreshMatchesDesiredReplacementUuidsOnly() {
         val oldBase = UUID.randomUUID()
         val newBase = UUID.randomUUID()

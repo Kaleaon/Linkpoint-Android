@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
@@ -71,6 +72,7 @@ fun QuickPrefsDrawer(
     hasGyroSensor: Boolean = true,
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -78,6 +80,7 @@ fun QuickPrefsDrawer(
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -171,7 +174,23 @@ fun QuickPrefsDrawer(
                 onBottomPaddingChange = host::setHudBottomPadding,
                 onSelectPreset = host::applyHudPaddingPreset,
                 onReset = host::resetHudOverlayLayoutSettings,
+                onEdit2dLayout = {
+                    onClose()
+                    if (onEdit2dHudLayout != null) {
+                        onEdit2dHudLayout()
+                    } else {
+                        host.requestHud2dEditLayoutMode()
+                    }
+                },
                 tagPrefix = "quick_prefs_hud_layout",
+                visibility = hudClusterVisibility,
+                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                onMiniMapVisibleChange = host::setMiniMapVisible,
+                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                onShowAllClusters = host::showAllHudClusters,
             )
 
             ThemedHorizontalDivider()
@@ -414,14 +433,23 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_my_environments"),
                 )
-                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
+                for (
+                (preset, presetLabelRes) in listOf(
+                    "Region" to R.string.world_quick_prefs_sky_preset_region,
+                    "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+                    "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+                    "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
+                    "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+                    "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+                )
+                ) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
-                        label = { Text(preset) },
+                        label = { Text(stringResource(presetLabelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),

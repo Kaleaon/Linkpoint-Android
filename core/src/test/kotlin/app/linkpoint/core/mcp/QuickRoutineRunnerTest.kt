@@ -239,6 +239,39 @@ class QuickRoutineRunnerTest {
         assertTrue(gate.complete(Unit))
     }
 
+    @Test
+    fun `invokes onBeforeStart before first step and skips it when rejected by single-flight`() = runTest {
+        val policy = McpPolicyController()
+        val gate = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val events = CopyOnWriteArrayList<String>()
+        val bridge = RecordingBridge { toolName, _ ->
+            events += "tool:$toolName"
+            entered.complete(Unit)
+            gate.await()
+            McpExecutionResult(text = "ok")
+        }
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val startedFirst = runner.start(
+            routine = BuiltInRoutines.PRIVACY_SHIELD,
+            scope = this,
+            onBeforeStart = { events += "before:first" },
+        )
+        assertTrue(startedFirst)
+        entered.await()
+
+        val startedSecond = runner.start(
+            routine = BuiltInRoutines.BATTERY_SAVER,
+            scope = this,
+            onBeforeStart = { events += "before:second" },
+        )
+        assertFalse("Second routine must be rejected by single-flight", startedSecond)
+
+        assertTrue(gate.complete(Unit))
+        assertEquals(listOf("before:first", "tool:configure_viewer_settings"), events)
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     fun `start with userInitiated false queues approval for ASK tools instead of auto-approving`() = runTest {

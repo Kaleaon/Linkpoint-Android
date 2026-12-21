@@ -59,6 +59,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -146,6 +147,7 @@ import app.linkpoint.viewer.world.resolveEffectiveMrOrSpecTextureId
 import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
+import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -240,9 +242,11 @@ class GlesWorldRenderer(
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
     private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
-    private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
+    private val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
-        materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
+    }
+    private val peekTerrainMaterial: (UUID) -> GltfMaterial? = { matId ->
+        materialFetcher?.peek(matId)
     }
     private var hudPass: GlesHudPass? = null
     private var hudStreamPollAllowed: Boolean = false
@@ -1809,6 +1813,11 @@ class GlesWorldRenderer(
                     0f
                 }
             val snap = frameTelemetry.snapshot(frameTimeNanos)
+            val sim = session.simTelemetry.value
+            val circuit = session.currentCircuit
+            val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+            val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+            val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
@@ -1849,6 +1858,17 @@ class GlesWorldRenderer(
                     nativePssMb = snap.nativePssMb,
                     graphicsPssMb = snap.graphicsPssMb,
                     totalPssMb = snap.totalPssMb,
+                    gpuDurationMeanMs = snap.gpuDurationMeanMs,
+                    gpuDurationP50Ms = snap.gpuDurationP50Ms,
+                    gpuDurationP95Ms = snap.gpuDurationP95Ms,
+                    gpuDurationSource = snap.gpuDurationSource,
+                    simFps = sim.simFps,
+                    timeDilation = sim.timeDilation,
+                    pingRttMs = liveRtt,
+                    packetLossRatio = liveLoss,
+                    eventQueueLatencyMs = session.eventQueueLatencyMs,
+                    j2kMeanDecodeMs = j2k.meanDecodeMs,
+                    textureCacheHitRate = textureFetcher.cacheHitRate,
                 )
             frames = 0
             fpsClock = frameTimeNanos
@@ -2025,6 +2045,15 @@ class GlesWorldRenderer(
                     budgetTier = currentBudget.tier,
                     batterySaverEnabled = effectiveBatterySaver,
                 )
+            val terrainPbrEnabled = resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = effectiveBatterySaver,
+            )
+            val terrainTriplanar = glContext.isEs3 &&
+                !effectiveBatterySaver &&
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
+                currentGraphicsPreset().level >= GraphicsPreset.HIGH.level
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
@@ -2032,7 +2061,11 @@ class GlesWorldRenderer(
                 region.gridY,
                 nowNanos,
                 step = minTerrainStep,
-                resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
+                requestMaterial = if (pbrMaterialsEnabled) requestTerrainMaterial else null,
+                peekMaterial = if (pbrMaterialsEnabled) peekTerrainMaterial else null,
+                pbrEnabled = terrainPbrEnabled,
+                textureCapabilityUrl = session.capabilities.value["GetTexture"],
+                useTriplanar = terrainTriplanar,
                 maxChunksPerFrame = maxTerrainChunksPerFrame,
                 camX = camPos[0],
                 camY = camPos[1],
@@ -2068,6 +2101,7 @@ class GlesWorldRenderer(
                 ),
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
+                faceCountLookup = attachmentFaceCountLookup,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
@@ -2585,6 +2619,7 @@ class GlesWorldRenderer(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialFetcher?.completionVersion ?: 0L,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    faceCountLookup = attachmentFaceCountLookup,
                 ).isNotEmpty()
             ) {
                 retainedDrawCache.invalidate()
@@ -2645,6 +2680,11 @@ class GlesWorldRenderer(
         } else {
             AvatarComplexity.defaultTriangleEstimate(obj)
         }
+    }
+
+    private val attachmentFaceCountLookup: (SimObject) -> Int? = { obj ->
+        drawn[obj.localId]?.faces?.size?.takeIf { it > 0 }
+            ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
     private val attachmentNameLookup: (SimObject) -> String? = { obj ->
@@ -4233,8 +4273,19 @@ class GlesWorldRenderer(
 
             val renderW = if (usingOffscreen) sceneW else viewportWidth
             val renderH = if (usingOffscreen) sceneH else viewportHeight
-            val usePostComposite = usingOffscreen && wantOffscreenPost
-            val sceneColorSpace = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite)
+            val hdrColorTargetActive = usingOffscreen && post.isHdrColorTargetActive
+            val usePostComposite =
+                usingOffscreen &&
+                    GlesPostBloomPass.resolvePostCompositeActive(
+                        usingOffscreen = usingOffscreen,
+                        wantOffscreenPost = wantOffscreenPost,
+                        isHdrColorTargetActive = hdrColorTargetActive,
+                    )
+            val sceneColorSpace =
+                GlesPostBloomPass.resolveSceneColorSpace(
+                    usePostComposite = usePostComposite,
+                    isHdrColorTargetActive = hdrColorTargetActive,
+                )
             val activeClearRgb =
                 resolveGlesClearColor(
                     lookSnap.studioBackdrop,
@@ -6473,7 +6524,7 @@ class GlesWorldRenderer(
             },
             releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
             releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
-            releaseTerrainStagingBuffers = { envPasses?.releaseTerrainStagingBuffers() },
+            releaseTerrainStagingBuffers = { envPasses?.trimTerrainMemory(trimTier) },
             releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
             clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
             releasePostTargets = { postBloomPass?.releaseTargets() },
@@ -6692,6 +6743,7 @@ class GlesWorldRenderer(
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
+        envPasses?.resetTerrainForRegionChange()
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
