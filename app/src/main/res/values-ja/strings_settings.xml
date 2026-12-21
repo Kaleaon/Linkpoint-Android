@@ -217,7 +217,7 @@
     <string name="enum_mcp_permission_profile_full_app_test">フルアプリ＆テストモード</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">MCPによるUI操作、グラフィック・設定、アバター操作、アプリ内テスト全体の実行を許可します。ワールド構築は確認が必要です。</string>
     <string name="enum_mcp_permission_profile_full_control">フルコントロール</string>
-    <string name="enum_mcp_permission_profile_full_control_description">ワールド構築や完全な UI キャプチャ・操作を含むすべての MCP ツールを許可します。トークン認証、緊急キルスイッチ、監査は引き続き有効で、権限・プロファイル・セッションを手動変更すると終了します。</string>
+    <string name="enum_mcp_permission_profile_full_control_description">ワールド構築やUIの完全なキャプチャ・操作を含め、すべてのMCPツールを許可します。トークン認証、緊急キルスイッチ、監査は引き続き適用され、手動の権限・プロファイル・セッション変更で終了します。</string>
     <string name="enum_mcp_permission_profile_interactive_ask">ガイド（確認）</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">読み取りと診断のみ許可。変更・移動ツールはすべてタップ確認が必要です。</string>
     <string name="enum_mcp_permission_profile_safe_default">安全なデフォルト</string>

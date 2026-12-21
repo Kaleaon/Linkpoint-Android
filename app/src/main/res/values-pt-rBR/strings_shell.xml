@@ -1302,11 +1302,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
-    <plurals name="shell_notification_bell_unread_cd">
-        <item quantity="one">%1$d notificação não lida</item>
-        <item quantity="many">%1$d notificações não lidas</item>
-        <item quantity="other">%1$d notificações não lidas</item>
-    </plurals>
     <string name="shell_notification_center_accept">Aceitar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>

@@ -937,6 +937,8 @@
     <string name="inventory_share_empty_search">Gib mindestens 2 Zeichen für die Verzeichnissuche ein oder trage unten eine Bewohner-UUID ein.</string>
     <string name="inventory_share_empty_search_no_matches">Keine Bewohner für deine Suche gefunden.</string>
     <string name="inventory_share_failed">Item konnte nicht geteilt werden.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" ist keine Kopie. Wenn Sie es %2$s geben, wird es dauerhaft aus Ihrem Inventar entfernt.</string>
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_nocopy_title">No-Copy Items angeben?</string>
@@ -1526,6 +1528,7 @@
     <string name="settings_local_region_clipboard_login_url_label">Login-URL der lokalen Region</string>
     <string name="settings_local_region_entity_invite_code">Einladungscode</string>
     <string name="settings_local_region_entity_login_url">Login-URL</string>
+    <string name="shell_more_back_cd">Zurück</string>
     <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>

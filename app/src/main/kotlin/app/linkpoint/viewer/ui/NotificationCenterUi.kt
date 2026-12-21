@@ -170,7 +170,7 @@ fun NotificationBellButton(
         else -> unreadCount.toString()
     }
     val notificationsLabel = stringResource(R.string.shell_notification_center_notifications)
-    val unreadLabel = pluralStringResource(R.plurals.shell_notification_bell_unread_cd, unreadCount, unreadCount)
+    val unreadLabel = pluralStringResource(R.plurals.shell_badge_unread_cd, unreadCount, unreadCount)
     val securityWarningLabel = stringResource(R.string.shell_notification_bell_security_warning_cd)
     val doNotDisturbLabel = stringResource(R.string.shell_notification_bell_do_not_disturb_cd)
     val accessibilityDesc = buildString {

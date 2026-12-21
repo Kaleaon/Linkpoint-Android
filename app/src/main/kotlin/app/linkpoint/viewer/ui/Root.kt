@@ -179,6 +179,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1645,10 +1646,9 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Surface(
+        ThemedSurface(
             shape = LocalLinkpointLook.current.cardShape,
-            color = cs.surfaceContainerLowest,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLowest,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -1701,10 +1701,9 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            Surface(
+            ThemedSurface(
                 shape = LocalLinkpointLook.current.cardShape,
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -2252,7 +2251,7 @@ internal fun shouldCollapseHeaderActions(
     screenWidthDp: Int,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Boolean = screenWidthDp < 420 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
+): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">请输入至少 2 个字符以搜索目录，或在下方输入居民 UUID。</string>
     <string name="inventory_share_empty_search_no_matches">没有匹配您搜索的居民。</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_friend_status_offline">离线</string>
+    <string name="inventory_share_friend_status_online">在线</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>
@@ -1470,6 +1472,7 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shell_more_back_cd">返回</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>

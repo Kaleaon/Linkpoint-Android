@@ -451,8 +451,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
             worldScreen.contains("val engineSelection = remember(renderEngineBackend)"),
         )
         assertTrue(
-            "WorldScreen must initialize engines asynchronously in LaunchedEffect(renderEngineBackend, filamentGraphicsApi)",
-            worldScreen.contains("LaunchedEffect(renderEngineBackend, filamentGraphicsApi)"),
+            "WorldScreen must initialize engines asynchronously in " +
+                "LaunchedEffect(renderEngineBackend, filamentGraphicsApi, renderEngineRetryNonce)",
+            worldScreen.contains(
+                "LaunchedEffect(renderEngineBackend, filamentGraphicsApi, renderEngineRetryNonce)",
+            ),
         )
         assertTrue(
             "WorldScreen must preload tier-filtered core material payloads off main thread with targetApi",

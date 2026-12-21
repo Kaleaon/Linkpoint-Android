@@ -145,22 +145,24 @@ internal fun ResidentPickerDialog(
     val query = searchQuery.trim()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
+    val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, activeLocaleTags, defaultLocale) {
+        remember(friends, knownNames, query, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
             friends
                 .map { f ->
                     val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
                     val status =
                         when (f.online) {
-                            true -> "Online"
-                            false -> "Offline"
+                            true -> friendOnlineLabel
+                            false -> friendOfflineLabel
                             null -> "—"
                         }
                     ShareRecipientOption(id = f.id, displayName = name, subtitle = status)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
-                    compareByDescending<ShareRecipientOption> { it.subtitle == "Online" }
+                    compareByDescending<ShareRecipientOption> { it.subtitle == friendOnlineLabel }
                         .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
                         .thenBy { it.id },
                 )

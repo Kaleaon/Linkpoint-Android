@@ -1213,13 +1213,12 @@ private fun PhototoolsLookTabContent(
     val ssrEnabled by host.ssrEnabled.collectAsState()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1229,12 +1228,17 @@ private fun PhototoolsLookTabContent(
             )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
-        ThemedHudChip(
-            label = stringResource(R.string.world_phototools_reset_look),
-            icon = Icons.Filled.RestartAlt,
-            onClick = { host.resetCinematicLook() },
-            modifier = Modifier.testTag("phototools_reset_cinematic"),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_phototools_reset_look),
+                icon = Icons.Filled.RestartAlt,
+                onClick = { host.resetCinematicLook() },
+                modifier = Modifier.testTag("phototools_reset_cinematic"),
+            )
+        }
     }
     if (!offscreenPostEnabled) {
         val disabledReason =

@@ -232,7 +232,7 @@
     <string name="enum_mcp_permission_profile_full_app_test">Полный режим приложения и тестов</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Разрешает MCP управлять навигацией, графикой/настройками, аватаром и тестами; строительство по-прежнему требует подтверждения.</string>
     <string name="enum_mcp_permission_profile_full_control">Полный контроль</string>
-    <string name="enum_mcp_permission_profile_full_control_description">Разрешены все инструменты MCP, включая строительство в мире, а также полный захват и взаимодействие с интерфейсом. Аутентификация по токену, аварийный выключатель и аудит продолжают действовать; режим завершается при любом ручном изменении разрешений, профиля или сессии.</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Разрешены все инструменты MCP, включая строительство и полный захват/взаимодействие с интерфейсом. Аутентификация по токену, аварийный выключатель и аудит по-прежнему действуют; завершается при любом ручном изменении разрешения, профиля или сеанса.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">С подтверждением</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Разрешены чтение и диагностика; все изменяющие и навигационные инструменты требуют подтверждения нажатием.</string>
     <string name="enum_mcp_permission_profile_safe_default">Безопасный по умолчанию</string>

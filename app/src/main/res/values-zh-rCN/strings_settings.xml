@@ -217,7 +217,7 @@
     <string name="enum_mcp_permission_profile_full_app_test">完整应用与测试模式</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">允许 MCP 控制界面导航、图形/设置、化身控制及完整应用内测试套件；世界建造仍需确认。</string>
     <string name="enum_mcp_permission_profile_full_control">完全控制</string>
-    <string name="enum_mcp_permission_profile_full_control_description">允许使用所有 MCP 工具，包括世界建造以及完整的界面捕获与交互。令牌认证、紧急终止开关和审计仍然生效；任何手动更改权限、配置文件或会话的操作都会结束此模式。</string>
+    <string name="enum_mcp_permission_profile_full_control_description">允许所有 MCP 工具，包括世界建造以及完整的界面捕获与交互。令牌认证、紧急停止开关和审计仍然适用；任何手动权限、配置文件或会话更改都会使其结束。</string>
     <string name="enum_mcp_permission_profile_interactive_ask">引导（询问）</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">允许只读与诊断；所有修改和导航工具均需实时点击确认。</string>
     <string name="enum_mcp_permission_profile_safe_default">安全默认</string>

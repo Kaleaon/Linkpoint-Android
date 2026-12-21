@@ -221,8 +221,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Zeitüberschreitung</string>
     <string name="enum_mcp_permission_profile_full_app_test">Vollständiger App- &amp; Testmodus</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Ermöglicht MCP die Steuerung von UI-Navigation, Grafik/Einstellungen, Avatar-Steuerung und vollständigen In-App-Tests; Weltbau fragt weiterhin nach.</string>
-    <string name="enum_mcp_permission_profile_full_control">Vollzugriff</string>
-    <string name="enum_mcp_permission_profile_full_control_description">Alle MCP-Werkzeuge sind erlaubt, einschließlich Weltbau sowie vollständiger UI-Erfassung und -Interaktion. Token-Authentifizierung, Notfall-Notausschalter und Audit bleiben aktiv; endet bei jeder manuellen Berechtigungs-, Profil- oder Sitzungsänderung.</string>
+    <string name="enum_mcp_permission_profile_full_control">Vollständige Kontrolle</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Alle MCP-Werkzeuge erlaubt, einschließlich Weltbau und vollständiger UI-Erfassung/-Interaktion. Token-Authentifizierung, Not-Aus-Schalter und Audit gelten weiterhin; endet bei jeder manuellen Berechtigungs-, Profil- oder Sitzungsänderung.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Geführt (Fragen)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Nur-Lesen &amp; Diagnose erlaubt; alle ändernden und Navigationswerkzeuge erfordern Live-Bestätigung per Tippen.</string>
     <string name="enum_mcp_permission_profile_safe_default">Sicherer Standard</string>

@@ -1166,12 +1166,20 @@ class ControlAudioCuesComposeTest {
         assertEquals(1, balanceClicks)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
+        // Declutter slice 5 (#2444): at 600dp the header collapses to
+        // mute + balance + overflow; appearance/account live in the menu.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()

@@ -1077,6 +1077,8 @@
     <string name="inventory_share_empty_search">اكتب حرفين على الأقل للبحث في الدليل أو أدخل UUID للمقيم أدناه.</string>
     <string name="inventory_share_empty_search_no_matches">لا يوجد مقيمون يطابقون بحثك.</string>
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
+    <string name="inventory_share_friend_status_offline">غير متصل</string>
+    <string name="inventory_share_friend_status_online">متصل</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
@@ -1750,6 +1752,7 @@
     <string name="settings_local_region_clipboard_login_url_label">رابط تسجيل دخول المنطقة المحلية</string>
     <string name="settings_local_region_entity_invite_code">رمز الدعوة</string>
     <string name="settings_local_region_entity_login_url">رابط تسجيل الدخول</string>
+    <string name="shell_more_back_cd">رجوع</string>
     <string name="shortcut_run_routine_long">تشغيل الروتين: %1$s</string>
     <string name="shortcut_switch_account_long">التبديل إلى %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">الانتقال إلى المنزل</string>

@@ -227,7 +227,7 @@
     <string name="enum_mcp_permission_profile_full_app_test">Mode app complète et tests</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Autorise MCP à piloter la navigation, les graphismes/paramètres, l\'avatar et les suites de tests complètes ; la construction demande toujours confirmation.</string>
     <string name="enum_mcp_permission_profile_full_control">Contrôle total</string>
-    <string name="enum_mcp_permission_profile_full_control_description">Tous les outils MCP sont autorisés, y compris la construction du monde ainsi que la capture et l\'interaction complètes avec l\'interface. L\'authentification par jeton, l\'arrêt d\'urgence et l\'audit restent actifs ; prend fin dès toute modification manuelle des autorisations, du profil ou de la session.</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Tous les outils MCP autorisés, y compris la construction et la capture/interaction complète de l\'interface. L\'authentification par jeton, l\'arrêt d\'urgence et l\'audit s\'appliquent toujours ; se termine à tout changement manuel d\'autorisation, de profil ou de session.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guidé (Demander)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Lecture seule et diagnostics autorisés ; tous les outils de modification et de navigation exigent une confirmation tactile.</string>
     <string name="enum_mcp_permission_profile_safe_default">Défaut sécurisé</string>

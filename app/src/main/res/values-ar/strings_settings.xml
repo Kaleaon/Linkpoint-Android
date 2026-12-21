@@ -242,7 +242,7 @@
     <string name="enum_mcp_permission_profile_full_app_test">وضع التطبيق الكامل والاختبار</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">يسمح لـ MCP بالتحكم في التنقل والرسوميات والإعدادات والأفاتار واختبارات التطبيق؛ بينما يطلب البناء في العالم تأكيدًا.</string>
     <string name="enum_mcp_permission_profile_full_control">التحكم الكامل</string>
-    <string name="enum_mcp_permission_profile_full_control_description">يُسمح بجميع أدوات MCP، بما في ذلك بناء العالم والتقاط الواجهة والتفاعل الكامل معها. تظل مصادقة الرمز ومفتاح الإيقاف الطارئ وسجل التدقيق سارية؛ وينتهي عند أي تغيير يدوي في الأذونات أو الملف الشخصي أو الجلسة.</string>
+    <string name="enum_mcp_permission_profile_full_control_description">جميع أدوات MCP مسموحة، بما في ذلك البناء في العالم والتقاط الواجهة والتفاعل الكامل معها. تظل مصادقة الرمز ومفتاح الإيقاف الطارئ والتدقيق سارية؛ وينتهي عند أي تغيير يدوي في الإذن أو الملف أو الجلسة.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">موجّه (سؤال)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">القراءة والتشخيص مسموحان؛ وتتطلب أدوات التعديل والتنقل تأكيدًا فوريًا بالنقر.</string>
     <string name="enum_mcp_permission_profile_safe_default">افتراضي آمن</string>

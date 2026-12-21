@@ -359,7 +359,7 @@ class OutfitsAppearanceErrorHandlingTest {
 
         assertTrue(
             "BodyShapeSlidersTab must observe appearanceSyncState",
-            screenSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            screenSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "BodyShapeSlidersTab must route shape sync through executeShapeSyncAction",
@@ -371,7 +371,7 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         assertTrue(
             "BomWearablesStatusCard must observe appearanceSyncState",
-            dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            dialogSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "AppearanceSyncStatusBanner must provide a Retry button on bake failure",

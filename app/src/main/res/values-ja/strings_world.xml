@@ -1764,6 +1764,7 @@
     <string name="world_gestures_loading_asset">アセットを読み込み中…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
     <string name="world_gestures_no_search_matches">「%1$s」に一致するジェスチャーはありません。</string>
+    <string name="world_gestures_open_manager">ジェスチャーマネージャーを開く</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gestures_play_cd">%1$s を再生</string>
     <string name="world_gestures_search_placeholder">ジェスチャーやトリガーを検索</string>
@@ -2000,6 +2001,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl をコピーしました: %1$s</string>
+    <string name="world_map_destination_invalid">有効なリージョン名、Region/x/y/z、またはSLurlを入力してください</string>
     <string name="world_map_destination_label">目的地: %1$s</string>
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
@@ -2869,7 +2871,6 @@
     <string name="world_tools_more_area_search">エリア検索</string>
     <string name="world_tools_more_asset_blacklist">資産ブラックリスト</string>
     <string name="world_tools_more_diagnostics">診断</string>
-    <string name="world_tools_more_gestures">ゲスチャーズ</string>
     <string name="world_tools_more_mcp_agent">MCP 代理店</string>
     <string name="world_tools_panic_stop">パニックストップ</string>
     <string name="world_tools_photo">プロフィール</string>

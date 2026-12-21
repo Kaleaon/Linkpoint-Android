@@ -465,6 +465,8 @@ string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:inventory_properties_sale_original
+string:inventory_share_friend_status_offline
+string:inventory_share_friend_status_online
 string:login_disconnect_chat_tab_im
 string:media_action_pause
 string:more_outfits_short
@@ -580,6 +582,8 @@ string:enum_thumbstick_placement_auto_hide_short_label
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown
+string:inventory_share_friend_status_offline
+string:inventory_share_friend_status_online
 string:login_disconnect_chat_tab_im
 string:notecard_asset_type_script
 string:offline_grid_password
@@ -670,6 +674,7 @@ string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
 string:social_recent_filter_im
 string:social_recent_source_im
+string:world_chat_channel_label
 [values-ko]
 
 string:diagnostics_sim_fps_label
