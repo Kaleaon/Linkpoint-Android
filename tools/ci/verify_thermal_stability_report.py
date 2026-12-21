@@ -4,10 +4,14 @@ snapshots emitted by ThermalStabilityInstrumentationTest.
 
 Uses only the Python standard library. Verifies:
 - Schema completeness of thermal-stability-report-*.json files (phases, governorRamp,
-  oscillation bounds, passed flag)
+  live_renderer provenance, oscillation bounds, passed flag)
 - Schema completeness of thermalGovernor blocks inside thermal-stability-diagnostics-*.json
   SceneDiagnostics snapshots
-- Oscillation limit enforcement (oscillationCount <= maxAllowedOscillations)
+- Live tier step-down (elevated -> BALANCED/CONSERVE, throttling -> CONSERVE) and live
+  recovery (recovery -> BALANCED/FULL)
+- Per-phase frame-pacing budgets (finalEmaFrameTimeMs / targetFrameTimeMs <= maxPacingRatio)
+- Optional versioned CI baseline gating (--baseline, --validate-baseline, --write-baseline)
+  with soft warning and hard failure thresholds and noise-floor tolerances
 - Publishes a Markdown summary table to $GITHUB_STEP_SUMMARY when configured.
 """
 
@@ -21,6 +25,7 @@ import os
 import sys
 from typing import Any
 
+SCHEMA_VERSION = 1
 REPORT_GLOB = "thermal-stability-report-*.json"
 DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
 EXPECTED_PHASES = ("nominal", "elevated", "throttling", "recovery")
@@ -28,6 +33,27 @@ VALID_BUDGET_TIERS = {"FULL", "BALANCED", "CONSERVE"}
 VALID_THERMAL_PRESSURES = {"NONE", "ELEVATED", "THROTTLING"}
 VALID_HEADROOM_TIERS = {"NORMAL", "PRE_THROTTLE", "THROTTLED"}
 VALID_GAME_MODES = {"UNSUPPORTED", "STANDARD", "PERFORMANCE", "BATTERY", "CUSTOM"}
+REQUIRED_LIVE_PROVENANCE = "live_renderer"
+
+DEFAULT_SOFT_THRESHOLD_PCT = 20.0
+DEFAULT_HARD_THRESHOLD_PCT = 50.0
+DEFAULT_MIN_DELTA_ABS: dict[str, float] = {
+    "finalEmaFrameTimeMs": 2.5,
+    "maxEmaFrameTimeMs": 4.0,
+    "pacingRatio": 0.15,
+}
+DEFAULT_PHASE_MAX_PACING_RATIO: dict[str, float] = {
+    "nominal": 1.50,
+    "elevated": 1.75,
+    "throttling": 1.50,
+    "recovery": 1.25,
+}
+
+STATUS_OK = "OK"
+STATUS_IMPROVED = "IMPROVED"
+STATUS_WARN = "WARN"
+STATUS_FAIL = "FAIL"
+STATUS_NEW = "NEW"
 
 REQUIRED_THERMAL_GOVERNOR_KEYS = (
     "budgetTier",
@@ -40,6 +66,14 @@ REQUIRED_THERMAL_GOVERNOR_KEYS = (
     "androidGameMode",
     "preferPowerEfficiency",
     "gpuOverloaded",
+)
+
+REQUIRED_LIVE_RAMP_TRUE_FLAGS = (
+    "sawFullToBalanced",
+    "sawBalancedToConserve",
+    "sawConserveToBalanced",
+    "sawPreferPowerEfficiencyTrue",
+    "sawPreferPowerEfficiencyFalseAfterRecovery",
 )
 
 
@@ -60,6 +94,99 @@ def _is_finite_number(value: Any) -> bool:
     )
 
 
+def _require_finite_number(mapping: dict[str, Any], key: str, context: str) -> float:
+    raw = mapping.get(key)
+    if not _is_finite_number(raw):
+        raise ValueError(f"{context}: field {key!r} must be a finite number (got {raw!r})")
+    return float(raw)
+
+
+def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+    """Strictly validate a thermal stability baseline JSON document and return it."""
+    if not isinstance(data, dict):
+        raise ValueError(f"Baseline file {source!r} must be a JSON object")
+
+    schema_version = data.get("schemaVersion")
+    if not isinstance(schema_version, int) or isinstance(schema_version, bool) or schema_version != SCHEMA_VERSION:
+        raise ValueError(
+            f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
+            f"(expected {SCHEMA_VERSION})"
+        )
+
+    defaults = data.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'defaults' JSON object")
+
+    soft = _require_finite_number(defaults, "softThresholdPct", f"Baseline {source!r} defaults")
+    hard = _require_finite_number(defaults, "hardThresholdPct", f"Baseline {source!r} defaults")
+    if soft < 0.0:
+        raise ValueError(f"Baseline {source!r} defaults.softThresholdPct must be non-negative (got {soft!r})")
+    if hard < 0.0:
+        raise ValueError(f"Baseline {source!r} defaults.hardThresholdPct must be non-negative (got {hard!r})")
+    if soft > hard:
+        raise ValueError(
+            f"Baseline {source!r} defaults.softThresholdPct ({soft}) must be <= hardThresholdPct ({hard})"
+        )
+
+    min_delta_abs = defaults.get("minDeltaAbs")
+    if not isinstance(min_delta_abs, dict):
+        raise ValueError(f"Baseline {source!r} defaults.minDeltaAbs must be a JSON object")
+    for metric_key, raw_val in min_delta_abs.items():
+        if not _is_finite_number(raw_val) or float(raw_val) < 0.0:
+            raise ValueError(
+                f"Baseline {source!r} defaults.minDeltaAbs[{metric_key!r}] must be a non-negative finite number"
+            )
+
+    backends = data.get("backends")
+    if not isinstance(backends, dict) or not backends:
+        raise ValueError(f"Baseline file {source!r} must contain a non-empty 'backends' mapping")
+
+    for backend_name, backend_cfg in backends.items():
+        if not isinstance(backend_name, str) or not backend_name.strip():
+            raise ValueError(f"Baseline file {source!r} has invalid backend key {backend_name!r}")
+        if not isinstance(backend_cfg, dict):
+            raise ValueError(f"Baseline file {source!r} backend {backend_name!r} must be a JSON object")
+        phases = backend_cfg.get("phases")
+        if not isinstance(phases, dict) or not phases:
+            raise ValueError(
+                f"Baseline file {source!r} backend {backend_name!r} must contain a non-empty 'phases' mapping"
+            )
+        for expected_phase in EXPECTED_PHASES:
+            if expected_phase not in phases:
+                raise ValueError(
+                    f"Baseline file {source!r} backend {backend_name!r} missing required phase {expected_phase!r}"
+                )
+        for phase_name, phase_cfg in phases.items():
+            if not isinstance(phase_cfg, dict):
+                raise ValueError(
+                    f"Baseline file {source!r} backend {backend_name!r} phase {phase_name!r} must be a JSON object"
+                )
+            ctx = f"Baseline {source!r} backend={backend_name} phase={phase_name}"
+            final_ema = _require_finite_number(phase_cfg, "finalEmaFrameTimeMs", ctx)
+            max_ema = _require_finite_number(phase_cfg, "maxEmaFrameTimeMs", ctx)
+            max_ratio = _require_finite_number(phase_cfg, "maxPacingRatio", ctx)
+            if final_ema <= 0.0:
+                raise ValueError(f"{ctx}: finalEmaFrameTimeMs must be > 0 (got {final_ema!r})")
+            if max_ema < final_ema:
+                raise ValueError(
+                    f"{ctx}: maxEmaFrameTimeMs ({max_ema}) must be >= finalEmaFrameTimeMs ({final_ema})"
+                )
+            if max_ratio <= 0.0:
+                raise ValueError(f"{ctx}: maxPacingRatio must be > 0 (got {max_ratio!r})")
+
+    return data
+
+
+def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+    if not baseline_path:
+        return None
+    if not os.path.isfile(baseline_path):
+        raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
+    with open(baseline_path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    return validate_baseline_document(data, source=baseline_path)
+
+
 def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
     errors: list[str] = []
     if not isinstance(block, dict):
@@ -73,9 +200,9 @@ def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
     if budget_tier not in VALID_BUDGET_TIERS:
         errors.append(f"{context}: invalid budgetTier {budget_tier!r}")
 
-    if not _is_finite_number(block.get("emaFrameTimeMs")):
-        errors.append(f"{context}: non-finite emaFrameTimeMs {block.get('emaFrameTimeMs')!r}")
-    if not _is_finite_number(block.get("targetFrameTimeMs")) or float(block.get("targetFrameTimeMs", 0)) <= 0:
+    if not _is_finite_number(block.get("emaFrameTimeMs")) or float(block.get("emaFrameTimeMs", -1)) < 0.0:
+        errors.append(f"{context}: invalid emaFrameTimeMs {block.get('emaFrameTimeMs')!r}")
+    if not _is_finite_number(block.get("targetFrameTimeMs")) or float(block.get("targetFrameTimeMs", 0)) <= 0.0:
         errors.append(f"{context}: invalid targetFrameTimeMs {block.get('targetFrameTimeMs')!r}")
 
     pressure = block.get("thermalPressure")
@@ -101,7 +228,37 @@ def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
     return errors
 
 
-def validate_report_payload(payload: Any, path: str) -> tuple[dict[str, Any] | None, list[str]]:
+def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
+    final_ema_raw = entry.get("finalEmaFrameTimeMs", entry.get("emaFrameTimeMs"))
+    max_ema_raw = entry.get("maxEmaFrameTimeMs", final_ema_raw)
+    target_ms_raw = entry.get("targetFrameTimeMs")
+    final_ema = float(final_ema_raw) if _is_finite_number(final_ema_raw) else None
+    max_ema = float(max_ema_raw) if _is_finite_number(max_ema_raw) else None
+    target_ms = float(target_ms_raw) if _is_finite_number(target_ms_raw) and float(target_ms_raw) > 0.0 else None
+    pacing_ratio = (final_ema / target_ms) if (final_ema is not None and target_ms is not None) else None
+    return {
+        "phase": str(entry.get("phase") or "").strip(),
+        "budgetTier": entry.get("budgetTier"),
+        "finalEmaFrameTimeMs": final_ema,
+        "maxEmaFrameTimeMs": max_ema,
+        "targetFrameTimeMs": target_ms,
+        "pacingRatio": pacing_ratio,
+        "maxAllowedPacingRatio": (
+            float(entry["maxAllowedPacingRatio"])
+            if _is_finite_number(entry.get("maxAllowedPacingRatio"))
+            else None
+        ),
+        "pacingBudgetPassed": entry.get("pacingBudgetPassed"),
+        "sampleCount": entry.get("sampleCount"),
+    }
+
+
+def validate_report_payload(
+    payload: Any,
+    path: str,
+    *,
+    baseline: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
     errors: list[str] = []
     if not isinstance(payload, dict):
         return None, [f"{path}: JSON root must be an object"]
@@ -111,7 +268,7 @@ def validate_report_payload(payload: Any, path: str) -> tuple[dict[str, Any] | N
         errors.append(f"{path}: missing required 'backend' field")
         backend = "unknown"
 
-    if payload.get("schemaVersion") != 1:
+    if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
 
     if not isinstance(payload.get("passed"), bool) or not payload["passed"]:
@@ -131,17 +288,88 @@ def validate_report_payload(payload: Any, path: str) -> tuple[dict[str, Any] | N
         errors.append(f"{path} ({backend}): missing or empty 'phases' list")
         phases = []
 
+    baseline_phases: dict[str, Any] = {}
+    if isinstance(baseline, dict):
+        base_backend = baseline.get("backends", {}).get(backend, {})
+        if isinstance(base_backend, dict) and isinstance(base_backend.get("phases"), dict):
+            baseline_phases = base_backend["phases"]
+
     seen_phases: set[str] = set()
+    phase_metrics: dict[str, dict[str, Any]] = {}
     for entry in phases:
         if not isinstance(entry, dict):
             errors.append(f"{path} ({backend}): phase entry must be an object")
             continue
         phase_name = str(entry.get("phase") or "").strip()
         seen_phases.add(phase_name)
-        errors.extend(validate_thermal_governor_block(entry, f"{path} ({backend}) phase={phase_name}"))
-        if phase_name == "throttling" and entry.get("budgetTier") != "CONSERVE":
+        phase_ctx = f"{path} ({backend}) phase={phase_name}"
+        errors.extend(validate_thermal_governor_block(entry, phase_ctx))
+
+        metrics = _extract_phase_metrics(entry)
+        phase_metrics[phase_name] = metrics
+
+        tier = entry.get("budgetTier")
+        if phase_name == "elevated" and tier not in {"BALANCED", "CONSERVE"}:
             errors.append(
-                f"{path} ({backend}): throttling phase expected budgetTier='CONSERVE', got {entry.get('budgetTier')!r}"
+                f"{path} ({backend}): elevated phase expected budgetTier in ('BALANCED', 'CONSERVE'), got {tier!r}"
+            )
+        if phase_name == "throttling" and tier != "CONSERVE":
+            errors.append(
+                f"{path} ({backend}): throttling phase expected budgetTier='CONSERVE', got {tier!r}"
+            )
+        if phase_name == "recovery" and tier not in {"BALANCED", "FULL"}:
+            errors.append(
+                f"{path} ({backend}): recovery phase expected live step-up budgetTier in ('BALANCED', 'FULL'), "
+                f"got {tier!r} (emaFrameTimeMs={metrics['finalEmaFrameTimeMs']})"
+            )
+
+        if "finalEmaFrameTimeMs" in entry and (
+            not _is_finite_number(entry.get("finalEmaFrameTimeMs")) or float(entry["finalEmaFrameTimeMs"]) < 0.0
+        ):
+            errors.append(f"{phase_ctx}: invalid finalEmaFrameTimeMs {entry.get('finalEmaFrameTimeMs')!r}")
+
+        if "maxEmaFrameTimeMs" in entry:
+            if not _is_finite_number(entry.get("maxEmaFrameTimeMs")) or float(entry["maxEmaFrameTimeMs"]) < 0.0:
+                errors.append(f"{phase_ctx}: invalid maxEmaFrameTimeMs {entry.get('maxEmaFrameTimeMs')!r}")
+            elif (
+                metrics["finalEmaFrameTimeMs"] is not None
+                and float(entry["maxEmaFrameTimeMs"]) + 1e-4 < metrics["finalEmaFrameTimeMs"]
+            ):
+                errors.append(
+                    f"{phase_ctx}: maxEmaFrameTimeMs ({entry['maxEmaFrameTimeMs']}) "
+                    f"is less than finalEmaFrameTimeMs ({metrics['finalEmaFrameTimeMs']})"
+                )
+
+        if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
+            errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
+
+        # Enforce pacing ratio budget from baseline (when present), report limit, or defaults.
+        effective_max_ratio = DEFAULT_PHASE_MAX_PACING_RATIO.get(phase_name)
+        if metrics["maxAllowedPacingRatio"] is not None and metrics["maxAllowedPacingRatio"] > 0.0:
+            effective_max_ratio = (
+                min(effective_max_ratio, metrics["maxAllowedPacingRatio"])
+                if effective_max_ratio is not None
+                else metrics["maxAllowedPacingRatio"]
+            )
+        base_phase_cfg = baseline_phases.get(phase_name)
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPacingRatio")):
+            base_ratio = float(base_phase_cfg["maxPacingRatio"])
+            effective_max_ratio = (
+                min(effective_max_ratio, base_ratio)
+                if effective_max_ratio is not None
+                else base_ratio
+            )
+
+        if (
+            effective_max_ratio is not None
+            and metrics["pacingRatio"] is not None
+            and metrics["pacingRatio"] > effective_max_ratio
+        ):
+            errors.append(
+                f"{path} ({backend}) phase={phase_name}: pacing ratio {metrics['pacingRatio']:.2f} "
+                f"(budgetTier={tier}, emaFrameTimeMs={metrics['finalEmaFrameTimeMs']:.2f}ms / "
+                f"targetFrameTimeMs={metrics['targetFrameTimeMs']:.2f}ms) exceeds maxPacingRatio "
+                f"{effective_max_ratio:.2f}"
             )
 
     for expected_phase in EXPECTED_PHASES:
@@ -152,22 +380,28 @@ def validate_report_payload(payload: Any, path: str) -> tuple[dict[str, Any] | N
     if not isinstance(ramp, dict):
         errors.append(f"{path} ({backend}): missing 'governorRamp' object")
     else:
-        for flag in (
-            "sawFullToBalanced",
-            "sawBalancedToConserve",
-            "sawConserveToBalanced",
-            "sawBalancedToFull",
-            "sawPreferPowerEfficiencyTrue",
-            "sawPreferPowerEfficiencyFalseAfterRecovery",
-        ):
+        provenance = ramp.get("provenance")
+        if provenance != REQUIRED_LIVE_PROVENANCE:
+            errors.append(
+                f"{path} ({backend}): governorRamp.provenance is {provenance!r}, "
+                f"expected {REQUIRED_LIVE_PROVENANCE!r}"
+            )
+        for flag in REQUIRED_LIVE_RAMP_TRUE_FLAGS:
             if ramp.get(flag) is not True:
                 errors.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
+        if not isinstance(ramp.get("sawBalancedToFull"), bool):
+            errors.append(
+                f"{path} ({backend}): governorRamp.sawBalancedToFull must be boolean, "
+                f"got {ramp.get('sawBalancedToFull')!r}"
+            )
 
     summary = {
         "backend": backend,
         "oscillationCount": osc,
         "maxAllowedOscillations": max_osc,
         "phaseCount": len(phases),
+        "phases": phase_metrics,
+        "provenance": ramp.get("provenance") if isinstance(ramp, dict) else None,
         "passed": bool(payload.get("passed")) and not errors,
     }
     return summary, errors
@@ -179,10 +413,208 @@ def validate_diagnostics_snapshot(payload: Any, path: str) -> list[str]:
     return validate_thermal_governor_block(payload.get("thermalGovernor"), f"{path}.thermalGovernor")
 
 
-def verify_directory(
+def compute_regression_pct(actual: float, baseline: float) -> float:
+    """Return regression percentage for lower-is-better latency metrics (positive = slower)."""
+    if baseline == 0.0:
+        if actual == 0.0:
+            return 0.0
+        return 100.0 if actual > 0.0 else -100.0
+    return ((actual - baseline) / abs(baseline)) * 100.0
+
+
+def compare_against_baseline(
+    summaries: list[dict[str, Any]],
+    baseline: dict[str, Any] | None,
+    *,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+) -> dict[str, Any]:
+    """Compare per-backend, per-phase frame-pacing metrics against a versioned baseline."""
+    defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
+    default_soft = (
+        float(soft_threshold_pct)
+        if soft_threshold_pct is not None
+        else float(defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT))
+    )
+    default_hard = (
+        float(hard_threshold_pct)
+        if hard_threshold_pct is not None
+        else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
+    )
+    min_delta_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    baseline_backends = baseline.get("backends", {}) if isinstance(baseline, dict) else {}
+
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    failures: list[str] = []
+
+    for summary in sorted(summaries, key=lambda item: item["backend"]):
+        backend = summary["backend"]
+        base_backend = baseline_backends.get(backend) if isinstance(baseline_backends, dict) else None
+        base_phases = base_backend.get("phases", {}) if isinstance(base_backend, dict) else {}
+
+        for phase_name in EXPECTED_PHASES:
+            phase_data = summary.get("phases", {}).get(phase_name)
+            if not isinstance(phase_data, dict):
+                continue
+            base_phase = base_phases.get(phase_name) if isinstance(base_phases, dict) else None
+            tier = phase_data.get("budgetTier")
+
+            for metric_key in ("finalEmaFrameTimeMs", "maxEmaFrameTimeMs"):
+                actual = phase_data.get(metric_key)
+                if actual is None:
+                    continue
+                actual_f = float(actual)
+                base_raw = base_phase.get(metric_key) if isinstance(base_phase, dict) else None
+                key = f"{backend}::{phase_name}::{metric_key}"
+
+                if not _is_finite_number(base_raw):
+                    rows.append({
+                        "key": key,
+                        "backend": backend,
+                        "phase": phase_name,
+                        "budgetTier": tier,
+                        "metric": metric_key,
+                        "baseline": None,
+                        "actual": actual_f,
+                        "deltaPct": None,
+                        "status": STATUS_NEW,
+                    })
+                    continue
+
+                base_f = float(base_raw)
+                min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
+                abs_diff = abs(actual_f - base_f)
+                delta_pct = compute_regression_pct(actual_f, base_f)
+
+                if abs_diff < min_abs:
+                    status = STATUS_OK
+                elif delta_pct >= default_hard:
+                    status = STATUS_FAIL
+                    failures.append(
+                        f"Hard thermal pacing regression in {backend} phase={phase_name} "
+                        f"(budgetTier={tier}, metric={metric_key}): actual={actual_f:.2f}ms "
+                        f"vs baseline={base_f:.2f}ms ({delta_pct:+.1f}%, hard threshold=+{default_hard:.1f}%)"
+                    )
+                elif delta_pct >= default_soft:
+                    status = STATUS_WARN
+                    warnings.append(
+                        f"Soft thermal pacing regression in {backend} phase={phase_name} "
+                        f"(budgetTier={tier}, metric={metric_key}): actual={actual_f:.2f}ms "
+                        f"vs baseline={base_f:.2f}ms ({delta_pct:+.1f}%, soft threshold=+{default_soft:.1f}%)"
+                    )
+                elif delta_pct <= -default_soft:
+                    status = STATUS_IMPROVED
+                else:
+                    status = STATUS_OK
+
+                rows.append({
+                    "key": key,
+                    "backend": backend,
+                    "phase": phase_name,
+                    "budgetTier": tier,
+                    "metric": metric_key,
+                    "baseline": base_f,
+                    "actual": actual_f,
+                    "deltaPct": delta_pct,
+                    "status": status,
+                })
+
+    return {
+        "rows": rows,
+        "warnings": warnings,
+        "failures": failures,
+        "defaults": {
+            "softThresholdPct": default_soft,
+            "hardThresholdPct": default_hard,
+        },
+    }
+
+
+def build_baseline_document(
+    summaries: list[dict[str, Any]],
+    existing_baseline: dict[str, Any] | None = None,
+    *,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+) -> dict[str, Any]:
+    existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_min_abs = (
+        existing_defaults.get("minDeltaAbs", {})
+        if isinstance(existing_defaults.get("minDeltaAbs"), dict)
+        else {}
+    )
+    existing_backends = existing_baseline.get("backends", {}) if isinstance(existing_baseline, dict) else {}
+
+    min_delta_abs = {
+        key: float(existing_min_abs.get(key, default_val))
+        for key, default_val in DEFAULT_MIN_DELTA_ABS.items()
+    }
+
+    backends: dict[str, dict[str, Any]] = {}
+    if isinstance(existing_backends, dict):
+        for backend_name, cfg in existing_backends.items():
+            if isinstance(cfg, dict) and isinstance(cfg.get("phases"), dict):
+                backends[str(backend_name)] = {
+                    "phases": {
+                        str(phase_name): dict(phase_cfg)
+                        for phase_name, phase_cfg in cfg["phases"].items()
+                        if isinstance(phase_cfg, dict)
+                    }
+                }
+
+    for summary in sorted(summaries, key=lambda item: item["backend"]):
+        backend = summary["backend"]
+        existing_phases = backends.get(backend, {}).get("phases", {})
+        phases_out: dict[str, dict[str, float]] = dict(existing_phases)
+        for phase_name in EXPECTED_PHASES:
+            phase_data = summary.get("phases", {}).get(phase_name)
+            if not isinstance(phase_data, dict):
+                continue
+            final_ema = phase_data.get("finalEmaFrameTimeMs")
+            max_ema = phase_data.get("maxEmaFrameTimeMs")
+            if final_ema is None or max_ema is None:
+                continue
+            prev_phase = existing_phases.get(phase_name, {})
+            max_ratio = (
+                phase_data.get("maxAllowedPacingRatio")
+                or prev_phase.get("maxPacingRatio")
+                or DEFAULT_PHASE_MAX_PACING_RATIO[phase_name]
+            )
+            phases_out[phase_name] = {
+                "finalEmaFrameTimeMs": round(max(float(final_ema), 0.1), 2),
+                "maxEmaFrameTimeMs": round(max(float(max_ema), float(final_ema), 0.1), 2),
+                "maxPacingRatio": round(float(max_ratio), 2),
+            }
+        backends[backend] = {"phases": phases_out}
+
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "defaults": {
+            "softThresholdPct": float(
+                soft_threshold_pct
+                if soft_threshold_pct is not None
+                else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
+            ),
+            "hardThresholdPct": float(
+                hard_threshold_pct
+                if hard_threshold_pct is not None
+                else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
+            ),
+            "minDeltaAbs": min_delta_abs,
+        },
+        "backends": {k: backends[k] for k in sorted(backends.keys())},
+    }
+
+
+def verify_directory_with_baseline(
     results_dir: str,
+    *,
     require_reports: bool = True,
-) -> tuple[list[dict[str, Any]], int, list[str]]:
+    baseline: dict[str, Any] | None = None,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     summaries: list[dict[str, Any]] = []
 
@@ -199,7 +631,7 @@ def verify_directory(
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{path}: failed to parse JSON: {exc}")
             continue
-        summary, report_errors = validate_report_payload(payload, path)
+        summary, report_errors = validate_report_payload(payload, path, baseline=baseline)
         if summary is not None:
             summaries.append(summary)
         errors.extend(report_errors)
@@ -213,7 +645,41 @@ def verify_directory(
             continue
         errors.extend(validate_diagnostics_snapshot(payload, path))
 
-    return summaries, len(diag_files), errors
+    comparison = compare_against_baseline(
+        summaries,
+        baseline,
+        soft_threshold_pct=soft_threshold_pct,
+        hard_threshold_pct=hard_threshold_pct,
+    )
+    warnings = list(comparison["warnings"])
+    if comparison["failures"]:
+        errors.extend(comparison["failures"])
+        failed_backends = {
+            row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
+        }
+        for summary in summaries:
+            if summary["backend"] in failed_backends:
+                summary["passed"] = False
+
+    return summaries, len(diag_files), errors, warnings, comparison
+
+
+def verify_directory(
+    results_dir: str,
+    require_reports: bool = True,
+    *,
+    baseline: dict[str, Any] | None = None,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+) -> tuple[list[dict[str, Any]], int, list[str]]:
+    summaries, diag_count, errors, _, _ = verify_directory_with_baseline(
+        results_dir=results_dir,
+        require_reports=require_reports,
+        baseline=baseline,
+        soft_threshold_pct=soft_threshold_pct,
+        hard_threshold_pct=hard_threshold_pct,
+    )
+    return summaries, diag_count, errors
 
 
 def render_markdown_summary(
@@ -221,26 +687,60 @@ def render_markdown_summary(
     summaries: list[dict[str, Any]],
     diagnostics_count: int,
     errors: list[str],
+    *,
+    warnings: list[str] | None = None,
+    comparison: dict[str, Any] | None = None,
+    baseline_path: str = "",
 ) -> str:
+    warnings = warnings or []
     lines = [
         f"## {title}",
         "",
         f"- Summary reports validated: **{len(summaries)}**",
         f"- SceneDiagnostics JSON snapshots validated: **{diagnostics_count}**",
-        "",
     ]
+    if baseline_path:
+        lines.append(f"- Baseline: `{baseline_path}`")
+    lines.append("")
+
     if summaries:
         lines.extend([
-            "| Backend | Phases | Oscillations | Limit | Status |",
-            "| --- | ---: | ---: | ---: | --- |",
+            "| Backend | Provenance | Phases | Oscillations | Limit | Status |",
+            "| --- | --- | ---: | ---: | ---: | --- |",
         ])
         for item in summaries:
             status = "PASS" if item["passed"] else "FAIL"
+            provenance = item.get("provenance") or "—"
             lines.append(
-                f"| `{item['backend']}` | {item['phaseCount']} | {item['oscillationCount']} "
+                f"| `{item['backend']}` | `{provenance}` | {item['phaseCount']} | {item['oscillationCount']} "
                 f"| {item['maxAllowedOscillations']} | {status} |"
             )
         lines.append("")
+
+    rows = comparison.get("rows", []) if isinstance(comparison, dict) else []
+    if rows:
+        lines.extend([
+            "### Phase Pacing & Baseline Comparison",
+            "",
+            "| Backend | Phase | Tier | Metric | Baseline | Actual | Delta | Status |",
+            "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
+        ])
+        for row in rows:
+            base_str = f"{row['baseline']:.2f} ms" if row["baseline"] is not None else "—"
+            actual_str = f"{row['actual']:.2f} ms"
+            delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+            lines.append(
+                f"| `{row['backend']}` | `{row['phase']}` | `{row['budgetTier']}` | `{row['metric']}` "
+                f"| {base_str} | {actual_str} | {delta_str} | **{row['status']}** |"
+            )
+        lines.append("")
+
+    if warnings:
+        lines.append("### Soft Regression Warnings")
+        for warn in warnings:
+            lines.append(f"- {warn}")
+        lines.append("")
+
     if errors:
         lines.append("### Validation Errors")
         for err in errors:
@@ -249,22 +749,115 @@ def render_markdown_summary(
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Validate thermal stability instrumentation JSON reports.")
     parser.add_argument("--title", default="Thermal Stability & Telemetry Report")
-    parser.add_argument("--results-dir", required=True)
+    parser.add_argument("--results-dir", default="")
     parser.add_argument("--allow-missing", action="store_true")
+    parser.add_argument(
+        "--baseline",
+        default="",
+        help="Optional path to versioned thermal stability baseline JSON file.",
+    )
+    parser.add_argument(
+        "--validate-baseline",
+        default="",
+        help="Validate a thermal stability baseline JSON file schema and exit.",
+    )
+    parser.add_argument(
+        "--write-baseline",
+        default="",
+        help="Write a refreshed baseline JSON document from the discovered reports to this path.",
+    )
+    parser.add_argument(
+        "--soft-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default soft warning regression threshold percentage.",
+    )
+    parser.add_argument(
+        "--hard-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default hard failing regression threshold percentage.",
+    )
+    parser.add_argument(
+        "--summary-file",
+        default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
+        help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    summaries, diag_count, errors = verify_directory(
+    if args.validate_baseline:
+        try:
+            doc = load_baseline(args.validate_baseline)
+            assert doc is not None
+            print(
+                f"OK: validated thermal stability baseline {args.validate_baseline} "
+                f"({len(doc['backends'])} backend(s))."
+            )
+            return 0
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+
+    if not args.results_dir:
+        parser.error("--results-dir is required unless --validate-baseline is specified.")
+
+    baseline_data: dict[str, Any] | None = None
+    baseline_errors: list[str] = []
+    if args.baseline:
+        try:
+            baseline_data = load_baseline(args.baseline)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            baseline_errors.append(f"{args.baseline}: {exc}")
+
+    summaries, diag_count, errors, warnings, comparison = verify_directory_with_baseline(
         results_dir=args.results_dir,
         require_reports=not args.allow_missing,
+        baseline=baseline_data,
+        soft_threshold_pct=args.soft_threshold_pct,
+        hard_threshold_pct=args.hard_threshold_pct,
     )
-    markdown = render_markdown_summary(args.title, summaries, diag_count, errors)
-    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary_path:
-        with open(summary_path, "a", encoding="utf-8") as fh:
+    errors = baseline_errors + errors
+
+    if args.write_baseline and summaries:
+        out_doc = build_baseline_document(
+            summaries,
+            existing_baseline=baseline_data,
+            soft_threshold_pct=args.soft_threshold_pct,
+            hard_threshold_pct=args.hard_threshold_pct,
+        )
+        out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
+        if out_parent:
+            os.makedirs(out_parent, exist_ok=True)
+        with open(args.write_baseline, "w", encoding="utf-8") as fh:
+            json.dump(out_doc, fh, indent=2, sort_keys=False)
+            fh.write("\n")
+
+    markdown = render_markdown_summary(
+        args.title,
+        summaries,
+        diag_count,
+        errors,
+        warnings=warnings,
+        comparison=comparison,
+        baseline_path=args.baseline,
+    )
+    if args.summary_file:
+        summary_parent = os.path.dirname(os.path.abspath(args.summary_file))
+        if summary_parent:
+            os.makedirs(summary_parent, exist_ok=True)
+        with open(args.summary_file, "a", encoding="utf-8") as fh:
             fh.write(markdown + "\n")
+
+    for warn in warnings:
+        print(f"::warning::{warn}", file=sys.stderr)
 
     if errors:
         for err in errors:

@@ -74,7 +74,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -779,7 +778,7 @@ fun TransactionsScreen(
                 ) {
                     Text(
                         text = formattedReceipt,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurface,
                     )
                 }
@@ -868,7 +867,7 @@ private fun TransactionsHeroCard(
                         text = balance?.let { LocaleFormatters.formatLinden(it) }
                             ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = cs.primary,
@@ -1128,7 +1127,7 @@ private fun TransactionsMetricTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = valueColor,
@@ -1250,7 +1249,7 @@ private fun TransactionsInsightsSection(
                                 Text(
                                     text = LocaleFormatters.formatSignedLinden(-todayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = cs.onSurface,
@@ -1274,7 +1273,7 @@ private fun TransactionsInsightsSection(
                                 Text(
                                     text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = cs.onSurface,
@@ -1306,7 +1305,7 @@ private fun TransactionsInsightsSection(
                                     Text(
                                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
                                         style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                         ),
                                         color = if (overBy > 0) cs.error else cs.onSurface,
@@ -1357,7 +1356,7 @@ private fun TransactionsInsightsSection(
                                         Text(
                                             text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
                                             style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = FontFamily.Monospace,
+                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             color = cs.onSurface,
@@ -1875,7 +1874,7 @@ fun OfflineGridScreen(
                                                     prim.sy.toString(),
                                                     prim.sz.toString(),
                                                 ),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                             )
                                         },
                                     )
@@ -2682,7 +2681,7 @@ fun GridConsoleScreen(
                                 text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                             )
                         }
