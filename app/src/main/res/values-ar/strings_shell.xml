@@ -1464,6 +1464,7 @@
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
+    <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
     <string name="shell_notification_center_accept">قبول</string>
@@ -1497,6 +1498,28 @@
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
+    <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
+    <string name="shell_notification_hub_empty_system">لا توجد تنبيهات نظام</string>
+    <string name="shell_notification_hub_switch_to_im">عرض إشعارات الرسائل</string>
+    <string name="shell_notification_hub_switch_to_system">عرض تنبيهات النظام</string>
+    <string name="shell_notification_hub_title">مركز الإشعارات</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="zero">%1$d إجمالي</item>
+        <item quantity="one">إشعار واحد (%1$d) إجمالاً</item>
+        <item quantity="two">إشعاران (%1$d) إجمالاً</item>
+        <item quantity="few">%1$d إشعارات إجمالاً</item>
+        <item quantity="many">%1$d إشعارًا إجمالاً</item>
+        <item quantity="other">%1$d إجمالي</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="zero">%1$d غير مقروء</item>
+        <item quantity="one">إشعار واحد (%1$d) غير مقروء</item>
+        <item quantity="two">إشعاران (%1$d) غير مقروءين</item>
+        <item quantity="few">%1$d غير مقروءة</item>
+        <item quantity="many">%1$d غير مقروء</item>
+        <item quantity="other">%1$d غير مقروء</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>

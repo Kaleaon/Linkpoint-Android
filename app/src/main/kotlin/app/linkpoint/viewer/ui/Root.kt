@@ -1142,19 +1142,15 @@ private fun Main(
                 inventoryShareTarget = inventoryShareTarget,
             )
         }
-        val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
-        if (showNotificationDrawer) {
-            NotificationCenterDrawer(
-                host = host,
-                onDismiss = host::closeNotificationDrawer,
-                onOpenNotificationSettings = {
-                    host.closeNotificationDrawer()
-                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
-                    host.openSettingsRequested.value = true
-                    destination = NavDestination.MORE
-                },
-            )
-        }
+        RootNotificationDrawerHost(
+            host = host,
+            onOpenSettings = {
+                host.closeNotificationDrawer()
+                host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                host.openSettingsRequested.value = true
+                destination = NavDestination.MORE
+            },
+        )
         val showPlacesDrawer by host.placesDrawerOpen.collectAsStateWithLifecycle()
         if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
@@ -1162,6 +1158,25 @@ private fun Main(
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
+    }
+}
+
+@Composable
+private fun RootNotificationDrawerHost(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+) {
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+            onOpenFullScreen = {
+                host.notificationDrawerOpen.value = false
+                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
+            },
+            onOpenNotificationSettings = onOpenSettings,
+        )
     }
 }
 

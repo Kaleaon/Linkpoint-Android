@@ -1234,6 +1234,7 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
     <string name="shell_notification_center_accept">接受</string>
@@ -1262,6 +1263,18 @@
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
+    <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>
+    <string name="shell_notification_hub_empty_system">没有系统警报</string>
+    <string name="shell_notification_hub_switch_to_im">查看社交与操作通知</string>
+    <string name="shell_notification_hub_switch_to_system">查看系统警报</string>
+    <string name="shell_notification_hub_title">通知中心</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="other">共 %1$d 条</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
