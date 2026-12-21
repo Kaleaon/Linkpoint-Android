@@ -3006,7 +3006,9 @@ class Prefs(
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
+        val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
+        val favoriteLandmarkOrderKey = favoriteLandmarkOrderStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
         val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
         val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
@@ -3026,8 +3028,14 @@ class Prefs(
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
             }
+            if (recentPeopleKey != null) {
+                remove(recentPeopleKey)
+            }
             if (outfitMetadataKey != null) {
                 remove(outfitMetadataKey)
+            }
+            if (favoriteLandmarkOrderKey != null) {
+                remove(favoriteLandmarkOrderKey)
             }
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
@@ -3173,6 +3181,14 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    private fun recentPeopleStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_RECENT_PEOPLE_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */

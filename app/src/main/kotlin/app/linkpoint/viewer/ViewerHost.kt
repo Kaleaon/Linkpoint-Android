@@ -11491,6 +11491,7 @@ class ViewerHost(
             val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
                 Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
             val affectedScopes = LinkedHashSet<String>()
+            val legacyChatKeysByScope = LinkedHashMap<String, String>()
             for (profile in existingSavedAccounts) {
                 val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
                 val removedProfile = if (removedCacheKeyInUse) {
@@ -11499,9 +11500,13 @@ class ViewerHost(
                     profileGrid == cleanKey || prefs.canonicalGridCacheKey(profileGrid, existingCustomGrids) == removedCacheKey
                 }
                 if (removedProfile) {
-                    val _ = affectedScopes.add(
-                        prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids),
-                    )
+                    val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
+                    val _ = affectedScopes.add(accountScope)
+                    val cleanGrid = profile.gridKey.trim()
+                    val cleanName = profile.residentName.trim()
+                    if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+                        legacyChatKeysByScope[accountScope] = "${cleanGrid}_$cleanName"
+                    }
                 }
             }
             val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
@@ -11552,48 +11557,53 @@ class ViewerHost(
                     failureFallback =
                     cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
                 ) {
-                    if (removedCacheKeyInUse) {
-                        if (exclusiveScopesToPurge.isNotEmpty()) {
-                            gridCacheMutex.withLock {
+                    if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
+                        gridCacheMutex.withLock {
+                            if (removedCacheKeyInUse) {
                                 for (accountScope in exclusiveScopesToPurge) {
                                     cancelPendingAppSearchSyncsForAccount(accountScope)
                                     val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    val _ = outfitLookbookStore.clearAccount(accountScope)
+                                    val _ = snapshotJournalStore.clearAccount(accountScope)
+                                    val _ = offlineOutboxStore.clearAccount(accountScope)
+                                    chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
+                                    lindenLedger.clearAccount(accountScope)
+                                    notecardDraftStore.clearAccount(accountScope)
                                 }
-                            }
-                        }
-                    } else {
-                        gridCacheMutex.withLock {
-                            cancelPendingAppSearchSyncsForGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    cancelPendingAppSearchSyncsForAccount(accountScope)
+                                refreshOutfitLookbookState()
+                            } else {
+                                cancelPendingAppSearchSyncsForGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        cancelPendingAppSearchSyncsForAccount(accountScope)
+                                    }
                                 }
-                            }
-                            val isActiveCache = wasActiveGrid ||
-                                removedCacheKey == caches.activeGridKey() ||
-                                removedCacheKey == activeGridCacheKey.value ||
-                                removedCacheKey == prefs.activeGridCacheKey
-                            if (isActiveCache) {
-                                switchActiveGridCacheLocked(Grid.AGNI)
-                            }
-                            withContext(Dispatchers.Main) {
-                                webViewStorage.deleteGridStorage(removedCacheKey)
-                            }
-                            val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                            val _ = appSearchIndexManager.clearGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    val _ = appSearchIndexManager.clearAccount(accountScope)
+                                val isActiveCache = wasActiveGrid ||
+                                    removedCacheKey == caches.activeGridKey() ||
+                                    removedCacheKey == activeGridCacheKey.value ||
+                                    removedCacheKey == prefs.activeGridCacheKey
+                                if (isActiveCache) {
+                                    switchActiveGridCacheLocked(Grid.AGNI)
                                 }
+                                withContext(Dispatchers.Main) {
+                                    webViewStorage.deleteGridStorage(removedCacheKey)
+                                }
+                                val _ = runCatching { caches.clearGrid(removedCacheKey) }
+                                val _ = appSearchIndexManager.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    }
+                                }
+                                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                                val _ = snapshotJournalStore.clearGrid(removedCacheKey)
+                                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                                refreshOutfitLookbookState()
+                                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                                lindenLedger.clearGrid(removedCacheKey)
+                                notecardDraftStore.clearGrid(removedCacheKey)
+                                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                            val _ = snapshotJournalStore.clearGrid(removedCacheKey)
-                            val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                            refreshOutfitLookbookState()
-                            chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                            lindenLedger.clearGrid(removedCacheKey)
-                            notecardDraftStore.clearGrid(removedCacheKey)
-                            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             cacheOverview.value = caches.overview()
                         }
                     }
@@ -13894,6 +13904,7 @@ class ViewerHost(
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
+            val _ = runCatching { cacheOverview.value = caches.overview() }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
