@@ -313,13 +313,31 @@
     <string name="enum_weather_preset_misty_fog">ضباب خفيف</string>
     <string name="enum_weather_preset_northern_lights">الشفق القطبي</string>
     <string name="enum_weather_preset_thunderstorm">عاصفة رعدية</string>
+    <string name="hud_layout_cluster_action_cluster">مجموعة الإجراءات</string>
     <string name="hud_layout_cluster_action_cluster_label">مجموعة الإجراءات</string>
+    <string name="hud_layout_cluster_chat_bar">شريط الدردشة</string>
     <string name="hud_layout_cluster_chat_bar_label">شريط الدردشة</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (مخفي)</string>
+    <string name="hud_layout_cluster_minimap">الخريطة المصغّرة</string>
     <string name="hud_layout_cluster_minimap_label">الخريطة المصغّرة</string>
+    <string name="hud_layout_cluster_movement_pad">لوحة الحركة</string>
     <string name="hud_layout_cluster_movement_pad_label">لوحة الحركة</string>
+    <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
     <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
     <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_top_essentials">الأساسيات العلوية</string>
     <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
+    <string name="hud_layout_edit_2d_banner_announce">جارٍ تعديل تخطيط HUD ثنائي الأبعاد. اسحب أي مقبض مجموعة للمحاذاة مع شبكة المنطقة الآمنة، أو استخدم إجراءات إمكانية الوصول للتحريك التدريجي.</string>
+    <string name="hud_layout_edit_2d_banner_hint">اسحب أي مقبض للمحاذاة مع الشبكة</string>
+    <string name="hud_layout_edit_2d_banner_title">تعديل تخطيط HUD ثنائي الأبعاد</string>
+    <string name="hud_layout_edit_2d_button">تعديل تخطيط HUD ثنائي الأبعاد</string>
+    <string name="hud_layout_edit_2d_handle_cd">مقبض سحب %1$s في عمود الشبكة %2$d، الصف %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_down">نقل %1$s للأسفل بمقدار خلية شبكة واحدة</string>
+    <string name="hud_layout_edit_2d_nudge_left">نقل %1$s لليسار بمقدار خلية شبكة واحدة</string>
+    <string name="hud_layout_edit_2d_nudge_right">نقل %1$s لليمين بمقدار خلية شبكة واحدة</string>
+    <string name="hud_layout_edit_2d_nudge_up">نقل %1$s للأعلى بمقدار خلية شبكة واحدة</string>
+    <string name="hud_layout_edit_2d_reset_button">إعادة تعيين التخطيط</string>
+    <string name="hud_layout_edit_2d_reset_cluster">إعادة تعيين %1$s إلى الموضع الافتراضي</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
@@ -336,6 +354,20 @@
     <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_visibility_action_cluster_summary">أدوات الطيران والكاميرا وHUD المثبتة</string>
+    <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">محرر الدردشة المحلية والسجل السريع</string>
+    <string name="hud_visibility_bottom_chat_bar_title">شريط الدردشة السفلي</string>
+    <string name="hud_visibility_minimap_summary">تراكب الخريطة المصغرة ثلاثية الأبعاد للمنطقة</string>
+    <string name="hud_visibility_minimap_title">الخريطة المصغرة</string>
+    <string name="hud_visibility_movement_pad_summary">عصا التحكم أو أزرار الاتجاه على الشاشة</string>
+    <string name="hud_visibility_movement_pad_title">لوحة الحركة</string>
+    <string name="hud_visibility_performance_summary">إحصاءات العرض ومراقب الإطارات ومقياس التأخير</string>
+    <string name="hud_visibility_performance_title">تراكبات الأداء</string>
+    <string name="hud_visibility_section_title">رؤية HUD ثنائي الأبعاد</string>
+    <string name="hud_visibility_show_all_button">إظهار كل HUD</string>
+    <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
+    <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
@@ -377,6 +409,12 @@
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">تتوقف الإجراءات السريعة مؤقتاً أثناء تفعيل مفتاح الإيقاف الطارئ.</string>
     <string name="quick_routines_mcp_card_summary">أتمتة متعددة الخطوات بلمسة واحدة تعمل محلياً دون تشغيل خادم MCP.</string>
+    <string name="quick_routines_preview_cancel_button">إلغاء</string>
+    <string name="quick_routines_preview_run_button">تشغيل</string>
+    <string name="quick_routines_preview_steps_heading">الخطوات</string>
+    <string name="quick_routines_preview_undo_note">يمكن التراجع عن تغييرات الإعدادات من شريط الحالة. لا يتم التراجع عن الإجراءات المؤقتة مثل الوضعيات أو إيقاف الحركة.</string>
+    <string name="quick_routines_reset_kill_switch_button">إعادة تعيين</string>
+    <string name="quick_routines_retry_button">إعادة المحاولة</string>
     <string name="quick_routines_running_banner">جارٍ تشغيل %1$s · الخطوة %2$d من %3$d: %4$s</string>
     <string name="quick_routines_section_title">الإجراءات السريعة</string>
     <plurals name="quick_routines_step_count">
@@ -396,6 +434,7 @@
         <item quantity="other">%1$d خطوة · قيد التشغيل</item>
     </plurals>
     <string name="quick_routines_stop_button">إيقاف</string>
+    <string name="quick_routines_undo_button">تراجع</string>
     <string name="render_auto_reason_driver_denylisted">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات (%1$s) مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات في هذا الجهاز مدرج في قائمة استبعاد استقرار Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">اختار الوضع التلقائي OpenGL ES لأنه تعذر التحقق من اسم برنامج تشغيل وحدة الرسوميات بعد.</string>
@@ -1702,8 +1741,11 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
+    <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>
+    <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
@@ -1715,6 +1757,22 @@
     <string name="world_chat_error_teleport_region_not_started">تعذر بدء الانتقال الفوري إلى \"%1$s\"</string>
     <string name="world_chat_error_teleport_target_failed">تعذر الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">لم يتم تحميل ارتفاع التضاريس بعد</string>
+    <string name="world_chat_error_usage_calc">الاستخدام: %1$scalc &lt;تعبير&gt;</string>
+    <string name="world_chat_error_usage_cao">الاستخدام: %1$scao &lt;on|off|toggle&gt;</string>
+    <string name="world_chat_error_usage_clrchat">الاستخدام: %1$sclrchat</string>
+    <string name="world_chat_error_usage_dd">الاستخدام: %1$sdd &lt;أمتار&gt;</string>
+    <string name="world_chat_error_usage_flr">الاستخدام: %1$sflr</string>
+    <string name="world_chat_error_usage_follow">الاستخدام: /follow &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_gth">الاستخدام: %1$sgth &lt;الارتفاع&gt;</string>
+    <string name="world_chat_error_usage_gtp">الاستخدام: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
+    <string name="world_chat_error_usage_lookat">الاستخدام: /lookat &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
+    <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
+    <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_tp2cam">الاستخدام: %1$stp2cam</string>
+    <string name="world_chat_error_usage_tph">الاستخدام: %1$stph</string>
     <string name="world_chat_history_hide_cd">إخفاء الدردشة المحلية الأخيرة</string>
     <string name="world_chat_history_show_cd">إظهار الدردشة المحلية الأخيرة</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1725,6 +1783,7 @@
         <item quantity="many">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="world_chat_input_description_cd">رسالة دردشة محلية على القناة %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
     <string name="world_chat_status_chat_cleared">تم مسح سجل المحادثة</string>
     <string name="world_chat_status_client_ao_disabled">تم تعطيل AO للعميل</string>
@@ -1998,6 +2057,7 @@
     <string name="world_gestures_loading_asset">جارٍ تحميل الأصل…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
     <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق \"%1$s\".</string>
+    <string name="world_gestures_open_manager">فتح مدير الإيماءات</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gestures_play_cd">تشغيل %1$s</string>
     <string name="world_gestures_search_placeholder">ابحث في الإيماءات أو المشغلات</string>
@@ -2076,8 +2136,11 @@
     <string name="world_hud_panel_close_cd">إغلاق شاشات HUD المرفقة</string>
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
     <string name="world_hud_quick_chip">سريع</string>
+    <string name="world_hud_quick_prefs_restore_cd">فتح التفضيلات السريعة وعناصر التحكم في رؤية HUD</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
+    <string name="world_hud_restore_chip">إظهار HUD</string>
+    <string name="world_hud_restore_chip_cd">استعادة جميع لوحات HUD المخفية</string>
     <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">تصغير مقياس HUD</string>
@@ -2251,6 +2314,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">تم نسخ SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">أدخل اسم منطقة صالحًا أو Region/x/y/z أو SLurl</string>
     <string name="world_map_destination_label">الوجهة: %1$s</string>
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
@@ -2915,6 +2979,12 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
+    <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
+    <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
+    <string name="world_quick_prefs_sky_preset_portrait">بورتريه</string>
+    <string name="world_quick_prefs_sky_preset_region">المنطقة</string>
+    <string name="world_quick_prefs_sky_preset_sunset">غروب الشمس</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
     <string name="world_radial_pie_cancel">إلغاء</string>
@@ -3157,6 +3227,7 @@
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
+    <string name="world_sound_uuid_clip_label">UUID الصوت</string>
     <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">بث الفيديو غير متاح (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">مشاهدة في آب</string>
@@ -3218,7 +3289,6 @@
     <string name="world_tools_more_area_search">البحث في المنطقة</string>
     <string name="world_tools_more_asset_blacklist">الأصول البلاستيكية</string>
     <string name="world_tools_more_diagnostics">التشخيص</string>
-    <string name="world_tools_more_gestures">الإيداعات</string>
     <string name="world_tools_more_mcp_agent">وكيل MCP</string>
     <string name="world_tools_panic_stop">توقف عن العمل</string>
     <string name="world_tools_photo">الصورة</string>
@@ -3407,7 +3477,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI←Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">الرسم: %1$s نداءات · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تعثر: %4$s</string>

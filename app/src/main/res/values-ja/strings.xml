@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">ディレクトリを検索するには2文字以上入力するか、下に住人のUUIDを入力してください。</string>
     <string name="inventory_share_empty_search_no_matches">検索に一致する住人がいません。</string>
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
+    <string name="inventory_share_friend_status_offline">オフライン</string>
+    <string name="inventory_share_friend_status_online">オンライン</string>
     <string name="inventory_share_nocopy_body">「%1$s」はコピーされていません。%2$sに送ると、在庫から永久に削除されます。</string>
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
@@ -1155,6 +1157,7 @@
     <string name="offline_grid_reset_password_btn">パスワードをリセット</string>
     <string name="outfits_action_add_count">追加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">操作は RLVa により制限されています。</string>
+    <string name="outfits_action_edit_tags">タグを編集</string>
     <string name="outfits_action_failed">アウトフィット操作に失敗しました。</string>
     <string name="outfits_action_mandatory_body_part">必須の %1$s は代替なしで外せません。</string>
     <string name="outfits_action_mandatory_body_part_generic">必須のボディパーツは代替なしで外せません。</string>
@@ -1210,6 +1213,17 @@
     <string name="outfits_save_in_place_cd">現在のアウトフィットに変更を保存</string>
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
+    <string name="outfits_tag_editor_add_cd">タグを追加</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d 件のタグ</string>
+    <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
+    <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
+    <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>
+    <string name="outfits_tag_editor_title">%1$s のタグ</string>
+    <string name="outfits_tag_facet_body">ボディ</string>
+    <string name="outfits_tag_facet_brand">ブランド</string>
+    <string name="outfits_tag_facet_head">ヘッド</string>
+    <string name="outfits_tag_facet_style">スタイル</string>
+    <string name="outfits_tag_filter_all">すべてのタグ</string>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
@@ -1456,6 +1470,7 @@
     <string name="settings_local_region_clipboard_login_url_label">ローカルリージョンのログインURL</string>
     <string name="settings_local_region_entity_invite_code">招待コード</string>
     <string name="settings_local_region_entity_login_url">ログインURL</string>
+    <string name="shell_more_back_cd">戻る</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
@@ -1722,6 +1737,12 @@
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
+    <string name="uri_routine_confirm_run">ルーチンを実行</string>
+    <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">送信元: %1$s</string>
+    <string name="uri_routine_confirm_title">ルーチンを実行しますか？</string>
+    <string name="uri_routine_confirm_unknown_body">\"%1$s\" に一致する保存済みルーチンはありません（送信元: %2$s）。</string>
     <string name="voice_action_busy_calling">音声通話に接続中…</string>
     <string name="voice_action_busy_moderating">音声モデレーションを更新中…</string>
     <string name="voice_action_busy_switching">音声チャンネルを更新中…</string>

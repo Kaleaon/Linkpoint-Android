@@ -207,6 +207,16 @@ class WaterPrimRenderer(
     }
 
     /**
+     * Detach and destroy `water_lit.mat` instances across all live water prims prior to unloading
+     * `water_lit` on a runtime tier downgrade.
+     */
+    fun onWaterLitMaterialDetached() {
+        for (pw in prims.values) {
+            val _ = pw.water.detachAndDestroyLitMaterial(pw.entity)
+        }
+    }
+
+    /**
      * Bind the refraction color and optional sampleable depth textures into every live prim-water
      * instance (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step (c)+(d)). The caller
      * is [WorldRenderer.bindWaterRefractionMap], so both water kinds always see the same textures:

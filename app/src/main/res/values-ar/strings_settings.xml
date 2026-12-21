@@ -241,6 +241,8 @@
     <string name="enum_mcp_audit_decision_timed_out">انتهت المهلة</string>
     <string name="enum_mcp_permission_profile_full_app_test">وضع التطبيق الكامل والاختبار</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">يسمح لـ MCP بالتحكم في التنقل والرسوميات والإعدادات والأفاتار واختبارات التطبيق؛ بينما يطلب البناء في العالم تأكيدًا.</string>
+    <string name="enum_mcp_permission_profile_full_control">التحكم الكامل</string>
+    <string name="enum_mcp_permission_profile_full_control_description">جميع أدوات MCP مسموحة، بما في ذلك البناء في العالم والتقاط الواجهة والتفاعل الكامل معها. تظل مصادقة الرمز ومفتاح الإيقاف الطارئ والتدقيق سارية؛ وينتهي عند أي تغيير يدوي في الإذن أو الملف أو الجلسة.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">موجّه (سؤال)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">القراءة والتشخيص مسموحان؛ وتتطلب أدوات التعديل والتنقل تأكيدًا فوريًا بالنقر.</string>
     <string name="enum_mcp_permission_profile_safe_default">افتراضي آمن</string>
@@ -1222,7 +1224,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_key">التجارب الرئيسية المفعلة في هذا العقار.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">جارٍ تحميل التجارب…</string>
     <string name="settings_land_experiences_owner_only">المالك: %1$s</string>
@@ -1253,6 +1254,10 @@
     <string name="settings_large_type_title">خط كبير</string>
     <string name="settings_local_region_access_device_only">هذا الجهاز فقط</string>
     <string name="settings_local_region_access_share_lan">مشاركة عبر Wi-Fi والشبكة المحلية</string>
+    <string name="settings_local_region_announce_hosting_device">المنطقة المحلية تعمل على هذا الجهاز فقط</string>
+    <string name="settings_local_region_announce_hosting_lan">المنطقة المحلية تعمل ومشتركة عبر Wi-Fi أو الشبكة المحلية</string>
+    <string name="settings_local_region_announce_starting">جارٍ تشغيل محاكي المنطقة المحلية</string>
+    <string name="settings_local_region_announce_stopped">توقف محاكي المنطقة المحلية</string>
     <string name="settings_local_region_copied_invite_code">تم نسخ رمز دعوة المنطقة المحلية إلى الحافظة</string>
     <string name="settings_local_region_copied_login_url">تم نسخ رابط تسجيل دخول المنطقة المحلية إلى الحافظة</string>
     <string name="settings_local_region_copied_pairing_uri">تم نسخ رابط إقران المنطقة المحلية إلى الحافظة</string>
@@ -1268,6 +1273,7 @@
     <string name="settings_local_region_status_idle">استضف بيئة التجربة المحلية ذات المنطقة الواحدة من Linkpoint</string>
     <string name="settings_local_region_status_starting">جارٍ تشغيل محاكي المنطقة الواحدة</string>
     <string name="settings_lovense_active_objects_header">الكائنات المبرمجة النشطة (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">متصل — لم يتم الإبلاغ عن ألعاب مقترنة</string>
     <string name="settings_lovense_consent_allow_session">الجلسة</string>
     <string name="settings_lovense_consent_deny">ديني</string>
     <string name="settings_lovense_consent_requested">طُلب: %1$s (الحساسية المجهزة في %2$d/20)</string>
@@ -1279,9 +1285,13 @@
     <string name="settings_lovense_discovered_toys_header">ألعاب مكتشفة (%1$d)</string>
     <string name="settings_lovense_discovering">جارٍ البحث عن الأجهزة…</string>
     <string name="settings_lovense_discovery_error">خطأ في البحث: %1$s</string>
+    <string name="settings_lovense_discovery_failed">فشل البحث: %1$s</string>
     <string name="settings_lovense_enable_summary_off">غير متوقفة - لا توجد شبكة محلية ولا حاجة إلى إذن بلو توث</string>
     <string name="settings_lovense_enable_summary_on">\"أرسلوا أوامر مُتبرّعة من \"المالك سي\" لـ \"لوفنسي ريموت</string>
     <string name="settings_lovense_enable_title">تفعيل Lovense Standard API</string>
+    <string name="settings_lovense_endpoint_host_invalid">يجب أن يكون المضيف 127.0.0.1 أو localhost أو IP شبكة محلية خاصة / مضيف .lovense.club.</string>
+    <string name="settings_lovense_endpoint_saved">تم حفظ نقطة النهاية: %1$s</string>
+    <string name="settings_lovense_found_toys">تم العثور على %1$d لعبة: %2$s</string>
     <string name="settings_lovense_hide_control_sheet">محطة مراقبة الاختباء</string>
     <string name="settings_lovense_host_label">مضيف (127.0.0.1 أو LAN IP)</string>
     <string name="settings_lovense_http_port_label">منفذ HTTP</string>
@@ -1454,7 +1464,7 @@
     <string name="settings_mcp_control_center_status_failed">فشل: %1$s</string>
     <string name="settings_mcp_control_center_status_running">قيد التشغيل · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">قيد التشغيل · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">جارٍ بدء خادم MCP...</string>
+    <string name="settings_mcp_control_center_status_starting">جارٍ بدء خادم MCP…</string>
     <string name="settings_mcp_control_center_status_stopped">متوقف · فعّل للتحكم في Linkpoint واختباره عبر MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">التبديل السريع بين الحكم المغلق فقط وتجربة الاختبارات غير المكتملة التطبيق (المبنى العالمي يبقى دائماً يسأل).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">بصمة SHA-256 لشهادة TLS (تثبيت العميل)</string>

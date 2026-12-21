@@ -1638,9 +1638,9 @@ private fun FriendListCard(
     val displayName = resolvedSet.displayName(friend.name)
     val residentFallback = stringResource(R.string.social_people_resident_fallback)
     val presenceLabel = when (friend.online) {
-        true -> "Online"
-        false -> "Offline"
-        null -> "Status unknown"
+        true -> stringResource(R.string.presence_status_online)
+        false -> stringResource(R.string.presence_status_offline)
+        null -> stringResource(R.string.social_people_status_unknown)
     }
 
     ThemedCard(
@@ -1881,11 +1881,12 @@ private fun FriendDetailSheetContent(
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
     val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val blockedLabel = stringResource(R.string.social_people_badge_blocked)
     val statusLabel = when (friend.online) {
-        true -> "Online"
-        false -> "Offline"
-        null -> "Status unknown"
-    } + if (blocked) " · Blocked" else ""
+        true -> stringResource(R.string.presence_status_online)
+        false -> stringResource(R.string.presence_status_offline)
+        null -> stringResource(R.string.social_people_status_unknown)
+    } + if (blocked) " · $blockedLabel" else ""
     val detailSubtitle = if (resolvedSetInfo.hasAlias && !friend.name.isNullOrBlank()) {
         "${friend.name} · $statusLabel"
     } else {
@@ -5049,7 +5050,12 @@ private fun RadarAvatarCard(
                                 },
                                 modifier = Modifier.testTag("radar_action_request"),
                             )
-                            val followLabel = if (isFollowingThis) stringResource(R.string.social_people_stop) else "Follow"
+                            val followLabel =
+                                if (isFollowingThis) {
+                                    stringResource(R.string.social_people_stop)
+                                } else {
+                                    stringResource(R.string.social_people_follow)
+                                }
                             ThemedHudChip(
                                 label = followLabel,
                                 icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,

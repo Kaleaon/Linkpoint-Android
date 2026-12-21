@@ -525,7 +525,7 @@ fun VisualLensHost(
                             }
 
                             is VisualLensActionItem.Pairing -> {
-                                val qrSource = title.takeIf { it.isNotBlank() }?.let { "QR ($it)" } ?: "QR"
+                                val qrSource = if (title.isNotBlank()) "QR ($title)" else "QR"
                                 val routed = uriRouter.route(item.rawUri, sourceLabel = qrSource)
                                 if (routed) {
                                     onDismiss()

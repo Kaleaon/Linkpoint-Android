@@ -231,6 +231,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Время истекло</string>
     <string name="enum_mcp_permission_profile_full_app_test">Полный режим приложения и тестов</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Разрешает MCP управлять навигацией, графикой/настройками, аватаром и тестами; строительство по-прежнему требует подтверждения.</string>
+    <string name="enum_mcp_permission_profile_full_control">Полный контроль</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Разрешены все инструменты MCP, включая строительство и полный захват/взаимодействие с интерфейсом. Аутентификация по токену, аварийный выключатель и аудит по-прежнему действуют; завершается при любом ручном изменении разрешения, профиля или сеанса.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">С подтверждением</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Разрешены чтение и диагностика; все изменяющие и навигационные инструменты требуют подтверждения нажатием.</string>
     <string name="enum_mcp_permission_profile_safe_default">Безопасный по умолчанию</string>
@@ -1172,7 +1174,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Впечатления, которым разрешено запускать скрипты в этом владении.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Впечатления, которым запрещено запускать скрипты в этом владении.</string>
     <string name="settings_land_experiences_estate_helper_key">Ключевые впечатления, включённые в этом владении.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID впечатления (например, 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Загрузка впечатлений…</string>
     <string name="settings_land_experiences_owner_only">Владелец: %1$s</string>
@@ -1203,6 +1204,10 @@
     <string name="settings_large_type_title">Крупный шрифт</string>
     <string name="settings_local_region_access_device_only">Только это устройство</string>
     <string name="settings_local_region_access_share_lan">Открыть в Wi-Fi и локальной сети</string>
+    <string name="settings_local_region_announce_hosting_device">Локальный регион работает только на этом устройстве</string>
+    <string name="settings_local_region_announce_hosting_lan">Локальный регион работает и доступен по Wi-Fi или LAN</string>
+    <string name="settings_local_region_announce_starting">Запуск симулятора локального региона</string>
+    <string name="settings_local_region_announce_stopped">Симулятор локального региона остановлен</string>
     <string name="settings_local_region_copied_invite_code">Код приглашения локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_copied_login_url">URL входа локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_copied_pairing_uri">URI сопряжения локального региона скопирован в буфер обмена</string>
@@ -1218,6 +1223,7 @@
     <string name="settings_local_region_status_idle">Запустите локальную песочницу одного региона Linkpoint</string>
     <string name="settings_local_region_status_starting">Запуск симулятора одного региона</string>
     <string name="settings_lovense_active_objects_header">Активные объекты со скриптами (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Подключено — спаренных игрушек не обнаружено</string>
     <string name="settings_lovense_consent_allow_session">Разрешить на сессию</string>
     <string name="settings_lovense_consent_deny">Отклонить</string>
     <string name="settings_lovense_consent_requested">Запрошено: %1$s (интенсивность ограничена %2$d/20)</string>
@@ -1229,9 +1235,13 @@
     <string name="settings_lovense_discovered_toys_header">Найденные устройства (%1$d)</string>
     <string name="settings_lovense_discovering">Поиск устройств…</string>
     <string name="settings_lovense_discovery_error">Ошибка поиска: %1$s</string>
+    <string name="settings_lovense_discovery_failed">Поиск не удался: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Отключено по умолчанию — нет локального сетевого трафика и не требуются разрешения Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Передаёт разрешённые команды OwnerSay в Lovense Remote / Connect на телефоне или в LAN</string>
     <string name="settings_lovense_enable_title">Включить Lovense Standard API</string>
+    <string name="settings_lovense_endpoint_host_invalid">Хост должен быть 127.0.0.1, localhost или частным LAN IP / хостом .lovense.club.</string>
+    <string name="settings_lovense_endpoint_saved">Конечная точка сохранена: %1$s</string>
+    <string name="settings_lovense_found_toys">Найдено игрушек: %1$d: %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Скрыть панель управления и стоп</string>
     <string name="settings_lovense_host_label">Хост компаньона (127.0.0.1 или IP в LAN)</string>
     <string name="settings_lovense_http_port_label">Порт HTTP</string>
@@ -1388,7 +1398,7 @@
     <string name="settings_mcp_control_center_status_failed">Ошибка: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Работает · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Работает · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Запуск сервера MCP...</string>
+    <string name="settings_mcp_control_center_status_starting">Запуск сервера MCP…</string>
     <string name="settings_mcp_control_center_status_stopped">Остановлено · Включите, чтобы управлять Linkpoint и тестировать его через MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Быстро переключайтесь между режимом только чтения и полным управлением для E2E-тестов (строительство в мире всегда требует подтверждения).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">Отпечаток SHA-256 сертификата TLS (pinning)</string>

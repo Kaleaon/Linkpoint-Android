@@ -43,6 +43,7 @@ internal val HUD_PERF_OVERLAY_MAX_WIDTH: Dp = 360.dp
 internal val HUD_DOCKED_SIDE_DRAWER_WIDTH: Dp = 340.dp
 internal val HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH: Dp = 560.dp
 internal val HUD_DOCKED_SIDE_DRAWER_MARGIN: Dp = 12.dp
+internal val HUD_TOP_BANNER_MIN_CLEAR_SPAN: Dp = 200.dp
 
 /** Resolved 2D size budget for [WorldMinimapOverlay] given viewport width and open vertical gap. */
 internal data class WorldMinimapBudget(
@@ -164,6 +165,57 @@ internal fun computeTopStartAvailableWidth(
         .coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, viewportLimit)
 }
 
+/** Resolved horizontal width cap and trailing end padding for [WorldTopCenterBannerSlot]. */
+internal data class TopBannerSlotLayout(
+    val maxWidthDp: Dp,
+    val endPaddingDp: Dp,
+)
+
+/**
+ * Computes the horizontal clear-span layout (`maxWidthDp` and `endPaddingDp`) for the Top-Center
+ * priority banner slot so it centers within the unoccluded horizontal span to the left of the
+ * top-right minimap or trailing docked drawer on wide viewports (`>= 600.dp`).
+ *
+ * When a full-width expanded panel reduces the clear span below [HUD_TOP_BANNER_MIN_CLEAR_SPAN],
+ * falls back to symmetric [edgeMargin] padding and [defaultMax] so safety-critical banners
+ * (such as `MCP_APPROVAL` and `AUTOPILOT`) remain readable.
+ */
+internal fun computeTopBannerSlotLayout(
+    viewportWidthDp: Dp,
+    minimapVisible: Boolean,
+    minimapWidthDp: Dp,
+    edgeMargin: Dp = 12.dp,
+    minimapEndPadding: Dp = 10.dp,
+    gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    trailingOcclusionWidthDp: Dp = 0.dp,
+): TopBannerSlotLayout {
+    val defaultMax = (viewportWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
+    val minimapOcclusion = if (minimapVisible && viewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
+        minimapEndPadding + minimapWidthDp + gutter
+    } else {
+        0.dp
+    }
+    val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
+    if (effectiveTrailingOcclusion <= 0.dp || viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
+        return TopBannerSlotLayout(
+            maxWidthDp = defaultMax,
+            endPaddingDp = edgeMargin,
+        )
+    }
+    val endPaddingDp = maxOf(edgeMargin, effectiveTrailingOcclusion)
+    val clearSpanWidth = (viewportWidthDp - edgeMargin - endPaddingDp).coerceAtLeast(0.dp)
+    if (clearSpanWidth < HUD_TOP_BANNER_MIN_CLEAR_SPAN) {
+        return TopBannerSlotLayout(
+            maxWidthDp = defaultMax,
+            endPaddingDp = edgeMargin,
+        )
+    }
+    return TopBannerSlotLayout(
+        maxWidthDp = minOf(defaultMax, clearSpanWidth),
+        endPaddingDp = endPaddingDp,
+    )
+}
+
 /**
  * Computes the maximum width for the centered Top-Center priority banner slot so it never
  * overlaps the top-right minimap or a tablet trailing docked drawer on wide viewports
@@ -177,21 +229,15 @@ internal fun computeTopBannerMaxWidth(
     minimapEndPadding: Dp = 10.dp,
     gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
     trailingOcclusionWidthDp: Dp = 0.dp,
-): Dp {
-    val defaultMax = (viewportWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
-    val minimapOcclusion = if (minimapVisible && viewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
-        minimapEndPadding + minimapWidthDp + gutter
-    } else {
-        0.dp
-    }
-    val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
-    if (effectiveTrailingOcclusion <= 0.dp || viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
-        return defaultMax
-    }
-    val trailingLeft = viewportWidthDp - effectiveTrailingOcclusion
-    val halfClearSpan = (trailingLeft - viewportWidthDp * 0.5f).coerceAtLeast(0.dp)
-    return minOf(defaultMax, halfClearSpan * 2f)
-}
+): Dp = computeTopBannerSlotLayout(
+    viewportWidthDp = viewportWidthDp,
+    minimapVisible = minimapVisible,
+    minimapWidthDp = minimapWidthDp,
+    edgeMargin = edgeMargin,
+    minimapEndPadding = minimapEndPadding,
+    gutter = gutter,
+    trailingOcclusionWidthDp = trailingOcclusionWidthDp,
+).maxWidthDp
 
 /**
  * Computes the 2D minimap size budget from viewport width, open vertical gap between
@@ -773,6 +819,7 @@ object WorldHudSlotLayout {
         bannerHeightDp: Float = 56f,
         minimapVisible: Boolean = false,
         bottomReservedHeightDp: Float? = null,
+        trailingOcclusionWidthDp: Float = 0f,
         layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
         isPanned: Boolean = false,
     ): WorldHudTopLayoutGeometry {
@@ -830,13 +877,19 @@ object WorldHudSlotLayout {
         )
 
         val bannerBounds = if (bannerActive) {
-            val bannerWidth = computeTopBannerMaxWidth(
+            val bannerEdgeMargin = 12f
+            val bannerLayout = computeTopBannerSlotLayout(
                 viewportWidthDp = viewportWidthDp.dp,
                 minimapVisible = minimapVisible && !zenMode,
                 minimapWidthDp = minimapBudgetPreview.widthDp,
                 minimapEndPadding = (10f + extraH).dp,
-            ).value
-            val bannerLeft = ((viewportWidthDp - bannerWidth) * 0.5f).coerceAtLeast(12f)
+                edgeMargin = bannerEdgeMargin.dp,
+                trailingOcclusionWidthDp = trailingOcclusionWidthDp.dp,
+            )
+            val bannerWidth = bannerLayout.maxWidthDp.value
+            val clearSpanEnd = (viewportWidthDp - bannerLayout.endPaddingDp.value).coerceAtLeast(bannerEdgeMargin)
+            val clearSpanWidth = (clearSpanEnd - bannerEdgeMargin).coerceAtLeast(0f)
+            val bannerLeft = bannerEdgeMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
             HudRect(
                 left = bannerLeft,
                 top = hudTopClearance,

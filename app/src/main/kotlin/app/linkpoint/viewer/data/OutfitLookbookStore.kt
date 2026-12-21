@@ -18,18 +18,107 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
+ * Structured semantic wardrobe facet for manual outfit tagging.
+ */
+enum class OutfitTagFacet(val key: String) {
+    BODY("body"),
+    HEAD("head"),
+    BRAND("brand"),
+    STYLE("style"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String): OutfitTagFacet? = when (raw.trim().lowercase(Locale.ROOT)) {
+            "body" -> BODY
+            "head" -> HEAD
+            "brand" -> BRAND
+            "style" -> STYLE
+            else -> null
+        }
+    }
+}
+
+/**
+ * Normalized manual wardrobe tag assigned to a saved outfit under a specific [OutfitTagFacet].
+ */
+data class OutfitTag(
+    val facet: OutfitTagFacet,
+    val value: String,
+) {
+    /** Canonical `<facet>:<value>` wire and search form. */
+    val formatted: String get() = "${facet.key}:$value"
+
+    /** Case-folded canonical key for deduplication and stable UI test tags. */
+    val canonicalKey: String get() = "${facet.key}:${value.lowercase(Locale.ROOT)}"
+
+    /** Case-insensitive match helper against a trimmed search needle. */
+    fun matchesQuery(needle: String): Boolean {
+        if (needle.isEmpty()) return true
+        return value.contains(needle, ignoreCase = true) ||
+            facet.key.contains(needle, ignoreCase = true) ||
+            formatted.contains(needle, ignoreCase = true)
+    }
+
+    /** Case-insensitive equality on facet and normalized value. */
+    fun matchesTag(other: OutfitTag): Boolean = facet == other.facet && value.equals(other.value, ignoreCase = true)
+
+    companion object {
+        const val MAX_TAGS_PER_OUTFIT = 16
+        const val MAX_TAG_LENGTH = 32
+        private val WHITESPACE_RUN = Regex("""\s+""")
+
+        /**
+         * Normalizes a single tag value (trims, collapses internal whitespace, caps length to
+         * [MAX_TAG_LENGTH]) and returns `null` if blank.
+         */
+        fun normalize(facet: OutfitTagFacet, rawValue: String): OutfitTag? {
+            val cleaned = rawValue
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .trim()
+                .replace(WHITESPACE_RUN, " ")
+                .take(MAX_TAG_LENGTH)
+                .trim()
+            if (cleaned.isEmpty()) return null
+            return OutfitTag(facet = facet, value = cleaned)
+        }
+
+        /**
+         * Normalizes, deduplicates case-insensitively per `(facet, value)`, and bounds [tags]
+         * to [MAX_TAGS_PER_OUTFIT] entries.
+         */
+        fun normalizeList(tags: List<OutfitTag>): List<OutfitTag> {
+            if (tags.isEmpty()) return emptyList()
+            val out = ArrayList<OutfitTag>(min(tags.size, MAX_TAGS_PER_OUTFIT))
+            val seen = HashSet<Pair<OutfitTagFacet, String>>()
+            for (tag in tags) {
+                if (out.size >= MAX_TAGS_PER_OUTFIT) break
+                val normalized = normalize(tag.facet, tag.value) ?: continue
+                val key = normalized.facet to normalized.value.lowercase(Locale.ROOT)
+                if (seen.add(key)) {
+                    out += normalized
+                }
+            }
+            return out
+        }
+    }
+}
+
+/**
  * Compact per-account outfit metadata persisted during connected sessions so offline lookbook
- * browsing can display readable outfit titles and item counts without live inventory access.
+ * browsing can display readable outfit titles, item counts, and semantic tags without live
+ * inventory access.
  */
 data class CachedOutfitMetadata(
     val folderId: UUID,
     val name: String,
     val itemCount: Int? = null,
+    val tags: List<OutfitTag> = emptyList(),
 )
 
 /**
- * Read-only offline lookbook entry combining cached outfit metadata, pinned status, and local
- * WebP thumbnail availability for a single account scope.
+ * Read-only offline lookbook entry combining cached outfit metadata, pinned status, semantic tags,
+ * and local WebP thumbnail availability for a single account scope.
  */
 data class OfflineOutfitEntry(
     val folderId: UUID,
@@ -38,6 +127,7 @@ data class OfflineOutfitEntry(
     val isPinned: Boolean,
     val hasThumbnail: Boolean,
     val hasAppearanceSnapshot: Boolean = false,
+    val tags: List<OutfitTag> = emptyList(),
 )
 
 /**
@@ -83,6 +173,54 @@ object CachedOutfitMetadataCodec {
         return sb.toString()
     }
 
+    private fun escTagValue(s: String): String = s
+        .replace("\\", "\\\\")
+        .replace("|", "\\p")
+        .replace(",", "\\c")
+        .replace(":", "\\k")
+        .replace("\r", "")
+        .replace("\n", "")
+
+    private fun unescTagValue(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    '\\' -> sb.append('\\')
+                    'p' -> sb.append('|')
+                    'c' -> sb.append(',')
+                    'k' -> sb.append(':')
+                    else -> sb.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun encodeTags(tags: List<OutfitTag>): String = OutfitTag.normalizeList(tags)
+        .joinToString(",") { tag -> "${tag.facet.key}:${escTagValue(tag.value)}" }
+
+    private fun decodeTags(raw: String?): List<OutfitTag> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val parsed = ArrayList<OutfitTag>()
+        for (token in raw.split(',')) {
+            if (token.isBlank()) continue
+            val sep = token.indexOf(':')
+            if (sep <= 0 || sep >= token.length - 1) continue
+            val facet = OutfitTagFacet.fromKey(token.substring(0, sep)) ?: continue
+            val value = unescTagValue(token.substring(sep + 1))
+            val normalized = OutfitTag.normalize(facet, value) ?: continue
+            parsed += normalized
+        }
+        return OutfitTag.normalizeList(parsed)
+    }
+
     fun encode(entries: List<CachedOutfitMetadata>): String = entries
         .asSequence()
         .mapNotNull(::sanitize)
@@ -90,7 +228,12 @@ object CachedOutfitMetadataCodec {
         .take(MAX_CACHED_OUTFITS)
         .joinToString("\n") { entry ->
             val countStr = entry.itemCount?.coerceAtLeast(0)?.toString().orEmpty()
-            "${entry.folderId}|${esc(entry.name)}|$countStr"
+            val tagsStr = encodeTags(entry.tags)
+            if (tagsStr.isEmpty()) {
+                "${entry.folderId}|${esc(entry.name)}|$countStr"
+            } else {
+                "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr"
+            }
         }
 
     fun decode(raw: String?): List<CachedOutfitMetadata> {
@@ -104,8 +247,15 @@ object CachedOutfitMetadataCodec {
             val folderId = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
             val name = unesc(parts[1]).trim()
             val itemCount = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
-            val sanitized = sanitize(CachedOutfitMetadata(folderId = folderId, name = name, itemCount = itemCount))
-                ?: continue
+            val tags = decodeTags(parts.getOrNull(3))
+            val sanitized = sanitize(
+                CachedOutfitMetadata(
+                    folderId = folderId,
+                    name = name,
+                    itemCount = itemCount,
+                    tags = tags,
+                ),
+            ) ?: continue
             if (seen.add(sanitized.folderId)) {
                 out += sanitized
                 if (out.size >= MAX_CACHED_OUTFITS) break
@@ -121,6 +271,7 @@ object CachedOutfitMetadataCodec {
             folderId = entry.folderId,
             name = cleanName,
             itemCount = entry.itemCount?.coerceAtLeast(0),
+            tags = OutfitTag.normalizeList(entry.tags),
         )
     }
 }
@@ -524,6 +675,76 @@ class OutfitLookbookStore(
         prefs.saveCachedOutfitMetadata(sanitizeScope(accountScope), entries)
     }
 
+    /**
+     * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
+     * user-authored [OutfitTag]s stored for matching outfit folder IDs.
+     */
+    fun syncOutfitMetadataPreservingTags(
+        accountScope: String,
+        entries: List<CachedOutfitMetadata>,
+    ): List<CachedOutfitMetadata> {
+        val scope = sanitizeScope(accountScope)
+        val existingTagsById = prefs.loadCachedOutfitMetadata(scope)
+            .associate { it.folderId to it.tags }
+        val merged = entries.map { entry ->
+            val tags = if (entry.tags.isNotEmpty()) {
+                OutfitTag.normalizeList(entry.tags)
+            } else {
+                existingTagsById[entry.folderId].orEmpty()
+            }
+            entry.copy(tags = tags)
+        }
+        prefs.saveCachedOutfitMetadata(scope, merged)
+        return merged
+    }
+
+    /** Loads all persisted outfit tags keyed by outfit folder UUID for [accountScope]. */
+    fun loadOutfitTags(accountScope: String): Map<UUID, List<OutfitTag>> {
+        val scope = sanitizeScope(accountScope)
+        val out = LinkedHashMap<UUID, List<OutfitTag>>()
+        for (meta in prefs.loadCachedOutfitMetadata(scope)) {
+            if (meta.tags.isNotEmpty()) {
+                out[meta.folderId] = meta.tags
+            }
+        }
+        return out
+    }
+
+    /**
+     * Replaces the manual semantic [tags] for [folderId] under [accountScope], preserving its
+     * cached outfit name and item count (or creating a metadata entry using [fallbackName] if
+     * not yet cached). Returns the normalized persisted tag list.
+     */
+    fun saveOutfitTags(
+        accountScope: String,
+        folderId: UUID,
+        tags: List<OutfitTag>,
+        fallbackName: String? = null,
+    ): List<OutfitTag> {
+        val scope = sanitizeScope(accountScope)
+        val normalized = OutfitTag.normalizeList(tags)
+        val existing = prefs.loadCachedOutfitMetadata(scope).toMutableList()
+        val idx = existing.indexOfFirst { it.folderId == folderId }
+        if (idx >= 0) {
+            existing[idx] = existing[idx].copy(tags = normalized)
+            prefs.saveCachedOutfitMetadata(scope, existing)
+        } else {
+            val cleanName = fallbackName?.trim().orEmpty()
+            if (cleanName.isNotEmpty()) {
+                existing.add(
+                    CachedOutfitMetadata(
+                        folderId = folderId,
+                        name = cleanName,
+                        itemCount = null,
+                        tags = normalized,
+                    ),
+                )
+                prefs.saveCachedOutfitMetadata(scope, existing)
+            }
+        }
+        return normalized
+    }
+
     /** Returns folder UUIDs for all local WebP thumbnail files currently stored under [accountScope]. */
     fun listThumbnailFolderIds(accountScope: String): Set<UUID> {
         val dir = accountDirectory(accountScope)
@@ -579,6 +800,7 @@ class OutfitLookbookStore(
                 isPinned = id in pinnedIds,
                 hasThumbnail = id in thumbnailIds,
                 hasAppearanceSnapshot = id in snapshotIds,
+                tags = meta?.tags.orEmpty(),
             )
         }
         return sortOfflineOutfitsWithPinnedFirst(entries, locale = locale)

@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">디렉터리를 검색하려면 2자 이상 입력하거나 아래에 주민 UUID를 입력하세요.</string>
     <string name="inventory_share_empty_search_no_matches">검색과 일치하는 주민이 없습니다.</string>
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
+    <string name="inventory_share_friend_status_offline">오프라인</string>
+    <string name="inventory_share_friend_status_online">온라인</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
@@ -1155,6 +1157,7 @@
     <string name="offline_grid_reset_password_btn">비밀번호 재설정</string>
     <string name="outfits_action_add_count">추가 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">RLVa에 의해 작업이 제한되었습니다.</string>
+    <string name="outfits_action_edit_tags">태그 편집</string>
     <string name="outfits_action_failed">의상 작업에 실패했습니다.</string>
     <string name="outfits_action_mandatory_body_part">필수 %1$s 항목은 대체 없이 제거할 수 없습니다.</string>
     <string name="outfits_action_mandatory_body_part_generic">필수 신체 부위는 대체 없이 제거할 수 없습니다.</string>
@@ -1210,6 +1213,17 @@
     <string name="outfits_save_in_place_cd">활성 의상에 변경 사항 저장</string>
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
+    <string name="outfits_tag_editor_add_cd">태그 추가</string>
+    <string name="outfits_tag_editor_count_hint">태그 %1$d / %2$d</string>
+    <string name="outfits_tag_editor_empty">아직 태그가 없습니다. 위에서 항목을 선택해 태그를 추가하세요.</string>
+    <string name="outfits_tag_editor_placeholder">예: Maitreya, EvoX, Addams, 캐주얼</string>
+    <string name="outfits_tag_editor_remove_cd">태그 %1$s 제거</string>
+    <string name="outfits_tag_editor_title">%1$s 태그</string>
+    <string name="outfits_tag_facet_body">바디</string>
+    <string name="outfits_tag_facet_brand">브랜드</string>
+    <string name="outfits_tag_facet_head">헤드</string>
+    <string name="outfits_tag_facet_style">스타일</string>
+    <string name="outfits_tag_filter_all">모든 태그</string>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
@@ -1456,6 +1470,7 @@
     <string name="settings_local_region_clipboard_login_url_label">로컬 리전 로그인 URL</string>
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
+    <string name="shell_more_back_cd">뒤로</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
@@ -1722,6 +1737,12 @@
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="uri_routine_confirm_body">%1$s에서 시작된 이 루틴을 실행하기 전에 확인하세요:</string>
+    <string name="uri_routine_confirm_run">루틴 실행</string>
+    <string name="uri_routine_confirm_steps_header">단계 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">출처: %1$s</string>
+    <string name="uri_routine_confirm_title">루틴을 실행할까요?</string>
+    <string name="uri_routine_confirm_unknown_body">\"%1$s\"와 일치하는 저장된 루틴이 없습니다(출처: %2$s).</string>
     <string name="voice_action_busy_calling">음성 통화 연결 중…</string>
     <string name="voice_action_busy_moderating">음성 관리 설정 업데이트 중…</string>
     <string name="voice_action_busy_switching">음성 채널 업데이트 중…</string>

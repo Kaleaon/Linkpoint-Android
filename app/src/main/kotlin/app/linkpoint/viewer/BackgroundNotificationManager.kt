@@ -469,7 +469,7 @@ internal data class UnreadConversationSnapshot(
     val replyPeerId: UUID? = null,
     val replySessionId: UUID? = null,
     val suppressBubbleNotification: Boolean = false,
-    val catchUpSummary: String? = null,
+    val catchUpSummary: app.linkpoint.core.chat.NotificationCatchUpSummary? = null,
     val burstMessageCount: Int = messages.size,
     val allowReply: Boolean = true,
 )
@@ -818,7 +818,7 @@ internal class UnreadNotificationStore(
         }
         val last = messageList.last()
         val burstCount = burstLines.size.coerceAtLeast(messageList.size)
-        val catchUpLine = if (totalUnreadCount > MAX_INBOX_LINES && burstLines.size > MAX_INBOX_LINES) {
+        val catchUpSummary = if (totalUnreadCount > MAX_INBOX_LINES && burstLines.size > MAX_INBOX_LINES) {
             val digestMessages = burstLines.mapIndexed { idx, line ->
                 app.linkpoint.core.chat.ChatDigestMessage(
                     id = idx.toLong(),
@@ -829,10 +829,10 @@ internal class UnreadNotificationStore(
                     isSystem = false,
                 )
             }
-            app.linkpoint.core.chat.ExtractiveChatDigestEngine.formatNotificationCatchUpLine(
+            app.linkpoint.core.chat.ExtractiveChatDigestEngine.summarizeNotificationCatchUp(
                 messages = digestMessages,
                 totalUnreadCount = totalUnreadCount,
-            ).takeIf { it.isNotBlank() }
+            )
         } else {
             null
         }
@@ -850,7 +850,7 @@ internal class UnreadNotificationStore(
             messages = messageList,
             replyPeerId = replyPeerId,
             replySessionId = replySessionId,
-            catchUpSummary = catchUpLine,
+            catchUpSummary = catchUpSummary,
             burstMessageCount = burstCount,
         )
     }
@@ -1336,7 +1336,11 @@ internal class AndroidBackgroundNotificationPoster(
         }
         val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.chatAiOptOutThreadIds
         val effectiveCatchUpSummary = if (!privacyShieldActive && prefs.chatAiDigestEnabled && !aiThreadOptedOut) {
-            effectiveSnapshot.catchUpSummary?.takeIf { it.isNotBlank() }
+            effectiveSnapshot.catchUpSummary?.let { summary ->
+                app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+                    .formatNotificationCatchUp(localized, summary)
+                    .takeIf { it.isNotBlank() }
+            }
         } else {
             null
         }
@@ -1440,9 +1444,13 @@ internal class AndroidBackgroundNotificationPoster(
                             isSystem = false,
                         )
                     }
-                    app.linkpoint.core.chat.SecondLifeSmartReplyRanker.rank(
+                    val rankedSuggestions = app.linkpoint.core.chat.SecondLifeSmartReplyRanker.rank(
                         recentMessages = recent,
                         mlKitSuggestions = emptyList(),
+                    )
+                    app.linkpoint.viewer.chat.ChatIntelligenceFormatter.formatSmartReplies(
+                        context = localized,
+                        suggestions = rankedSuggestions,
                     )
                 } else {
                     emptyList()
@@ -1778,7 +1786,11 @@ internal class AndroidBackgroundNotificationPoster(
         snapshot: UnreadConversationSnapshot,
         isGroup: Boolean,
         conversationPerson: Person? = null,
-        catchUpSummary: String? = snapshot.catchUpSummary,
+        catchUpSummary: String? = snapshot.catchUpSummary?.let { summary ->
+            app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+                .formatNotificationCatchUp(localized, summary)
+                .takeIf { it.isNotBlank() }
+        },
     ): NotificationCompat.MessagingStyle {
         val selfPerson = Person.Builder()
             .setName(resolveSelfReplyLabel(localized))

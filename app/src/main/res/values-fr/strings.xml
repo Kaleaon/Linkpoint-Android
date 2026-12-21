@@ -972,6 +972,8 @@
     <string name="inventory_share_empty_search">Saisissez au moins 2 caractères pour rechercher dans l\'annuaire ou entrez un UUID de résident ci-dessous.</string>
     <string name="inventory_share_empty_search_no_matches">Aucun résident ne correspond à votre recherche.</string>
     <string name="inventory_share_failed">Impossible de partager l\'élément.</string>
+    <string name="inventory_share_friend_status_offline">Hors ligne</string>
+    <string name="inventory_share_friend_status_online">En ligne</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" n\'est pas une copie. Donner à %2$s le supprimera définitivement de votre inventaire.</string>
     <string name="inventory_share_nocopy_confirm">Donnez l\'élément</string>
     <string name="inventory_share_nocopy_title">Donner un article sans copie ?</string>
@@ -1255,6 +1257,7 @@
     <string name="offline_grid_reset_password_btn">Réinitialiser le mot de passe</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Action restreinte par RLVa.</string>
+    <string name="outfits_action_edit_tags">Modifier les étiquettes</string>
     <string name="outfits_action_failed">Échec de l\'action de tenue.</string>
     <string name="outfits_action_mandatory_body_part">Impossible de retirer %1$s obligatoire sans remplacement.</string>
     <string name="outfits_action_mandatory_body_part_generic">Impossible de retirer une partie du corps obligatoire sans remplacement.</string>
@@ -1310,6 +1313,17 @@
     <string name="outfits_save_in_place_cd">Enregistrer les modifications dans la tenue active</string>
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
+    <string name="outfits_tag_editor_add_cd">Ajouter une étiquette</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d étiquettes</string>
+    <string name="outfits_tag_editor_empty">Aucune étiquette pour le moment. Choisissez une catégorie et ajoutez-en une ci-dessus.</string>
+    <string name="outfits_tag_editor_placeholder">ex. Maitreya, EvoX, Addams, Décontracté</string>
+    <string name="outfits_tag_editor_remove_cd">Supprimer l\'étiquette %1$s</string>
+    <string name="outfits_tag_editor_title">Étiquettes pour %1$s</string>
+    <string name="outfits_tag_facet_body">Corps</string>
+    <string name="outfits_tag_facet_brand">Marque</string>
+    <string name="outfits_tag_facet_head">Tête</string>
+    <string name="outfits_tag_facet_style">Thème</string>
+    <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
@@ -1566,6 +1580,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de connexion de la région locale</string>
     <string name="settings_local_region_entity_invite_code">Code d\'invitation</string>
     <string name="settings_local_region_entity_login_url">URL de connexion</string>
+    <string name="shell_more_back_cd">Retour</string>
     <string name="shortcut_run_routine_long">Exécuter la routine : %1$s</string>
     <string name="shortcut_switch_account_long">Passer à %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Téléporter à la maison</string>
@@ -1834,6 +1849,12 @@
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
+    <string name="uri_routine_confirm_body">Confirmez avant d\'exécuter cette routine déclenchée depuis %1$s :</string>
+    <string name="uri_routine_confirm_run">Exécuter la routine</string>
+    <string name="uri_routine_confirm_steps_header">Étapes (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origine : %1$s</string>
+    <string name="uri_routine_confirm_title">Exécuter la routine ?</string>
+    <string name="uri_routine_confirm_unknown_body">Aucune routine enregistrée ne correspond à \"%1$s\" (source : %2$s).</string>
     <string name="voice_action_busy_calling">Connexion de l’appel vocal…</string>
     <string name="voice_action_busy_moderating">Mise à jour de la modération vocale…</string>
     <string name="voice_action_busy_switching">Mise à jour du canal vocal…</string>

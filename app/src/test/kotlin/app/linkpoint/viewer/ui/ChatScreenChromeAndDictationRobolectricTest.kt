@@ -173,8 +173,10 @@ class ChatScreenChromeAndDictationRobolectricTest {
             }
         }
 
-        // Inbox shows Presence/Logs bar and switcher strip; idle voice shows no voice bar (#2444).
-        val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+        // Inbox shows Presence bar and switcher strip; logs collapse into
+        // the chrome overflow (declutter slice 3); idle voice shows no voice bar (#2444).
+        val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_open_logs_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_thread_switcher_strip").assertIsDisplayed()
 
@@ -262,8 +264,10 @@ class ChatScreenChromeAndDictationRobolectricTest {
             }
         }
 
-        // Group list shows global bar and group switcher strip; idle voice shows no voice bar (#2444).
-        val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+        // Group list shows global bar and group switcher strip; logs collapse
+        // into the chrome overflow; idle voice shows no voice bar (#2444).
+        val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_open_logs_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
 

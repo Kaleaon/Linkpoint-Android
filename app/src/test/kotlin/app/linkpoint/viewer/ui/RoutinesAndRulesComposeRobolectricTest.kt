@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
@@ -701,5 +703,45 @@ class RoutinesAndRulesComposeRobolectricTest {
         assertEquals("secondlife://Ahern/128/128/25", options[0].destination)
         assertEquals("Sand Box (10, 20, 30)", options[1].label)
         assertEquals("secondlife://Sand%20Box/10/20/30", options[1].destination)
+    }
+
+    @Test
+    fun killSwitchBannerRendersInlineResetButtonWhenCallbackProvided() {
+        var resetClicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = DefaultAutomationRules.STARTER_RULES,
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = true,
+                    bannerState = null,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                    onResetKillSwitch = { resetClicked = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_kill_switch_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("automation_kill_switch_reset_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected Reset button click to invoke onResetKillSwitch", resetClicked)
     }
 }

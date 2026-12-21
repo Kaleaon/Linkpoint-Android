@@ -216,6 +216,8 @@
     <string name="enum_mcp_audit_decision_timed_out">已超时</string>
     <string name="enum_mcp_permission_profile_full_app_test">完整应用与测试模式</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">允许 MCP 控制界面导航、图形/设置、化身控制及完整应用内测试套件；世界建造仍需确认。</string>
+    <string name="enum_mcp_permission_profile_full_control">完全控制</string>
+    <string name="enum_mcp_permission_profile_full_control_description">允许所有 MCP 工具，包括世界建造以及完整的界面捕获与交互。令牌认证、紧急停止开关和审计仍然适用；任何手动权限、配置文件或会话更改都会使其结束。</string>
     <string name="enum_mcp_permission_profile_interactive_ask">引导（询问）</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">允许只读与诊断；所有修改和导航工具均需实时点击确认。</string>
     <string name="enum_mcp_permission_profile_safe_default">安全默认</string>
@@ -1097,7 +1099,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">允许在此领地内运行脚本的体验。</string>
     <string name="settings_land_experiences_estate_helper_blocked">禁止在此领地内运行脚本的体验。</string>
     <string name="settings_land_experiences_estate_helper_key">在此领地内启用的核心体验。</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的体验 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_land_experiences_loading">正在加载体验…</string>
     <string name="settings_land_experiences_owner_only">所有者：%1$s</string>
@@ -1128,6 +1129,10 @@
     <string name="settings_large_type_title">大号字体</string>
     <string name="settings_local_region_access_device_only">仅限此设备</string>
     <string name="settings_local_region_access_share_lan">在 Wi-Fi/局域网共享</string>
+    <string name="settings_local_region_announce_hosting_device">本地区域仅在此设备上运行</string>
+    <string name="settings_local_region_announce_hosting_lan">本地区域正在运行并通过 Wi-Fi 或 LAN 共享</string>
+    <string name="settings_local_region_announce_starting">正在启动本地区域模拟器</string>
+    <string name="settings_local_region_announce_stopped">本地区域模拟器已停止</string>
     <string name="settings_local_region_copied_invite_code">已将本地区域邀请码复制到剪贴板</string>
     <string name="settings_local_region_copied_login_url">已将本地区域登录 URL 复制到剪贴板</string>
     <string name="settings_local_region_copied_pairing_uri">已将本地区域配对 URI 复制到剪贴板</string>
@@ -1143,6 +1148,7 @@
     <string name="settings_local_region_status_idle">托管 Linkpoint 本地单区域沙盒</string>
     <string name="settings_local_region_status_starting">正在启动单区域模拟器</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
+    <string name="settings_lovense_connected_no_toys">已连接 — 未报告已配对的玩具</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>
     <string name="settings_lovense_consent_deny">拒绝</string>
     <string name="settings_lovense_consent_requested">要求:%1$s(强度上限为%2$d/20)</string>
@@ -1154,9 +1160,13 @@
     <string name="settings_lovense_discovered_toys_header">发现的玩具(%1$d)</string>
     <string name="settings_lovense_discovering">正在搜索设备…</string>
     <string name="settings_lovense_discovery_error">搜索错误：%1$s</string>
+    <string name="settings_lovense_discovery_failed">搜索失败：%1$s</string>
     <string name="settings_lovense_enable_summary_off">默认关闭——不需要本地网络流量和蓝牙权限</string>
     <string name="settings_lovense_enable_summary_on">转发已同意的所有者Say hoptic 命令到 Lovense 远程 / 在您的手机或局域网上连接</string>
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
+    <string name="settings_lovense_endpoint_host_invalid">主机必须是 127.0.0.1、localhost 或私有 LAN IP / .lovense.club 主机。</string>
+    <string name="settings_lovense_endpoint_saved">已保存端点：%1$s</string>
+    <string name="settings_lovense_found_toys">找到 %1$d 个玩具：%2$s</string>
     <string name="settings_lovense_hide_control_sheet">隐藏控件 Panic 停止( P)</string>
     <string name="settings_lovense_host_label">伴行主机(127.0.0.1或局域网IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 端口</string>
@@ -1289,7 +1299,7 @@
     <string name="settings_mcp_control_center_status_failed">失败：%1$s</string>
     <string name="settings_mcp_control_center_status_running">运行中 · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">运行中 · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">正在启动 MCP 服务器...</string>
+    <string name="settings_mcp_control_center_status_starting">正在启动 MCP 服务器…</string>
     <string name="settings_mcp_control_center_status_stopped">已停止 · 打开后可通过 MCP 控制和测试 Linkpoint</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">在锁定的只读模式与无人值守的完全应用控制及端到端测试之间快速切换（世界建造始终保持询问）。</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS 证书 SHA-256 指纹(客户平接)</string>

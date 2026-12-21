@@ -87,6 +87,7 @@ class WorldToolsMenuRobolectricTest {
             "world_ao_chip",
             "world_outfits_chip",
             "world_body_shape_chip",
+            "world_gestures_chip",
         )) {
             assertInCategory("world_tools_category_avatar_appearance", tag)
         }
@@ -115,6 +116,23 @@ class WorldToolsMenuRobolectricTest {
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+    }
+
+    @Test
+    fun developerDiagnosticsChipsHiddenWhenDeveloperModeOff() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(developerMode = false)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
     }
 
     @Test

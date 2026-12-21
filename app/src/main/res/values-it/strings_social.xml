@@ -7,6 +7,27 @@
     <string name="chat_action_back_cd">Indietro</string>
     <string name="chat_action_block">Blocca</string>
     <string name="chat_action_unblock">Sblocca</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d domanda</item>
+        <item quantity="many">%1$d domande</item>
+        <item quantity="other">%1$d domande</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d partecipante</item>
+        <item quantity="many">%1$d partecipanti</item>
+        <item quantity="other">%1$d partecipanti</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d non letto (%2$s)</item>
+        <item quantity="many">%1$d non letti (%2$s)</item>
+        <item quantity="other">%1$d non letti (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Menzione da %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Domanda da %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">TP/Posizione da %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Posizione/TP da %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Comprimi riepilogo</string>
     <string name="chat_ai_digest_dismiss_cd">Chiudi riepilogo</string>
     <string name="chat_ai_digest_expand_cd">Espandi riepilogo</string>
@@ -29,6 +50,31 @@
         <item quantity="other">%1$d SLURL</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">SLURL condivisi</string>
+    <string name="chat_ai_resident_fallback">Residente</string>
+    <string name="chat_ai_smart_reply_anytime">Quando vuoi!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">Arrivo tra un minuto</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">Capito, grazie!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Felice di aiutare</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">Ciao! Che piacere vederti</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">Ciao! Come va?</string>
+    <string name="chat_ai_smart_reply_hi_there">Ciao!</string>
+    <string name="chat_ai_smart_reply_just_landed">Appena arrivato</string>
+    <string name="chat_ai_smart_reply_let_me_check">Fammi controllare</string>
+    <string name="chat_ai_smart_reply_no_rush">Nessuna fretta!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Non adesso, scusa</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">Va bene, prenditi il tuo tempo</string>
+    <string name="chat_ai_smart_reply_on_my_way">Sto arrivando</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">Sto arrivando!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">Un attimo, controllo</string>
+    <string name="chat_ai_smart_reply_ready">Pronto!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">A presto!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Manda TP per favore</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">Invio TP adesso</string>
+    <string name="chat_ai_smart_reply_sounds_good">Va bene</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">Perfetto!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Perfetto, a presto</string>
+    <string name="chat_ai_smart_reply_yes_im_here">Sì, ci sono!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">Prego!</string>
     <string name="chat_ai_thread_opt_out">Sospendi assistenza IA in questa chat</string>
     <string name="chat_ai_thread_resume">Riprendi assistenza IA in questa chat</string>
     <string name="chat_ai_tier_aicore">Riepilogo IA sul dispositivo</string>
@@ -200,6 +246,16 @@
     <string name="inventory_create_new_script">Nuovo script</string>
     <string name="inventory_create_upload_local_asset">Carica risorsa locale</string>
     <string name="inventory_create_wearable_notice">Creato \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">Demo</string>
+    <string name="inventory_demo_filter_toggle">Solo demo</string>
+    <string name="inventory_demo_trash_action">Cestina demo (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Spostare %1$d elemento demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+        <item quantity="many">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+        <item quantity="other">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Sposta nel cestino</string>
+    <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
@@ -841,7 +897,6 @@
     <string name="social_inventory_complete_failed">Impossibile completare %1$s</string>
     <string name="social_inventory_notecard_load_failed">Impossibile caricare la notecard.</string>
     <string name="social_inventory_notecard_no_asset_id">Questa notecard incorporata non ha un ID risorsa leggibile.</string>
-    <string name="social_inventory_save_outfit_failed">Impossibile salvare l\'outfit.</string>
     <string name="social_inventory_save_outfit_not_connected">Non connesso a Second Life. Connettiti prima per salvare un outfit.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Outfit \"%1$s\" salvato (%2$d elemento)</item>
@@ -912,6 +967,7 @@
     <string name="social_people_detail_section_moderation">Moderazione</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Strumenti</string>
+    <string name="social_people_follow">Segui</string>
     <string name="social_people_friends_list_empty">La griglia non ha inviato alcuna lista amici.</string>
     <string name="social_people_friends_offline_empty">Nessun amico offline.</string>
     <string name="social_people_friends_online_empty">Nessun amico online al momento.</string>
@@ -967,6 +1023,7 @@
     <string name="social_people_save_contact">Salva contatto</string>
     <string name="social_people_saved_contact">Salvato</string>
     <string name="social_people_see_online">Vedi stato online</string>
+    <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
@@ -1350,6 +1407,8 @@
     <string name="social_social_and_rlva_requests">Richieste: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) è disabilitata per impostazione predefinita. Attivala in Impostazioni → Avanzate e sicurezza se usi oggetti RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa è attiva. Nessun oggetto sta attualmente imponendo restrizioni al viewer.</string>
+    <string name="social_teleport_default_offer_message">Unisciti a me</string>
+    <string name="social_teleport_default_request_message">Potresti inviarmi un teletrasporto?</string>
     <string name="social_teleport_dialog_friend_policy_title">Teletrasporti in arrivo dagli amici</string>
     <string name="social_teleport_dialog_offer_helper">Lascia vuoto per inviare \'Join me\' (max 254 byte)</string>
     <string name="social_teleport_dialog_recipient">A: %1$s</string>

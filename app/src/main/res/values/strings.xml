@@ -941,6 +941,8 @@
     <string name="inventory_share_empty_search">Type at least 2 characters to search the directory or enter a resident UUID below.</string>
     <string name="inventory_share_empty_search_no_matches">No residents matched your search.</string>
     <string name="inventory_share_failed">Could not share item.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
     <string name="inventory_share_nocopy_confirm">Give Item</string>
     <string name="inventory_share_nocopy_title">Give no-copy item?</string>
@@ -1209,6 +1211,7 @@
     <string name="offline_grid_reset_password_btn">Reset Password</string>
     <string name="outfits_action_add_count">Add (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Action is restricted by RLVa.</string>
+    <string name="outfits_action_edit_tags">Edit Tags</string>
     <string name="outfits_action_failed">Outfit action failed.</string>
     <string name="outfits_action_mandatory_body_part">Cannot remove required %1$s without a replacement.</string>
     <string name="outfits_action_mandatory_body_part_generic">Cannot remove required body part without a replacement.</string>
@@ -1264,6 +1267,17 @@
     <string name="outfits_save_in_place_cd">Save changes to active outfit</string>
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
+    <string name="outfits_tag_editor_add_cd">Add tag</string>
+    <string name="outfits_tag_editor_count_hint" tools:ignore="PluralsCandidate">%1$d / %2$d tags</string>
+    <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
+    <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>
+    <string name="outfits_tag_editor_title">Tags for %1$s</string>
+    <string name="outfits_tag_facet_body">Body</string>
+    <string name="outfits_tag_facet_brand">Brand</string>
+    <string name="outfits_tag_facet_head">Head</string>
+    <string name="outfits_tag_facet_style">Style</string>
+    <string name="outfits_tag_filter_all">All tags</string>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
@@ -1515,6 +1529,7 @@
     <string name="settings_local_region_clipboard_login_url_label">Local region login URL</string>
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
+    <string name="shell_more_back_cd">Back</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>

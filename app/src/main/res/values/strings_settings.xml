@@ -220,6 +220,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Timed Out</string>
     <string name="enum_mcp_permission_profile_full_app_test">Full App &amp; Test Mode</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Allows MCP to drive UI navigation, graphics/settings, avatar controls, and full in-app test suites; world-building still asks.</string>
+    <string name="enum_mcp_permission_profile_full_control">Full Control</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Every MCP tool allowed, including world-building and full UI capture/interaction. Token auth, Emergency Kill Switch, and audit still apply; ends on any manual permission, profile, or session change.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guided (Ask)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Read-only &amp; diagnostics allowed; all mutating and navigation tools require live tap confirmation.</string>
     <string name="enum_mcp_permission_profile_safe_default">Safe Default</string>
@@ -1125,7 +1127,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Experiences allowed to run scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Experiences blocked from running scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_key">Key Experiences enabled across this estate.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Loading Experiences…</string>
     <string name="settings_land_experiences_owner_only">Owner: %1$s</string>
@@ -1156,6 +1157,10 @@
     <string name="settings_large_type_title">Large type</string>
     <string name="settings_local_region_access_device_only">Device only</string>
     <string name="settings_local_region_access_share_lan">Share on Wi-Fi/LAN</string>
+    <string name="settings_local_region_announce_hosting_device">Local region running on this device only</string>
+    <string name="settings_local_region_announce_hosting_lan">Local region running and shared on Wi-Fi or LAN</string>
+    <string name="settings_local_region_announce_starting">Starting local region simulator</string>
+    <string name="settings_local_region_announce_stopped">Local region simulator stopped</string>
     <string name="settings_local_region_copied_invite_code">Copied local region invite code to clipboard</string>
     <string name="settings_local_region_copied_login_url">Copied local region login URL to clipboard</string>
     <string name="settings_local_region_copied_pairing_uri">Copied local region pairing URI to clipboard</string>
@@ -1171,6 +1176,7 @@
     <string name="settings_local_region_status_idle">Host the fixed Linkpoint single-region sandbox</string>
     <string name="settings_local_region_status_starting">Starting the single-region simulator</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">Connected — no paired toys reported</string>
     <string name="settings_lovense_consent_allow_session">Allow Session</string>
     <string name="settings_lovense_consent_deny">Deny</string>
     <string name="settings_lovense_consent_requested">Requested: %1$s (intensity capped at %2$d/20)</string>
@@ -1182,9 +1188,13 @@
     <string name="settings_lovense_discovered_toys_header">Discovered Toys (%1$d)</string>
     <string name="settings_lovense_discovering">Discovering toys…</string>
     <string name="settings_lovense_discovery_error">Discovery error: %1$s</string>
+    <string name="settings_lovense_discovery_failed">Discovery failed: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Off by default — no local network traffic and no Bluetooth permissions required</string>
     <string name="settings_lovense_enable_summary_on">Relays consented OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN</string>
     <string name="settings_lovense_enable_title">Enable Lovense Standard API</string>
+    <string name="settings_lovense_endpoint_host_invalid">Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host.</string>
+    <string name="settings_lovense_endpoint_saved">Saved endpoint: %1$s</string>
+    <string name="settings_lovense_found_toys" tools:ignore="PluralsCandidate">Found %1$d toy(s): %2$s</string>
     <string name="settings_lovense_hide_control_sheet">Hide Control &amp; Panic Stop</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 or LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP Port</string>
@@ -1326,7 +1336,7 @@
     <string name="settings_mcp_control_center_status_failed">Failed: %1$s</string>
     <string name="settings_mcp_control_center_status_running">Running · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">Running · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">Starting MCP server...</string>
+    <string name="settings_mcp_control_center_status_starting">Starting MCP server…</string>
     <string name="settings_mcp_control_center_status_stopped">Stopped · Toggle on to control &amp; test Linkpoint via MCP</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Switch quickly between locked-down read-only governance and unattended Full App Control &amp; E2E Testing (World Building always stays Ask).</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificate SHA-256 Fingerprint (Client Pinning)</string>
@@ -1334,11 +1344,11 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS Relay URL updated</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Extended timer for %1$s. %2$d seconds remaining.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">%1$d seconds remaining to approve or deny %2$s.</string>
+    <string name="settings_mcp_hud_announce_approval_extended" tools:ignore="PluralsCandidate">Extended timer for %1$s. %2$d seconds remaining.</string>
+    <string name="settings_mcp_hud_announce_approval_request" tools:ignore="PluralsCandidate">Agent action request: %1$s wants to run %2$s (%3$s). Expires in %4$d seconds.</string>
+    <string name="settings_mcp_hud_announce_expiry_warning" tools:ignore="PluralsCandidate">%1$d seconds remaining to approve or deny %2$s.</string>
     <string name="settings_mcp_hud_announce_kill_switch">MCP emergency kill switch engaged. All agent actions halted.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d pending MCP approvals.</string>
+    <string name="settings_mcp_hud_announce_pending_many" tools:ignore="PluralsCandidate">%1$d pending MCP approvals.</string>
     <string name="settings_mcp_hud_announce_pending_none">No pending MCP approvals.</string>
     <string name="settings_mcp_hud_announce_pending_one">1 pending MCP approval.</string>
     <string name="settings_mcp_hud_approve">Approve</string>

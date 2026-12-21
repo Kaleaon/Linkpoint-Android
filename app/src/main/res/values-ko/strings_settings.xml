@@ -216,6 +216,8 @@
     <string name="enum_mcp_audit_decision_timed_out">시간 초과</string>
     <string name="enum_mcp_permission_profile_full_app_test">전체 앱 및 테스트 모드</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">MCP가 UI 탐색, 그래픽/설정, 아바타 제어 및 전체 앱 내 테스트를 수행하도록 허용하며 월드 빌드는 여전히 확인을 요청합니다.</string>
+    <string name="enum_mcp_permission_profile_full_control">전체 제어</string>
+    <string name="enum_mcp_permission_profile_full_control_description">월드 빌드와 전체 UI 캡처/상호작용을 포함해 모든 MCP 도구를 허용합니다. 토큰 인증, 긴급 종료 스위치 및 감사는 계속 적용되며 수동 권한, 프로필 또는 세션 변경 시 종료됩니다.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">안내 (묻기)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">읽기 전용 및 진단만 허용되며 모든 변경 및 이동 도구는 실시간 탭 확인이 필요합니다.</string>
     <string name="enum_mcp_permission_profile_safe_default">안전 기본값</string>
@@ -1097,7 +1099,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_blocked">이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_key">이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">익스피리언스 불러오는 중…</string>
     <string name="settings_land_experiences_owner_only">소유자: %1$s</string>
@@ -1128,6 +1129,10 @@
     <string name="settings_large_type_title">큰 글씨</string>
     <string name="settings_local_region_access_device_only">이 기기에서만</string>
     <string name="settings_local_region_access_share_lan">Wi-Fi 및 로컬 네트워크에서 공유</string>
+    <string name="settings_local_region_announce_hosting_device">로컬 리전이 이 기기에서만 실행 중</string>
+    <string name="settings_local_region_announce_hosting_lan">로컬 리전이 실행 중이며 Wi-Fi 또는 LAN으로 공유됨</string>
+    <string name="settings_local_region_announce_starting">로컬 리전 시뮬레이터 시작 중</string>
+    <string name="settings_local_region_announce_stopped">로컬 리전 시뮬레이터가 중지됨</string>
     <string name="settings_local_region_copied_invite_code">로컬 지역 초대 코드를 클립보드에 복사함</string>
     <string name="settings_local_region_copied_login_url">로컬 지역 로그인 URL을 클립보드에 복사함</string>
     <string name="settings_local_region_copied_pairing_uri">로컬 지역 페어링 URI를 클립보드에 복사함</string>
@@ -1143,6 +1148,7 @@
     <string name="settings_local_region_status_idle">Linkpoint 고정 단일 지역 로컬 샌드박스 호스팅</string>
     <string name="settings_local_region_status_starting">단일 지역 시뮬레이터 시작 중</string>
     <string name="settings_lovense_active_objects_header">활성 스크립트 오브젝트 (%1$d)</string>
+    <string name="settings_lovense_connected_no_toys">연결됨 — 페어링된 토이가 보고되지 않음</string>
     <string name="settings_lovense_consent_allow_session">정기연주회</string>
     <string name="settings_lovense_consent_deny">거부</string>
     <string name="settings_lovense_consent_requested">요구된: %1$s (%2$d/20에 모자를 씌우는 광도)</string>
@@ -1154,9 +1160,13 @@
     <string name="settings_lovense_discovered_toys_header">디스커버리 장난감 (%1$d)</string>
     <string name="settings_lovense_discovering">기기 검색 중…</string>
     <string name="settings_lovense_discovery_error">검색 오류: %1$s</string>
+    <string name="settings_lovense_discovery_failed">검색 실패: %1$s</string>
     <string name="settings_lovense_enable_summary_off">기본적으로 - 로컬 네트워크 트래픽 및 Bluetooth 권한이 필요하지 않습니다.</string>
     <string name="settings_lovense_enable_summary_on">Lovense 리모트에 동의한 OwnerSay haptic 명령/전화 또는 LAN에 연결하십시오</string>
     <string name="settings_lovense_enable_title">사용 가능한 Lovense 표준 API</string>
+    <string name="settings_lovense_endpoint_host_invalid">호스트는 127.0.0.1, localhost 또는 사설 LAN IP / .lovense.club 호스트여야 합니다.</string>
+    <string name="settings_lovense_endpoint_saved">엔드포인트 저장됨: %1$s</string>
+    <string name="settings_lovense_found_toys">토이 %1$d개 발견: %2$s</string>
     <string name="settings_lovense_hide_control_sheet">숨기기 컨트롤 &amp; 패닉 스톱</string>
     <string name="settings_lovense_host_label">Companion 호스트 (127.0.0.1 또는 LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 포트</string>
@@ -1289,7 +1299,7 @@
     <string name="settings_mcp_control_center_status_failed">실패: %1$s</string>
     <string name="settings_mcp_control_center_status_running">실행 중 · %1$s</string>
     <string name="settings_mcp_control_center_status_running_relay">실행 중 · %1$s (%2$s)</string>
-    <string name="settings_mcp_control_center_status_starting">MCP 서버 시작 중...</string>
+    <string name="settings_mcp_control_center_status_starting">MCP 서버 시작 중…</string>
     <string name="settings_mcp_control_center_status_stopped">중지됨 · 켜서 MCP로 Linkpoint를 제어하고 테스트하세요</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">잠금 해제 읽기 전용 관리 및 무인 상태 풀 앱 제어 및 E2E 테스트 (세계 빌딩은 항상 요청을 유지) 사이에 신속하게 전환합니다.</string>
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS 인증서 SHA-256 지문 (클라이언트 핀닝)</string>

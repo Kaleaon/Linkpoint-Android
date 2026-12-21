@@ -1007,6 +1007,8 @@
     <string name="inventory_share_empty_search">Введите не менее 2 символов для поиска в каталоге или укажите UUID жителя ниже.</string>
     <string name="inventory_share_empty_search_no_matches">Подходящих жителей не найдено.</string>
     <string name="inventory_share_failed">Не удалось отправить предмет.</string>
+    <string name="inventory_share_friend_status_offline">Не в сети</string>
+    <string name="inventory_share_friend_status_online">В сети</string>
     <string name="inventory_share_nocopy_body">«%1$s» нельзя копировать. Передача %2$s навсегда удалит его из вашего инвентаря.</string>
     <string name="inventory_share_nocopy_confirm">Передать предмет</string>
     <string name="inventory_share_nocopy_title">Передать некопируемый предмет?</string>
@@ -1305,6 +1307,7 @@
     <string name="offline_grid_reset_password_btn">Сбросить пароль</string>
     <string name="outfits_action_add_count">Добавить (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Действие ограничено RLVa.</string>
+    <string name="outfits_action_edit_tags">Изменить теги</string>
     <string name="outfits_action_failed">Не удалось выполнить действие с нарядом.</string>
     <string name="outfits_action_mandatory_body_part">Нельзя снять обязательный элемент (%1$s) без замены.</string>
     <string name="outfits_action_mandatory_body_part_generic">Нельзя снять обязательную часть тела без замены.</string>
@@ -1360,6 +1363,17 @@
     <string name="outfits_save_in_place_cd">Сохранить изменения в активном наряде</string>
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
+    <string name="outfits_tag_editor_add_cd">Добавить тег</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d тегов</string>
+    <string name="outfits_tag_editor_empty">Тегов пока нет. Выберите категорию и добавьте тег выше.</string>
+    <string name="outfits_tag_editor_placeholder">напр. Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Удалить тег %1$s</string>
+    <string name="outfits_tag_editor_title">Теги для %1$s</string>
+    <string name="outfits_tag_facet_body">Тело</string>
+    <string name="outfits_tag_facet_brand">Бренд</string>
+    <string name="outfits_tag_facet_head">Голова</string>
+    <string name="outfits_tag_facet_style">Стиль</string>
+    <string name="outfits_tag_filter_all">Все теги</string>
     <string name="outfits_update_in_place_fallback_success">Активный наряд обновлён</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
@@ -1621,6 +1635,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL входа в локальный регион</string>
     <string name="settings_local_region_entity_invite_code">Код приглашения</string>
     <string name="settings_local_region_entity_login_url">URL входа</string>
+    <string name="shell_more_back_cd">Назад</string>
     <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
@@ -1890,6 +1905,12 @@
     <string name="uri_parcel_inspector_no_description">Нет описания.</string>
     <string name="uri_parcel_inspector_title">Инфо участка</string>
     <string name="uri_parcel_inspector_unavailable">Не удалось загрузить сведения об участке.</string>
+    <string name="uri_routine_confirm_body">Подтвердите запуск этого сценария, вызванного из %1$s:</string>
+    <string name="uri_routine_confirm_run">Запустить сценарий</string>
+    <string name="uri_routine_confirm_steps_header">Шаги (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Источник: %1$s</string>
+    <string name="uri_routine_confirm_title">Запустить сценарий?</string>
+    <string name="uri_routine_confirm_unknown_body">Нет сохранённого сценария с именем \"%1$s\" (источник: %2$s).</string>
     <string name="voice_action_busy_calling">Подключение голосового вызова…</string>
     <string name="voice_action_busy_moderating">Обновление модерации голоса…</string>
     <string name="voice_action_busy_switching">Обновление голосового канала…</string>

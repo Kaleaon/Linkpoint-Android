@@ -1569,16 +1569,8 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
-                                val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
-                                ThemedToolPanel(
-                                    title = stringResource(R.string.hud_layout_section_title),
-                                    subtitle = stringResource(
-                                        R.string.hud_layout_panel_subtitle,
-                                        hudOverlayLayout.globalScalePercent,
-                                        hudOverlayLayout.horizontalPaddingPercent,
-                                        hudOverlayLayout.topPaddingPercent,
-                                        hudOverlayLayout.bottomPaddingPercent,
-                                    ),
+                                SettingsHudOverlayLayoutPanel(
+                                    host = host,
                                     accentColor = SettingsThemeStyle.sectionAccent(
                                         SettingsSectionRole.CONTROLS,
                                         activeGroup,
@@ -1589,27 +1581,8 @@ internal fun SettingsScreen(
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
-                                    modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-                                ) {
-                                    HudOverlayLayoutControls(
-                                        settings = hudOverlayLayout,
-                                        onGlobalScaleChange = host::setGlobalHudScale,
-                                        onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
-                                        onMovementPadScaleChange = host::setHudMovementPadScale,
-                                        onActionClusterScaleChange = host::setHudActionClusterScale,
-                                        onChatBarScaleChange = host::setHudChatBarScale,
-                                        onMinimapScaleChange = host::setHudMinimapScale,
-                                        onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
-                                        onHorizontalPaddingChange = host::setHudHorizontalPadding,
-                                        onTopPaddingChange = host::setHudTopPadding,
-                                        onBottomPaddingChange = host::setHudBottomPadding,
-                                        onSelectPreset = host::applyHudPaddingPreset,
-                                        onReset = host::resetHudOverlayLayoutSettings,
-                                        onEdit2dLayout = onEdit2dHudLayout,
-                                        tagPrefix = "settings_hud_layout",
-                                        showSummary = true,
-                                    )
-                                }
+                                    onEdit2dHudLayout = onEdit2dHudLayout,
+                                )
                             }
 
                             SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
@@ -1712,7 +1685,7 @@ internal fun SettingsScreen(
                                                 val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
                                                 if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
                                                     lovenseFeedback =
-                                                        "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
+                                                        ctx.getString(R.string.settings_lovense_endpoint_host_invalid)
                                                 } else {
                                                     host.updateLovenseEndpoint(
                                                         host = candidateHost,
@@ -1721,9 +1694,12 @@ internal fun SettingsScreen(
                                                         useHttps = lovenseConfig.useHttps,
                                                     )
                                                     lovenseFeedback =
-                                                        "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(
-                                                            host.lovenseConfig.value,
-                                                        )}"
+                                                        ctx.getString(
+                                                            R.string.settings_lovense_endpoint_saved,
+                                                            LovenseLocalTlsPolicy.buildCommandUrl(
+                                                                host.lovenseConfig.value,
+                                                            ),
+                                                        )
                                                 }
                                             },
                                             shape = buttonShape,
@@ -1762,12 +1738,16 @@ internal fun SettingsScreen(
                                                             val res = host.discoverLovenseToys()
                                                             lovenseFeedback = if (res.ok) {
                                                                 if (res.toys.isEmpty()) {
-                                                                    "Connected — no paired toys reported"
+                                                                    ctx.getString(R.string.settings_lovense_connected_no_toys)
                                                                 } else {
-                                                                    "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
+                                                                    ctx.getString(
+                                                                        R.string.settings_lovense_found_toys,
+                                                                        res.toys.size,
+                                                                        res.toys.joinToString { it.displayName },
+                                                                    )
                                                                 }
                                                             } else {
-                                                                "Discovery failed: ${res.message}"
+                                                                ctx.getString(R.string.settings_lovense_discovery_failed, res.message)
                                                             }
                                                         } catch (e: CancellationException) {
                                                             throw e
@@ -2512,15 +2492,15 @@ internal fun LocalRegionSettingsPanel(
         val prev = previousStatus
         if (prev != null && prev != status) {
             statusLiveAnnouncement = when (status) {
-                is LocalGridStatus.Starting -> "Starting local region simulator"
+                is LocalGridStatus.Starting -> context.getString(R.string.settings_local_region_announce_starting)
 
                 is LocalGridStatus.Hosting -> if (shareable) {
-                    "Local region running and shared on Wi-Fi or LAN"
+                    context.getString(R.string.settings_local_region_announce_hosting_lan)
                 } else {
-                    "Local region running on this device only"
+                    context.getString(R.string.settings_local_region_announce_hosting_device)
                 }
 
-                is LocalGridStatus.Stopped -> "Local region simulator stopped"
+                is LocalGridStatus.Stopped -> context.getString(R.string.settings_local_region_announce_stopped)
 
                 is LocalGridStatus.Failed -> null
             }
@@ -2746,6 +2726,63 @@ internal fun LocalRegionSettingsPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsHudOverlayLayoutPanel(
+    host: ViewerHost,
+    accentColor: androidx.compose.ui.graphics.Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+    onEdit2dHudLayout: (() -> Unit)?,
+) {
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    ThemedToolPanel(
+        title = stringResource(R.string.hud_layout_section_title),
+        subtitle = stringResource(
+            R.string.hud_layout_panel_subtitle,
+            hudOverlayLayout.globalScalePercent,
+            hudOverlayLayout.horizontalPaddingPercent,
+            hudOverlayLayout.topPaddingPercent,
+            hudOverlayLayout.bottomPaddingPercent,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+    ) {
+        HudOverlayLayoutControls(
+            settings = hudOverlayLayout,
+            onGlobalScaleChange = host::setGlobalHudScale,
+            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+            onMovementPadScaleChange = host::setHudMovementPadScale,
+            onActionClusterScaleChange = host::setHudActionClusterScale,
+            onChatBarScaleChange = host::setHudChatBarScale,
+            onMinimapScaleChange = host::setHudMinimapScale,
+            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
+            onHorizontalPaddingChange = host::setHudHorizontalPadding,
+            onTopPaddingChange = host::setHudTopPadding,
+            onBottomPaddingChange = host::setHudBottomPadding,
+            onSelectPreset = host::applyHudPaddingPreset,
+            onReset = host::resetHudOverlayLayoutSettings,
+            onEdit2dLayout = onEdit2dHudLayout,
+            tagPrefix = "settings_hud_layout",
+            showSummary = true,
+            visibility = hudClusterVisibility,
+            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+            onMovementPadVisibleChange = host::setHudMovementPadVisible,
+            onActionClusterVisibleChange = host::setHudActionClusterVisible,
+            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+            onMiniMapVisibleChange = host::setMiniMapVisible,
+            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onShowAllClusters = host::showAllHudClusters,
+        )
     }
 }
 

@@ -441,6 +441,18 @@ internal enum class MoreScreen(
     ),
 }
 
+private fun syncMoreSubscreenState(
+    host: ViewerHost,
+    backStack: List<String>,
+    screen: MoreScreen?,
+) {
+    val currentScreen = MoreRouteStack.decode(backStack, MoreScreen.entries).lastOrNull()
+    if (currentScreen == screen && host.pendingMoreNavigation.value == null) {
+        host.reportMoreSubscreen(screen?.name)
+    }
+    host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
+}
+
 @Composable
 fun MoreScreen(
     host: ViewerHost,
@@ -450,6 +462,13 @@ fun MoreScreen(
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
     ) { mutableStateOf(emptyList()) }
+    var collapsedSectionNames by rememberSaveable(
+        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+    ) {
+        mutableStateOf(
+            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+        )
+    }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
 
@@ -507,17 +526,9 @@ fun MoreScreen(
         host.consumeMoreNavigation(req.first)
     }
     LaunchedEffect(screen) {
-        host.reportMoreSubscreen(screen?.name)
-        host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
+        syncMoreSubscreenState(host, backStack, screen)
     }
     val s = screen
-    var collapsedSectionNames by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) {
-        mutableStateOf(
-            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-        )
-    }
     val navigateBack: () -> Unit = {
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
@@ -965,7 +976,7 @@ fun MoreScreen(
                     Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("more_back_button"),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
                 if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))

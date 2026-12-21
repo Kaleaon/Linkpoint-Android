@@ -175,7 +175,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                             thumbstickPlacement = ThumbstickPlacement.LEFT,
                             protectedTopEndBounds = null,
                             defaultAlignment = Alignment.TopStart,
-                            defaultModifier = Modifier,
+                            modifier = Modifier,
                             onCommitPosition = { id, pos ->
                                 committedCluster = id
                                 committedPosition = pos

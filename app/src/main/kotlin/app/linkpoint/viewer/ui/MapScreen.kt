@@ -2180,7 +2180,7 @@ private fun MapInspectorTeleportHeader(
             },
         )
         val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
-            "Enter a valid region name, Region/x/y/z, or SLurl"
+            stringResource(R.string.world_map_destination_invalid)
         } else {
             null
         }

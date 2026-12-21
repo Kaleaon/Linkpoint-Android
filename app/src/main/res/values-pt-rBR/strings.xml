@@ -972,6 +972,8 @@
     <string name="inventory_share_empty_search">Digite pelo menos 2 caracteres para pesquisar no diretório ou insira um UUID de residente abaixo.</string>
     <string name="inventory_share_empty_search_no_matches">Nenhum residente correspondeu à sua pesquisa.</string>
     <string name="inventory_share_failed">Não poderia compartilhar o item.</string>
+    <string name="inventory_share_friend_status_offline">Desconectado</string>
+    <string name="inventory_share_friend_status_online">Conectado</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" não é uma cópia, dar para o %2$s irá removê-lo permanentemente do seu inventário.</string>
     <string name="inventory_share_nocopy_confirm">Dê Item</string>
     <string name="inventory_share_nocopy_title">Não dá nenhum artigo de cópia?</string>
@@ -1255,6 +1257,7 @@
     <string name="offline_grid_reset_password_btn">Redefinir senha</string>
     <string name="outfits_action_add_count">Adicionar (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Ação restrita por RLVa.</string>
+    <string name="outfits_action_edit_tags">Editar etiquetas</string>
     <string name="outfits_action_failed">Falha na ação de visual.</string>
     <string name="outfits_action_mandatory_body_part">Não é possível remover %1$s obrigatório sem uma substituição.</string>
     <string name="outfits_action_mandatory_body_part_generic">Não é possível remover uma parte do corpo obrigatória sem uma substituição.</string>
@@ -1310,6 +1313,17 @@
     <string name="outfits_save_in_place_cd">Salvar alterações no visual ativo</string>
     <string name="outfits_search_clear_cd">Limpar busca de visuais</string>
     <string name="outfits_search_placeholder">Buscar visuais e itens vestidos…</string>
+    <string name="outfits_tag_editor_add_cd">Adicionar etiqueta</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d etiquetas</string>
+    <string name="outfits_tag_editor_empty">Nenhuma etiqueta ainda. Escolha uma categoria e adicione acima.</string>
+    <string name="outfits_tag_editor_placeholder">ex.: Maitreya, EvoX, Addams, Casual</string>
+    <string name="outfits_tag_editor_remove_cd">Remover etiqueta %1$s</string>
+    <string name="outfits_tag_editor_title">Etiquetas de %1$s</string>
+    <string name="outfits_tag_facet_body">Corpo</string>
+    <string name="outfits_tag_facet_brand">Marca</string>
+    <string name="outfits_tag_facet_head">Cabeça</string>
+    <string name="outfits_tag_facet_style">Estilo</string>
+    <string name="outfits_tag_filter_all">Todas as etiquetas</string>
     <string name="outfits_update_in_place_fallback_success">Visual ativo atualizado</string>
     <string name="pay_price_load_failed">A região não relatou opções de pagamento para este objeto.</string>
     <string name="payment_notices_empty">Nenhum aviso de pagamento da L$ nesta sessão ainda.</string>
@@ -1566,6 +1580,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de login da região local</string>
     <string name="settings_local_region_entity_invite_code">Código de convite</string>
     <string name="settings_local_region_entity_login_url">URL de login</string>
+    <string name="shell_more_back_cd">Voltar</string>
     <string name="shortcut_run_routine_long">Executar rotina: %1$s</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>
@@ -1834,6 +1849,12 @@
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
+    <string name="uri_routine_confirm_run">Executar rotina</string>
+    <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">Origem: %1$s</string>
+    <string name="uri_routine_confirm_title">Executar rotina?</string>
+    <string name="uri_routine_confirm_unknown_body">Nenhuma rotina salva corresponde a \"%1$s\" (origem: %2$s).</string>
     <string name="voice_action_busy_calling">Conectando chamada de voz…</string>
     <string name="voice_action_busy_moderating">Atualizando moderação de voz…</string>
     <string name="voice_action_busy_switching">Atualizando canal de voz…</string>

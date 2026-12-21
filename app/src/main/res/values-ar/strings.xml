@@ -1077,6 +1077,8 @@
     <string name="inventory_share_empty_search">اكتب حرفين على الأقل للبحث في الدليل أو أدخل UUID للمقيم أدناه.</string>
     <string name="inventory_share_empty_search_no_matches">لا يوجد مقيمون يطابقون بحثك.</string>
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
+    <string name="inventory_share_friend_status_offline">غير متصل</string>
+    <string name="inventory_share_friend_status_online">متصل</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
@@ -1405,6 +1407,7 @@
     <string name="offline_grid_reset_password_btn">إعادة تعيين كلمة المرور</string>
     <string name="outfits_action_add_count">إضافة (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">الإجراء مقيد بواسطة RLVa.</string>
+    <string name="outfits_action_edit_tags">تعديل الوسوم</string>
     <string name="outfits_action_failed">فشل إجراء الزي.</string>
     <string name="outfits_action_mandatory_body_part">لا يمكن إزالة %1$s المطلوب دون بديل.</string>
     <string name="outfits_action_mandatory_body_part_generic">لا يمكن إزالة جزء الجسم المطلوب دون بديل.</string>
@@ -1460,6 +1463,17 @@
     <string name="outfits_save_in_place_cd">حفظ التغييرات في الزي النشط</string>
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
+    <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d وسم</string>
+    <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
+    <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
+    <string name="outfits_tag_editor_remove_cd">إزالة الوسم %1$s</string>
+    <string name="outfits_tag_editor_title">وسوم %1$s</string>
+    <string name="outfits_tag_facet_body">الجسم</string>
+    <string name="outfits_tag_facet_brand">العلامة التجارية</string>
+    <string name="outfits_tag_facet_head">الرأس</string>
+    <string name="outfits_tag_facet_style">الأسلوب</string>
+    <string name="outfits_tag_filter_all">كل الوسوم</string>
     <string name="outfits_update_in_place_fallback_success">تم تحديث الزي النشط</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات L$ في هذه الدورة بعد.</string>
@@ -1731,6 +1745,7 @@
     <string name="settings_local_region_clipboard_login_url_label">رابط تسجيل دخول المنطقة المحلية</string>
     <string name="settings_local_region_entity_invite_code">رمز الدعوة</string>
     <string name="settings_local_region_entity_login_url">رابط تسجيل الدخول</string>
+    <string name="shell_more_back_cd">رجوع</string>
     <string name="shortcut_run_routine_long">تشغيل الروتين: %1$s</string>
     <string name="shortcut_switch_account_long">التبديل إلى %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">الانتقال إلى المنزل</string>
@@ -2002,6 +2017,12 @@
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
     <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="uri_routine_confirm_body">أكّد قبل تشغيل هذا الروتين المُطلق من %1$s:</string>
+    <string name="uri_routine_confirm_run">تشغيل الروتين</string>
+    <string name="uri_routine_confirm_steps_header">الخطوات (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">المصدر: %1$s</string>
+    <string name="uri_routine_confirm_title">تشغيل الروتين؟</string>
+    <string name="uri_routine_confirm_unknown_body">لا يوجد روتين محفوظ يطابق \"%1$s\" (المصدر: %2$s).</string>
     <string name="voice_action_busy_calling">جارٍ توصيل المكالمة الصوتية…</string>
     <string name="voice_action_busy_moderating">جارٍ تحديث إشراف الصوت…</string>
     <string name="voice_action_busy_switching">جارٍ تحديث قناة الصوت…</string>

@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">请输入至少 2 个字符以搜索目录，或在下方输入居民 UUID。</string>
     <string name="inventory_share_empty_search_no_matches">没有匹配您搜索的居民。</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_friend_status_offline">离线</string>
+    <string name="inventory_share_friend_status_online">在线</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>
@@ -1155,6 +1157,7 @@
     <string name="offline_grid_reset_password_btn">重置密码</string>
     <string name="outfits_action_add_count">添加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">此操作受 RLVa 限制。</string>
+    <string name="outfits_action_edit_tags">编辑标签</string>
     <string name="outfits_action_failed">装扮操作失败。</string>
     <string name="outfits_action_mandatory_body_part">没有替代项时无法移除必需的 %1$s。</string>
     <string name="outfits_action_mandatory_body_part_generic">没有替代项时无法移除必需的身体部位。</string>
@@ -1210,6 +1213,17 @@
     <string name="outfits_save_in_place_cd">将更改保存到当前服装</string>
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
+    <string name="outfits_tag_editor_add_cd">添加标签</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d 个标签</string>
+    <string name="outfits_tag_editor_empty">暂无标签。请在上方选择分类并添加标签。</string>
+    <string name="outfits_tag_editor_placeholder">例如：Maitreya、EvoX、Addams、休闲</string>
+    <string name="outfits_tag_editor_remove_cd">移除标签 %1$s</string>
+    <string name="outfits_tag_editor_title">%1$s 的标签</string>
+    <string name="outfits_tag_facet_body">身体</string>
+    <string name="outfits_tag_facet_brand">品牌</string>
+    <string name="outfits_tag_facet_head">头部</string>
+    <string name="outfits_tag_facet_style">风格</string>
+    <string name="outfits_tag_filter_all">所有标签</string>
     <string name="outfits_update_in_place_fallback_success">已更新当前服装</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
@@ -1456,6 +1470,7 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shell_more_back_cd">返回</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
@@ -1722,6 +1737,12 @@
     <string name="uri_parcel_inspector_no_description">无所描述.</string>
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
+    <string name="uri_routine_confirm_body">运行由 %1$s 触发的此例程前请先确认：</string>
+    <string name="uri_routine_confirm_run">运行例程</string>
+    <string name="uri_routine_confirm_steps_header">步骤 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">来源：%1$s</string>
+    <string name="uri_routine_confirm_title">运行例程？</string>
+    <string name="uri_routine_confirm_unknown_body">没有与\"%1$s\"匹配的已保存例程（来源：%2$s）。</string>
     <string name="voice_action_busy_calling">正在连接语音通话…</string>
     <string name="voice_action_busy_moderating">正在更新语音管理状态…</string>
     <string name="voice_action_busy_switching">正在更新语音频道…</string>

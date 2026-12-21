@@ -16,7 +16,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt 18
@@ -73,9 +72,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 41
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 21
@@ -89,7 +85,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileSocialSheets.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt 23
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 1

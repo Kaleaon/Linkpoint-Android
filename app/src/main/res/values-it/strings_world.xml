@@ -313,13 +313,31 @@
     <string name="enum_weather_preset_misty_fog">Nebbia leggera</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreale</string>
     <string name="enum_weather_preset_thunderstorm">Temporale</string>
+    <string name="hud_layout_cluster_action_cluster">Gruppo azioni</string>
     <string name="hud_layout_cluster_action_cluster_label">Gruppo azioni</string>
+    <string name="hud_layout_cluster_chat_bar">Barra chat</string>
     <string name="hud_layout_cluster_chat_bar_label">Barra chat</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (nascosto)</string>
+    <string name="hud_layout_cluster_minimap">Minimappa</string>
     <string name="hud_layout_cluster_minimap_label">Minimappa</string>
+    <string name="hud_layout_cluster_movement_pad">Pad di movimento</string>
     <string name="hud_layout_cluster_movement_pad_label">Pad di movimento</string>
+    <string name="hud_layout_cluster_perf_lag">Prestazioni e latenza</string>
     <string name="hud_layout_cluster_perf_overlay_label">Overlay prestazioni</string>
     <string name="hud_layout_cluster_scales_label">Scala gruppi HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials">Barra superiore</string>
     <string name="hud_layout_cluster_top_essentials_label">Barra superiore</string>
+    <string name="hud_layout_edit_2d_banner_announce">Modifica layout HUD 2D. Trascina una maniglia del gruppo per agganciarla alla griglia dell\'area sicura oppure usa le azioni di accessibilità per spostarla.</string>
+    <string name="hud_layout_edit_2d_banner_hint">Trascina una maniglia per agganciarla alla griglia</string>
+    <string name="hud_layout_edit_2d_banner_title">Modifica layout HUD 2D</string>
+    <string name="hud_layout_edit_2d_button">Modifica layout HUD 2D</string>
+    <string name="hud_layout_edit_2d_handle_cd">Maniglia di trascinamento di %1$s alla colonna %2$d, riga %3$d della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_down">Sposta %1$s in basso di una cella della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_left">Sposta %1$s a sinistra di una cella della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_right">Sposta %1$s a destra di una cella della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_up">Sposta %1$s in alto di una cella della griglia</string>
+    <string name="hud_layout_edit_2d_reset_button">Ripristina layout</string>
+    <string name="hud_layout_edit_2d_reset_cluster">Ripristina %1$s alla posizione predefinita</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
@@ -336,6 +354,20 @@
     <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD con scala %1$d%% e margine orizzontale %2$d%%, superiore %3$d%%, inferiore %4$d%%</string>
     <string name="hud_layout_reset_button">Ripristina layout HUD</string>
     <string name="hud_layout_section_title">Overlay HUD e margini</string>
+    <string name="hud_visibility_action_cluster_summary">Controlli di volo, fotocamera e HUD indossati</string>
+    <string name="hud_visibility_action_cluster_title">Gruppo azioni</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Compositore chat locale e cronologia rapida</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Barra chat inferiore</string>
+    <string name="hud_visibility_minimap_summary">Overlay flottante della minimappa 3D della regione</string>
+    <string name="hud_visibility_minimap_title">Minimappa</string>
+    <string name="hud_visibility_movement_pad_summary">Joystick su schermo o pulsanti direzionali</string>
+    <string name="hud_visibility_movement_pad_title">Pad di movimento</string>
+    <string name="hud_visibility_performance_summary">Statistiche rendering, monitor FPS e indicatore lag</string>
+    <string name="hud_visibility_performance_title">Overlay prestazioni</string>
+    <string name="hud_visibility_section_title">Visibilità HUD 2D</string>
+    <string name="hud_visibility_show_all_button">Mostra tutto HUD</string>
+    <string name="hud_visibility_top_bar_summary">Pulsanti audio, voce, preferenze rapide e strumenti</string>
+    <string name="hud_visibility_top_bar_title">Barra essenziale superiore</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
@@ -377,6 +409,12 @@
     <string name="quick_routines_failed_banner">%1$s non riuscita al passo %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Le Routine rapide sono in pausa mentre l\'Interruttore di emergenza è attivo.</string>
     <string name="quick_routines_mcp_card_summary">Automazione multi-passaggio con un tocco in esecuzione locale senza avviare il server MCP.</string>
+    <string name="quick_routines_preview_cancel_button">Annulla</string>
+    <string name="quick_routines_preview_run_button">Esegui</string>
+    <string name="quick_routines_preview_steps_heading">Passaggi</string>
+    <string name="quick_routines_preview_undo_note">Le modifiche alle impostazioni possono essere annullate dal banner di stato. Le azioni temporanee come pose o arresto del movimento non vengono annullate.</string>
+    <string name="quick_routines_reset_kill_switch_button">Ripristina</string>
+    <string name="quick_routines_retry_button">Riprova</string>
     <string name="quick_routines_running_banner">Esecuzione %1$s · Passo %2$d di %3$d: %4$s</string>
     <string name="quick_routines_section_title">Routine rapide</string>
     <plurals name="quick_routines_step_count">
@@ -390,6 +428,7 @@
         <item quantity="other">%1$d passi · In esecuzione</item>
     </plurals>
     <string name="quick_routines_stop_button">Ferma</string>
+    <string name="quick_routines_undo_button">Annulla</string>
     <string name="render_auto_reason_driver_denylisted">La modalità automatica ha selezionato OpenGL ES perché questo driver GPU (%1$s) è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">La modalità automatica ha selezionato OpenGL ES perché il driver GPU di questo dispositivo è nell\'elenco di esclusione di stabilità Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">La modalità automatica ha selezionato OpenGL ES perché il nome del driver GPU non è stato ancora verificato.</string>
@@ -1543,8 +1582,11 @@
     <string name="world_cam_state_following">Seguendo %1$s</string>
     <string name="world_cam_state_orbit">Orbita libera attiva</string>
     <string name="world_cam_state_pan">Panoramica attiva</string>
+    <string name="world_chat_channel_label">Canale %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">La posizione della fotocamera 3D non è disponibile</string>
     <string name="world_chat_error_command_failed">Comando non riuscito</string>
+    <string name="world_chat_error_invalid_expression">Espressione non valida: %1$s</string>
+    <string name="world_chat_error_invalid_slash_command">Comando slash non valido: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
@@ -1556,6 +1598,22 @@
     <string name="world_chat_error_teleport_region_not_started">Impossibile avviare il teletrasporto a \"%1$s\"</string>
     <string name="world_chat_error_teleport_target_failed">Impossibile teletrasportarsi da %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">L\'altezza del terreno non è ancora caricata</string>
+    <string name="world_chat_error_usage_calc">Uso: %1$scalc &lt;espressione&gt;</string>
+    <string name="world_chat_error_usage_cao">Uso: %1$scao &lt;on|off|toggle&gt;</string>
+    <string name="world_chat_error_usage_clrchat">Uso: %1$sclrchat</string>
+    <string name="world_chat_error_usage_dd">Uso: %1$sdd &lt;metri&gt;</string>
+    <string name="world_chat_error_usage_flr">Uso: %1$sflr</string>
+    <string name="world_chat_error_usage_follow">Uso: /follow &lt;nome del residente&gt;</string>
+    <string name="world_chat_error_usage_gth">Uso: %1$sgth &lt;altitudine&gt;</string>
+    <string name="world_chat_error_usage_gtp">Uso: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
+    <string name="world_chat_error_usage_lookat">Uso: /lookat &lt;nome del residente&gt;</string>
+    <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
+    <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
+    <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
+    <string name="world_chat_error_usage_tp2cam">Uso: %1$stp2cam</string>
+    <string name="world_chat_error_usage_tph">Uso: %1$stph</string>
     <string name="world_chat_history_hide_cd">Nascondi chat locale recente</string>
     <string name="world_chat_history_show_cd">Mostra chat locale recente</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1563,6 +1621,7 @@
         <item quantity="many">Mostra chat locale recente, %1$d messaggi non letti</item>
         <item quantity="other">Mostra chat locale recente, %1$d messaggi non letti</item>
     </plurals>
+    <string name="world_chat_input_description_cd">Messaggio di chat locale sul canale %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">Pilota automatico fermato</string>
     <string name="world_chat_status_chat_cleared">Cronologia chat cancellata</string>
     <string name="world_chat_status_client_ao_disabled">AO client disattivata</string>
@@ -1821,6 +1880,7 @@
     <string name="world_gestures_loading_asset">caricamento risorsa…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Nessun gesto attivo. Attiva un gesto dal tuo inventario qui sotto.</string>
     <string name="world_gestures_no_search_matches">Nessun gesto corrisponde a \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Apri gestione gesti</string>
     <string name="world_gestures_open_your_gestures_folder_in">Apri la cartella Gesti nell\'Inventario se i tuoi gesti non sono ancora stati caricati.</string>
     <string name="world_gestures_play_cd">Riproduci %1$s</string>
     <string name="world_gestures_search_placeholder">Cerca gesti o comandi</string>
@@ -1893,8 +1953,11 @@
     <string name="world_hud_panel_close_cd">Chiudi HUD indossati</string>
     <string name="world_hud_panel_title">HUD indossati</string>
     <string name="world_hud_quick_chip">Rapido</string>
+    <string name="world_hud_quick_prefs_restore_cd">Apri preferenze rapide e visibilità HUD</string>
     <string name="world_hud_reattach_unavailable">Ricollegamento non disponibile (non in inventario)</string>
     <string name="world_hud_recenter_xr_chip">Ricentra XR</string>
+    <string name="world_hud_restore_chip">Mostra HUD</string>
+    <string name="world_hud_restore_chip_cd">Ripristina tutti i pannelli HUD nascosti</string>
     <string name="world_hud_rlva_hidden_notice">Restrizione RLVa attiva: gli HUD indossati sono nascosti (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restrizione RLVa attiva: l\'interazione con gli HUD è bloccata (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Riduci scala HUD</string>
@@ -2062,6 +2125,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl copiata: %1$s</string>
+    <string name="world_map_destination_invalid">Inserisci un nome di regione valido, Regione/x/y/z o un SLurl</string>
     <string name="world_map_destination_label">Destinazione: %1$s</string>
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
@@ -2678,6 +2742,12 @@
     <string name="world_quick_prefs_property_lines">Confini proprietà</string>
     <string name="world_quick_prefs_reset_0_00m">Reimposta 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Cielo e illuminazione</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Ora d\'oro</string>
+    <string name="world_quick_prefs_sky_preset_midday">Mezzogiorno</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Mezzanotte</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Ritratto</string>
+    <string name="world_quick_prefs_sky_preset_region">Regione</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Tramonto</string>
     <string name="world_quick_prefs_subtitle">Routine · Presenza · Illuminazione · Grafica</string>
     <string name="world_quick_prefs_thumbstick_section">Posizione levetta</string>
     <string name="world_radial_pie_cancel">ANNULLA</string>
@@ -2911,6 +2981,7 @@
     <string name="world_sound_track_share_chooser">Condividi brano</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
+    <string name="world_sound_uuid_clip_label">UUID del suono</string>
     <string name="world_sound_video_playback_error">Errore di riproduzione video: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Streaming video non disponibile (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Guarda nell\'app</string>
@@ -2966,7 +3037,6 @@
     <string name="world_tools_more_area_search">Ricerca area</string>
     <string name="world_tools_more_asset_blacklist">Lista nera risorse</string>
     <string name="world_tools_more_diagnostics">Diagnostica</string>
-    <string name="world_tools_more_gestures">Gesti</string>
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Arresto panico</string>
     <string name="world_tools_photo">Foto</string>

@@ -7,6 +7,36 @@
     <string name="chat_action_back_cd">العودة</string>
     <string name="chat_action_block">حظر</string>
     <string name="chat_action_unblock">القفل</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="zero">%1$d سؤال</item>
+        <item quantity="one">%1$d سؤال</item>
+        <item quantity="two">%1$d سؤالان</item>
+        <item quantity="few">%1$d أسئلة</item>
+        <item quantity="many">%1$d سؤالاً</item>
+        <item quantity="other">%1$d سؤال</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="zero">%1$d متحدث</item>
+        <item quantity="one">%1$d متحدث</item>
+        <item quantity="two">%1$d متحدثان</item>
+        <item quantity="few">%1$d متحدثين</item>
+        <item quantity="many">%1$d متحدثاً</item>
+        <item quantity="other">%1$d متحدث</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="zero">%1$d رسالة غير مقروءة (%2$s)</item>
+        <item quantity="one">%1$d رسالة غير مقروءة (%2$s)</item>
+        <item quantity="two">%1$d رسالتان غير مقروءتين (%2$s)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة (%2$s)</item>
+        <item quantity="many">%1$d رسالة غير مقروءة (%2$s)</item>
+        <item quantity="other">%1$d رسالة غير مقروءة (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">إشارة من %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">سؤال من %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">انتقال/موقع من %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">موقع/انتقال من %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">طي الملخص السريع</string>
     <string name="chat_ai_digest_dismiss_cd">إغلاق الملخص السريع</string>
     <string name="chat_ai_digest_expand_cd">توسيع الملخص السريع</string>
@@ -38,6 +68,31 @@
         <item quantity="other">%1$d SLURL</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">روابط SLURL المشاركة</string>
+    <string name="chat_ai_resident_fallback">مقيم</string>
+    <string name="chat_ai_smart_reply_anytime">في أي وقت!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">سأصل خلال دقيقة</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">فهمت، شكراً!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">يسعدني المساعدة</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">مرحباً! سعيد برؤيتك</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">مرحباً! كيف حالك؟</string>
+    <string name="chat_ai_smart_reply_hi_there">أهلاً بك!</string>
+    <string name="chat_ai_smart_reply_just_landed">وصلت للتو</string>
+    <string name="chat_ai_smart_reply_let_me_check">دعني أتحقق</string>
+    <string name="chat_ai_smart_reply_no_rush">لا تستعجل!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">ليس الآن، آسف</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">حسناً، خذ وقتك</string>
+    <string name="chat_ai_smart_reply_on_my_way">أنا في طريقي</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">أنا في طريقي!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">لحظة، جارٍ التحقق</string>
+    <string name="chat_ai_smart_reply_ready">جاهز!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">أراك قريباً!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">أرسل دعوة انتقال من فضلك</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">أرسل دعوة انتقال الآن</string>
+    <string name="chat_ai_smart_reply_sounds_good">يبدو جيداً</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">يبدو جيداً!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">جيد، أراك قريباً</string>
+    <string name="chat_ai_smart_reply_yes_im_here">نعم، أنا هنا!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">على الرحب والسعة!</string>
     <string name="chat_ai_thread_opt_out">إيقاف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_thread_resume">استئناف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_tier_aicore">ملخص ذكاء اصطناعي على الجهاز</string>
@@ -227,6 +282,19 @@
     <string name="inventory_create_new_script">نص برمجي جديد</string>
     <string name="inventory_create_upload_local_asset">رفع أصل محلي</string>
     <string name="inventory_create_wearable_notice">تم إنشاء \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">تجريبي</string>
+    <string name="inventory_demo_filter_toggle">التجريبي فقط</string>
+    <string name="inventory_demo_trash_action">نقل التجريبي (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="zero">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="one">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="two">نقل %1$d عنصرين تجريبيين إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="few">نقل %1$d عناصر تجريبية إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="many">نقل %1$d عنصراً تجريبياً إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+        <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">نقل إلى سلة المهملات</string>
+    <string name="inventory_demo_trash_dialog_title">نقل العناصر التجريبية إلى سلة المهملات؟</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
@@ -955,7 +1023,6 @@
     <string name="social_inventory_complete_failed">تعذر إكمال %1$s</string>
     <string name="social_inventory_notecard_load_failed">تعذر تحميل بطاقة الملاحظات.</string>
     <string name="social_inventory_notecard_no_asset_id">بطاقة الملاحظات المضمنة هذه لا تحتوي على معرف أصل قابل للقراءة.</string>
-    <string name="social_inventory_save_outfit_failed">تعذر حفظ الزي.</string>
     <string name="social_inventory_save_outfit_not_connected">غير متصل بـ Second Life. اتصل أولًا لحفظ الزي.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="zero">تم حفظ الزي \"%1$s\" (%2$d عنصر)</item>
@@ -1041,6 +1108,7 @@
     <string name="social_people_detail_section_moderation">الإشراف</string>
     <string name="social_people_detail_section_social">اجتماعي</string>
     <string name="social_people_detail_section_utilities">أدوات</string>
+    <string name="social_people_follow">متابعة</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1102,6 +1170,7 @@
     <string name="social_people_save_contact">أنقذوا الإتصال</string>
     <string name="social_people_saved_contact">منقذة</string>
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
+    <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
@@ -1509,6 +1578,8 @@
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_teleport_default_offer_message">انضم إليّ</string>
+    <string name="social_teleport_default_request_message">هل يمكنك إرسال انتقال فوري إليّ؟</string>
     <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
     <string name="social_teleport_dialog_offer_helper">اتركه فارغًا لإرسال \'Join me\' (254 بايت كحد أقصى)</string>
     <string name="social_teleport_dialog_recipient">إلى: %1$s</string>
