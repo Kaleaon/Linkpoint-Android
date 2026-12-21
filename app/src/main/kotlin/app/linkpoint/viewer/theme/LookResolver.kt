@@ -417,7 +417,7 @@ object LookResolver {
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
         CardStyle.GLOSS -> RoundedCornerShape(999.dp)
         CardStyle.FROSTED -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
-        CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
+        CardStyle.SOFT -> if (layout.navChrome == NavChrome.MAC_AQUA || layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
     }
 

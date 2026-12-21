@@ -671,8 +671,69 @@ fun Modifier.macAquaGel(
     base: Color,
     highlight: Color,
     cornerRadius: Dp = 999.dp,
-): Modifier = drawBehind {
-    drawMacAquaGel(base = base, highlight = highlight, cornerRadius = cornerRadius)
+): Modifier = this then MacAquaGelElement(
+    base = base,
+    highlight = highlight,
+    cornerRadius = cornerRadius,
+)
+
+private data class MacAquaGelElement(
+    val base: Color,
+    val highlight: Color,
+    val cornerRadius: Dp,
+) : ModifierNodeElement<MacAquaGelNode>() {
+
+    override fun create(): MacAquaGelNode = MacAquaGelNode(
+        base = base,
+        highlight = highlight,
+        cornerRadius = cornerRadius,
+    )
+
+    override fun update(node: MacAquaGelNode) {
+        node.update(
+            base = base,
+            highlight = highlight,
+            cornerRadius = cornerRadius,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "macAquaGel"
+        properties["base"] = base
+        properties["highlight"] = highlight
+        properties["cornerRadius"] = cornerRadius
+    }
+}
+
+private class MacAquaGelNode(
+    private var base: Color,
+    private var highlight: Color,
+    private var cornerRadius: Dp,
+) : Modifier.Node(),
+    DrawModifierNode {
+
+    fun update(
+        base: Color,
+        highlight: Color,
+        cornerRadius: Dp,
+    ) {
+        val changed = this.base != base || this.highlight != highlight || this.cornerRadius != cornerRadius
+        this.base = base
+        this.highlight = highlight
+        this.cornerRadius = cornerRadius
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawMacAquaGel(
+            base = base,
+            highlight = highlight,
+            cornerRadius = cornerRadius,
+        )
+        drawContent()
+    }
 }
 
 private fun DrawScope.drawMacAquaGel(
@@ -681,6 +742,7 @@ private fun DrawScope.drawMacAquaGel(
     cornerRadius: Dp,
 ) {
     val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
+    val highlightAlpha = highlight.alpha
     drawRoundRect(
         brush = Brush.verticalGradient(
             colorStops = arrayOf(
@@ -696,7 +758,7 @@ private fun DrawScope.drawMacAquaGel(
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
     drawRoundRect(
         brush = Brush.verticalGradient(
-            listOf(highlight.copy(alpha = 0.46f), highlight.copy(alpha = 0.04f)),
+            listOf(highlight.copy(alpha = 0.46f * highlightAlpha), highlight.copy(alpha = 0.04f * highlightAlpha)),
         ),
         topLeft = Offset(insetX, 1.5.dp.toPx()),
         size = Size((size.width - insetX * 2f).coerceAtLeast(0f), capH),
@@ -705,7 +767,7 @@ private fun DrawScope.drawMacAquaGel(
     // Subtle bottom internal light bounce
     drawRoundRect(
         brush = Brush.verticalGradient(
-            listOf(Color.Transparent, highlight.copy(alpha = 0.18f)),
+            listOf(Color.Transparent, highlight.copy(alpha = 0.18f * highlightAlpha)),
             startY = size.height * 0.6f,
             endY = size.height,
         ),

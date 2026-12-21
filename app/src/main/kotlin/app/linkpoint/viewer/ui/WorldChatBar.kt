@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
@@ -1983,6 +1984,11 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+
+            NavChrome.MAC_AQUA ->
+                Modifier
+                    .fillMaxWidth()
+                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
 
             else -> Modifier.fillMaxWidth()
         }

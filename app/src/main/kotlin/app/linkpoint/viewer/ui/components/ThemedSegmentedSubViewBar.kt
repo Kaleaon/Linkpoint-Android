@@ -97,6 +97,7 @@ fun ThemedSegmentedSubViewBar(
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
     val segStyle = look.look.seg
+    val isMacAquaFill = segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
     val segShape = look.segShape
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
@@ -280,11 +281,16 @@ fun ThemedSegmentedSubViewBar(
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
+                    val segmentFillModifier = if (isMacAquaFill && selected) {
+                        Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+                    } else {
+                        Modifier.background(segBg)
+                    }
                     CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .background(segBg)
+                                .then(segmentFillModifier)
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
