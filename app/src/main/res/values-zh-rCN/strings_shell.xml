@@ -1294,6 +1294,8 @@
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
+    <string name="shell_side_pane_hide">隐藏侧边面板</string>
+    <string name="shell_side_pane_show">显示侧边面板</string>
     <string name="shell_skin_switch_metro_off">关</string>
     <string name="shell_skin_switch_metro_on">开</string>
     <string name="shell_skin_switch_off">关</string>

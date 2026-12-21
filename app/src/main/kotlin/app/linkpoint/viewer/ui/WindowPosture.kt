@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
@@ -203,6 +203,6 @@ internal fun rememberWindowPosture(): WindowPostureState {
                 flowOf(WindowPostureState.FLAT)
             }
         }
-    val posture by postureFlow.collectAsState(initial = WindowPostureState.FLAT)
+    val posture by postureFlow.collectAsStateWithLifecycle(initialValue = WindowPostureState.FLAT)
     return posture
 }

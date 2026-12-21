@@ -604,8 +604,9 @@ object VoiceCallNotifications {
     fun buildOngoingCallStyle(
         callerName: CharSequence,
         hangUpPending: PendingIntent,
+        defaultCallerName: CharSequence = "",
     ): NotificationCompat.CallStyle {
-        val resolvedName = callerName.toString().trim().ifEmpty { "Voice Call" }
+        val resolvedName = callerName.toString().trim().ifEmpty { defaultCallerName.toString().trim() }
         val caller = Person.Builder()
             .setName(resolvedName)
             .setImportant(true)
@@ -962,13 +963,14 @@ object VoiceCallNotifications {
         callerIdRaw: String?,
         labelRaw: String?,
         isGroupCall: Boolean,
+        defaultLabel: String = "",
     ): MissedVoiceCallCallbackRequest? {
         val sessionId = sessionIdRaw?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: return null
         val callerId = callerIdRaw?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val label = labelRaw?.trim()?.takeIf { it.isNotEmpty() } ?: "Voice Call"
+        val label = labelRaw?.trim()?.takeIf { it.isNotEmpty() } ?: defaultLabel
         return MissedVoiceCallCallbackRequest(
             sessionId = sessionId,
             callerId = callerId,

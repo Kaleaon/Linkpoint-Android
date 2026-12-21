@@ -159,13 +159,19 @@ object ObjectBuySheetLogic {
         else -> UiText.StringResource(R.string.world_object_buy_contents_loading)
     }
 
-    fun formatNextOwnerPerms(mask: Long): String {
+    fun formatNextOwnerPerms(
+        mask: Long,
+        copyLabel: String = "Copy",
+        modifyLabel: String = "Modify",
+        transferLabel: String = "Transfer",
+        noTransferLabel: String = "No transfer",
+    ): String {
         val parts = buildList {
-            if ((mask and PERM_COPY) != 0L) add("Copy")
-            if ((mask and PERM_MODIFY) != 0L) add("Modify")
-            if ((mask and PERM_TRANSFER) != 0L) add("Transfer")
+            if ((mask and PERM_COPY) != 0L) add(copyLabel)
+            if ((mask and PERM_MODIFY) != 0L) add(modifyLabel)
+            if ((mask and PERM_TRANSFER) != 0L) add(transferLabel)
         }
-        return if (parts.isEmpty()) "No transfer" else parts.joinToString(" · ")
+        return if (parts.isEmpty()) noTransferLabel else parts.joinToString(" · ")
     }
 
     fun deliverySummary(saleType: Int, objectName: String): String = when (saleType) {
@@ -362,50 +368,12 @@ fun ObjectBuySheet(
                     .testTag("object_buy_balance_strip"),
                 warningCallout = if (unaffordable) {
                     {
-                        Surface(
-                            color = cs.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus()
-                                .testTag("object_buy_insufficient_balance"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.commerce_object_buy_insufficient_balance,
-                                        priceFormatted,
-                                        balanceFormatted,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                )
-                                if (offerBuyLinden && buyCurrencyUrl != null) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                                        },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("object_buy_buy_l_button"),
-                                    ) {
-                                        Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        ObjectBuyInsufficientBalanceCallout(
+                            priceFormatted = priceFormatted,
+                            balanceFormatted = balanceFormatted,
+                            offerBuyLinden = offerBuyLinden,
+                            buyCurrencyUrl = buyCurrencyUrl,
+                        )
                     }
                 } else {
                     null
@@ -574,7 +542,16 @@ fun ObjectBuySheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = "${item.typeLabel} · ${ObjectBuySheetLogic.formatNextOwnerPerms(item.nextOwnerMask)}",
+                                            text = "${item.typeLabel} · " +
+                                                ObjectBuySheetLogic.formatNextOwnerPerms(
+                                                    mask = item.nextOwnerMask,
+                                                    copyLabel = stringResource(R.string.upload_perm_copy),
+                                                    modifyLabel = stringResource(R.string.upload_perm_modify),
+                                                    transferLabel = stringResource(R.string.upload_perm_transfer),
+                                                    noTransferLabel = stringResource(
+                                                        R.string.commerce_object_buy_perm_no_transfer,
+                                                    ),
+                                                ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -831,5 +808,61 @@ fun ObjectBuySheet(
                 showGuardrailsDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun ObjectBuyInsufficientBalanceCallout(
+    priceFormatted: String,
+    balanceFormatted: String,
+    offerBuyLinden: Boolean,
+    buyCurrencyUrl: String?,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    Surface(
+        color = cs.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("object_buy_insufficient_balance"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.commerce_object_buy_insufficient_balance,
+                    priceFormatted,
+                    balanceFormatted,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onErrorContainer,
+            )
+            if (offerBuyLinden && buyCurrencyUrl != null) {
+                ThemedButton(
+                    onClick = {
+                        val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("object_buy_buy_l_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
     }
 }

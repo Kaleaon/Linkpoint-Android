@@ -12,10 +12,12 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from check_kotlin_source_invariants import (
+    COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     UI_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_collect_as_state_violations,
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
@@ -24,6 +26,8 @@ from check_kotlin_source_invariants import (
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
     find_scaffold_insets_violations,
+    find_stale_collect_as_state_allowlist_entries,
+    load_collect_as_state_allowlist,
 )
 
 
@@ -430,6 +434,134 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    # --- Invariant 10: Lifecycle-aware collectAsStateWithLifecycle shrinking allowlist ---
+
+    def test_collect_as_state_rejects_unlisted_calls_and_allows_lifecycle_comments_and_strings(
+        self,
+    ) -> None:
+        bad_source = (
+            "fun Screen(flow: StateFlow<Int>, cold: Flow<String>) {\n"
+            "    val a by flow.collectAsState()\n"
+            "    val b by cold.collectAsState(initial = \"x\")\n"
+            "}\n"
+        )
+        violations, count = find_collect_as_state_violations(
+            bad_source,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NewScreen.kt",
+            allowlist={},
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(violations), 2)
+        self.assertIn("NewScreen.kt:2:", violations[0])
+        self.assertIn("collectAsStateWithLifecycle()", violations[0])
+        self.assertIn("NewScreen.kt:3:", violations[1])
+
+        good_source = (
+            "// val a by flow.collectAsState()\n"
+            "/* val b by cold.collectAsState(initial = 0) */\n"
+            'val doc = "flow.collectAsState()"\n'
+            "fun Safe(flow: StateFlow<Int>, cold: Flow<String>) {\n"
+            "    val a by flow.collectAsStateWithLifecycle()\n"
+            '    val b by cold.collectAsStateWithLifecycle(initialValue = "x")\n'
+            "}\n"
+        )
+        violations, count = find_collect_as_state_violations(
+            good_source,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeScreen.kt",
+            allowlist={},
+        )
+        self.assertEqual(count, 0)
+        self.assertEqual(violations, [])
+
+    def test_collect_as_state_enforces_allowlisted_budget(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+        allowlist = {rel_path: 2}
+
+        within_budget = (
+            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>) {\n"
+            "    val x by a.collectAsState()\n"
+            "    val y by b.collectAsState()\n"
+            "}\n"
+        )
+        violations, count = find_collect_as_state_violations(within_budget, rel_path, allowlist)
+        self.assertEqual(count, 2)
+        self.assertEqual(violations, [])
+
+        over_budget = (
+            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>, c: StateFlow<Int>) {\n"
+            "    val x by a.collectAsState()\n"
+            "    val y by b.collectAsState()\n"
+            "    val z by c.collectAsState()\n"
+            "}\n"
+        )
+        violations, count = find_collect_as_state_violations(over_budget, rel_path, allowlist)
+        self.assertEqual(count, 3)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("exceeds allowlist budget (2)", violations[0])
+        self.assertIn("LegacyScreen.kt:2:", violations[0])
+
+    def test_collect_as_state_enforces_zero_count_allowlist_cleanup(self) -> None:
+        allowlist = {
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/MigratedScreen.kt": 4,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 2,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/DeletedScreen.kt": 1,
+        }
+        observed = {
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 1,
+        }
+        violations = find_stale_collect_as_state_allowlist_entries(observed, allowlist)
+        self.assertEqual(len(violations), 2)
+        self.assertTrue(any("DeletedScreen.kt" in v and "stale" in v for v in violations))
+        self.assertTrue(any("MigratedScreen.kt" in v and "0 calls remaining" in v for v in violations))
+
+    def test_load_collect_as_state_allowlist_rejects_zero_or_invalid_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            allowlist_file = Path(tmp) / "collect_as_state_allowlist.txt"
+            allowlist_file.write_text(
+                "# Comment line\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 3\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 2\n"
+                "malformed_entry_only\n",
+                encoding="utf-8",
+            )
+            parsed, errors = load_collect_as_state_allowlist(allowlist_file)
+            self.assertEqual(
+                parsed,
+                {"app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt": 3},
+            )
+            self.assertEqual(len(errors), 3)
+            self.assertTrue(any("must be > 0" in e for e in errors))
+            self.assertTrue(any("duplicate allowlist entry" in e for e in errors))
+            self.assertTrue(any("malformed allowlist entry" in e for e in errors))
+
+    def test_check_repo_enforces_collect_as_state_allowlist_file_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            allowlist_file = root / COLLECT_AS_STATE_ALLOWLIST_REL_PATH
+            allowlist_file.parent.mkdir(parents=True, exist_ok=True)
+
+            legacy_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/Legacy.kt"
+            (ui_dir / "Legacy.kt").write_text(
+                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsState() }\n",
+                encoding="utf-8",
+            )
+            allowlist_file.write_text(f"{legacy_rel} 1\n", encoding="utf-8")
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            # Migrate Legacy.kt to collectAsStateWithLifecycle() without removing allowlist entry -> stale error
+            (ui_dir / "Legacy.kt").write_text(
+                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsStateWithLifecycle() }\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("stale collectAsState allowlist entry", violations[0])
 
     # --- End-to-end check_repo on temporary directory ---
 

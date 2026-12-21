@@ -1388,6 +1388,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
+    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
+    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_skin_switch_metro_off">Desativado</string>
     <string name="shell_skin_switch_metro_on">Ativado</string>
     <string name="shell_skin_switch_off">NÃO</string>
