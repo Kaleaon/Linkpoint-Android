@@ -45,6 +45,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
+import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -1470,6 +1471,11 @@ class ViewerHost(
         maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
         presenceNoticeFormatter = AndroidPresenceNoticeFormatter(app),
+        initialChatOutboundOptions = ChatOutboundOptions(
+            allowMuPose = prefs.chatAllowMuPose,
+            autoCloseOoc = prefs.chatAutoCloseOoc,
+            autoSplitLongMessages = prefs.chatAutoSplitLongMessages,
+        ),
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2653,6 +2659,15 @@ class ViewerHost(
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
 
+    /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
+    val chatAllowMuPose = MutableStateFlow(prefs.chatAllowMuPose)
+
+    /** Firestorm-compatible OOC delimiter auto-closing (`((` -> `))`, `[[` -> `]]`) toggle (default on). */
+    val chatAutoCloseOoc = MutableStateFlow(prefs.chatAutoCloseOoc)
+
+    /** Firestorm-compatible 1,023-byte UTF-8 outbound message splitting toggle (default on). */
+    val chatAutoSplitLongMessages = MutableStateFlow(prefs.chatAutoSplitLongMessages)
+
     /** Firestorm-compatible live chat auto-replace toggle (default off). */
     val chatAutoReplaceEnabled = MutableStateFlow(prefs.chatAutoReplaceEnabled)
 
@@ -3367,7 +3382,7 @@ class ViewerHost(
         var syncJob: Job? = null
         val _ = reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
-            serviceRunning = ViewerService.isRunning,
+            serviceRunning = ViewerService.isRunning && !ViewerService.stopPending,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
@@ -3626,7 +3641,8 @@ class ViewerHost(
             ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
-        if (ViewerService.isRunning) {
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
+        if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
                 ViewerService.updateNotification(
                     context = app,
@@ -4850,14 +4866,13 @@ class ViewerHost(
             }
         }
         scope.launch {
-            var reconnectWakeLockHeld = false
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
             }.distinctUntilChanged().collect { (state, isOnline) ->
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                val _ = syncReconnectWakeLockForState(
                     state = state,
                     isOnline = isOnline,
-                    currentlyHeld = reconnectWakeLockHeld,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
                     locks = powerAndWifiLocks,
                 )
             }
@@ -6457,9 +6472,10 @@ class ViewerHost(
         syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
+        val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (shouldSyncForegroundServiceAtLoginStart(
                 appInForeground = appInForeground.value,
-                serviceRunning = ViewerService.isRunning,
+                serviceRunning = serviceRunning,
             )
         ) {
             syncForegroundService()
@@ -7553,6 +7569,7 @@ class ViewerHost(
         clearForegroundServiceTimeoutState()
         connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
@@ -10183,6 +10200,34 @@ class ViewerHost(
     fun setChatBarCommandLineEnabled(on: Boolean) {
         prefs.chatBarCommandLineEnabled = on
         chatBarCommandLineEnabled.value = on
+    }
+
+    fun setChatAllowMuPose(on: Boolean) {
+        prefs.chatAllowMuPose = on
+        chatAllowMuPose.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setChatAutoCloseOoc(on: Boolean) {
+        prefs.chatAutoCloseOoc = on
+        chatAutoCloseOoc.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setChatAutoSplitLongMessages(on: Boolean) {
+        prefs.chatAutoSplitLongMessages = on
+        chatAutoSplitLongMessages.value = on
+        syncChatOutboundOptionsToSession()
+    }
+
+    internal fun syncChatOutboundOptionsToSession() {
+        session.updateChatOutboundOptions(
+            ChatOutboundOptions(
+                allowMuPose = chatAllowMuPose.value,
+                autoCloseOoc = chatAutoCloseOoc.value,
+                autoSplitLongMessages = chatAutoSplitLongMessages.value,
+            ),
+        )
     }
 
     fun setChatAutoReplaceEnabled(on: Boolean) {
@@ -14814,7 +14859,7 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
-    serviceRunning: Boolean = ViewerService.isRunning,
+    serviceRunning: Boolean = ViewerService.isRunning && !ViewerService.stopPending,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,

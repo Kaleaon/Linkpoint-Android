@@ -30,8 +30,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSel
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 922
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:HeaderActionIcons 633
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 696
-app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 717
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 668
+app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 709
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt:SettingsScreen 1323
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt:SharedMediaSheet 1005
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt:SnapshotPreviewSheet 844
