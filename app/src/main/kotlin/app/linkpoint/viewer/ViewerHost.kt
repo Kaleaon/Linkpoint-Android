@@ -674,7 +674,7 @@ class ScreenSubViewRegistry(
         if (current != null && (entries.isEmpty() || entries.any { it.id == current })) {
             return current
         }
-        return entries.firstOrNull()?.id.orEmpty()
+        return defaultSelectionFor(key, entries).orEmpty()
     }
 
     fun select(screenKey: String, subViewId: String) {
@@ -889,10 +889,20 @@ class ScreenSubViewRegistry(
             ),
         )
 
+        private fun defaultSelectionFor(
+            screen: String,
+            entries: List<SubViewEntry>,
+        ): String? {
+            if (screen == SCREEN_CACHE && entries.any { it.id == "cache" }) {
+                return "cache"
+            }
+            return entries.firstOrNull()?.id
+        }
+
         private fun defaultSelections(
             definitions: Map<String, List<SubViewEntry>>,
         ): Map<String, String> = definitions.mapNotNull { (screen, entries) ->
-            entries.firstOrNull()?.let { screen to it.id }
+            defaultSelectionFor(screen, entries)?.let { screen to it }
         }.toMap()
     }
 }
