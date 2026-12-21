@@ -1153,21 +1153,23 @@ class ReportBenchmarksTest(unittest.TestCase):
                     ]
                 },
             )
-            rc_pr = report_benchmarks.main([
-                "--title", "Macrobenchmark PR",
-                "--results-dir", report_dir,
-                "--baseline", baseline_path,
-                "--tier", "pr",
-                "--summary-file", summary_path,
-            ])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_pr = report_benchmarks.main([
+                    "--title", "Macrobenchmark PR",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--tier", "pr",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc_pr, 0)
 
-            rc_missing = report_benchmarks.main([
-                "--title", "Macrobenchmark Full",
-                "--results-dir", report_dir,
-                "--baseline", baseline_path,
-                "--summary-file", summary_path,
-            ])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_missing = report_benchmarks.main([
+                    "--title", "Macrobenchmark Full",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc_missing, 1)
 
             # 2) Hard regression on PR-tier startup metric (> +200%): fails non-zero even with --tier pr.
@@ -1265,14 +1267,15 @@ class ReportBenchmarksTest(unittest.TestCase):
                             ]
                         },
                     )
-                    rc = report_benchmarks.main([
-                        "--title", "Macrobenchmark Timing Mode",
-                        "--results-dir", case_dir,
-                        "--baseline", os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json"),
-                        "--write-baseline", out_baseline,
-                        "--no-fail-on-regression",
-                        "--summary-file", summary_path,
-                    ])
+                    with mock.patch.object(sys, "stdout", io.StringIO()):
+                        rc = report_benchmarks.main([
+                            "--title", "Macrobenchmark Timing Mode",
+                            "--results-dir", case_dir,
+                            "--baseline", os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json"),
+                            "--write-baseline", out_baseline,
+                            "--no-fail-on-regression",
+                            "--summary-file", summary_path,
+                        ])
                     self.assertEqual(rc, 0)
                     with open(summary_path, encoding="utf-8") as fh:
                         summary = fh.read()
@@ -1322,14 +1325,15 @@ class ReportBenchmarksTest(unittest.TestCase):
                     ]
                 },
             )
-            rc = report_benchmarks.main([
-                "--title", "Macrobenchmark Fallback Check",
-                "--results-dir", report_dir,
-                "--baseline", baseline_path,
-                "--write-baseline", candidate_path,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--title", "Macrobenchmark Fallback Check",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             with open(summary_path, encoding="utf-8") as fh:
                 summary = fh.read()

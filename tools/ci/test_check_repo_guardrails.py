@@ -2459,6 +2459,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
         self.assertIn("line 1, column", result.stderr)
 
+    def test_fails_when_verification_metadata_violates_strict_configuration(self) -> None:
+        cases = (
+            (
+                "missing_key_servers",
+                '<key-servers enabled="false"/>',
+                "",
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "enabled_key_servers",
+                '<key-servers enabled="false"/>',
+                '<key-servers enabled="true"/>',
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "disabled_verify_metadata",
+                "<verify-metadata>true</verify-metadata>",
+                "<verify-metadata>false</verify-metadata>",
+                "<verify-metadata> must be true",
+            ),
+            (
+                "disabled_verify_signatures",
+                "<verify-signatures>true</verify-signatures>",
+                "<verify-signatures>false</verify-signatures>",
+                "<verify-signatures> must be true",
+            ),
+        )
+        for case_name, target, replacement, expected_error in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture()
+                metadata_path = fixture / "gradle/verification-metadata.xml"
+                content = metadata_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                metadata_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "gradle/verification-metadata.xml strict configuration violation:",
+                    result.stderr,
+                )
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_required_xml_paths_are_missing(self) -> None:
         with self.subTest(missing="gradle/verification-metadata.xml"):
             fixture = self._create_repo_fixture()
