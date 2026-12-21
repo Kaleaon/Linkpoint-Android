@@ -11,6 +11,8 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionSpec
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -244,17 +246,31 @@ class OkHttpViewerHttpSecurityTest {
         // plain HTTP, so the platform base permits cleartext while Linden Lab
         // grid hosts stay cleartext-denied by the more specific domain-config;
         // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
+        val expectedDeniedDomains = setOf(
+            "lindenlab.com",
+            "secondlife.com",
+            "secondlife.io",
+            "secondlifegrid.net",
+            "osgrid.org",
+            "kitely.com",
+            "github.com",
+            "api.github.com",
+            "githubusercontent.com",
+        )
+
         val mainNsc = parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
         assertEquals(true, mainNsc.baseCleartextPermitted)
         val mainDeniedDomains = mainNsc.domainsByCleartext[false].orEmpty()
-        assertTrue("lindenlab.com" in mainDeniedDomains)
-        assertTrue("secondlife.com" in mainDeniedDomains)
+        for (domain in expectedDeniedDomains) {
+            assertTrue("Expected $domain in main network_security_config.xml deny list", domain in mainDeniedDomains)
+        }
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
         assertEquals(true, debugNsc.baseCleartextPermitted)
         val debugDeniedDomains = debugNsc.domainsByCleartext[false].orEmpty()
-        assertTrue("lindenlab.com" in debugDeniedDomains)
-        assertTrue("secondlife.com" in debugDeniedDomains)
+        for (domain in expectedDeniedDomains) {
+            assertTrue("Expected $domain in debug network_security_config.xml deny list", domain in debugDeniedDomains)
+        }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
         assertTrue("127.0.0.1" in debugPermittedDomains)
         assertTrue("localhost" in debugPermittedDomains)
@@ -364,6 +380,23 @@ class OkHttpViewerHttpSecurityTest {
             assertEquals("Expected 0 additional server hits on stale pooled hostname socket", 2, serverHits.get())
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun httpsPolicyClientConfiguresModernTlsOnly() {
+        val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        assertEquals(
+            "httpsPolicyClient must enforce ConnectionSpec.MODERN_TLS only",
+            listOf(ConnectionSpec.MODERN_TLS),
+            http.httpsPolicyClient.connectionSpecs,
+        )
+        assertThrows(IOException::class.java) {
+            http.httpsPolicyClient.newCall(
+                Request.Builder().url("http://127.0.0.1:9/cleartext-not-allowed").build(),
+            ).execute().use {
+                fail("httpsPolicyClient must reject cleartext http:// requests")
+            }
         }
     }
 

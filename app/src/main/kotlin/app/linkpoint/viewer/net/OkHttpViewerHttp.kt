@@ -11,6 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionSpec
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -78,8 +79,9 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         .addNetworkInterceptor(peerIpInterceptor)
         .build()
 
-    private val httpsPolicyClient: OkHttpClient = policyClient.newBuilder()
+    internal val httpsPolicyClient: OkHttpClient = policyClient.newBuilder()
         .dns(httpsPolicyDns)
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .build()
 
     private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {

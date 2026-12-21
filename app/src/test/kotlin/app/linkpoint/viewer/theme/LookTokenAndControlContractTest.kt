@@ -91,6 +91,12 @@ class LookTokenAndControlContractTest {
         val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
         val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
+        assertEquals(
+            "canonical-tokens.json must use schemaVersion 5",
+            5,
+            schemaVersion,
+        )
         val layouts = root.getValue("layouts").jsonArray
         val result = linkedMapOf<String, ShadowPolicy>()
         for (elem in layouts) {
@@ -100,6 +106,53 @@ class LookTokenAndControlContractTest {
             result[key] = policy
         }
         return result
+    }
+
+    @Test
+    fun canonicalTokensBundleConformsToSchemaV5Contract() {
+        val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
+        val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
+        assertEquals(
+            "canonical-tokens.json must use schemaVersion 5 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
+            5,
+            schemaVersion,
+        )
+        assertEquals(
+            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
+            root.getValue("\$schema").jsonPrimitive.content,
+        )
+        val layouts = root.getValue("layouts").jsonArray
+        assertEquals(21, layouts.size)
+        val validFontTokens = PackFontToken.entries.map { it.name }.toSet()
+        val validShadowPolicies = ShadowPolicy.entries.map { it.name }.toSet()
+        for (elem in layouts) {
+            val entry = elem.jsonObject
+            val id = entry.getValue("canonicalId").jsonPrimitive.content
+            val displayFontToken = entry.getValue("displayFontToken").jsonPrimitive.content
+            val bodyFontToken = entry.getValue("bodyFontToken").jsonPrimitive.content
+            val shadowPolicy = entry.getValue("shadowPolicy").jsonPrimitive.content
+            assertTrue(
+                "$id displayFontToken '$displayFontToken' must be a valid PackFontToken",
+                displayFontToken in validFontTokens,
+            )
+            assertTrue(
+                "$id bodyFontToken '$bodyFontToken' must be a valid PackFontToken",
+                bodyFontToken in validFontTokens,
+            )
+            assertTrue(
+                "$id shadowPolicy '$shadowPolicy' must be a valid ShadowPolicy",
+                shadowPolicy in validShadowPolicies,
+            )
+            if (id == "winamp") {
+                assertEquals(
+                    "winamp look.card must be BEVEL in canonical-tokens.json",
+                    "BEVEL",
+                    entry.getValue("look").jsonObject.getValue("card").jsonPrimitive.content,
+                )
+            }
+        }
     }
 
     @Test

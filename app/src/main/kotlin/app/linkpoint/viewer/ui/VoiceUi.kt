@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -127,9 +126,11 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -962,7 +963,7 @@ internal fun VoiceSpatialModerationSection(
     onDismissFeedback: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
     Row(
         modifier = Modifier
@@ -1443,7 +1444,7 @@ fun VoiceControlsSheet(
             onRecenterHeadTracking = { host.recenterHeadTracking() },
         )
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Push-to-Talk switch & Hold/Toggle mode selector
         Row(
@@ -1576,7 +1577,7 @@ fun VoiceControlsSheet(
             )
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
 
         if (participants.isEmpty()) {
@@ -1632,7 +1633,7 @@ fun VoiceControlsSheet(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_audio_processing_title))
 
         ThemedSwitchRow(

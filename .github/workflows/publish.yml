@@ -171,6 +171,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache
@@ -178,12 +179,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-release-
-            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
-            gradle-build-cache-v2-${{ runner.os }}-app-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up ccache
@@ -274,13 +272,6 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
-
-      - name: Save shared Gradle build cache
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (publish-release)
         if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
@@ -412,6 +403,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (wear-release)
@@ -419,9 +411,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-release-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-wear-release-
             gradle-build-cache-v2-${{ runner.os }}-wear-test-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -485,13 +476,6 @@ jobs:
           path: |
             wear/build/reports/lint-results-*.*
           if-no-files-found: ignore
-
-      - name: Save shared Gradle build cache (wear-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-wear-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Verify Wear OS release APK signature and prepare SHA-256 checksum
         id: wear-apk

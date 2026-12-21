@@ -1,9 +1,9 @@
 {
-  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v4.json",
+  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
-  "schemaVersion": 4,
-  "sourceCommit": "6f025ca07802a78014dd050156b0cc495351669f",
-  "contentHash": "sha256:39db2e0e281a196467ab43a8d30c215e6889c4cd0d2a5ce790743735740970c9",
+  "schemaVersion": 5,
+  "sourceCommit": "9f9d009f8c09025dd3cdfee77e0a4261f6e8f032",
+  "contentHash": "sha256:49b1d0b04b3598bb897b1fac51eb965c4f354906c57bd5f314a99be0ce36f647",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",

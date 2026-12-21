@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -73,16 +74,18 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
 internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
 
 /**
- * Resolves the active horizontal split mode for non-world destinations.
+ * Resolves the active split mode for non-world destinations.
  *
- * Book-posture foldables (including `600..839.dp`) and wide flat viewports (`>= 840.dp`)
- * activate the persistent 56/44 split. Narrow phone layouts (`< 600.dp`) and flat portrait
- * layouts below `840.dp` remain single-pane.
+ * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
+ * (including `600..839.dp`) and wide flat viewports (`>= 840.dp`) activate the horizontal
+ * split. Narrow phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` remain
+ * single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
 ): SplitCockpitMode = when {
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
     posture.isBook -> SplitCockpitMode.BOOK
     availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
     else -> SplitCockpitMode.NONE
@@ -108,11 +111,11 @@ internal fun shouldCyclePersistentPaneOnKeyEvent(
     isPersistentRadarMapVisible
 
 /**
- * Persistent 56/44 (or book-posture hinge-aligned) two-pane split host for non-world destinations
- * outside Login.
+ * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world
+ * destinations outside Login.
  *
  * Detail-capable destinations (`CHAT`, `INVENTORY`, `RADAR`, `OUTFITS`, `OBJECTS`, `PARCEL`,
- * `TRANSACTIONS`, `MUTE_LIST`) render [NonWorldDetailSidePane] on the right 44% pane; all other
+ * `TRANSACTIONS`, `MUTE_LIST`) render [NonWorldDetailSidePane] in the secondary pane; all other
  * non-Login destinations render [PersistentRadarMapPane] with a `BOTH` / `RADAR` / `MAP` toggle.
  */
 @Composable
@@ -123,6 +126,7 @@ internal fun NonWorldSplitHost(
     posture: WindowPostureState,
     containerOriginInWindow: Offset,
     containerWidthPx: Float,
+    containerHeightPx: Float,
     paneMode: PersistentSidePaneMode,
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
@@ -200,13 +204,69 @@ internal fun NonWorldSplitHost(
             ) {
                 primaryContent()
             }
-            ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ThemedVerticalDivider()
             sidePaneToggleRail()
         }
         return
     }
 
     when (splitMode) {
+        SplitCockpitMode.TABLETOP -> {
+            val hingeBounds = posture.hingeBoundsPx
+            val geometry = hingeBounds?.let { bounds ->
+                with(density) {
+                    computeHingeSplitGeometry(
+                        containerOriginPx = containerOriginInWindow.y,
+                        containerSizePx = containerHeightPx,
+                        hingeStartPx = bounds.top.toFloat(),
+                        hingeEndPx = bounds.bottom.toFloat(),
+                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
+                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                    )
+                }
+            }
+            val hingeGapDp = with(density) {
+                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
+            }
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .testTag("non_world_split_host"),
+            ) {
+                val topModifier = if (geometry != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { geometry.leadingSizePx.toDp() })
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(NON_WORLD_SPLIT_PRIMARY_WEIGHT)
+                }
+                Box(
+                    modifier = topModifier.testTag("non_world_split_primary_pane"),
+                ) {
+                    primaryContent()
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(hingeGapDp)
+                        .background(MaterialTheme.colorScheme.background)
+                        .testTag("posture_hinge_spacer"),
+                ) {
+                    ThemedHorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    ThemedHorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+                secondaryContent(Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+
         SplitCockpitMode.BOOK -> {
             val hingeBounds = posture.hingeBoundsPx
             val geometry = hingeBounds?.let { bounds ->
@@ -251,11 +311,9 @@ internal fun NonWorldSplitHost(
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedVerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     ThemedVerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -264,7 +322,7 @@ internal fun NonWorldSplitHost(
             }
         }
 
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.TABLETOP, SplitCockpitMode.NONE -> {
+        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.NONE -> {
             Row(
                 modifier = modifier
                     .fillMaxSize()
@@ -278,7 +336,7 @@ internal fun NonWorldSplitHost(
                 ) {
                     primaryContent()
                 }
-                ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedVerticalDivider()
                 secondaryContent(
                     Modifier
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)
@@ -385,7 +443,7 @@ internal fun NonWorldDetailSidePane(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
-                ThemedHorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (destination == NavDestination.RADAR) {
                     MapScreen(host = host)
                 } else {
@@ -463,7 +521,7 @@ internal fun PersistentRadarMapPane(
                     .testTag("persistent_pane_mode_map"),
             )
         }
-        ThemedHorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         when (paneMode) {
             PersistentSidePaneMode.BOTH -> {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -475,7 +533,7 @@ internal fun PersistentRadarMapPane(
                     ) {
                         RadarScreen(host = host)
                     }
-                    ThemedHorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     Box(
                         modifier = Modifier
                             .weight(1f)
