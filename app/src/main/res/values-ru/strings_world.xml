@@ -1635,8 +1635,11 @@
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
+    <string name="world_chat_channel_label">Канал %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">Позиция 3D-камеры недоступна</string>
     <string name="world_chat_error_command_failed">Ошибка выполнения команды</string>
+    <string name="world_chat_error_invalid_expression">Недопустимое выражение: %1$s</string>
+    <string name="world_chat_error_invalid_slash_command">Недопустимая slash-команда: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
     <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
@@ -1648,6 +1651,22 @@
     <string name="world_chat_error_teleport_region_not_started">Не удалось начать телепорт в \"%1$s\"</string>
     <string name="world_chat_error_teleport_target_failed">Не удалось телепортироваться к %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">Высота рельефа ещё не загружена</string>
+    <string name="world_chat_error_usage_calc">Использование: %1$scalc &lt;выражение&gt;</string>
+    <string name="world_chat_error_usage_cao">Использование: %1$scao &lt;on|off|toggle&gt;</string>
+    <string name="world_chat_error_usage_clrchat">Использование: %1$sclrchat</string>
+    <string name="world_chat_error_usage_dd">Использование: %1$sdd &lt;метры&gt;</string>
+    <string name="world_chat_error_usage_flr">Использование: %1$sflr</string>
+    <string name="world_chat_error_usage_follow">Использование: /follow &lt;имя резидента&gt;</string>
+    <string name="world_chat_error_usage_gth">Использование: %1$sgth &lt;высота&gt;</string>
+    <string name="world_chat_error_usage_gtp">Использование: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
+    <string name="world_chat_error_usage_lookat">Использование: /lookat &lt;имя резидента&gt;</string>
+    <string name="world_chat_error_usage_mapto">Использование: %1$smapto &lt;регион&gt; [x y z]</string>
+    <string name="world_chat_error_usage_message_after_channel">Введите сообщение после /%1$s</string>
+    <string name="world_chat_error_usage_message_command">Использование: /%1$s &lt;сообщение&gt;</string>
+    <string name="world_chat_error_usage_tp">Использование: /tp x y [z] или /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_tp2">Использование: %1$stp2 &lt;имя резидента&gt;</string>
+    <string name="world_chat_error_usage_tp2cam">Использование: %1$stp2cam</string>
+    <string name="world_chat_error_usage_tph">Использование: %1$stph</string>
     <string name="world_chat_history_hide_cd">Скрыть недавний локальный чат</string>
     <string name="world_chat_history_show_cd">Показать недавний локальный чат</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1656,6 +1675,7 @@
         <item quantity="many">Показать недавний локальный чат, %1$d непрочитанных сообщений</item>
         <item quantity="other">Показать недавний локальный чат, %1$d непрочитанного сообщения</item>
     </plurals>
+    <string name="world_chat_input_description_cd">Сообщение локального чата на канале %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">Автопилот остановлен</string>
     <string name="world_chat_status_chat_cleared">История чата очищена</string>
     <string name="world_chat_status_client_ao_disabled">Клиентский AO отключён</string>
@@ -2799,6 +2819,12 @@
     <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_sky_lighting">Небо и освещение</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Золотой час</string>
+    <string name="world_quick_prefs_sky_preset_midday">Полдень</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Портрет</string>
+    <string name="world_quick_prefs_sky_preset_region">Регион</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Закат</string>
     <string name="world_quick_prefs_subtitle">Сценарии · Статус · Освещение · Графика</string>
     <string name="world_quick_prefs_thumbstick_section">Расположение стика</string>
     <string name="world_radial_pie_cancel">ОТМЕНА</string>

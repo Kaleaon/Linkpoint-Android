@@ -1354,6 +1354,8 @@
     <string name="social_social_and_rlva_requests">Requests: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) is disabled by default. Enable it in Settings → Advanced &amp; Safety if you use RLVa-enabled attachments.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa is active. No objects are currently imposing restrictions on your viewer.</string>
+    <string name="social_teleport_default_offer_message">Join me</string>
+    <string name="social_teleport_default_request_message">Could you send me a teleport?</string>
     <string name="social_teleport_dialog_friend_policy_title">Incoming friend teleports</string>
     <string name="social_teleport_dialog_offer_helper">Leave blank to send \'Join me\' (254 bytes max)</string>
     <string name="social_teleport_dialog_recipient">To: %1$s</string>

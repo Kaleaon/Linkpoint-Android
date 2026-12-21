@@ -1579,6 +1579,8 @@
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_teleport_default_offer_message">انضم إليّ</string>
+    <string name="social_teleport_default_request_message">هل يمكنك إرسال انتقال فوري إليّ؟</string>
     <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
     <string name="social_teleport_dialog_offer_helper">اتركه فارغًا لإرسال \'Join me\' (254 بايت كحد أقصى)</string>
     <string name="social_teleport_dialog_recipient">إلى: %1$s</string>

@@ -1741,8 +1741,11 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
+    <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>
+    <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
@@ -1754,6 +1757,22 @@
     <string name="world_chat_error_teleport_region_not_started">تعذر بدء الانتقال الفوري إلى \"%1$s\"</string>
     <string name="world_chat_error_teleport_target_failed">تعذر الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">لم يتم تحميل ارتفاع التضاريس بعد</string>
+    <string name="world_chat_error_usage_calc">الاستخدام: %1$scalc &lt;تعبير&gt;</string>
+    <string name="world_chat_error_usage_cao">الاستخدام: %1$scao &lt;on|off|toggle&gt;</string>
+    <string name="world_chat_error_usage_clrchat">الاستخدام: %1$sclrchat</string>
+    <string name="world_chat_error_usage_dd">الاستخدام: %1$sdd &lt;أمتار&gt;</string>
+    <string name="world_chat_error_usage_flr">الاستخدام: %1$sflr</string>
+    <string name="world_chat_error_usage_follow">الاستخدام: /follow &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_gth">الاستخدام: %1$sgth &lt;الارتفاع&gt;</string>
+    <string name="world_chat_error_usage_gtp">الاستخدام: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
+    <string name="world_chat_error_usage_lookat">الاستخدام: /lookat &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
+    <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
+    <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_tp2cam">الاستخدام: %1$stp2cam</string>
+    <string name="world_chat_error_usage_tph">الاستخدام: %1$stph</string>
     <string name="world_chat_history_hide_cd">إخفاء الدردشة المحلية الأخيرة</string>
     <string name="world_chat_history_show_cd">إظهار الدردشة المحلية الأخيرة</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -1764,6 +1783,7 @@
         <item quantity="many">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="world_chat_input_description_cd">رسالة دردشة محلية على القناة %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
     <string name="world_chat_status_chat_cleared">تم مسح سجل المحادثة</string>
     <string name="world_chat_status_client_ao_disabled">تم تعطيل AO للعميل</string>
@@ -2957,6 +2977,12 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
+    <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
+    <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
+    <string name="world_quick_prefs_sky_preset_portrait">بورتريه</string>
+    <string name="world_quick_prefs_sky_preset_region">المنطقة</string>
+    <string name="world_quick_prefs_sky_preset_sunset">غروب الشمس</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
     <string name="world_radial_pie_cancel">إلغاء</string>

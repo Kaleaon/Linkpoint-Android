@@ -1294,6 +1294,8 @@
     <string name="social_social_and_rlva_requests">リクエスト: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa-enabled の添付ファイルを使用する場合は、Settings → Advanced &amp; Safety で有効にします。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa はアクティブです。 オブジェクトは、ビューアの制限を提示していません。</string>
+    <string name="social_teleport_default_offer_message">私のところに来て</string>
+    <string name="social_teleport_default_request_message">テレポートを送ってもらえますか？</string>
     <string name="social_teleport_dialog_friend_policy_title">フレンドからの受信テレポート</string>
     <string name="social_teleport_dialog_offer_helper">空欄の場合は \'Join me\' を送信します（最大254バイト）</string>
     <string name="social_teleport_dialog_recipient">宛先: %1$s</string>
