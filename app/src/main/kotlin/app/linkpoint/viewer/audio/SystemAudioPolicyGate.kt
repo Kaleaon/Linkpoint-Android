@@ -130,6 +130,19 @@ class SystemAudioPolicyGate internal constructor(
         return true
     }
 
+    /**
+     * Evaluates OS policy for Commute Mode spoken readout (Text-to-Speech).
+     * Strictly enforces OS Silent, Vibrate, Do Not Disturb, and suppresses speech during active
+     * cellular, VoIP, or ringtone audio modes, while bypassing [Settings.System.SOUND_EFFECTS_ENABLED]
+     * because spoken readout is speech playback rather than a touch sound effect.
+     */
+    fun allowsSpokenReadout(): Boolean {
+        if (!isAudioModeNormal()) return false
+        if (!isRingerModeAudible()) return false
+        if (!isInterruptionFilterAllowed()) return false
+        return true
+    }
+
     internal interface PolicyBridge {
         val policyState: StateFlow<PolicyState>
             get() = ALWAYS_WARM_POLICY_STATE

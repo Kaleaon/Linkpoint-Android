@@ -533,6 +533,33 @@ class Prefs(
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
 
+    /** Show fading in-world overhead chat bubbles above speaking avatars (separate from Android OS IM notification bubbles). */
+    var showChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_SHOW_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_SHOW_CHAT_BUBBLES, v) }
+
+    /** Opacity (`0.40f..1.00f`) of translucent in-world overhead chat bubbles. */
+    var chatBubbleOpacity: Float
+        get() = sp.getFloat(KEY_CHAT_BUBBLE_OPACITY, DEFAULT_CHAT_BUBBLE_OPACITY)
+            .coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY)
+        set(v) = sp.edit {
+            putFloat(KEY_CHAT_BUBBLE_OPACITY, v.coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY))
+        }
+
+    /** Display duration in seconds (`5`, `12`, or `20`) before an in-world overhead chat bubble fades out. */
+    var chatBubbleFadeSeconds: Int
+        get() = sanitizeChatBubbleFadeSeconds(
+            sp.getInt(KEY_CHAT_BUBBLE_FADE_SECONDS, DEFAULT_CHAT_BUBBLE_FADE_SECONDS),
+        )
+        set(v) = sp.edit {
+            putInt(KEY_CHAT_BUBBLE_FADE_SECONDS, sanitizeChatBubbleFadeSeconds(v))
+        }
+
+    /** Also show in-world overhead chat bubbles above speaking scripted objects when overhead chat bubbles are enabled. */
+    var showObjectChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, false)
+        set(v) = sp.edit { putBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, v) }
+
     /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
     var showPropertyLines: Boolean
         get() = sp.getBoolean("show_property_lines", false)
@@ -783,6 +810,8 @@ class Prefs(
         internal const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
+        internal const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
+        internal const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
@@ -790,6 +819,17 @@ class Prefs(
         const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
         const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_SHOW_CHAT_BUBBLES = "show_chat_bubbles"
+        internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
+        internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
+        internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"
+        const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
+        const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
+        const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
+        const val DEFAULT_CHAT_BUBBLE_FADE_SECONDS: Int = 12
+        val CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS: List<Int> = listOf(5, 12, 20)
+
+        fun sanitizeChatBubbleFadeSeconds(seconds: Int): Int = if (seconds in CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) seconds else DEFAULT_CHAT_BUBBLE_FADE_SECONDS
         internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
         internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
         internal const val KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME = "keyword_alerts_include_avatar_name"
@@ -1966,6 +2006,47 @@ class Prefs(
     /** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
     fun setNotificationChannelRevision(channelId: String, revision: Int) {
         sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
+    }
+
+    /**
+     * Device-local set of superseded Android `NotificationChannel` IDs awaiting deferred deletion
+     * once `NotificationManager.getActiveNotifications()` shows no active alert or bubble using them.
+     * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    fun retiredNotificationChannelIds(): Set<String> = sp.getStringSet(KEY_RETIRED_NOTIFICATION_CHANNELS, emptySet())
+        ?.asSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.toSet()
+        .orEmpty()
+
+    /** Replaces the device-local queue of retired Android `NotificationChannel` IDs. */
+    fun setRetiredNotificationChannelIds(channelIds: Set<String>) {
+        val cleaned = channelIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(KEY_RETIRED_NOTIFICATION_CHANNELS)
+            } else {
+                putStringSet(KEY_RETIRED_NOTIFICATION_CHANNELS, cleaned)
+            }
+        }
+    }
+
+    /**
+     * Device-local one-shot flag set by [LinkpointBackupAgent] when Auto Backup restores settings,
+     * allowing [app.linkpoint.viewer.ViewerHost] to run [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+     * once on next startup if restore-time reconciliation could not complete.
+     * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    var pendingNotificationChannelRestoreReconcile: Boolean
+        get() = sp.getBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, false)
+        set(v) = sp.edit { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
+
+    internal fun setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
+        val _ = sp.edit().putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending).commit()
     }
 
     /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */
