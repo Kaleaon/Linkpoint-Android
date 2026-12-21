@@ -26342,6 +26342,7 @@ class ViewerSession(
             hasAttachment = notice.hasAttachment,
             attachmentName = notice.attachmentName,
             attachmentTypeLabel = notice.attachmentTypeLabel,
+            attachmentAssetType = notice.attachmentAssetType,
         )
         addNotification(record)
         _liveNotifications.tryEmit(record)
