@@ -1994,7 +1994,11 @@
     <string name="settings_sell_land_uuid_invalid">Saisissez un UUID de résident valide.</string>
     <string name="settings_settings_theme_style_graphics_badge">Graphismes : %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint est un visionneur tiers open-source. Il n\'est pas fabriqué par Linden Lab, affilié à celui-ci ou soutenu par celui-ci. Second Life est une marque de commerce de Linden Lab.</string>
-    <string name="settings_settings_theme_style_preset_count_badge">%1$d préréglages</string>
+    <plurals name="settings_settings_theme_style_preset_count_badge">
+        <item quantity="one">%1$d préréglage</item>
+        <item quantity="many">%1$d préréglages</item>
+        <item quantity="other">%1$d préréglages</item>
+    </plurals>
     <string name="settings_settings_theme_style_tagline_all">Tous les packs de couleurs sélectionnés de chaque groupe de préréglages</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Palettes LCARS, ambre chaud, cramoisi et commandement tactique</string>
     <string name="settings_settings_theme_style_tagline_daylight">Thèmes clairs très lisibles : papier, aéro, civique et glacial</string>
