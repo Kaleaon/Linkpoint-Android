@@ -583,6 +583,7 @@ class ViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     logoutTimeoutMs: Long = 5_000L,
     private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
+    internal val eventQueueHttp: Http = http,
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
 ) {
     @Volatile
@@ -6329,7 +6330,7 @@ class ViewerSession(
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         val seed = currentSeedCapability
         val existingCaps = _capabilities.value
         when {
@@ -7013,7 +7014,7 @@ class ViewerSession(
                     }
                     eventQueueStartedAt = monotonicClock()
                     val exit = EventQueue(
-                        http = http,
+                        http = eventQueueHttp,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
@@ -37271,11 +37272,18 @@ class ViewerSession(
         // Preserve single-use seed semantics and lastEventQueueAck across restarts without
         // refreshing lastEventQueueOkAt or resetting eventQueueRecoveryAttempts.
         eventQueueStartedAt = now
-        http.evictIdleConnections()
+        evictIdleHttpConnections()
         if (hasEventQueueCap) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
         } else if (needsInitialSeed) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = false)
+        }
+    }
+
+    private fun evictIdleHttpConnections() {
+        http.evictIdleConnections()
+        if (eventQueueHttp !== http) {
+            eventQueueHttp.evictIdleConnections()
         }
     }
 
