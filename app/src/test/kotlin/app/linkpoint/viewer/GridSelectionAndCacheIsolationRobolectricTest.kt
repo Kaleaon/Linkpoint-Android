@@ -20,6 +20,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TrackJournalEntry
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -567,6 +568,100 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 agniBytes,
                 overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS],
             )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun trackJournalContributorAndCleanupFlowsPurgeDiskAndInMemoryState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Track Journal Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Track Journal Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val customGridKey = GridCacheKey.fromGrid(added)
+            val agniGridKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val customScope = host.prefs.canonicalAccountScope(added.key, "Alice Resident")
+            val agniAliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+
+            val customEntry = TrackJournalEntry(
+                id = "custom-1",
+                title = "Custom Grid Track",
+                station = "Custom FM",
+                streamUrl = "https://radio.example/custom.mp3",
+                recordedAtMs = 1_700_000_100_000L,
+                parcelName = "Custom Club",
+                regionName = "Custom Region",
+            )
+            val agniAliceEntry = customEntry.copy(id = "agni-a", title = "Agni Alice Track")
+            val agniBobEntry = customEntry.copy(id = "agni-b", title = "Agni Bob Track")
+
+            assertTrue(host.trackJournalStore.save(customScope, listOf(customEntry)))
+            assertTrue(host.trackJournalStore.save(agniAliceScope, listOf(agniAliceEntry)))
+            assertTrue(host.trackJournalStore.save(agniBobScope, listOf(agniBobEntry)))
+
+            // Cache overview accounts for per-grid track journal bytes.
+            val overviewBefore = host.caches.overview()
+            val perGrid = host.trackJournalStore.perGridBytesOnDisk()
+            val customBytes = perGrid[customGridKey] ?: 0L
+            val agniBytes = perGrid[agniGridKey] ?: 0L
+            assertTrue("Custom grid track journal bytes should be positive", customBytes > 0L)
+            assertTrue("Agni track journal bytes should be positive", agniBytes > 0L)
+            assertEquals(
+                customBytes + agniBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL],
+            )
+
+            // 1. deleteCustomGrid purges the custom grid's track journal on disk and in memory.
+            host.parcelAudio.bindAccountScope(customScope)
+            assertEquals(1, host.parcelAudio.trackJournal.value.size)
+            host.deleteCustomGrid(added.key)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.trackJournalStore.load(customScope).isEmpty())
+            assertTrue(host.parcelAudio.trackJournal.value.isEmpty())
+            assertEquals(listOf(agniAliceEntry), host.trackJournalStore.load(agniAliceScope))
+            assertEquals(listOf(agniBobEntry), host.trackJournalStore.load(agniBobScope))
+
+            // 2. removeSavedAccount purges only that account's track journal on disk and in memory.
+            host.parcelAudio.bindAccountScope(agniAliceScope)
+            assertEquals(1, host.parcelAudio.trackJournal.value.size)
+            host.removeSavedAccount(
+                SavedAccountProfile(
+                    gridKey = Grid.AGNI.key,
+                    gridLabel = Grid.AGNI.label,
+                    residentName = "Alice Resident",
+                ),
+            )
+            assertTrue(host.trackJournalStore.load(agniAliceScope).isEmpty())
+            assertTrue(host.parcelAudio.trackJournal.value.isEmpty())
+            assertEquals(listOf(agniBobEntry), host.trackJournalStore.load(agniBobScope))
+
+            // 3. clearAllGridCaches purges remaining track journals across all grids.
+            host.parcelAudio.bindAccountScope(agniBobScope)
+            assertEquals(1, host.parcelAudio.trackJournal.value.size)
+            host.clearAllGridCaches()
+            awaitGridCacheIdleBlocking(host)
+            runBlocking { host.withGridCacheLock {} }
+            assertTrue(host.trackJournalStore.load(agniBobScope).isEmpty())
+            assertTrue(host.parcelAudio.trackJournal.value.isEmpty())
+            assertEquals(0L, host.trackJournalStore.totalBytesOnDisk())
         } finally {
             server.stop(0)
             host.webViewStorage.backend = originalBackend

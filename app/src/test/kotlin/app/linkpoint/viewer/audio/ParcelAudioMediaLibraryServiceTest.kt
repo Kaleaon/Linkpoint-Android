@@ -451,6 +451,61 @@ class ParcelAudioMediaLibraryServiceTest {
         )
     }
 
+    @Test
+    fun offlineBrowseSnapshotLoadsSavedBookmarksWithoutViewerHostAndScrubsLegacyTracks() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val libraryFile = app.linkpoint.viewer.data.StreamLibraryStore.defaultFile(context)
+        libraryFile.parentFile?.mkdirs()
+        libraryFile.writeText(
+            """
+            {
+              "schemaVersion": 1,
+              "trackJournal": [
+                {
+                  "id": "legacy-track",
+                  "title": "Should Be Scrubbed",
+                  "streamUrl": "https://radio.example/old.mp3",
+                  "recordedAtMs": 1700000100000,
+                  "parcelName": "Private Club",
+                  "regionName": "Private Region"
+                }
+              ],
+              "bookmarks": [
+                {
+                  "id": "fav-1",
+                  "label": "Offline Favorites Radio",
+                  "url": "https://radio.example/fav.mp3",
+                  "createdAtMs": 1700000000000
+                }
+              ]
+            }
+            """.trimIndent(),
+            Charsets.UTF_8,
+        )
+        try {
+            val controller = org.robolectric.Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+            try {
+                val service = controller.get()
+                val method = ParcelAudioMediaLibraryService::class.java
+                    .getDeclaredMethod("currentBrowseSnapshot")
+                    .apply { isAccessible = true }
+                val snapshot = method.invoke(service) as ParcelAudioBrowseSnapshot
+                assertFalse(snapshot.connected)
+                assertEquals(1, snapshot.bookmarks.size)
+                assertEquals("fav-1", snapshot.bookmarks[0].id)
+                assertEquals("Offline Favorites Radio", snapshot.bookmarks[0].label)
+
+                val scrubbedDisk = libraryFile.readText(Charsets.UTF_8)
+                assertFalse(scrubbedDisk.contains("Should Be Scrubbed"))
+                assertTrue(scrubbedDisk.contains("Offline Favorites Radio"))
+            } finally {
+                controller.destroy()
+            }
+        } finally {
+            val _ = libraryFile.delete()
+        }
+    }
+
     private fun locateAppFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),

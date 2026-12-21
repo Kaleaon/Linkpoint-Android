@@ -3,10 +3,12 @@ package app.linkpoint.viewer.audio
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamLibraryStore
+import app.linkpoint.viewer.data.TrackJournalStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -35,6 +37,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
 
     private class Harness(
         val player: ParcelAudioPlayer,
+        val session: ViewerSession,
         val prefs: Prefs,
         val settings: MutableStateFlow<AudioSettings>,
         val dataSaverActive: MutableStateFlow<Boolean>,
@@ -43,6 +46,13 @@ class ParcelAudioTrackJournalAndBookmarksTest {
         val mainScheduler: TestCoroutineScheduler,
         val scope: CoroutineScope,
     ) {
+        @Suppress("UNCHECKED_CAST")
+        fun setConnectionState(state: ConnectionState) {
+            val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            val flow = field.get(session) as MutableStateFlow<ConnectionState>
+            flow.value = state
+        }
+
         fun flushAll() {
             mainScheduler.advanceUntilIdle()
             ioScheduler.advanceUntilIdle()
@@ -56,6 +66,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
 
     private fun createHarness(
         storeFile: File,
+        trackJournalDir: File = File(tempFolder.root, "track_journal"),
         masterMuted: Boolean = false,
         dataSaver: Boolean = false,
         hideLocationInitial: Boolean = false,
@@ -93,10 +104,12 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             mainDispatcher = mainDispatcher,
             hideLocation = hideLocationFlow,
             streamLibraryStore = StreamLibraryStore(storeFile),
+            trackJournalStore = TrackJournalStore(trackJournalDir),
             clockMs = clockMs,
         )
         return Harness(
             player = player,
+            session = session,
             prefs = prefs,
             settings = settings,
             dataSaverActive = dataSaverFlow,
@@ -110,9 +123,13 @@ class ParcelAudioTrackJournalAndBookmarksTest {
     @Test
     fun trackJournalPersistsDistinctTracksAcrossRestartAndDeduplicatesConsecutiveUpdates() {
         val storeFile = File(tempFolder.root, "stream_library.json")
+        val trackDir = File(tempFolder.root, "track_journal_restart")
         var now = 1_700_000_100_000L
-        val first = createHarness(storeFile = storeFile, clockMs = { now })
+        val first = createHarness(storeFile = storeFile, trackJournalDir = trackDir, clockMs = { now })
+        val accountScope = first.prefs.canonicalAccountScope("agni", "Alice Resident")
         try {
+            first.setConnectionState(ConnectionState.CONNECTED)
+            first.player.bindAccountScope(accountScope)
             first.player.recordTrackFromStream(
                 meta = StreamMeta(
                     nowPlaying = "Track One",
@@ -159,9 +176,14 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             first.close()
         }
 
-        // Simulate app restart with a fresh ParcelAudioPlayer pointing at the same store file.
-        val restarted = createHarness(storeFile = storeFile)
+        // Simulate app restart with a fresh ParcelAudioPlayer pointing at the same store.
+        val restarted = createHarness(storeFile = storeFile, trackJournalDir = trackDir)
         try {
+            // Before login / bindAccountScope, trackJournal starts empty.
+            assertTrue(restarted.player.trackJournal.value.isEmpty())
+
+            restarted.setConnectionState(ConnectionState.CONNECTED)
+            restarted.player.bindAccountScope(accountScope)
             assertEquals(2, restarted.player.trackJournal.value.size)
             assertEquals("Track Two", restarted.player.trackJournal.value[0].title)
             assertEquals("Club Neon", restarted.player.trackJournal.value[0].station)
@@ -170,6 +192,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             restarted.player.clearTrackJournal()
             restarted.flushAll()
             assertTrue(restarted.player.trackJournal.value.isEmpty())
+            assertTrue(TrackJournalStore(trackDir).load(accountScope).isEmpty())
         } finally {
             restarted.close()
         }
@@ -178,8 +201,16 @@ class ParcelAudioTrackJournalAndBookmarksTest {
     @Test
     fun hideLocationOmitsParcelAndRegionFromRecordedJournalEntries() {
         val storeFile = File(tempFolder.root, "stream_library_privacy.json")
-        val harness = createHarness(storeFile = storeFile, hideLocationInitial = true)
+        val trackDir = File(tempFolder.root, "track_journal_privacy")
+        val harness = createHarness(
+            storeFile = storeFile,
+            trackJournalDir = trackDir,
+            hideLocationInitial = true,
+        )
+        val accountScope = harness.prefs.canonicalAccountScope("agni", "Privacy Resident")
         try {
+            harness.setConnectionState(ConnectionState.CONNECTED)
+            harness.player.bindAccountScope(accountScope)
             harness.player.recordTrackFromStream(
                 meta = StreamMeta(
                     nowPlaying = "Secret Set",
@@ -199,6 +230,101 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             assertTrue(browse.hideLocation)
             assertNull(browse.parcelName)
             assertNull(browse.regionName)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun doesNotRecordTracksWhileDisconnectedOrWithoutBoundAccountScope() {
+        val storeFile = File(tempFolder.root, "stream_library_disconnected.json")
+        val trackDir = File(tempFolder.root, "track_journal_disconnected")
+        val harness = createHarness(storeFile = storeFile, trackJournalDir = trackDir)
+        val accountScope = harness.prefs.canonicalAccountScope("agni", "Offline Resident")
+        try {
+            // 1. Disconnected + unbound -> ignored.
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Offline Radio", resolvedUrl = "https://radio.example/offline.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+
+            // 2. Connected + unbound -> ignored.
+            harness.setConnectionState(ConnectionState.CONNECTED)
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Unbound Track", resolvedUrl = "https://radio.example/unbound.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+
+            // 3. Disconnected + bound -> ignored.
+            harness.player.bindAccountScope(accountScope)
+            harness.setConnectionState(ConnectionState.DISCONNECTED)
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "After Disconnect", resolvedUrl = "https://radio.example/disc.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertTrue(TrackJournalStore(trackDir).load(accountScope).isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun switchingAccountsAndGridsIsolatesTrackJournalWhileKeepingBookmarksGlobal() {
+        val storeFile = File(tempFolder.root, "stream_library_multi.json")
+        val trackDir = File(tempFolder.root, "track_journal_multi")
+        val harness = createHarness(storeFile = storeFile, trackJournalDir = trackDir)
+        val scopeAgniA = harness.prefs.canonicalAccountScope("agni", "Alice Resident")
+        val scopeAgniB = harness.prefs.canonicalAccountScope("agni", "Bob Resident")
+        val scopeOsGridA = harness.prefs.canonicalAccountScope("osgrid", "Alice Resident")
+        try {
+            val globalBookmark = harness.player.addBookmark("Global Radio", "https://radio.example/global.mp3")
+            assertNotNull(globalBookmark)
+
+            harness.setConnectionState(ConnectionState.CONNECTED)
+            harness.player.bindAccountScope(scopeAgniA)
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Agni Alice Track", resolvedUrl = "https://radio.example/a.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertEquals(listOf("Agni Alice Track"), harness.player.trackJournal.value.map { it.title })
+
+            // Switch to Account B on same grid -> empty journal, global bookmarks intact.
+            harness.player.clearAccountScope()
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            harness.player.bindAccountScope(scopeAgniB)
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertEquals(1, harness.player.bookmarks.value.size)
+
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Agni Bob Track", resolvedUrl = "https://radio.example/b.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertEquals(listOf("Agni Bob Track"), harness.player.trackJournal.value.map { it.title })
+
+            // Switch to Grid 2 (OSGrid) -> empty journal, no Agni tracks visible.
+            harness.player.bindAccountScope(scopeOsGridA)
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+
+            // Switching back to Account A restores only Account A's track.
+            harness.player.bindAccountScope(scopeAgniA)
+            assertEquals(listOf("Agni Alice Track"), harness.player.trackJournal.value.map { it.title })
+
+            // In-memory clear helpers only clear matching scope/grid.
+            harness.player.clearInMemoryTrackJournalIfAccountMatches(scopeAgniB)
+            assertEquals(1, harness.player.trackJournal.value.size)
+            harness.player.clearInMemoryTrackJournalIfGridMatches("osgrid")
+            assertEquals(1, harness.player.trackJournal.value.size)
+            harness.player.clearInMemoryTrackJournalIfGridMatches("agni")
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertEquals(scopeAgniA, harness.player.activeAccountScope())
         } finally {
             harness.close()
         }

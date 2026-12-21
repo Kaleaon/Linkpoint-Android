@@ -112,7 +112,144 @@ class StreamLibraryStoreTest {
         assertTrue(store.save(snapshot))
         assertTrue(storageFile.isFile)
         assertFalse(File(storageFile.parentFile, storageFile.name + ".tmp").exists())
-        assertEquals(snapshot, store.load())
+        val reloaded = store.load()
+        assertTrue("Global stream_library.json must not persist trackJournal entries", reloaded.trackJournal.isEmpty())
+        assertEquals(snapshot.bookmarks, reloaded.bookmarks)
+    }
+
+    @Test
+    fun legacyStreamLibraryFileScrubsUnattributedTrackJournalWhilePreservingBookmarks() {
+        val storageFile = File(tempFolder.root, "stream_library.json")
+        val legacyRaw = """
+            {
+              "schemaVersion": 1,
+              "trackJournal": [
+                {
+                  "id": "legacy-1",
+                  "title": "Leaked OpenSim Track",
+                  "station": "Private Club FM",
+                  "streamUrl": "https://opensim.example/club.mp3",
+                  "recordedAtMs": 1700000100000,
+                  "parcelName": "Secret Parcel",
+                  "regionName": "Secret Region"
+                }
+              ],
+              "bookmarks": [
+                {
+                  "id": "bm-1",
+                  "label": "SomaFM Groove Salad",
+                  "url": "https://somafm.example/groovesalad.pls",
+                  "createdAtMs": 1700000000000
+                },
+                {
+                  "id": "bm-bad",
+                  "label": "Loopback",
+                  "url": "http://127.0.0.1:8000/live",
+                  "createdAtMs": 1700000001000
+                }
+              ]
+            }
+        """.trimIndent()
+        storageFile.writeText(legacyRaw, Charsets.UTF_8)
+
+        val store = StreamLibraryStore(storageFile)
+        val loaded = store.load()
+        assertTrue(loaded.trackJournal.isEmpty())
+        assertEquals(1, loaded.bookmarks.size)
+        assertEquals("bm-1", loaded.bookmarks[0].id)
+
+        // Disk file must be rewritten without legacy unattributed track entries.
+        val scrubbedRaw = storageFile.readText(Charsets.UTF_8)
+        assertFalse(scrubbedRaw.contains("Leaked OpenSim Track"))
+        assertFalse(scrubbedRaw.contains("Secret Parcel"))
+        assertFalse(scrubbedRaw.contains("Secret Region"))
+        val decodedDisk = StreamLibraryCodec.decode(scrubbedRaw)
+        assertNotNull(decodedDisk)
+        assertTrue(decodedDisk!!.trackJournal.isEmpty())
+        assertEquals(1, decodedDisk.bookmarks.size)
+        assertEquals("bm-1", decodedDisk.bookmarks[0].id)
+    }
+
+    @Test
+    fun trackJournalStoreIsolatesAccountsAndSupportsGridAndAccountCleanup() {
+        val rootDir = File(tempFolder.root, "track_journal")
+        val store = TrackJournalStore(rootDir)
+
+        val agniAlice = "agni_${"a".repeat(64)}"
+        val agniBob = "agni_${"b".repeat(64)}"
+        val osgridAlice = "osgrid_${"c".repeat(64)}"
+
+        val entryA = TrackJournalEntry(
+            id = "t-a",
+            title = "Agni Alice Song",
+            station = "SL Radio",
+            streamUrl = "https://radio.example/agni-a.mp3",
+            recordedAtMs = 1_700_000_100_000L,
+            parcelName = "Alice Club",
+            regionName = "Agni Region",
+        )
+        val entryB = TrackJournalEntry(
+            id = "t-b",
+            title = "Agni Bob Song",
+            station = "Bob FM",
+            streamUrl = "https://radio.example/agni-b.mp3",
+            recordedAtMs = 1_700_000_200_000L,
+            parcelName = "Bob Club",
+            regionName = "Agni Region 2",
+        )
+        val entryOs = TrackJournalEntry(
+            id = "t-os",
+            title = "OSGrid Song",
+            station = "OS Radio",
+            streamUrl = "https://radio.example/os.mp3",
+            recordedAtMs = 1_700_000_300_000L,
+            parcelName = "OS Parcel",
+            regionName = "OS Region",
+        )
+
+        // Blank scopes and grid keys are rejected safely.
+        assertFalse(store.save("   ", listOf(entryA)))
+        assertTrue(store.load("   ").isEmpty())
+        assertFalse(store.clearAccount("   "))
+        assertEquals(0, store.clearGrid("   "))
+
+        assertTrue(store.save(agniAlice, listOf(entryA)))
+        assertTrue(store.save(agniBob, listOf(entryB)))
+        assertTrue(store.save(osgridAlice, listOf(entryOs)))
+
+        assertFalse(File(store.accountDirectory(agniAlice), TrackJournalStore.JOURNAL_FILE_NAME + ".tmp").exists())
+        assertEquals(listOf(entryA), store.load(agniAlice))
+        assertEquals(listOf(entryB), store.load(agniBob))
+        assertEquals(listOf(entryOs), store.load(osgridAlice))
+
+        // Per-grid byte metrics aggregate accounts under each grid.
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) > 0L)
+        assertTrue((perGrid["osgrid"] ?: 0L) > 0L)
+        assertEquals((perGrid["agni"] ?: 0L) + (perGrid["osgrid"] ?: 0L), store.totalBytesOnDisk())
+
+        // Corrupt JSON fails closed.
+        store.journalFile(agniBob).writeText("{not valid json", Charsets.UTF_8)
+        assertTrue(store.load(agniBob).isEmpty())
+        assertTrue(store.save(agniBob, listOf(entryB)))
+
+        // clearAccount removes only the targeted account.
+        assertTrue(store.clearAccount(agniAlice))
+        assertTrue(store.load(agniAlice).isEmpty())
+        assertFalse(store.accountDirectory(agniAlice).exists())
+        assertEquals(listOf(entryB), store.load(agniBob))
+        assertEquals(listOf(entryOs), store.load(osgridAlice))
+
+        // clearGrid removes all remaining accounts on agni without touching osgrid.
+        assertEquals(1, store.clearGrid("agni"))
+        assertTrue(store.load(agniBob).isEmpty())
+        assertEquals(listOf(entryOs), store.load(osgridAlice))
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+
+        // clearAllGrids removes everything.
+        assertEquals(1, store.clearAllGrids())
+        assertTrue(store.load(osgridAlice).isEmpty())
+        assertEquals(0L, store.totalBytesOnDisk())
     }
 
     @Test
