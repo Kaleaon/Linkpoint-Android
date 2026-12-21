@@ -778,7 +778,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -970,15 +969,12 @@ private fun Main(
                             destination = NavDestination.MORE
                         },
                     )
-                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    RootAutoPilotChipOverlay(
+                        isZen = isZen,
+                        destination = currentDestination,
+                        host = host,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                     SystemDialogSheetHost(
                         host = host,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -1191,6 +1187,24 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1682,19 +1696,62 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
 private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val trigger = pending ?: return
+    UriRoutineTriggerConfirmDialogContent(
+        trigger = trigger,
+        onDismiss = host::dismissPendingRoutineTrigger,
+        onConfirm = host::confirmPendingRoutineTrigger,
+    )
+}
+
+@Composable
+internal fun UriRoutineTriggerConfirmDialogContent(
+    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
     val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = trigger.routineName?.takeIf { it.isNotBlank() } ?: trigger.routineId
+    val displayName = if (isKnownRoutine) {
+        val rawName = trigger.routineName.orEmpty()
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
+        } else {
+            rawName
+        }
+    } else {
+        trigger.routineId
+    }
+    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
+        } else {
+            rawSummary
+        }
+    }
+    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
+        if (trigger.isBuiltIn) {
+            LocalizedQuickRoutines.localizedStepLabelByIndex(
+                context = context,
+                routineId = trigger.routineId,
+                zeroBasedStepIndex = index,
+                fallbackLabel = rawLabel,
+            )
+        } else {
+            rawLabel
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, trigger.sourceLabel),
+        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
         accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingRoutineTrigger,
+        onDismissRequest = onDismiss,
         modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = host::dismissPendingRoutineTrigger,
+                onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
             ) {
@@ -1703,7 +1760,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
         },
         confirmButton = {
             ThemedButton(
-                onClick = host::confirmPendingRoutineTrigger,
+                onClick = onConfirm,
                 enabled = isKnownRoutine,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
@@ -1714,7 +1771,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
     ) {
         if (isKnownRoutine) {
             Text(
-                text = stringResource(R.string.uri_routine_confirm_body, trigger.sourceLabel),
+                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1732,20 +1789,20 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                     )
-                    trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                    displaySummary?.let { summary ->
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    if (trigger.stepSummaries.isNotEmpty()) {
+                    if (displaySteps.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, trigger.stepSummaries.size),
+                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        trigger.stepSummaries.forEachIndexed { index, stepLabel ->
+                        displaySteps.forEachIndexed { index, stepLabel ->
                             Text(
                                 text = "${index + 1}. $stepLabel",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1760,7 +1817,7 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
                 text = stringResource(
                     R.string.uri_routine_confirm_unknown_body,
                     trigger.routineId,
-                    trigger.sourceLabel,
+                    sourceLabel,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,

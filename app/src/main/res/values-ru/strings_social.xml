@@ -345,6 +345,7 @@
         <item quantity="other">%1$d беседы</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Меню скрипта ожидает ответа</string>
+    <string name="notif_direct_reply_blocked_text">Ответ не отправлен — заблокировано Privacy Shield или RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Переподключиться</string>
     <string name="notif_direct_reply_disconnected_text">Ответ не отправлен — нет подключения. Нажмите, чтобы переподключиться.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
