@@ -21037,7 +21037,7 @@ class ViewerSession(
                 if (!shouldUpdateInPlace) AppearanceUploadStage.SavingNewShape else AppearanceUploadStage.UploadingShape,
             )
 
-            if (shouldUpdateInPlace) {
+            val savedAssetId: UUID = if (shouldUpdateInPlace) {
                 val serializedShape = editedShape.serializeBytes()
                 val (_, newAssetId) = persistWearableInPlaceViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -21059,6 +21059,7 @@ class ViewerSession(
                         WornWearablesStore.MutationDecision(updatedWearables, Unit, commit = true, transmit = true)
                     }
                 }
+                newAssetId
             } else {
                 val (newItem, newAssetId, _) = persistWearableCopyViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -21088,6 +21089,7 @@ class ViewerSession(
                     )
                     updatedWearables
                 }
+                newAssetId
             }
             persisted = true
             val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
@@ -21117,20 +21119,27 @@ class ViewerSession(
                     false
                 }
             } else {
-                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.SYNCING_BODY_SHAPE)
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                sendAgentSetAppearance(persistedVisualParams)
-                clearDirtyAppearanceSlot(WearableType.SHAPE)
-                markTerminalState()
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                    if (!shouldUpdateInPlace) {
-                        AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
-                    } else {
-                        AppearanceSyncSuccessReason.SavedAndSyncedShape
-                    },
+                val successOutcome = if (!shouldUpdateInPlace) {
+                    AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
+                } else {
+                    AppearanceSyncSuccessReason.SavedAndSyncedShape
+                }
+                syncWearableAppearanceToGrid(
+                    visualParams = persistedVisualParams,
+                    successOutcome = successOutcome,
+                    editedWearableType = WearableType.SHAPE,
+                    parsedWearablesSeed = mapOf(savedAssetId to editedShape),
                 )
-                system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
-                true
+                markTerminalState()
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                val syncState = _appearanceSyncState.value
+                if (syncState is AppearanceSyncState.Succeeded) {
+                    system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
+                    true
+                } else {
+                    false
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
