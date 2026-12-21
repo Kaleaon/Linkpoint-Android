@@ -1,4 +1,3 @@
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
