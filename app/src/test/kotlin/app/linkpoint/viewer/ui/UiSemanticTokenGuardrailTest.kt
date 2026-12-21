@@ -200,6 +200,7 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
@@ -2656,6 +2657,52 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
             zeroPaddingViolations.size == 2,
+        )
+    }
+
+    private fun findHardcodedMonospaceViolations(relPath: String, lines: List<String>): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (hardcodedMonospaceRegex.find(line) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noHardcodedFontFamilyMonospaceInUiFiles() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findHardcodedMonospaceViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found hardcoded FontFamily.Monospace usage(s) in app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
+                "(use LocalLinkpointLook.current.monoFontFamily instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedMonospaceGuardrailHelperRejectsRawMonospaceAndIgnoresComments() {
+        val sample = listOf(
+            "Text(text = \"FPS\", fontFamily = LocalLinkpointLook.current.monoFontFamily)",
+            "// Legacy FontFamily.Monospace comment is ignored",
+            " * KDoc mentioning FontFamily.Monospace is ignored",
+            "Text(text = \"RAW\", fontFamily = FontFamily.Monospace)",
+            "val style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)",
+        )
+        val violations = findHardcodedMonospaceViolations("SampleOverlay.kt", sample)
+        assertEquals(
+            "Expected exactly 2 hardcoded FontFamily.Monospace violations, got: $violations",
+            2,
+            violations.size,
         )
     }
 

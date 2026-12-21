@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -421,7 +420,7 @@ internal fun ColladaToGltfPipelineCard(
                             Text(
                                 text = conv.gltfJson,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 modifier = Modifier
@@ -518,7 +517,7 @@ private fun PipelineStepPill(
             Text(
                 text = stepGlyph,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = if (done) {
@@ -719,7 +718,7 @@ internal fun NonMeshAssetInspectionCard(
                                 LocaleFormatters.formatDecimal(bc.getOrElse(2) { 1f }, decimals = 2),
                                 LocaleFormatters.formatDecimal(bc.getOrElse(3) { 1f }, decimals = 2),
                             ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         )
                     }
                     TelemetryStatRow(
@@ -756,7 +755,7 @@ internal fun NonMeshAssetInspectionCard(
                             Text(
                                 text = inspection.previewSnippet,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 6,
@@ -834,7 +833,7 @@ internal fun UploadReceiptsCard(
                         Text(
                             text = r.assetId.toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = cs.onSurfaceVariant,
@@ -873,7 +872,7 @@ private fun TelemetryStatRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Medium,
             ),
@@ -1032,7 +1031,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                     ),
                     color = cs.onSurfaceVariant,
@@ -1051,7 +1050,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_quoted_fee_remaining, feeText, remText),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.SemiBold,
                     ),

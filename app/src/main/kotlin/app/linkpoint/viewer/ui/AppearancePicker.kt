@@ -47,9 +47,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -1743,6 +1745,27 @@ private fun AppearanceColourPackSection(
     }
 }
 
+internal data class LayoutPackTileTypography(
+    val formattedTitle: String,
+    val titleStyle: TextStyle,
+    val subtitleStyle: TextStyle,
+)
+
+internal fun resolveLayoutPackTileTypography(
+    pack: LayoutPack,
+    baseTitleStyle: TextStyle,
+    baseSubtitleStyle: TextStyle,
+): LayoutPackTileTypography = LayoutPackTileTypography(
+    formattedTitle = SettingsThemeStyle.formatTitle(pack.name, pack),
+    titleStyle = baseTitleStyle.copy(
+        fontFamily = pack.displayFontFamily,
+        letterSpacing = pack.headerLetterSpacing.sp,
+    ),
+    subtitleStyle = baseSubtitleStyle.copy(
+        fontFamily = pack.bodyFontFamily,
+    ),
+)
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -1812,15 +1835,20 @@ private fun LayoutPackTile(
                     }
                 }
             }
+            val tileTypography = resolveLayoutPackTileTypography(
+                pack = pack,
+                baseTitleStyle = MaterialTheme.typography.labelLarge,
+                baseSubtitleStyle = MaterialTheme.typography.labelSmall,
+            )
             Text(
-                text = SettingsThemeStyle.formatTitle(pack.name, activeLayout),
-                style = MaterialTheme.typography.labelLarge,
+                text = tileTypography.formattedTitle,
+                style = tileTypography.titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = pack.subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = tileTypography.subtitleStyle,
                 color = cs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

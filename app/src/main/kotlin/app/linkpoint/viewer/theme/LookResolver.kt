@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -348,6 +349,7 @@ data class ResolvedLook(
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
+    val monoFontFamily: FontFamily,
     val measure: Dp?,
 ) {
     /**
@@ -1466,6 +1468,7 @@ object LookResolver {
             motionProfile = layout.motionProfile,
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
+            monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
         )
     }
