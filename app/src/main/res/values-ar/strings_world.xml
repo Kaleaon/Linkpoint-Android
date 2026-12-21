@@ -3157,6 +3157,7 @@
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
+    <string name="world_sound_uuid_clip_label">UUID الصوت</string>
     <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">بث الفيديو غير متاح (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">مشاهدة في آب</string>

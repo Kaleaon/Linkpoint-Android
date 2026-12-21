@@ -2829,6 +2829,7 @@
     <string name="world_sound_track_share_chooser">Titel teilen</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
+    <string name="world_sound_uuid_clip_label">Sound-UUID</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Videostream nicht verfügbar (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">In-App ansehen</string>

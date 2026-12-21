@@ -2851,6 +2851,7 @@
     <string name="world_sound_track_share_chooser">Share track</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_uuid_clip_label">Sound UUID</string>
     <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>

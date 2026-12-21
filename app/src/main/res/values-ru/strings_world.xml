@@ -2993,6 +2993,7 @@
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
+    <string name="world_sound_uuid_clip_label">UUID звука</string>
     <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Видеопоток недоступен (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Смотреть в приложении</string>
