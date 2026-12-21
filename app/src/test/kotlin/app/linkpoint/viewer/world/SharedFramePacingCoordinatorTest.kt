@@ -2217,4 +2217,103 @@ class SharedFramePacingCoordinatorTest {
         assertEquals("BATTERY", throttledTelemetry.androidGameMode)
         assertTrue(throttledTelemetry.preferPowerEfficiency)
     }
+
+    @Test
+    fun `deterministic governor ramp steps FULL to BALANCED to CONSERVE and recovers to FULL with ADPF efficiency toggles`() {
+        val coordinator = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            vsyncController = AdaptiveVSyncController(),
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 3,
+                stepUpThresholdFrames = 5,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        val tierHistory = ArrayList<String>()
+        var sawPreferPowerEfficiencyTrue = false
+        var sawPreferPowerEfficiencyFalseAfterRecovery = false
+        var nowNs = 1_000_000_000L
+        val healthyFrameWorkNs = 6_000_000L
+
+        fun pumpPhase(
+            powerState: DevicePowerState,
+            frames: Int,
+            isRecovery: Boolean = false,
+        ) {
+            val telemetry = DisplayPowerTelemetry(
+                refreshRateHz = 60f,
+                powerState = powerState,
+            )
+            val sync = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = true,
+            )
+            if (sync.preferPowerEfficiency) {
+                sawPreferPowerEfficiencyTrue = true
+            }
+            if (isRecovery && !sync.preferPowerEfficiency) {
+                sawPreferPowerEfficiencyFalseAfterRecovery = true
+            }
+            tierHistory += coordinator.currentBudget.tier.name
+            val intervalNs = (1_000_000_000.0 / sync.decision.targetFps.coerceIn(24f, 144f)).toLong()
+            repeat(frames) {
+                nowNs += intervalNs
+                val res = coordinator.recordRenderedFrame(
+                    frameTimeNanos = nowNs,
+                    workNanos = healthyFrameWorkNs,
+                    batterySaverEnabled = false,
+                    thermalPressure = telemetry.powerState.thermalPressure,
+                    targetFps = sync.decision.targetFps,
+                )
+                tierHistory += res.budget.tier.name
+            }
+        }
+
+        val basePower = DevicePowerState(
+            osPowerSaveMode = false,
+            appBatterySaver = false,
+            isCharging = true,
+            batteryPercent = 100,
+        )
+        // Phase 1: Nominal (FULL)
+        pumpPhase(basePower.copy(thermalHeadroom = 0.25f), frames = 6)
+        // Phase 2: Elevated (FULL -> BALANCED)
+        pumpPhase(basePower.copy(thermalHeadroom = 0.82f), frames = 8)
+        // Phase 3: Throttling (BALANCED -> CONSERVE)
+        pumpPhase(
+            basePower.copy(
+                thermalHeadroom = 0.96f,
+                thermalThrottling = true,
+                isSevereThermal = true,
+            ),
+            frames = 8,
+        )
+        // Phase 4: Recovery (CONSERVE -> BALANCED -> FULL)
+        pumpPhase(basePower.copy(thermalHeadroom = 0.20f), frames = 25, isRecovery = true)
+
+        val transitions = ArrayList<String>()
+        for (tier in tierHistory) {
+            if (transitions.isEmpty() || transitions.last() != tier) {
+                transitions += tier
+            }
+        }
+        fun hasDirectedEdge(from: String, to: String): Boolean {
+            for (i in 0 until transitions.lastIndex) {
+                if (transitions[i] == from && transitions[i + 1] == to) return true
+            }
+            return false
+        }
+
+        val oscillationCount = (transitions.size - 1).coerceAtLeast(0)
+        assertTrue("Expected FULL -> BALANCED in ramp: $transitions", hasDirectedEdge(BudgetTier.FULL.name, BudgetTier.BALANCED.name))
+        assertTrue("Expected BALANCED -> CONSERVE in ramp: $transitions", hasDirectedEdge(BudgetTier.BALANCED.name, BudgetTier.CONSERVE.name))
+        assertTrue("Expected CONSERVE -> BALANCED in ramp: $transitions", hasDirectedEdge(BudgetTier.CONSERVE.name, BudgetTier.BALANCED.name))
+        assertTrue("Expected BALANCED -> FULL in ramp: $transitions", hasDirectedEdge(BudgetTier.BALANCED.name, BudgetTier.FULL.name))
+        assertTrue("Expected ADPF preferPowerEfficiency to engage under thermal pressure", sawPreferPowerEfficiencyTrue)
+        assertTrue("Expected ADPF preferPowerEfficiency to clear after thermal recovery", sawPreferPowerEfficiencyFalseAfterRecovery)
+        assertTrue("Governor ramp oscillation count $oscillationCount exceeded limit 6 ($transitions)", oscillationCount <= 6)
+    }
 }

@@ -604,6 +604,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
             "tools/ci/pss_soak_baseline.json",
+            "tools/ci/thermal_stability_baseline.json",
             "tools/ci/report_pss_soak.py",
             "tools/ci/verify_thermal_stability_report.py",
             "tools/ci/report_benchmarks.py",
@@ -3165,6 +3166,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         blocking_rules = (
             ("tools/ci/macrobenchmark_baseline.json", r"|tools/ci/macrobenchmark_baseline\.json$"),
             ("tools/ci/pss_soak_baseline.json", r"|tools/ci/pss_soak_baseline\.json$"),
+            ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
             ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
             ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),

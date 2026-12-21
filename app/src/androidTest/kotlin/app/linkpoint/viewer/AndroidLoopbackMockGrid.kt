@@ -38,6 +38,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Android-compatible in-process multi-region Second Life mock grid using plain [ServerSocket]
@@ -49,6 +50,7 @@ import kotlin.math.roundToInt
 internal class AndroidLoopbackMockGrid(
     regionCount: Int = 12,
     private val textureSizePx: Int = 128,
+    private val extraPrimCount: Int = 0,
 ) : AutoCloseable {
 
     data class RegionSpec(
@@ -514,6 +516,32 @@ internal class AndroidLoopbackMockGrid(
                 ),
                 target,
             )
+        }
+
+        // Optional populated ring of textured prims surrounding the avatar for sustained camera-orbit workloads.
+        if (extraPrimCount > 0) {
+            for (idx in 0 until extraPrimCount) {
+                if (generation != scenarioGeneration.get()) return
+                val angle = (2.0 * PI * idx) / extraPrimCount.toDouble()
+                val radius = if (idx % 2 == 0) 8f else 13f
+                val x = 122f + (cos(angle) * radius).toFloat()
+                val y = 122f + (sin(angle) * radius).toFloat()
+                val z = groundZ + 1.25f + (idx % 3) * 0.75f
+                send(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodePrimObjectUpdate(
+                            localId = 300L + idx,
+                            position = Vec3(x, y, z),
+                            scale = Vec3(1.8f, 1.8f, 2.2f + (idx % 3) * 0.5f),
+                            textureId = region.textureIds[idx % region.textureIds.size],
+                            meshId = null,
+                        ),
+                        reliable = false,
+                    ),
+                    target,
+                )
+            }
         }
 
         if (generation != scenarioGeneration.get()) return

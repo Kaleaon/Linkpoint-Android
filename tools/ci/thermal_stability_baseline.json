@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "environment": "pixel6Api34Atd-swiftshader_indirect",
+  "notes": "Emulator-calibrated thermal stability pacing ceilings for Pixel 6 API 34 ATD with SwiftShader software rendering. Catches sustained frame stalls, high overload ratios, dropped-frame spikes, and failed thermal tier convergence without flakiness.",
+  "defaults": {
+    "minSampleCount": 20,
+    "minDwellDurationMs": 5000,
+    "maxAllowedOscillations": 8
+  },
+  "backends": {
+    "filament": {
+      "maxAllowedOscillations": 8,
+      "phases": {
+        "nominal": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["FULL"],
+          "maxEmaFrameTimeMs": 140.0,
+          "maxEmaToTargetRatio": 8.5,
+          "maxGpuOverloadedRatio": 0.65,
+          "maxDroppedFrameRatio": 0.90
+        },
+        "elevated": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["BALANCED", "CONSERVE"],
+          "maxEmaFrameTimeMs": 150.0,
+          "maxEmaToTargetRatio": 9.0,
+          "maxGpuOverloadedRatio": 0.80,
+          "maxDroppedFrameRatio": 0.92
+        },
+        "throttling": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["CONSERVE"],
+          "maxEmaFrameTimeMs": 170.0,
+          "maxEmaToTargetRatio": 5.5,
+          "maxGpuOverloadedRatio": 0.85,
+          "maxDroppedFrameRatio": 0.95
+        },
+        "recovery": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["FULL"],
+          "maxEmaFrameTimeMs": 140.0,
+          "maxEmaToTargetRatio": 8.5,
+          "maxGpuOverloadedRatio": 0.65,
+          "maxDroppedFrameRatio": 0.90
+        }
+      }
+    },
+    "gles": {
+      "maxAllowedOscillations": 8,
+      "phases": {
+        "nominal": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["FULL"],
+          "maxEmaFrameTimeMs": 120.0,
+          "maxEmaToTargetRatio": 7.5,
+          "maxGpuOverloadedRatio": 0.65,
+          "maxDroppedFrameRatio": 0.90
+        },
+        "elevated": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["BALANCED", "CONSERVE"],
+          "maxEmaFrameTimeMs": 130.0,
+          "maxEmaToTargetRatio": 8.0,
+          "maxGpuOverloadedRatio": 0.80,
+          "maxDroppedFrameRatio": 0.92
+        },
+        "throttling": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["CONSERVE"],
+          "maxEmaFrameTimeMs": 150.0,
+          "maxEmaToTargetRatio": 5.0,
+          "maxGpuOverloadedRatio": 0.85,
+          "maxDroppedFrameRatio": 0.95
+        },
+        "recovery": {
+          "minSampleCount": 20,
+          "minDwellDurationMs": 5000,
+          "expectedFinalBudgetTier": ["FULL"],
+          "maxEmaFrameTimeMs": 120.0,
+          "maxEmaToTargetRatio": 7.5,
+          "maxGpuOverloadedRatio": 0.65,
+          "maxDroppedFrameRatio": 0.90
+        }
+      }
+    }
+  }
+}

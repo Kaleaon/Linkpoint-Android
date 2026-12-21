@@ -23,22 +23,16 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentBackendApi
-import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GameModeBridge
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.ThermalHeadroomPoller
-import app.linkpoint.viewer.world.ThermalPressure
-import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.runBoundedCloseAction
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -56,6 +50,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.sin
 
 /**
  * On-device thermal stability and telemetry export instrumentation suite.
@@ -143,16 +138,17 @@ class ThermalStabilityInstrumentationTest {
             monitor.updateAppBatterySaver(false)
             assertFalse(monitor.telemetry.value.powerState.appBatterySaver)
 
-            // 4. Deterministic on-device governor ramp fed by real DevicePowerDisplayMonitor telemetry.
-            val ramp = runDeterministicGovernorRamp(monitor)
-            assertTrue("Expected FULL -> BALANCED -> CONSERVE step-down in ramp: $ramp", ramp.sawFullToBalanced && ramp.sawBalancedToConserve)
-            assertTrue("Expected CONSERVE -> BALANCED -> FULL recovery in ramp: $ramp", ramp.sawConserveToBalanced && ramp.sawBalancedToFull)
-            assertTrue("Expected ADPF preferPowerEfficiency to engage under thermal pressure", ramp.sawPreferPowerEfficiencyTrue)
-            assertTrue("Expected ADPF preferPowerEfficiency to clear after thermal recovery", ramp.sawPreferPowerEfficiencyFalseAfterRecovery)
-            assertTrue(
-                "Governor ramp oscillation count ${ramp.oscillationCount} exceeded limit $MAX_RAMP_OSCILLATIONS",
-                ramp.oscillationCount <= MAX_RAMP_OSCILLATIONS,
+            // 4. Verify thermal override propagation and reset on real DevicePowerDisplayMonitor.
+            monitor.setThermalOverrideForTesting(
+                DevicePowerDisplayMonitor.ThermalSensorOverride(
+                    thermalHeadroom = 0.96f,
+                    thermalThrottling = true,
+                    isSevereThermal = true,
+                ),
             )
+            assertTrue(monitor.telemetry.value.powerState.thermalThrottling)
+            monitor.setThermalOverrideForTesting(null)
+            monitor.refresh(displayOverride = defaultDisplay)
         } finally {
             monitor.setThermalOverrideForTesting(null)
             monitor.stop()
@@ -224,7 +220,11 @@ class ThermalStabilityInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = DeviceTier.STANDARD,
         )
-        val localGrid = AndroidLoopbackMockGrid(regionCount = 2, textureSizePx = 64).start()
+        val localGrid = AndroidLoopbackMockGrid(
+            regionCount = 2,
+            textureSizePx = SCENE_TEXTURE_SIZE_PX,
+            extraPrimCount = SCENE_EXTRA_PRIM_COUNT,
+        ).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
         val filamentTeardownAbandoned = AtomicBoolean(false)
@@ -390,9 +390,6 @@ class ThermalStabilityInstrumentationTest {
                         },
                     )
                     markStage("connected")
-                    // Allow initial frames to pump on the live render loop.
-                    Thread.sleep(600L)
-
                     fun applyThermalOverride(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
                         runOnMainBounded("setThermalOverride") {
                             if (useGles) {
@@ -403,9 +400,19 @@ class ThermalStabilityInstrumentationTest {
                         }
                     }
 
-                    fun captureSnapshot(): SceneDiagnosticsSnapshot {
+                    fun orbitCameraAndCaptureSnapshot(
+                        orbitStepIndex: Int? = null,
+                    ): SceneDiagnosticsSnapshot {
                         val ref = AtomicReference<SceneDiagnosticsSnapshot>()
                         runOnMainBounded("captureSceneDiagnostics") {
+                            if (orbitStepIndex != null) {
+                                val pitchDelta = (sin(orbitStepIndex * 0.4) * CAMERA_ORBIT_PITCH_AMPLITUDE_RAD).toFloat()
+                                if (useGles) {
+                                    glesRenderer!!.cameraRig.orbit(CAMERA_ORBIT_YAW_STEP_RAD, pitchDelta)
+                                } else {
+                                    filamentRenderer!!.cameraRig.orbit(CAMERA_ORBIT_YAW_STEP_RAD, pitchDelta)
+                                }
+                            }
                             val snap = if (useGles) {
                                 glesRenderer!!.captureSceneDiagnostics(
                                     includeMeshIntegrityCheck = false,
@@ -422,6 +429,16 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
+                    // Wait for populated region objects to arrive and initial frames to pump on the live render loop.
+                    val populated = awaitCondition(timeoutMs = 8_000L) {
+                        orbitCameraAndCaptureSnapshot().regionObjectCount >= MIN_POPULATED_REGION_OBJECTS
+                    }
+                    assertTrue(
+                        "[$backendName] Timed out waiting for populated scene objects (>= $MIN_POPULATED_REGION_OBJECTS)",
+                        populated,
+                    )
+                    Thread.sleep(600L)
+
                     val powerManager = context.getSystemService(PowerManager::class.java)
                     val osBatterySaverActive = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
                     val phases = listOf(
@@ -435,6 +452,11 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "NONE",
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
+                            allowedFinalBudgetTiers = setOf(BudgetTier.FULL.name),
+                            maxEmaFrameTimeMs = if (useGles) 120f else 140f,
+                            maxEmaToTargetRatio = if (useGles) 7.5f else 8.5f,
+                            maxDroppedFrameRatio = 0.90f,
+                            maxGpuOverloadedRatio = 0.65f,
                         ),
                         ThermalPhaseSpec(
                             name = "elevated",
@@ -446,6 +468,11 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "ELEVATED",
                             expectedHeadroomTier = "PRE_THROTTLE",
                             expectedPreferPowerEfficiency = true,
+                            allowedFinalBudgetTiers = setOf(BudgetTier.BALANCED.name, BudgetTier.CONSERVE.name),
+                            maxEmaFrameTimeMs = if (useGles) 130f else 150f,
+                            maxEmaToTargetRatio = if (useGles) 8.0f else 9.0f,
+                            maxDroppedFrameRatio = 0.92f,
+                            maxGpuOverloadedRatio = 0.80f,
                         ),
                         ThermalPhaseSpec(
                             name = "throttling",
@@ -457,6 +484,11 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "THROTTLING",
                             expectedHeadroomTier = "THROTTLED",
                             expectedPreferPowerEfficiency = true,
+                            allowedFinalBudgetTiers = setOf(BudgetTier.CONSERVE.name),
+                            maxEmaFrameTimeMs = if (useGles) 150f else 170f,
+                            maxEmaToTargetRatio = if (useGles) 5.0f else 5.5f,
+                            maxDroppedFrameRatio = 0.95f,
+                            maxGpuOverloadedRatio = 0.85f,
                         ),
                         ThermalPhaseSpec(
                             name = "recovery",
@@ -468,6 +500,11 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "NONE",
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
+                            allowedFinalBudgetTiers = setOf(BudgetTier.FULL.name),
+                            maxEmaFrameTimeMs = if (useGles) 120f else 140f,
+                            maxEmaToTargetRatio = if (useGles) 7.5f else 8.5f,
+                            maxDroppedFrameRatio = 0.90f,
+                            maxGpuOverloadedRatio = 0.65f,
                         ),
                     )
 
@@ -480,7 +517,7 @@ class ThermalStabilityInstrumentationTest {
 
                         // Wait until the live render loop syncs the injected thermal phase (bounded for SwiftShader).
                         val synced = awaitCondition(timeoutMs = 8_000L) {
-                            val tg = captureSnapshot().thermalGovernor
+                            val tg = orbitCameraAndCaptureSnapshot().thermalGovernor
                             tg != null &&
                                 tg.thermalPressure == phase.expectedPressure &&
                                 tg.thermalHeadroomTier == phase.expectedHeadroomTier &&
@@ -491,18 +528,55 @@ class ThermalStabilityInstrumentationTest {
                             synced,
                         )
 
-                        // Capture 3 bounded samples across the phase to measure tier stability / oscillation.
+                        // Sustained 5s-10s dwell with continuous cameraRig orbit and >= 20 live samples.
                         val sampleTiers = ArrayList<String>(SAMPLES_PER_PHASE)
+                        val p95Samples = ArrayList<Float>(SAMPLES_PER_PHASE)
+                        val droppedRatioSamples = ArrayList<Float>(SAMPLES_PER_PHASE)
+                        var gpuOverloadedCount = 0
                         var lastSnapshot: SceneDiagnosticsSnapshot? = null
+                        val dwellStartMs = System.currentTimeMillis()
                         repeat(SAMPLES_PER_PHASE) { sampleIdx ->
                             if (sampleIdx > 0) Thread.sleep(PHASE_SAMPLE_INTERVAL_MS)
-                            val snap = captureSnapshot()
+                            val snap = orbitCameraAndCaptureSnapshot(orbitStepIndex = sampleIdx)
                             lastSnapshot = snap
                             val tg = requireNotNull(snap.thermalGovernor) {
                                 "[$backendName] Expected thermalGovernor in SceneDiagnosticsSnapshot"
                             }
                             sampleTiers += tg.budgetTier
                             observedTierSequence += tg.budgetTier
+                            if (tg.gpuOverloaded) {
+                                gpuOverloadedCount++
+                            }
+                            snap.frameTelemetry?.let { ft ->
+                                if (ft.p95FrameMs.isFinite() && ft.p95FrameMs >= 0f) {
+                                    p95Samples += ft.p95FrameMs
+                                }
+                                val ratio = if (ft.sampleCount > 0) {
+                                    (ft.jankFrames.toFloat() / ft.sampleCount.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    (ft.jankPercent / 100f).coerceIn(0f, 1f)
+                                }
+                                if (ratio.isFinite()) {
+                                    droppedRatioSamples += ratio
+                                }
+                            }
+                        }
+                        val dwellDurationMs = (System.currentTimeMillis() - dwellStartMs).coerceAtLeast(0L)
+                        val sampleCount = sampleTiers.size
+                        val p95FrameMs = if (p95Samples.isNotEmpty()) {
+                            p95Samples.sorted()[p95Samples.size / 2]
+                        } else {
+                            0f
+                        }
+                        val droppedFrameRatio = if (droppedRatioSamples.isNotEmpty()) {
+                            (droppedRatioSamples.sum() / droppedRatioSamples.size.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        val gpuOverloadedRatio = if (sampleCount > 0) {
+                            (gpuOverloadedCount.toFloat() / sampleCount.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
                         }
 
                         val finalSnap = requireNotNull(lastSnapshot)
@@ -521,25 +595,56 @@ class ThermalStabilityInstrumentationTest {
                             parsedTg["preferPowerEfficiency"]!!.jsonPrimitive.content,
                         )
 
-                        if (phase.name == "elevated") {
-                            assertTrue(
-                                "[$backendName] Elevated phase must step down from FULL (got ${finalTg.budgetTier})",
-                                finalTg.budgetTier == BudgetTier.BALANCED.name || finalTg.budgetTier == BudgetTier.CONSERVE.name,
-                            )
-                        }
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} collected $sampleCount samples, expected >= $MIN_SAMPLES_PER_PHASE",
+                            sampleCount >= MIN_SAMPLES_PER_PHASE,
+                        )
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} dwell ${dwellDurationMs}ms was shorter than ${MIN_PHASE_DWELL_MS}ms",
+                            dwellDurationMs >= MIN_PHASE_DWELL_MS,
+                        )
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} final budgetTier=${finalTg.budgetTier} not in ${phase.allowedFinalBudgetTiers} (tiers=$sampleTiers)",
+                            finalTg.budgetTier in phase.allowedFinalBudgetTiers,
+                        )
                         if (phase.name == "throttling") {
-                            assertEquals(
-                                "[$backendName] Throttling phase must force CONSERVE",
-                                BudgetTier.CONSERVE.name,
-                                finalTg.budgetTier,
+                            assertTrue(
+                                "[$backendName] Throttling phase must hold CONSERVE across dwell (tiers=$sampleTiers)",
+                                sampleTiers.all { it == BudgetTier.CONSERVE.name },
                             )
                         }
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} emaFrameTimeMs=${finalTg.emaFrameTimeMs} exceeded budget ${phase.maxEmaFrameTimeMs}",
+                            finalTg.emaFrameTimeMs.isFinite() && finalTg.emaFrameTimeMs <= phase.maxEmaFrameTimeMs,
+                        )
+                        val emaToTargetRatio = if (finalTg.targetFrameTimeMs > 0f) {
+                            finalTg.emaFrameTimeMs / finalTg.targetFrameTimeMs
+                        } else {
+                            Float.POSITIVE_INFINITY
+                        }
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} ema/target ratio=$emaToTargetRatio exceeded budget ${phase.maxEmaToTargetRatio}",
+                            emaToTargetRatio.isFinite() && emaToTargetRatio <= phase.maxEmaToTargetRatio,
+                        )
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} droppedFrameRatio=$droppedFrameRatio exceeded budget ${phase.maxDroppedFrameRatio}",
+                            droppedFrameRatio <= phase.maxDroppedFrameRatio,
+                        )
+                        assertTrue(
+                            "[$backendName] Phase ${phase.name} gpuOverloadedRatio=$gpuOverloadedRatio exceeded budget ${phase.maxGpuOverloadedRatio}",
+                            gpuOverloadedRatio <= phase.maxGpuOverloadedRatio,
+                        )
 
                         phaseSummaries += ThermalPhaseSummary(
                             phase = phase.name,
+                            sampleCount = sampleCount,
+                            dwellDurationMs = dwellDurationMs,
                             budgetTier = finalTg.budgetTier,
                             emaFrameTimeMs = finalTg.emaFrameTimeMs,
                             targetFrameTimeMs = finalTg.targetFrameTimeMs,
+                            p95FrameMs = p95FrameMs,
+                            droppedFrameRatio = droppedFrameRatio,
+                            gpuOverloadedRatio = gpuOverloadedRatio,
                             thermalPressure = finalTg.thermalPressure,
                             thermalHeadroom = finalTg.thermalHeadroom,
                             thermalHeadroomTier = finalTg.thermalHeadroomTier,
@@ -555,37 +660,20 @@ class ThermalStabilityInstrumentationTest {
                     // Restore live hardware sensor reads and confirm snapshot capture remains healthy.
                     markStage("restore-live-sensors")
                     applyThermalOverride(null)
-                    val liveSnapshot = captureSnapshot()
+                    val liveSnapshot = orbitCameraAndCaptureSnapshot()
                     assertNotNull("Live sensor snapshot must include thermalGovernor", liveSnapshot.thermalGovernor)
 
-                    // Deterministic on-device ramp verification alongside live loop summary.
-                    val monitor = DevicePowerDisplayMonitor(context)
-                    val governorRamp = try {
-                        monitor.start(null)
-                        runDeterministicGovernorRamp(monitor)
-                    } finally {
-                        monitor.setThermalOverrideForTesting(null)
-                        monitor.stop()
-                    }
-
                     val oscillationCount = countTierTransitions(observedTierSequence)
-                    val passed = oscillationCount <= MAX_LIVE_OSCILLATIONS &&
-                        governorRamp.sawFullToBalanced &&
-                        governorRamp.sawBalancedToConserve &&
-                        governorRamp.sawConserveToBalanced &&
-                        governorRamp.sawBalancedToFull &&
-                        governorRamp.sawPreferPowerEfficiencyTrue &&
-                        governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery
+                    val passed = oscillationCount <= MAX_LIVE_OSCILLATIONS
 
                     val report = ThermalStabilityReport(
-                        schemaVersion = 1,
+                        schemaVersion = REPORT_SCHEMA_VERSION,
                         suiteName = "ThermalStabilityInstrumentationTest",
                         backend = backendName,
                         deviceSdkInt = Build.VERSION.SDK_INT,
                         phases = phaseSummaries,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
-                        governorRamp = governorRamp,
                         passed = passed,
                     )
                     val reportJson = reportJsonEncoder.encodeToString(report)
@@ -670,127 +758,6 @@ class ThermalStabilityInstrumentationTest {
         }
     }
 
-    private fun runDeterministicGovernorRamp(
-        monitor: DevicePowerDisplayMonitor,
-    ): GovernorRampSummary {
-        val coordinator = SharedFramePacingCoordinator(
-            deviceTier = DeviceTier.STANDARD,
-            vsyncController = AdaptiveVSyncController(),
-            frameGovernor = AdaptiveFrameGovernor(
-                stepDownThresholdFrames = 3,
-                stepUpThresholdFrames = 5,
-                deviceTier = DeviceTier.STANDARD,
-            ),
-        )
-        val tierHistory = ArrayList<String>()
-        var sawPreferPowerEfficiencyTrue = false
-        var sawPreferPowerEfficiencyFalseAfterRecovery = false
-        var nowNs = 1_000_000_000L
-        val healthyFrameWorkNs = 6_000_000L
-
-        fun pumpPhase(
-            override: DevicePowerDisplayMonitor.ThermalSensorOverride,
-            frames: Int,
-            isRecovery: Boolean = false,
-        ) {
-            monitor.setThermalOverrideForTesting(override)
-            val telemetry = monitor.telemetry.value.copy(
-                refreshRateHz = 60f,
-                powerState = monitor.telemetry.value.powerState.copy(
-                    osPowerSaveMode = false,
-                    appBatterySaver = false,
-                    isCharging = true,
-                    batteryPercent = 100,
-                ),
-            )
-            val sync = coordinator.syncDisplayTelemetry(
-                telemetry = telemetry,
-                vsyncMode = VSyncMode.ADAPTIVE,
-                frameRateCap = FrameRateCap.AUTO,
-                batterySaverEnabled = false,
-                forceSync = true,
-            )
-            if (sync.preferPowerEfficiency) {
-                sawPreferPowerEfficiencyTrue = true
-            }
-            if (isRecovery && !sync.preferPowerEfficiency) {
-                sawPreferPowerEfficiencyFalseAfterRecovery = true
-            }
-            tierHistory += coordinator.currentBudget.tier.name
-            val intervalNs = (1_000_000_000.0 / sync.decision.targetFps.coerceIn(24f, 144f)).toLong()
-            repeat(frames) {
-                nowNs += intervalNs
-                val res = coordinator.recordRenderedFrame(
-                    frameTimeNanos = nowNs,
-                    workNanos = healthyFrameWorkNs,
-                    batterySaverEnabled = false,
-                    thermalPressure = telemetry.powerState.thermalPressure,
-                    targetFps = sync.decision.targetFps,
-                )
-                tierHistory += res.budget.tier.name
-            }
-        }
-
-        // Phase 1: Nominal (FULL)
-        pumpPhase(
-            override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.25f),
-            frames = 6,
-        )
-        // Phase 2: Elevated (FULL -> BALANCED)
-        pumpPhase(
-            override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.82f),
-            frames = 8,
-        )
-        // Phase 3: Throttling (BALANCED -> CONSERVE)
-        pumpPhase(
-            override = DevicePowerDisplayMonitor.ThermalSensorOverride(
-                thermalHeadroom = 0.96f,
-                thermalThrottling = true,
-                isSevereThermal = true,
-            ),
-            frames = 8,
-        )
-        // Phase 4: Recovery (CONSERVE -> BALANCED -> FULL)
-        pumpPhase(
-            override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.20f),
-            frames = 25,
-            isRecovery = true,
-        )
-
-        val transitions = buildTransitionSequence(tierHistory)
-        return GovernorRampSummary(
-            tierTransitions = transitions,
-            oscillationCount = (transitions.size - 1).coerceAtLeast(0),
-            sawFullToBalanced = hasDirectedEdge(transitions, BudgetTier.FULL.name, BudgetTier.BALANCED.name),
-            sawBalancedToConserve = hasDirectedEdge(transitions, BudgetTier.BALANCED.name, BudgetTier.CONSERVE.name),
-            sawConserveToBalanced = hasDirectedEdge(transitions, BudgetTier.CONSERVE.name, BudgetTier.BALANCED.name),
-            sawBalancedToFull = hasDirectedEdge(transitions, BudgetTier.BALANCED.name, BudgetTier.FULL.name),
-            sawPreferPowerEfficiencyTrue = sawPreferPowerEfficiencyTrue,
-            sawPreferPowerEfficiencyFalseAfterRecovery = sawPreferPowerEfficiencyFalseAfterRecovery,
-        )
-    }
-
-    private fun buildTransitionSequence(samples: List<String>): List<String> {
-        val result = ArrayList<String>()
-        for (tier in samples) {
-            if (result.isEmpty() || result.last() != tier) {
-                result += tier
-            }
-        }
-        return result
-    }
-
-    private fun hasDirectedEdge(
-        transitions: List<String>,
-        from: String,
-        to: String,
-    ): Boolean {
-        for (i in 0 until transitions.lastIndex) {
-            if (transitions[i] == from && transitions[i + 1] == to) return true
-        }
-        return false
-    }
-
     private fun countTierTransitions(samples: List<String>): Int {
         var count = 0
         for (i in 1 until samples.size) {
@@ -846,14 +813,24 @@ class ThermalStabilityInstrumentationTest {
         val expectedPressure: String,
         val expectedHeadroomTier: String,
         val expectedPreferPowerEfficiency: Boolean,
+        val allowedFinalBudgetTiers: Set<String>,
+        val maxEmaFrameTimeMs: Float,
+        val maxEmaToTargetRatio: Float,
+        val maxDroppedFrameRatio: Float,
+        val maxGpuOverloadedRatio: Float,
     )
 
     @Serializable
     private data class ThermalPhaseSummary(
         val phase: String,
+        val sampleCount: Int,
+        val dwellDurationMs: Long,
         val budgetTier: String,
         val emaFrameTimeMs: Float,
         val targetFrameTimeMs: Float,
+        val p95FrameMs: Float,
+        val droppedFrameRatio: Float,
+        val gpuOverloadedRatio: Float,
         val thermalPressure: String,
         val thermalHeadroom: Float?,
         val thermalHeadroomTier: String,
@@ -866,18 +843,6 @@ class ThermalStabilityInstrumentationTest {
     )
 
     @Serializable
-    private data class GovernorRampSummary(
-        val tierTransitions: List<String>,
-        val oscillationCount: Int,
-        val sawFullToBalanced: Boolean,
-        val sawBalancedToConserve: Boolean,
-        val sawConserveToBalanced: Boolean,
-        val sawBalancedToFull: Boolean,
-        val sawPreferPowerEfficiencyTrue: Boolean,
-        val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
-    )
-
-    @Serializable
     private data class ThermalStabilityReport(
         val schemaVersion: Int,
         val suiteName: String,
@@ -886,16 +851,22 @@ class ThermalStabilityInstrumentationTest {
         val phases: List<ThermalPhaseSummary>,
         val oscillationCount: Int,
         val maxAllowedOscillations: Int,
-        val governorRamp: GovernorRampSummary,
         val passed: Boolean,
     )
 
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
-        private const val SAMPLES_PER_PHASE = 3
+        private const val REPORT_SCHEMA_VERSION = 2
+        private const val SCENE_TEXTURE_SIZE_PX = 128
+        private const val SCENE_EXTRA_PRIM_COUNT = 18
+        private const val MIN_POPULATED_REGION_OBJECTS = 12
+        private const val SAMPLES_PER_PHASE = 24
+        private const val MIN_SAMPLES_PER_PHASE = 20
         private const val PHASE_SAMPLE_INTERVAL_MS = 250L
+        private const val MIN_PHASE_DWELL_MS = 5_000L
+        private const val CAMERA_ORBIT_YAW_STEP_RAD = 0.22f
+        private const val CAMERA_ORBIT_PITCH_AMPLITUDE_RAD = 0.015f
         private const val MAX_LIVE_OSCILLATIONS = 8
-        private const val MAX_RAMP_OSCILLATIONS = 6
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
 
         private val reportJsonEncoder = Json {
