@@ -51,6 +51,8 @@ class MeshFetcher(
     maxInflatedBytes: Int = LlMesh.DEFAULT_MAX_INFLATED_BYTES,
     maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
     maxMetadataEntries: Int = DEFAULT_MAX_METADATA_ENTRIES,
+    retryAfterMs: Long = 30_000L,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     private val decodeGate = DynamicConcurrencyGate(maxDecodeConcurrent)
     private val priorityDecodeGate = DynamicConcurrencyGate(maxPriorityDecodeConcurrent)
@@ -86,6 +88,8 @@ class MeshFetcher(
         sizeOf = { it.size.toLong() },
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
         maxFailureEntries = maxFailureEntries,
+        retryAfterMs = retryAfterMs,
+        clock = clock,
     ) { it }
 
     val maxConcurrent: Int
@@ -303,19 +307,26 @@ class MeshFetcher(
         id: UUID,
         preferredLod: String? = null,
         highPriority: Boolean = false,
+        forceRetry: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
         val reqGen = generation.get()
-        val download = downloads.request(id, highPriority = highPriority) ?: return null
+        val download = downloads.request(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
         val key = id to preferredLod
-        decoded[key]?.let {
-            if (!it.isCancelled) {
-                it.start()
-                return it
+        decoded[key]?.let { existing ->
+            if (existing.isCancelled) {
+                val _ = decoded.remove(key, existing)
+            } else if (existing.completedFailureOrNull() != null && download.completedFailureOrNull() == null) {
+                val _ = decoded.remove(key, existing)
+            } else {
+                existing.start()
+                return existing
             }
-            val _ = decoded.remove(key, it)
         }
         decodeFailures.get(key)?.let { err ->
-            return CompletableDeferred(Result.failure(err))
+            if (!forceRetry) {
+                return CompletableDeferred(Result.failure(err))
+            }
+            decodeFailures.remove(key)
         }
         download.completedFailureOrNull()?.let { err ->
             return CompletableDeferred(Result.failure(err))
@@ -713,6 +724,8 @@ class MaterialFetcher(
     maxCachedBytes: Long = DEFAULT_MAX_MATERIAL_CACHE_BYTES,
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
     maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
+    retryAfterMs: Long = 30_000L,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -729,6 +742,8 @@ class MaterialFetcher(
         maxCachedBytes = maxCachedBytes,
         sizeOf = ::estimateMaterialBytes,
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
+        retryAfterMs = retryAfterMs,
+        clock = clock,
         decode = GltfMaterial::parseAsset,
     )
 
@@ -757,7 +772,7 @@ class MaterialFetcher(
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)
 
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
-    fun request(id: UUID): Deferred<Result<GltfMaterial>>? = cache.request(id)
+    fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? = cache.request(id, forceRetry = forceRetry)
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
@@ -831,6 +846,8 @@ class SculptFetcher(
     maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
+    retryAfterMs: Long = 30_000L,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile
     private var _maxSourcePixels: Long = maxSourcePixels.coerceAtLeast(1L)
@@ -851,6 +868,8 @@ class SculptFetcher(
         maxCachedBytes = maxCachedBytes,
         sizeOf = { it.data.size.toLong() },
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
+        retryAfterMs = retryAfterMs,
+        clock = clock,
     ) { body ->
         val decoded = J2kDecoder.decode(
             bytes = body,
@@ -879,7 +898,7 @@ class SculptFetcher(
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
-    fun request(id: UUID): Boolean = cache.request(id) != null
+    fun request(id: UUID, forceRetry: Boolean = false): Boolean = cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
     fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()

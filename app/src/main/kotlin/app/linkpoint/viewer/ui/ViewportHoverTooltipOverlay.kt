@@ -23,7 +23,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -59,8 +58,6 @@ fun ViewportHoverTooltipOverlay(
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = 16)
     val textStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         color = cs.onSurface,
     )

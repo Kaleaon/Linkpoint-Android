@@ -15249,9 +15249,23 @@ class ViewerSession(
         if (validation !is PaymentValidationResult.Valid) {
             return PaymentSubmissionResult.Rejected(validation)
         }
-        val cleanDescription = if (isResident) PaymentValidator.sanitizeDescription(description) else ""
         val txType = if (isResident) PaymentValidator.TRANS_GIFT else PaymentValidator.TRANS_PAY_OBJECT
         val resolvedName = names[targetId]?.takeIf { it.isNotBlank() } ?: targetName.ifBlank { "—" }
+        val resolvedObjectName = names[targetId]?.takeIf { it.isNotBlank() }
+            ?: targetName.takeIf { it.isNotBlank() && it != "—" }
+            ?: objectPropertiesBacking[targetId]?.name?.takeIf { it.isNotBlank() }
+        val cleanDescription = if (isResident) {
+            PaymentValidator.sanitizeDescription(description)
+        } else {
+            PaymentValidator.sanitizeDescription(
+                description.takeIf { it.isNotBlank() } ?: resolvedObjectName.orEmpty(),
+            )
+        }
+        val isGroupOwned = !isResident && (
+            targetId in _groupOwnedObjects.value ||
+                ObjectPermissionsLogic.isGroupOwned(objectPropertiesBacking[targetId])
+            )
+        val flags = if (isGroupOwned) Messages.TRANSACTION_FLAG_DEST_GROUP else 0
         val resolvedOwner = if (isResident) null else (knownObjectOwnerName(targetId) ?: ownerName?.takeIf { it.isNotBlank() })
         val notice = PaymentNotice(
             id = nextId(),
@@ -15266,7 +15280,17 @@ class ViewerSession(
             timestampMs = clock(),
         )
         _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
-        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, validation.amount, txType, cleanDescription))
+        circuit!!.send(
+            Messages.moneyTransferRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                destId = targetId,
+                amount = validation.amount,
+                transactionType = txType,
+                description = cleanDescription,
+                flags = flags,
+            ),
+        )
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
         system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
