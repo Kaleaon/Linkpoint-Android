@@ -388,7 +388,7 @@ class LegacyBakingBenchmarkTest {
             }
         }
 
-        val sampleCount = 5
+        val sampleCount = 15
         val coldLatenciesMs = DoubleArray(sampleCount)
         val coldSpeedups = DoubleArray(sampleCount)
         val warmLatenciesMs = DoubleArray(sampleCount)
