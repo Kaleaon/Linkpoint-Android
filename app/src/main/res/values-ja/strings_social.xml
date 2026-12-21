@@ -826,6 +826,7 @@
     <string name="social_people_detail_section_moderation">モデレーション</string>
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
+    <string name="social_people_follow">フォロー</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -877,6 +878,7 @@
     <string name="social_people_save_contact">コンタクトを保存</string>
     <string name="social_people_saved_contact">保存済み</string>
     <string name="social_people_see_online">オンラインで見る</string>
+    <string name="social_people_status_unknown">ステータス不明</string>
     <string name="social_people_stop">ストップ</string>
     <string name="social_people_tap_radar_teleport">レーダータップ: テレポート</string>
     <string name="social_people_tap_radar_walk_to">レーダータップ: 歩いて移動</string>

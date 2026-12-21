@@ -955,6 +955,7 @@
     <string name="social_people_detail_section_moderation">Модерация</string>
     <string name="social_people_detail_section_social">Общение</string>
     <string name="social_people_detail_section_utilities">Инструменты</string>
+    <string name="social_people_follow">Следовать</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
@@ -1012,6 +1013,7 @@
     <string name="social_people_save_contact">Сохранить контакт</string>
     <string name="social_people_saved_contact">Сохранено</string>
     <string name="social_people_see_online">Видеть в сети</string>
+    <string name="social_people_status_unknown">Статус неизвестен</string>
     <string name="social_people_stop">Стоп</string>
     <string name="social_people_tap_radar_teleport">Касание радара: Телепорт</string>
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>

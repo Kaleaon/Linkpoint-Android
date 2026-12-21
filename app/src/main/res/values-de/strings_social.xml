@@ -869,6 +869,7 @@
     <string name="social_people_detail_section_moderation">Moderation</string>
     <string name="social_people_detail_section_social">Sozial</string>
     <string name="social_people_detail_section_utilities">Werkzeuge</string>
+    <string name="social_people_follow">Folgen</string>
     <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
     <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
     <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
@@ -922,6 +923,7 @@
     <string name="social_people_save_contact">Speichern Sie Kontakt</string>
     <string name="social_people_saved_contact">Gerettet</string>
     <string name="social_people_see_online">Siehe Online</string>
+    <string name="social_people_status_unknown">Status unbekannt</string>
     <string name="social_people_stop">Stoppen</string>
     <string name="social_people_tap_radar_teleport">Radar tippen: Teleportieren</string>
     <string name="social_people_tap_radar_walk_to">Radar tippen: Hingehen</string>
