@@ -1141,4 +1141,104 @@ class InventoryLinkManagerTest {
         assertEquals(setOf(outfitSummerId), deleteResult.affectedFolderIds)
         assertEquals(listOf(activeLink.id.toString()), deleteAis.deletedIds)
     }
+
+    @Test
+    fun canCreateLinkToRejectsLibraryCurrentOutfitTrashAndLinks() {
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val folders = baseFolders() + (trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1))
+        val libraryItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000101"),
+            parentId = libOutfitsId,
+            name = "Library Shirt",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000101"),
+            ownerId = libOwnerId,
+        )
+        val cofItem = sourceBody.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000102"),
+            parentId = cofId,
+        )
+        val trashItem = sourceBody.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000103"),
+            parentId = trashId,
+        )
+        val personalLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000104"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                libOutfitsId to listOf(libraryItem),
+                cofId to listOf(cofItem),
+                trashId to listOf(trashItem),
+                outfitSummerId to listOf(personalLink),
+            ),
+            loaded = folders.keys,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+        )
+
+        assertTrue(state.canCreateLinkTo(sourceBody))
+        assertFalse(state.canCreateLinkTo(libraryItem))
+        assertFalse(state.canCreateLinkTo(cofItem))
+        assertFalse(state.canCreateLinkTo(trashItem))
+        assertFalse(state.canCreateLinkTo(personalLink))
+    }
+
+    @Test
+    fun replaceLinksRejectsLibraryReplacementTargetBeforeCallingRepository() = runTest {
+        val summerLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000105"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = sourceBody.name,
+        )
+        val libraryReplacement = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000106"),
+            parentId = libOutfitsId,
+            name = "Library Starter Body",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000106"),
+            ownerId = libOwnerId,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(summerLink),
+                libOutfitsId to listOf(libraryReplacement),
+            ),
+            loaded = baseFolders().keys,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+        )
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        var thrown: Throwable? = null
+        try {
+            val _ = coordinator.replaceLinks(
+                state = state,
+                links = listOf(summerLink),
+                replacementTarget = libraryReplacement,
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = e
+        }
+
+        assertTrue("Expected IllegalArgumentException for Library replacement target", thrown is IllegalArgumentException)
+        assertTrue("Repository must not be called when replacement target is in Library", fakeAis.createdRequests.isEmpty())
+        assertTrue("Old links must not be deleted when replacement target is rejected", fakeAis.deletedIds.isEmpty())
+    }
 }
