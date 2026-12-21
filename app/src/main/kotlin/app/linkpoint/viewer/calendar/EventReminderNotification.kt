@@ -245,6 +245,7 @@ object EventReminderNotification {
             )
         if (promoteLiveUpdate) {
             val _ = builder
+                .setOngoing(true)
                 .setRequestPromotedOngoing(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
