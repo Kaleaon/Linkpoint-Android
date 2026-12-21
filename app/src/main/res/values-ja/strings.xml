@@ -856,6 +856,8 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_open_folder_action">フォルダを開く</string>
+    <string name="inventory_open_item_action">アイテムを開く</string>
     <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
     <string name="inventory_properties_acquired">買収について</string>
     <string name="inventory_properties_asset_uuid">アセットUUID</string>
@@ -1320,6 +1322,7 @@
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
+    <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>
@@ -1338,6 +1341,7 @@
     <string name="phototools_backend_filament_full">Filament・フルパシティー</string>
     <string name="phototools_backend_gles2_direct">%1$s・ダイレクトモード</string>
     <string name="phototools_backend_gles_full">%1$s・フルパシティー</string>
+    <string name="phototools_backend_thermal_limit">%1$s · 熱制限</string>
     <string name="phototools_camera_rail_clear">クリア</string>
     <string name="phototools_camera_rail_delete">カメラレールを削除</string>
     <string name="phototools_camera_rail_duration">レール再生時間</string>
@@ -1367,6 +1371,7 @@
     <string name="phototools_mode_video">動画モード</string>
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
+    <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>

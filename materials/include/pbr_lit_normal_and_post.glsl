@@ -155,17 +155,23 @@
                 float probeNdotV = max(dot(worldNormal, probeV), 0.001);
                 float probeDielectricF0 = 0.16 * material.reflectance * material.reflectance;
                 vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);
-                vec3 probeFresnel = probeF0 + (max(vec3(1.0 - probeRoughness), probeF0) - probeF0) * pow(1.0 - probeNdotV, 5.0);
+                // Analytic split-sum DFG BRDF approximation (Lazarov / Karis) keyed by
+                // perceptual roughness and NdotV — preserves energy conservation on rough
+                // and metallic surfaces without adding a LUT sampler.
+                vec4 probeDfgR = probeRoughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+                float probeDfgA004 = min(probeDfgR.x * probeDfgR.x, exp2(-9.28 * probeNdotV)) * probeDfgR.x + probeDfgR.y;
+                vec2 envBrdf = clamp(vec2(-1.04, 1.04) * probeDfgA004 + probeDfgR.zw, vec2(0.0), vec2(1.0));
+                vec3 probeBrdf = probeF0 * envBrdf.x + vec3(envBrdf.y);
                 float probeIblIntensity = max(materialParams.uLocalProbeParams.y, 0.0);
-                vec3 probeContribution = probeBoxRadiance * probeFresnel * probeIblIntensity * material.ambientOcclusion * probeBlend;
+                vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * material.ambientOcclusion * probeBlend;
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 probeContribution *= material.baseColor.a;
 #endif
                 postAdd += probeContribution;
                 // Attenuate infinite-distance IBL specular to preserve energy balance
-                // without darkening dielectric diffuse irradiance.
+                // without darkening dielectric diffuse irradiance or double-counting metals.
                 material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));
-                material.ambientOcclusion *= mix(1.0, max(1.0 - 0.85 * probeBlend, 0.15), material.metallic);
+                material.ambientOcclusion *= mix(1.0, max(1.0 - probeBlend, 0.0), material.metallic);
             }
         }
 #endif
