@@ -222,6 +222,28 @@ class AutoBugReporter(
     private val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
     val pendingCrashPrompt: StateFlow<BugReport?> = _pendingCrashPrompt.asStateFlow()
 
+    @Volatile
+    private var crashPromptSuppressed = false
+
+    internal val isCrashPromptSuppressed: Boolean
+        get() = crashPromptSuppressed
+
+    internal fun setCrashPromptSuppressed(suppressed: Boolean) {
+        synchronized(storeLock) {
+            crashPromptSuppressed = suppressed
+            _pendingCrashPrompt.value =
+                if (suppressed) {
+                    null
+                } else {
+                    selectPendingCrash(_reports.value, preferredId = prefs.unacknowledgedCrashId)
+                }
+        }
+    }
+
+    private fun publishPendingCrashPromptLocked(candidate: BugReport?) {
+        _pendingCrashPrompt.value = if (crashPromptSuppressed) null else candidate
+    }
+
     private val _uploadingReports = MutableStateFlow(false)
     val uploadingReports: StateFlow<Boolean> = _uploadingReports.asStateFlow()
 
@@ -766,7 +788,7 @@ class AutoBugReporter(
                 }
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId) {
-                _pendingCrashPrompt.value = updated.firstOrNull { it.id == reportId }
+                publishPendingCrashPromptLocked(updated.firstOrNull { it.id == reportId })
             }
         }
         if (toPersist.isNotEmpty()) {
@@ -801,7 +823,7 @@ class AutoBugReporter(
                 }
             _reports.value = updated
             val nextPending = selectPendingCrash(updated, preferredId = null)
-            _pendingCrashPrompt.value = nextPending
+            publishPendingCrashPromptLocked(nextPending)
             prefs.setUnacknowledgedCrashId(nextPending?.id)
         }
         if (toPersist.isNotEmpty()) {
@@ -866,7 +888,7 @@ class AutoBugReporter(
                     }
                 val next = target.copy(reviewed = false, status = reopenedStatus)
                 _reports.value = _reports.value.map { if (it.id == next.id) next else it }
-                _pendingCrashPrompt.value = next
+                publishPendingCrashPromptLocked(next)
                 prefs.setUnacknowledgedCrashId(next.id)
                 next
             }
@@ -1042,7 +1064,7 @@ class AutoBugReporter(
                 val remaining = _reports.value.filterNot { it.id == reportId }
                 _reports.value = remaining
                 val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
-                _pendingCrashPrompt.value = nextPending
+                publishPendingCrashPromptLocked(nextPending)
                 prefs.setUnacknowledgedCrashId(nextPending?.id)
                 target
             }
@@ -1093,7 +1115,7 @@ class AutoBugReporter(
                     .sortedByDescending { it.timestampMs }
             _reports.value = merged
             val nextPending = selectPendingCrash(merged, preferredId = snapshot.pendingCrashId)
-            _pendingCrashPrompt.value = nextPending
+            publishPendingCrashPromptLocked(nextPending)
             prefs.setUnacknowledgedCrashId(nextPending?.id)
         }
     }
@@ -1708,7 +1730,7 @@ class AutoBugReporter(
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId && status == BugReportStatus.SENT) {
                 val nextPending = selectPendingCrash(updated, preferredId = null)
-                _pendingCrashPrompt.value = nextPending
+                publishPendingCrashPromptLocked(nextPending)
                 prefs.setUnacknowledgedCrashId(nextPending?.id)
             }
         }
@@ -2558,7 +2580,7 @@ class AutoBugReporter(
             _reports.value = existingList
             val unacknowledgedCrash = isUnacknowledgedCrash(saved)
             if (unacknowledgedCrash) {
-                _pendingCrashPrompt.value = saved
+                publishPendingCrashPromptLocked(saved)
             }
             if (syncToDisk) {
                 writeReportFile(saved, forceSync = true)
@@ -2728,7 +2750,7 @@ class AutoBugReporter(
             if (changed) {
                 _reports.value = current
                 val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-                _pendingCrashPrompt.value = pending
+                publishPendingCrashPromptLocked(pending)
                 prefs.setUnacknowledgedCrashId(pending?.id)
             }
             PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
@@ -2854,7 +2876,7 @@ class AutoBugReporter(
         if (changed) {
             _reports.value = current
             val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-            _pendingCrashPrompt.value = pending
+            publishPendingCrashPromptLocked(pending)
             if (forceSync) {
                 prefs.setUnacknowledgedCrashIdSync(pending?.id)
             } else {
@@ -2888,7 +2910,7 @@ class AutoBugReporter(
                     .sortedByDescending { it.timestampMs }
             _reports.value = merged
             val pending = selectPendingCrash(merged, preferredId = prefs.unacknowledgedCrashId)
-            _pendingCrashPrompt.value = pending
+            publishPendingCrashPromptLocked(pending)
             prefs.setUnacknowledgedCrashId(pending?.id)
             enforceReportsDirByteCapLocked(forceSync = false)
         }

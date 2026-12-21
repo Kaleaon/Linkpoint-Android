@@ -801,6 +801,7 @@ class MainActivity :
             loginUrl != null
         if (isBenchmarkLaunch) {
             host.updates.setAutoCheckSuppressed(true)
+            host.bugReporter.setCrashPromptSuppressed(true)
         }
         rawBackendExtra?.let { rawBackend ->
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
