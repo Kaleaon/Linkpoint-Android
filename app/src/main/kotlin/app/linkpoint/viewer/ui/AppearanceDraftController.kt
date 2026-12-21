@@ -115,6 +115,11 @@ internal class AppearanceDraftController(
         itemId: UUID? = null,
     ): BodyShapeEditorState = updateAndReturnLocked { it.onResetSliderToBaseline(spec, itemId) }
 
+    fun onImportShapeParams(
+        importedParams: Map<Int, Float>,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onImportShapeParams(importedParams, itemId) }
+
     fun onUndo(): BodyShapeEditorState = updateAndReturnLocked { it.onUndo() }
 
     fun onRedo(): BodyShapeEditorState = updateAndReturnLocked { it.onRedo() }

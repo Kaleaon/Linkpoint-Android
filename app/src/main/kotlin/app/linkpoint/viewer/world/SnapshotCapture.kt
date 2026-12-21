@@ -1355,14 +1355,16 @@ object SnapshotCapture {
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
     fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
 
-    /** Returns true when Ultra HDR gainmap capture and export are supported for the device tier and OS. */
+    /** Returns true when Ultra HDR gainmap capture and export are supported for the device tier, OS, and power/thermal state. */
     fun isUltraHdrSupported(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
+        thermalProtectionActive: Boolean = false,
     ): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
         deviceTier != DeviceTier.CONSTRAINED &&
-        !batterySaverEnabled
+        !batterySaverEnabled &&
+        !thermalProtectionActive
 
     /**
      * Returns true when Motion Photo and Animated WebP loop export are allowed.
@@ -1379,12 +1381,13 @@ object SnapshotCapture {
         !batterySaverEnabled &&
         !severeThermalActive
 
-    /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], and [sdkInt]. */
+    /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], [sdkInt], and [thermalProtectionActive]. */
     fun allowedFormats(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): List<SnapshotFormat> = if (isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        thermalProtectionActive: Boolean = false,
+    ): List<SnapshotFormat> = if (isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt, thermalProtectionActive)) {
         SnapshotFormat.entries
     } else {
         SnapshotFormat.entries.filter { it != SnapshotFormat.ULTRA_HDR }
@@ -1396,7 +1399,11 @@ object SnapshotCapture {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): SnapshotFormat = if (format == SnapshotFormat.ULTRA_HDR && !isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        thermalProtectionActive: Boolean = false,
+    ): SnapshotFormat = if (
+        format == SnapshotFormat.ULTRA_HDR &&
+        !isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt, thermalProtectionActive)
+    ) {
         SnapshotFormat.JPEG
     } else {
         format
@@ -2023,6 +2030,64 @@ object SnapshotCapture {
             framed.getPixels(pixels, 0, w, 0, 0, w, h)
             encodeArgbPixelsToJ2c(pixels = pixels, width = w, height = h, maxDimension = clampedMax)
         } finally {
+            if (framed !== bitmap && !framed.isRecycled) {
+                framed.recycle()
+            }
+        }
+    }
+
+    /**
+     * Frame [bitmap] with [resolution] and [framingMode], optionally apply the visual location
+     * overlay badge, clamp to [maxDimension], and compress to PNG (Profile Feed) or JPEG (Postcard)
+     * off the main thread on [Dispatchers.Default].
+     */
+    suspend fun encodeBitmapForSocialUpload(
+        bitmap: Bitmap,
+        resolution: SnapshotResolution,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        compressFormat: Bitmap.CompressFormat,
+        quality: Int = 90,
+        includePostcardBadge: Boolean = false,
+        metadata: SnapshotMetadata? = null,
+        is360Panorama: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
+        maxDimension: Int = 1920,
+    ): ByteArray = withContext(Dispatchers.Default) {
+        require(!bitmap.isRecycled) { "Snapshot bitmap has already been recycled" }
+        val (targetW, targetH) = computeTargetDimensions(
+            bitmap.width,
+            bitmap.height,
+            if (is360Panorama) SnapshotResolution.NATIVE else resolution,
+            deviceTier,
+            customSize,
+        )
+        val clampedMax = maxDimension.coerceAtLeast(64)
+        val longest = max(targetW, targetH)
+        val (outW, outH) = if (longest > clampedMax) {
+            val scale = clampedMax.toDouble() / longest.toDouble()
+            (targetW * scale).roundToInt().coerceIn(1, clampedMax) to
+                (targetH * scale).roundToInt().coerceIn(1, clampedMax)
+        } else {
+            targetW to targetH
+        }
+        val framed = frameBitmapToDimensions(bitmap, outW, outH, framingMode)
+        val badged = if (includePostcardBadge && !is360Panorama && metadata != null) {
+            applyPostcardBadge(framed, metadata)
+        } else {
+            framed
+        }
+        try {
+            val out = ByteArrayOutputStream()
+            val ok = badged.compress(compressFormat, quality.coerceIn(1, 100), out)
+            if (!ok || out.size() == 0) {
+                throw IOException("Failed to encode snapshot image")
+            }
+            out.toByteArray()
+        } finally {
+            if (badged !== framed && badged !== bitmap && !badged.isRecycled) {
+                badged.recycle()
+            }
             if (framed !== bitmap && !framed.isRecycled) {
                 framed.recycle()
             }

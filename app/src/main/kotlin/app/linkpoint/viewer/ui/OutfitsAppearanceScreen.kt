@@ -3168,8 +3168,10 @@ private fun CurrentlyWornWearableRow(
     val slotSubtitle =
         when {
             isRequiredBodyPart -> stringResource(R.string.outfits_worn_required_body_part, slotLabel)
+
             slotLayers.size > 1 && layerIndex >= 0 ->
                 stringResource(R.string.outfits_worn_layer, slotLabel, layerIndex + 1)
+
             else -> slotLabel
         }
     ThemedSurface(
@@ -4259,7 +4261,7 @@ internal fun AppearanceEditorTab(
                                         text = stringResource(R.string.settings_outfits_appearance_wearable_load_failed),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = cs.onErrorContainer,
-                                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                                        modifier = Modifier.weight(1f).linkpointAssertiveAlert(),
                                     )
                                     ThemedButton(
                                         onClick = { loadRetryNonce++ },

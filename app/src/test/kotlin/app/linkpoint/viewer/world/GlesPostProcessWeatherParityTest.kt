@@ -1,3 +1,4 @@
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
@@ -466,6 +467,53 @@ class GlesPostProcessWeatherParityTest {
             )
         assertEquals(PhototoolsCapabilityMode.BATTERY_SAVER, batterySaver.mode)
         assertFalse(batterySaver.gradingAndDofEnabled)
+
+        val thermalFilament =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = false,
+                thermalProtectionActive = true,
+            )
+        assertEquals(PhototoolsCapabilityMode.THERMAL_THROTTLING, thermalFilament.mode)
+        assertEquals("Filament", thermalFilament.backendLabel)
+        assertFalse(thermalFilament.gradingAndDofEnabled)
+
+        val thermalGles3 =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = false,
+                thermalProtectionActive = true,
+            )
+        assertEquals(PhototoolsCapabilityMode.THERMAL_THROTTLING, thermalGles3.mode)
+        assertEquals("OpenGL ES 3.2", thermalGles3.backendLabel)
+        assertFalse(thermalGles3.gradingAndDofEnabled)
+
+        val batteryAndThermal =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = true,
+                thermalProtectionActive = true,
+            )
+        assertEquals(PhototoolsCapabilityMode.BATTERY_SAVER, batteryAndThermal.mode)
+        assertFalse(batteryAndThermal.gradingAndDofEnabled)
 
         // Verify PhototoolsDrawer observes both flows, renders capability chip, disables offscreen-only controls,
         // and keeps backdrop, avatar isolation, and weather interactive.

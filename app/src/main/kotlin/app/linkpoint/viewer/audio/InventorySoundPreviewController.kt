@@ -149,7 +149,10 @@ class InventorySoundPreviewController internal constructor(
             nextGen
         }
 
-        val focusResult = audioFocusCoordinator.requestTonePreviewFocus(attemptFocusOwner) { change ->
+        val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
+            owner = attemptFocusOwner,
+            onAudioBecomingNoisy = { stopIfGeneration(gen, externalLoss = false) },
+        ) { change ->
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> stopIfGeneration(gen, externalLoss = true)
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> stopIfGeneration(gen, externalLoss = false, transientExternalLoss = true)

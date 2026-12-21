@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -62,6 +63,8 @@ import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -77,11 +80,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class InlineStatusBannerAccessibilityComposeRobolectricTest {
 
     @get:Rule
@@ -115,49 +116,107 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
     )
 
     @Test
-    fun themedInlineStatusBannerSupportsPoliteDefaultAndAssertiveMode() {
+    fun themedInlineStatusBannerDefaultsErrorToAssertiveAndNonErrorToPoliteWithOverrideSupport() {
         var bottomClicked = false
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column {
                     ThemedInlineStatusBanner(
-                        message = "Polite status update",
-                        modifier = Modifier.testTag("banner_polite"),
-                    )
-                    ThemedInlineStatusBanner(
-                        message = "Urgent failure notice",
-                        tone = StatusBadgeTone.ERROR,
-                        liveRegionMode = LiveRegionMode.Assertive,
-                        modifier = Modifier.testTag("banner_assertive"),
+                        message = "Default error failure notice",
+                        modifier = Modifier.testTag("banner_error_default"),
                         bottomAction = {
                             ThemedButton(
                                 onClick = { bottomClicked = true },
-                                modifier = Modifier.testTag("banner_assertive_action"),
+                                modifier = Modifier.testTag("banner_error_action"),
                             ) {
                                 Text("Retry")
                             }
                         },
                     )
+                    ThemedInlineStatusBanner(
+                        message = "Non-urgent error notice",
+                        tone = StatusBadgeTone.ERROR,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("banner_error_polite_override"),
+                    )
+                    ThemedInlineStatusBanner(
+                        message = "Warning status update",
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("banner_warning_default"),
+                    )
+                    ThemedInlineStatusBanner(
+                        message = "Positive status update",
+                        tone = StatusBadgeTone.POSITIVE,
+                        modifier = Modifier.testTag("banner_positive_default"),
+                    )
+                    ThemedInlineStatusBanner(
+                        message = "Primary status update",
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("banner_primary_default"),
+                    )
+                    ThemedInlineStatusBanner(
+                        message = "Neutral status update",
+                        tone = StatusBadgeTone.NEUTRAL,
+                        modifier = Modifier.testTag("banner_neutral_default"),
+                    )
                 }
             }
         }
 
-        val _ = composeRule.onNodeWithTag("banner_polite")
-            .assertIsDisplayed()
-            .assert(hasLiveRegion(LiveRegionMode.Polite))
-            .assertTextContains("Polite status update")
-
-        val _ = composeRule.onNodeWithTag("banner_assertive")
+        val _ = composeRule.onNodeWithTag("banner_error_default")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
-            .assertTextContains("Urgent failure notice")
+            .assertTextContains("Default error failure notice")
 
-        val _ = composeRule.onNodeWithTag("banner_assertive_action")
+        val _ = composeRule.onNodeWithTag("banner_error_polite_override")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+            .assertTextContains("Non-urgent error notice")
+
+        for ((tag, text) in listOf(
+            "banner_warning_default" to "Warning status update",
+            "banner_positive_default" to "Positive status update",
+            "banner_primary_default" to "Primary status update",
+            "banner_neutral_default" to "Neutral status update",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assert(hasLiveRegion(LiveRegionMode.Polite))
+                .assertTextContains(text)
+        }
+
+        val _ = composeRule.onNodeWithTag("banner_error_action")
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
         assertTrue(bottomClicked)
+    }
+
+    @Test
+    fun linkpointInlineStatusBannerUsesAssertiveForErrorAndPoliteForSuccess() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Error("Failed to unpack object contents"),
+                        testTag = "async_banner_error",
+                    )
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Success("Copied 4 items to inventory"),
+                        testTag = "async_banner_success",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Failed to unpack object contents")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+
+        val _ = composeRule.onNodeWithText("Copied 4 items to inventory")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
 
     @Test
