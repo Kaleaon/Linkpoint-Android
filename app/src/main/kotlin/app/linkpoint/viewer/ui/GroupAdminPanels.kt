@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,6 +80,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -813,7 +814,7 @@ internal fun RoleEditorDialog(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("group_role_description_input"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
                 text = stringResource(R.string.group_role_abilities_heading),
                 style = MaterialTheme.typography.titleSmall,

@@ -2637,10 +2637,13 @@ object InventoryActionLogic {
     fun resolveOutfitContentLabel(
         state: InventoryState,
         item: InventoryItem,
+        context: Context? = null,
     ): String {
         val wearableType = state.resolveWearableType(item)
-        if (wearableType != null) return wearableType.label
-        return assetTypeLabel(state, item)
+        if (wearableType != null) {
+            return context?.getString(wearableType.labelRes()) ?: wearableType.label
+        }
+        return assetTypeLabel(state, item, context)
     }
 
     /** Compute the minimal link diff to reconcile an existing outfit folder with [desiredTargetIds]. */
@@ -2659,11 +2662,12 @@ object InventoryActionLogic {
         item: InventoryItem,
         wornWearables: Map<WearableType, List<WornWearable>>,
         wornAttachmentIds: Set<UUID>,
+        context: Context? = null,
     ): SavedOutfitItemActionState {
         val resolved = state.resolveItem(item)
         val isTargetInTrash = state.isItemOrTargetInTrash(item, resolved)
         val resolvedName = resolved.name.ifBlank { item.name }
-        val typeLabel = resolveOutfitContentLabel(state, item)
+        val typeLabel = resolveOutfitContentLabel(state, item, context)
         val wornWearable = findWornWearable(state, item, wornWearables)
         val wearableType = wornWearable?.wearableType ?: state.resolveWearableType(item)
         val effectiveType = state.effectiveAssetType(item)

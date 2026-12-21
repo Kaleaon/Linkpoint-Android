@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,7 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -443,7 +444,7 @@ fun EepEditorDialog(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         Column(
             modifier = Modifier
@@ -467,7 +468,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(starBrightness = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
                     EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
                         updateDraftAndPreview { d -> d.copy(sunlightR = it) }
@@ -491,7 +492,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
                     EepSliderRow(stringResource(R.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
                         updateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
@@ -531,7 +532,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
                     EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
                         updateDraftAndPreview { d -> d.copy(fresnelScale = it) }
@@ -588,7 +589,7 @@ fun EepEditorDialog(
                         }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 6.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_save_settings_asset))
                     ThemedTextField(
                         value = assetName,
@@ -696,7 +697,7 @@ fun EepEditorDialog(
             }
         }
 
-        HorizontalDivider()
+        ThemedHorizontalDivider()
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),

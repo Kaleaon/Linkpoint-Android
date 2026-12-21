@@ -16,11 +16,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Decoded Second Life / OpenSim `.anim` binary keyframe animation asset (format version 1.0,
- * `llcharacter/llkeyframemotion.cpp`).
+ * Decoded Second Life / OpenSim `.anim` binary keyframe animation asset (format versions 1.0
+ * U16-quantized and legacy 0.1 F32-uncompressed, `llcharacter/llkeyframemotion.cpp`).
  *
- * Supports base skeleton, Bento hand/face/wing/tail/hind-limb joints, U16-quantized rotation
- * and position tracks, looping windows, and ease-in / ease-out envelopes.
+ * Supports base skeleton, Bento hand/face/wing/tail/hind-limb joints, U16-quantized (v1.0) and
+ * F32 (legacy v0.1) rotation and position tracks, looping windows, and ease-in / ease-out envelopes.
  */
 data class KeyframeAnim(
     val version: Int,
@@ -414,7 +414,8 @@ object AnimDecoder {
 
         val version = buf.short.toInt() and 0xFFFF
         val subVersion = buf.short.toInt() and 0xFFFF
-        require(version == 1 && (subVersion == 0 || subVersion == 1)) {
+        val isLegacyV01 = version == 0 && subVersion == 1
+        require((version == 1 && subVersion == 0) || isLegacyV01) {
             "Unsupported .anim version $version.$subVersion"
         }
 
@@ -439,14 +440,29 @@ object AnimDecoder {
 
             val rots = ArrayList<KeyframeAnim.RotKey>(numRotKeys)
             repeat(numRotKeys) {
-                val time = u16ToFloat(buf.short.toInt() and 0xFFFF, 0f, duration)
-                val qx = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
-                val qy = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
-                val qz = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
+                val time: Float
+                val qx: Float
+                val qy: Float
+                val qz: Float
+                if (isLegacyV01) {
+                    time = sanitizeTime(buf.float)
+                    qx = sanitizeFloat(buf.float)
+                    qy = sanitizeFloat(buf.float)
+                    qz = sanitizeFloat(buf.float)
+                } else {
+                    time = u16ToFloat(buf.short.toInt() and 0xFFFF, 0f, duration)
+                    qx = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
+                    qy = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
+                    qz = u16ToFloat(buf.short.toInt() and 0xFFFF, -1f, 1f)
+                }
                 val wSq = (1f - (qx * qx + qy * qy + qz * qz)).coerceAtLeast(0f)
                 val qw = sqrt(wSq)
                 val len = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-                val q = if (len > 1e-6f) Quat(qx / len, qy / len, z = qz / len, w = qw / len) else Quat.IDENTITY
+                val q = if (len.isFinite() && len > 1e-6f) {
+                    Quat(qx / len, qy / len, z = qz / len, w = qw / len)
+                } else {
+                    Quat.IDENTITY
+                }
                 rots += KeyframeAnim.RotKey(time, q)
             }
 
@@ -454,10 +470,21 @@ object AnimDecoder {
             require(numPosKeys in 0..MAX_KEYS_PER_JOINT) { "Invalid position key count: $numPosKeys" }
             val positions = ArrayList<KeyframeAnim.PosKey>(numPosKeys)
             repeat(numPosKeys) {
-                val time = u16ToFloat(buf.short.toInt() and 0xFFFF, 0f, duration)
-                val px = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
-                val py = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
-                val pz = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
+                val time: Float
+                val px: Float
+                val py: Float
+                val pz: Float
+                if (isLegacyV01) {
+                    time = sanitizeTime(buf.float)
+                    px = sanitizeFloat(buf.float)
+                    py = sanitizeFloat(buf.float)
+                    pz = sanitizeFloat(buf.float)
+                } else {
+                    time = u16ToFloat(buf.short.toInt() and 0xFFFF, 0f, duration)
+                    px = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
+                    py = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
+                    pz = u16ToFloat(buf.short.toInt() and 0xFFFF, -KeyframeAnim.MAX_ANIM_POS_EXTENT, KeyframeAnim.MAX_ANIM_POS_EXTENT)
+                }
                 positions += KeyframeAnim.PosKey(time, Vec3(px, py, pz))
             }
 
@@ -525,8 +552,8 @@ object AnimDecoder {
             out.write(0)
         }
 
-        u16(anim.version)
-        u16(anim.subVersion)
+        u16(1)
+        u16(0)
         s32(anim.basePriority)
         f32(anim.duration)
         cstr(anim.emoteName)
@@ -575,6 +602,10 @@ object AnimDecoder {
         val norm = ((value.coerceIn(lower, upper) - lower) / delta).coerceIn(0f, 1f)
         return (norm * 65535f + 0.5f).toInt().coerceIn(0, 65535)
     }
+
+    private fun sanitizeFloat(v: Float): Float = if (v.isFinite()) v else 0f
+
+    private fun sanitizeTime(v: Float): Float = if (v.isFinite() && v >= 0f) v else 0f
 
     private fun readCString(buf: ByteBuffer): String {
         val start = buf.position()
