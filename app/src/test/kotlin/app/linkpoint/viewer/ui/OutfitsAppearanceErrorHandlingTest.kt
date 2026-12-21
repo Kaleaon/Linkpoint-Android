@@ -359,7 +359,7 @@ class OutfitsAppearanceErrorHandlingTest {
 
         assertTrue(
             "BodyShapeSlidersTab must observe appearanceSyncState",
-            screenSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            screenSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "BodyShapeSlidersTab must route shape sync through executeShapeSyncAction",
