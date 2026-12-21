@@ -1091,6 +1091,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--dependency-verification=strict", raw)
         self.assertIn("baseline-profile-candidate-${{ github.run_attempt }}", raw)
 
+    def test_benchmarks_job_wires_targeted_p95_confirmation_rerun_and_stays_required(self) -> None:
+        raw = REUSABLE_VERIFY_YML.read_text(encoding="utf-8")
+        self.assertIn("--write-p95-rerun-suites", raw)
+        self.assertIn("needs_confirm == 'true'", raw)
+        self.assertIn("--tests \"*${suite}\"", raw)
+        self.assertIn("--rerun-tasks", raw)
+        self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
+        self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
+
 
 if __name__ == "__main__":
     unittest.main()
