@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:ca15325624eb4614f0f03fe77f4483b21fd33cb0c0468327a6f9da665cdcde02",
+  "contentHash": "sha256:c2b197441ce9d0f99db6af3f84374aa01cae99c186c053638c0e6f7599a12a2b",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -41,7 +41,16 @@
           "min": 0,
           "max": 128,
           "default": 22,
-          "description": "Rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) in shader."
+          "description": "Top rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uBottomCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Bottom rounded-rectangle SDF corner radius in pixels (0 for flat-bottom docked sheets), clamped to min(halfSize.x, halfSize.y) and 128px."
         },
         {
           "name": "uTint",
