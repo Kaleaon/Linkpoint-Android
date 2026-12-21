@@ -728,6 +728,7 @@ class GlesWorldRenderer(
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     private val frameTelemetry = FramePacingTelemetry()
+    private val gpuTimerTracker = GlesGpuTimerTracker.createAndroid()
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
     private var frameSyncPhaseNs: Long = 0L
@@ -1531,6 +1532,7 @@ class GlesWorldRenderer(
         hudPass = hud
         postBloomPass = post
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
+        gpuTimerTracker.initialize(glContext.supportsGpuTimerQuery)
         glInitialized = true
         stats = stats.copy(engineLabel = glContext.engineLabel)
     }
@@ -1574,6 +1576,7 @@ class GlesWorldRenderer(
         textures = null
         legacyBumpCache.resetAfterContextLoss()
         uniformBuffers.resetAfterContextLoss()
+        gpuTimerTracker.resetAfterContextLoss()
         shaders = null
         glInitialized = false
         lastEnvSyncNanos = 0L
@@ -1721,7 +1724,15 @@ class GlesWorldRenderer(
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
         updateSceneAndCamera(dt, frameTimeNanos)
-        renderFrame(frameTimeNanos)
+        val measuredGpuExecutionNanos = gpuTimerTracker.pollCompleted()
+        val gpuTimerStarted = gpuTimerTracker.beginFrame()
+        try {
+            renderFrame(frameTimeNanos)
+        } finally {
+            if (gpuTimerStarted) {
+                gpuTimerTracker.endFrame()
+            }
+        }
         val telemetry = displayPowerMonitor.telemetry.value
         val presentationTimeNanos = if (glContext.supportsPresentationTime) {
             presentationPacing.computePresentationTimeNanos(
@@ -1768,6 +1779,8 @@ class GlesWorldRenderer(
             }
         }
         val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+        val gpuTimingSupported = gpuTimerTracker.isSupported
+        val reportedGpuExecutionNanos = if (gpuTimingSupported) measuredGpuExecutionNanos else 0L
 
         val frameResult = framePacing.recordRenderedFrame(
             frameTimeNanos = frameTimeNanos,
@@ -1779,6 +1792,8 @@ class GlesWorldRenderer(
             gpuWaitNanos = swapWaitNanos,
             displayRefreshHz = decision.displayRefreshHz,
             swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
+            gpuExecutionNanos = reportedGpuExecutionNanos,
+            gpuTimingSupported = gpuTimingSupported,
         )
         val geometryBytes =
             primCache.totalEstimatedBytes +
@@ -1799,7 +1814,9 @@ class GlesWorldRenderer(
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
             cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
+            gpuWaitNanos = swapWaitNanos,
+            gpuExecutionNanos = if (gpuTimingSupported) reportedGpuExecutionNanos else FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            gpuTimingSupported = gpuTimingSupported,
         )
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -1887,6 +1904,7 @@ class GlesWorldRenderer(
                     gpuDurationP50Ms = snap.gpuDurationP50Ms,
                     gpuDurationP95Ms = snap.gpuDurationP95Ms,
                     gpuDurationSource = snap.gpuDurationSource,
+                    gpuTimingSupported = snap.gpuTimingSupported,
                     simFps = sim.simFps,
                     timeDilation = sim.timeDilation,
                     pingRttMs = liveRtt,
@@ -6943,8 +6961,11 @@ class GlesWorldRenderer(
             textures = null
             legacyBumpCache.destroy()
             uniformBuffers.destroy()
+            gpuTimerTracker.destroy()
             shaders?.destroy()
             shaders = null
+        } else {
+            gpuTimerTracker.resetAfterContextLoss()
         }
         particleStepCoordinator.clear()
         avatarTracker.clear()

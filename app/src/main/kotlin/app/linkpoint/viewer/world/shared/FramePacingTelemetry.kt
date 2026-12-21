@@ -52,6 +52,7 @@ class FramePacingTelemetry(
         val gpuDurationP95Ms: Float? = null,
         val gpuDurationSampleCount: Int = 0,
         val gpuDurationSource: String? = null,
+        val gpuTimingSupported: Boolean = false,
     ) {
         val kTris: Float
             get() = triangleCount / 1000f
@@ -84,6 +85,7 @@ class FramePacingTelemetry(
     private var loopCount: Int = 0
     private var loopGpuHead: Int = 0
     private var loopGpuCount: Int = 0
+    private var latestLoopGpuTimingSupported: Boolean = false
 
     // Subsystem phase ring buffers populated by render-loop System.nanoTime() probes.
     private val syncPhaseNs = LongArray(capacity)
@@ -171,15 +173,27 @@ class FramePacingTelemetry(
         shadowBufferBytes: Long,
         cpuWorkNanos: Long = 0L,
         gpuWaitNanos: Long = UNMEASURED_DURATION_NS,
+        gpuExecutionNanos: Long = UNMEASURED_DURATION_NS,
+        gpuTimingSupported: Boolean? = null,
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
-        val safeGpu = gpuWaitNanos.coerceAtLeast(0L)
+        val measuredLoopGpuNanos: Long = when (gpuTimingSupported) {
+            true -> if (gpuExecutionNanos >= 0L) gpuExecutionNanos else UNMEASURED_DURATION_NS
+            false -> UNMEASURED_DURATION_NS
+            null -> if (gpuExecutionNanos >= 0L) gpuExecutionNanos else gpuWaitNanos
+        }
+        val safeGpu = if (measuredLoopGpuNanos >= 0L) measuredLoopGpuNanos else 0L
         val safeSync = syncNanos.coerceAtLeast(0L)
         val safeSkin = avatarSkinNanos.coerceAtLeast(0L)
         val safeUi = uiNanos.coerceAtLeast(0L)
         val safeSwap = swapNanos.coerceAtLeast(0L)
         synchronized(lock) {
+            if (gpuTimingSupported != null) {
+                latestLoopGpuTimingSupported = gpuTimingSupported
+            } else if (gpuExecutionNanos >= 0L || gpuWaitNanos >= 0L) {
+                latestLoopGpuTimingSupported = true
+            }
             if (safeDuration > 0L) {
                 loopDurationsNs[loopHead] = safeDuration
                 loopCpuDurationsNs[loopHead] = safeCpu
@@ -190,8 +204,8 @@ class FramePacingTelemetry(
                     loopCount++
                 }
             }
-            if (gpuWaitNanos >= 0L) {
-                loopGpuWaitNs[loopGpuHead] = gpuWaitNanos
+            if (measuredLoopGpuNanos >= 0L) {
+                loopGpuWaitNs[loopGpuHead] = measuredLoopGpuNanos
                 loopGpuHead = (loopGpuHead + 1) % capacity
                 if (loopGpuCount < capacity) {
                     loopGpuCount++
@@ -282,6 +296,7 @@ class FramePacingTelemetry(
             loopCount = 0
             loopGpuHead = 0
             loopGpuCount = 0
+            latestLoopGpuTimingSupported = false
             phaseHead = 0
             phaseCount = 0
             latestDrawCalls = 0
@@ -428,6 +443,7 @@ class FramePacingTelemetry(
             gpuDurationP95Ms = gpuP95Ms,
             gpuDurationSampleCount = gpuCount,
             gpuDurationSource = gpuSource,
+            gpuTimingSupported = (useFrameMetrics && fmGpuCount > 0) || latestLoopGpuTimingSupported,
         )
     }
 
@@ -476,6 +492,7 @@ class FramePacingTelemetry(
             gpuDurationP95Ms = snap.gpuDurationP95Ms,
             gpuDurationSampleCount = snap.gpuDurationSampleCount,
             gpuDurationSource = snap.gpuDurationSource,
+            gpuTimingSupported = snap.gpuTimingSupported,
         )
     }
 

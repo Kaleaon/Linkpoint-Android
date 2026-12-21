@@ -433,4 +433,75 @@ class FramePacingTelemetryTest {
         assertEquals(10.0f, diag.gpuFrameMs, 0.01f)
         assertEquals(25.0f, diag.jankPercent, 0.01f)
     }
+
+    @Test
+    fun `gpuFrameMs and gpuTimingSupported reflect true GPU execution time without counting VSync wait`() {
+        val filamentTelemetry = FramePacingTelemetry(windowSize = 16)
+        repeat(8) {
+            filamentTelemetry.recordRenderLoopFrame(
+                frameDurationNanos = 4_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 250_000L,
+                swapNanos = 12_500_000L, // VSync / swap wait must NOT pollute gpuFrameMs
+                drawCalls = 200,
+                triangleCount = 90_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 4_000_000L,
+                gpuWaitNanos = 12_500_000L,
+                gpuExecutionNanos = 2_200_000L,
+                gpuTimingSupported = true,
+            )
+        }
+        val filamentSnap = filamentTelemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertTrue(filamentSnap.gpuTimingSupported)
+        assertEquals(2.2f, filamentSnap.gpuFrameMs, 0.01f)
+        assertEquals(2.2f, filamentSnap.gpuDurationMeanMs!!, 0.01f)
+        val filamentDiag = filamentTelemetry.toDiagnosticsTelemetry(
+            fps = 60,
+            targetFps = 60,
+            meanFrameMs = 16.67f,
+            nowNanos = 1_000_000_000L,
+        )
+        assertTrue(filamentDiag.gpuTimingSupported)
+        assertEquals(2.2f, filamentDiag.gpuFrameMs, 0.01f)
+
+        // Unsupported GLES device reports gpuTimingSupported = false and gpuFrameMs = 0f even with non-zero swapWait.
+        val glesUnsupportedTelemetry = FramePacingTelemetry(windowSize = 16)
+        repeat(8) {
+            glesUnsupportedTelemetry.recordRenderLoopFrame(
+                frameDurationNanos = 6_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 250_000L,
+                swapNanos = 9_000_000L,
+                drawCalls = 150,
+                triangleCount = 70_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = 9_000_000L,
+                gpuExecutionNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+                gpuTimingSupported = false,
+            )
+        }
+        val glesSnap = glesUnsupportedTelemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertFalse(glesSnap.gpuTimingSupported)
+        assertEquals(0f, glesSnap.gpuFrameMs, 1e-4f)
+        assertEquals(0, glesSnap.gpuDurationSampleCount)
+        assertEquals(null, glesSnap.gpuDurationMeanMs)
+        val glesDiag = glesUnsupportedTelemetry.toDiagnosticsTelemetry(
+            fps = 60,
+            targetFps = 60,
+            meanFrameMs = 16.67f,
+            nowNanos = 1_000_000_000L,
+        )
+        assertFalse(glesDiag.gpuTimingSupported)
+        assertEquals(0f, glesDiag.gpuFrameMs, 1e-4f)
+    }
 }

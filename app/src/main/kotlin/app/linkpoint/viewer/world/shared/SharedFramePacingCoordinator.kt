@@ -62,6 +62,8 @@ class SharedFramePacingCoordinator(
         val adpfCpuDurationNanos: Long = 0L,
         val adpfGpuDurationNanos: Long = 0L,
         val adpfTotalDurationNanos: Long = 0L,
+        val gpuExecutionNanos: Long = 0L,
+        val gpuTimingSupported: Boolean = false,
         val deadlineMissed: Boolean,
         val vsyncDirty: Boolean,
         val renderScaleDirty: Boolean,
@@ -309,6 +311,8 @@ class SharedFramePacingCoordinator(
         presentationTimeNanos: Long? = null,
         displayRefreshHz: Float = currentVSyncDecision.displayRefreshHz,
         swapInterval: Int = 1,
+        gpuExecutionNanos: Long = 0L,
+        gpuTimingSupported: Boolean? = null,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
@@ -325,8 +329,10 @@ class SharedFramePacingCoordinator(
 
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
         val safeGpuWaitNanos = gpuWaitNanos.coerceAtLeast(0L)
+        val resolvedGpuTimingSupported = gpuTimingSupported == true
+        val safeGpuExecutionNanos = if (resolvedGpuTimingSupported) gpuExecutionNanos.coerceAtLeast(0L) else 0L
         val countedGpuWaitNanos = if (swapInterval <= 1) safeGpuWaitNanos else 0L
-        val effectiveWorkNanos = safeWorkNanos + countedGpuWaitNanos
+        val effectiveWorkNanos = maxOf(safeWorkNanos + countedGpuWaitNanos, safeGpuExecutionNanos)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
         val workDeadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
@@ -353,34 +359,64 @@ class SharedFramePacingCoordinator(
             gpuWaitNanos = safeGpuWaitNanos,
             displayRefreshHz = displayRefreshHz,
             swapInterval = swapInterval,
+            gpuExecutionNanos = safeGpuExecutionNanos,
+            gpuTimingSupported = resolvedGpuTimingSupported,
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
-        val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
-        val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
-        val healthyAdpfGpuNanos = if (safeGpuWaitNanos <= 0L) {
-            0L
-        } else if (swapInterval <= 1) {
-            safeGpuWaitNanos
-        } else {
-            (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
-        }
-        val adpfTotalDurationNanos = if (backpressureActive) {
-            val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
-            maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)
-        } else {
-            safeWorkNanos + healthyAdpfGpuNanos
-        }
-        val adpfGpuDurationNanos = if (backpressureActive) {
-            val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
-            val measuredBackpressureGpuNanos = if (swapInterval <= 1) {
-                safeGpuWaitNanos
-            } else {
-                (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+        val adpfTotalDurationNanos: Long
+        val adpfGpuDurationNanos: Long
+        when (gpuTimingSupported) {
+            true -> {
+                if (backpressureActive) {
+                    val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
+                    adpfTotalDurationNanos = maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
+                    val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
+                    adpfGpuDurationNanos = maxOf(safeGpuExecutionNanos, backpressureGpuFloorNanos)
+                } else {
+                    adpfTotalDurationNanos = effectiveWorkNanos
+                    adpfGpuDurationNanos = safeGpuExecutionNanos
+                }
             }
-            maxOf(measuredBackpressureGpuNanos, backpressureGpuFloorNanos)
-        } else {
-            healthyAdpfGpuNanos
+
+            false -> {
+                adpfTotalDurationNanos = if (backpressureActive) {
+                    val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
+                    maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
+                } else {
+                    effectiveWorkNanos
+                }
+                adpfGpuDurationNanos = 0L
+            }
+
+            null -> {
+                val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
+                val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
+                val healthyAdpfGpuNanos = if (safeGpuWaitNanos <= 0L) {
+                    0L
+                } else if (swapInterval <= 1) {
+                    safeGpuWaitNanos
+                } else {
+                    (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+                }
+                adpfTotalDurationNanos = if (backpressureActive) {
+                    val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
+                    maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)
+                } else {
+                    safeWorkNanos + healthyAdpfGpuNanos
+                }
+                adpfGpuDurationNanos = if (backpressureActive) {
+                    val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
+                    val measuredBackpressureGpuNanos = if (swapInterval <= 1) {
+                        safeGpuWaitNanos
+                    } else {
+                        (safeGpuWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
+                    }
+                    maxOf(measuredBackpressureGpuNanos, backpressureGpuFloorNanos)
+                } else {
+                    healthyAdpfGpuNanos
+                }
+            }
         }
 
         val previousTier = currentBudget.tier
@@ -401,6 +437,8 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
+            gpuExecutionNanos = safeGpuExecutionNanos,
+            gpuTimingSupported = resolvedGpuTimingSupported,
             deadlineMissed = deadlineMissed,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,

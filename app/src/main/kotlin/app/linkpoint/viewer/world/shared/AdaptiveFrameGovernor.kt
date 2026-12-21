@@ -390,11 +390,14 @@ class AdaptiveFrameGovernor(
 
         /**
          * Combines main-thread CPU [workNanos], swap-buffer GPU backpressure [gpuWaitNanos] (when
-         * [swapInterval] `<= 1`), and the wall-clock [presentedIntervalNanos] between consecutive
-         * accepted frames. On-target V-Sync intervals within [presentedDeadlineThresholdNanos]
-         * return `workNanos + countedGpuWaitNanos` so V-Sync idle wait does not block recovery;
-         * missed V-Sync deadlines return `maxOf(measuredWorkNanos, presentedIntervalNanos)` so GPU
-         * stalls drive governor step-down.
+         * [swapInterval] `<= 1`), pipelined GPU execution duration [gpuExecutionNanos] (when
+         * [gpuTimingSupported] is `true`), and the wall-clock [presentedIntervalNanos] between
+         * consecutive accepted frames. On-target V-Sync intervals within
+         * [presentedDeadlineThresholdNanos] return
+         * `maxOf(workNanos + countedGpuWaitNanos, safeGpuExecutionNanos)` so parallel CPU/GPU work
+         * is not summed into false step-downs and V-Sync idle wait does not block recovery; missed
+         * V-Sync deadlines return `maxOf(measuredWorkNanos, presentedIntervalNanos)` so GPU stalls
+         * drive governor step-down.
          */
         fun effectiveFrameDurationNanos(
             workNanos: Long,
@@ -403,10 +406,13 @@ class AdaptiveFrameGovernor(
             gpuWaitNanos: Long = 0L,
             displayRefreshHz: Float = 0f,
             swapInterval: Int = 1,
+            gpuExecutionNanos: Long = 0L,
+            gpuTimingSupported: Boolean = false,
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
             val countedGpuWait = if (swapInterval <= 1) gpuWaitNanos.coerceAtLeast(0L) else 0L
-            val measuredWorkNanos = safeWork + countedGpuWait
+            val safeGpuExecution = if (gpuTimingSupported) gpuExecutionNanos.coerceAtLeast(0L) else 0L
+            val measuredWorkNanos = maxOf(safeWork + countedGpuWait, safeGpuExecution)
             if (presentedIntervalNanos <= 0L) return measuredWorkNanos
             val deadlineThresholdNanos = presentedDeadlineThresholdNanos(
                 targetFps = targetFps,

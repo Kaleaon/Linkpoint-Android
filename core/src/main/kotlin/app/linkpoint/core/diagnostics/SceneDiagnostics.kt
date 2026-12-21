@@ -403,6 +403,8 @@ data class FramePerformanceTelemetry(
     val gpuDurationSampleCount: Int = 0,
     /** Explicit measurement source distinguishing Activity Window `FrameMetrics` from 3D `SurfaceView` render-loop GPU wait. */
     val gpuDurationSource: String? = null,
+    /** True when hardware GPU execution timing is actively supported and measured by the backend or Window FrameMetrics. */
+    val gpuTimingSupported: Boolean = false,
 ) {
     companion object {
         const val UNMEASURED_PSS_MB: Int = -1
@@ -1078,6 +1080,7 @@ object SceneDiagnosticsFormatter {
                     meanFrameMs = cleanFloat(ft.meanFrameMs),
                     cpuFrameMs = cleanFloat(ft.cpuFrameMs),
                     gpuFrameMs = cleanFloat(ft.gpuFrameMs),
+                    gpuTimingSupported = ft.gpuTimingSupported,
                     percentiles = JsonFramePercentiles(
                         p50Ms = cleanFloat(ft.p50FrameMs),
                         p95Ms = cleanFloat(ft.p95FrameMs),
@@ -1769,6 +1772,7 @@ object SceneDiagnosticsFormatter {
         val meanFrameMs: Float,
         val cpuFrameMs: Float,
         val gpuFrameMs: Float,
+        val gpuTimingSupported: Boolean = false,
         val percentiles: JsonFramePercentiles,
         val jankFrames: Int,
         val sampleCount: Int,

@@ -8,8 +8,10 @@ import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_CADENCE_FRAME
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FULL_CADENCE_FRAMES
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_STALE_FRAMES
 import app.linkpoint.viewer.world.gles.GlesEglStatus
+import app.linkpoint.viewer.world.gles.GlesGpuTimerTracker
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
+import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.recordGlesSurfaceErrorSkippedFrame
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
@@ -979,8 +981,9 @@ class SharedFramePacingCoordinatorTest {
         val tracker = FilamentGpuFenceTracker(
             maxSlots = 4,
             createFence = { nextId++ },
-            pollFenceCompleted = { id -> id in completedIds },
+            waitFence = { id, _ -> id in completedIds },
             destroyFence = { id -> destroyedIds.add(id) },
+            useWorkerThread = false,
         )
 
         // Frame 1 submitted at t = 10ms; polling while incomplete returns 0L and keeps fence alive.
@@ -2216,5 +2219,371 @@ class SharedFramePacingCoordinatorTest {
         assertTrue(throttledTelemetry.effectiveBatterySaver)
         assertEquals("BATTERY", throttledTelemetry.androidGameMode)
         assertTrue(throttledTelemetry.preferPowerEfficiency)
+    }
+
+    @Test
+    fun `healthy 60Hz and 30FPS frames with separated GPU execution never trigger false deadline misses or step-downs`() {
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+
+        // 1. Healthy 60 Hz frames on Filament and GLES (4 ms CPU, 2 ms GPU) -> 0 false misses.
+        val coordinator60 = createCoordinator()
+        val sync60 = coordinator60.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var tNs = 1_000_000_000L
+        repeat(20) {
+            val result = coordinator60.recordRenderedFrame(
+                frameTimeNanos = tNs,
+                workNanos = 4_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = sync60.decision.targetFps,
+                gpuWaitNanos = 200_000L,
+                displayRefreshHz = sync60.decision.displayRefreshHz,
+                swapInterval = sync60.decision.vsyncInterval.coerceAtLeast(1),
+                gpuExecutionNanos = 2_000_000L,
+                gpuTimingSupported = true,
+            )
+            assertFalse("Healthy 60 Hz frame must not miss deadline", result.deadlineMissed)
+            assertFalse("Healthy 60 Hz frame must not step down VSync", coordinator60.vsyncController.isSteppedDownForLoad)
+            assertEquals(BudgetTier.FULL, result.budget.tier)
+            assertEquals(4_000_000L, result.adpfCpuDurationNanos)
+            assertEquals(2_000_000L, result.adpfGpuDurationNanos)
+            assertEquals(4_200_000L, result.adpfTotalDurationNanos)
+            tNs += 16_666_667L
+        }
+
+        // Parallel pipelined CPU (10 ms) + GPU (12 ms) at 60 Hz must NOT sum to 22 ms.
+        val pipelinedResult = coordinator60.recordRenderedFrame(
+            frameTimeNanos = tNs,
+            workNanos = 10_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            gpuWaitNanos = 0L,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 12_000_000L,
+            gpuTimingSupported = true,
+        )
+        assertFalse(pipelinedResult.deadlineMissed)
+        assertEquals(12_000_000L, pipelinedResult.effectiveFrameDurationNanos)
+        assertEquals(12_000_000L, pipelinedResult.adpfGpuDurationNanos)
+        assertEquals(12_000_000L, pipelinedResult.adpfTotalDurationNanos)
+
+        // 2. Healthy 30 FPS frames (6 ms CPU, 4 ms GPU, swapInterval = 2) -> 0 false misses.
+        val coordinator30 = createCoordinator()
+        val sync30 = coordinator30.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(2, sync30.decision.vsyncInterval)
+        var t30Ns = 2_000_000_000L
+        repeat(20) {
+            val result = coordinator30.recordRenderedFrame(
+                frameTimeNanos = t30Ns,
+                workNanos = 6_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = sync30.decision.targetFps,
+                gpuWaitNanos = 16_000_000L, // swapInterval=2 VSync sleep must be ignored
+                displayRefreshHz = sync30.decision.displayRefreshHz,
+                swapInterval = sync30.decision.vsyncInterval.coerceAtLeast(1),
+                gpuExecutionNanos = 4_000_000L,
+                gpuTimingSupported = true,
+            )
+            assertFalse("Healthy 30 FPS frame must not miss deadline", result.deadlineMissed)
+            assertFalse("Healthy 30 FPS frame must not step down VSync", coordinator30.vsyncController.isSteppedDownForLoad)
+            assertEquals(BudgetTier.FULL, result.budget.tier)
+            assertEquals(6_000_000L, result.adpfCpuDurationNanos)
+            assertEquals(4_000_000L, result.adpfGpuDurationNanos)
+            assertEquals(6_000_000L, result.adpfTotalDurationNanos)
+            t30Ns += 33_333_333L
+        }
+    }
+
+    @Test
+    fun `genuine GPU stall exceeding deadline triggers deadlineMissed, step-down, and accurate ADPF durations`() {
+        val coordinator = createCoordinator(stepDownBehindFrames = 3, stepDownThresholdFrames = 3)
+        val sync = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(
+                refreshRateHz = 60f,
+                powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+            ),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var reportedTotal = 0L
+        var reportedCpu = 0L
+        var reportedGpu = 0L
+        val controller = RenderPerformanceHintController(
+            sdkInt = android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                        reportedTotal = actualDurationNanos
+                    }
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) {
+                        reportedTotal = totalDurationNanos
+                        reportedCpu = cpuDurationNanos
+                        reportedGpu = gpuDurationNanos
+                    }
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 4321 },
+        )
+
+        // Drive genuine 22 ms GPU stalls (4 ms CPU) across multiple 60 Hz frames.
+        var tNs = 3_000_000_000L
+        lateinit var lastResult: SharedFramePacingCoordinator.FrameCompletionResult
+        repeat(6) {
+            lastResult = coordinator.recordRenderedFrame(
+                frameTimeNanos = tNs,
+                workNanos = 4_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = sync.decision.targetFps,
+                gpuWaitNanos = 0L,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = 1,
+                gpuExecutionNanos = 22_000_000L,
+                gpuTimingSupported = true,
+            )
+            assertTrue("22 ms GPU stall must flag deadlineMissed", lastResult.deadlineMissed)
+            assertEquals(22_000_000L, lastResult.adpfGpuDurationNanos)
+            assertEquals(22_000_000L, lastResult.adpfTotalDurationNanos)
+            assertEquals(4_000_000L, lastResult.adpfCpuDurationNanos)
+            controller.reportActualWorkDuration(
+                totalDurationNanos = lastResult.adpfTotalDurationNanos,
+                cpuDurationNanos = lastResult.adpfCpuDurationNanos,
+                gpuDurationNanos = lastResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = tNs,
+                targetFps = 60f,
+            )
+            tNs += 16_666_667L
+        }
+        assertTrue("Sustained GPU stalls must step down VSync", coordinator.vsyncController.isSteppedDownForLoad)
+        assertTrue("Sustained GPU stalls must step down budget tier", lastResult.budget.tier != BudgetTier.FULL)
+        assertEquals(22_000_000L, reportedTotal)
+        assertEquals(4_000_000L, reportedCpu)
+        assertEquals(22_000_000L, reportedGpu)
+
+        // When GPU timing is unavailable (gpuTimingSupported = false), ADPF receives 0L GPU duration.
+        val unsupportedResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = tNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            gpuWaitNanos = 1_500_000L,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 0L,
+            gpuTimingSupported = false,
+        )
+        assertFalse(unsupportedResult.gpuTimingSupported)
+        assertEquals(0L, unsupportedResult.adpfGpuDurationNanos)
+        controller.reportActualWorkDuration(
+            totalDurationNanos = unsupportedResult.adpfTotalDurationNanos,
+            cpuDurationNanos = unsupportedResult.adpfCpuDurationNanos,
+            gpuDurationNanos = unsupportedResult.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = tNs,
+            targetFps = 60f,
+        )
+        assertEquals(0L, reportedGpu)
+        controller.close()
+    }
+
+    @Test
+    fun `off-tick FilamentGpuFenceTracker captures immediate GPU completion independent of Choreographer tick cadence`() {
+        var nextId = 1
+        val destroyedIds = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val fence1Signal = java.util.concurrent.CountDownLatch(1)
+        val fence1Completed = java.util.concurrent.CountDownLatch(1)
+        val clockNanos = java.util.concurrent.atomic.AtomicLong(100_000_000L)
+
+        val tracker = FilamentGpuFenceTracker(
+            maxSlots = 4,
+            createFence = { nextId++ },
+            waitFence = { id, _ ->
+                if (id == 1) {
+                    val _ = fence1Signal.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    true
+                } else {
+                    false
+                }
+            },
+            destroyFence = { id ->
+                destroyedIds.add(id)
+                if (id == 1) fence1Completed.countDown()
+            },
+            nanoTimeProvider = { clockNanos.get() },
+            waitTimeoutNanos = 10_000_000L,
+            isEnabledProvider = { true },
+            useWorkerThread = true,
+        )
+
+        try {
+            // Submit frame 1 at t = 100.0 ms.
+            assertTrue(tracker.recordSubmission(100_000_000L))
+            // GPU signals 2.5 ms later (at t = 102.5 ms) — off-tick, long before the next 16.67 ms Choreographer tick.
+            clockNanos.set(102_500_000L)
+            fence1Signal.countDown()
+
+            // Wait briefly for daemon worker to capture completion timestamp.
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (tracker.lastCompletedGpuDurationNanos == 0L && System.currentTimeMillis() < deadline) {
+                Thread.sleep(5L)
+            }
+            // Even when pollCompleted is invoked at t = 116.67 ms (next Choreographer tick),
+            // reported GPU duration is 2.5 ms (NOT 16.67 ms!).
+            assertEquals(2_500_000L, tracker.pollCompleted(116_666_667L))
+            assertTrue(fence1Completed.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf(1), destroyedIds.toList())
+            assertEquals(0, tracker.activeFenceCount)
+        } finally {
+            tracker.shutdown(waitTimeoutMs = 500L)
+        }
+
+        // Software renderer guardrail (isEnabledProvider = false) disables fence creation and waiting.
+        var createdWhileDisabled = 0
+        val disabledTracker = FilamentGpuFenceTracker<Int>(
+            maxSlots = 4,
+            createFence = { ++createdWhileDisabled },
+            waitFence = { _, _ -> true },
+            destroyFence = {},
+            isEnabledProvider = { shouldUseNativeFirstFrameCallback(postProcessingSupported = false) },
+            useWorkerThread = true,
+        )
+        assertFalse(disabledTracker.isEnabled)
+        assertFalse(disabledTracker.recordSubmission(200_000_000L))
+        assertEquals(0, createdWhileDisabled)
+        assertEquals(0L, disabledTracker.pollCompleted(216_000_000L))
+        disabledTracker.shutdown()
+    }
+
+    @Test
+    fun `GlesGpuTimerTracker rotates non-blocking query ring, rejects disjoint samples, handles fallback and context loss`() {
+        // Extension capability probing on GLES 3.0 vs GLES 2.0.
+        assertTrue(GlesVersionPolicy.supportsGpuTimerQuery(3, "GL_OES_texture_float GL_EXT_disjoint_timer_query"))
+        assertFalse(GlesVersionPolicy.supportsGpuTimerQuery(2, "GL_EXT_disjoint_timer_query"))
+        assertFalse(GlesVersionPolicy.supportsGpuTimerQuery(3, "GL_OES_element_index_uint"))
+        assertFalse(GlesVersionPolicy.supportsGpuTimerQuery(3, null))
+
+        // Fallback when GL_EXT_disjoint_timer_query is absent -> unsupported, 0L, no GL calls.
+        var genCalls = 0
+        val unsupported = GlesGpuTimerTracker(
+            maxSlots = 4,
+            genQueries = { _, _ -> genCalls++ },
+            deleteQueries = { _, _ -> },
+            beginQuery = { _ -> },
+            endQuery = {},
+            isQueryResultAvailable = { false },
+            getQueryResultNanos = { 0L },
+            checkAndClearDisjoint = { false },
+        )
+        unsupported.initialize(timerQuerySupported = false)
+        assertFalse(unsupported.isSupported)
+        assertEquals(0, genCalls)
+        assertFalse(unsupported.beginFrame())
+        assertEquals(0L, unsupported.pollCompleted())
+
+        // Supported GLES 3.0 timer query ring rotation, disjoint rejection, context loss, and teardown.
+        var nextQueryId = 10
+        val availableIds = HashSet<Int>()
+        val resultsById = HashMap<Int, Long>()
+        var disjointFlag = false
+        val deletedIds = ArrayList<Int>()
+        val begunIds = ArrayList<Int>()
+        var endCalls = 0
+
+        val tracker = GlesGpuTimerTracker(
+            maxSlots = 3,
+            genQueries = { count, out ->
+                for (i in 0 until count) out[i] = nextQueryId++
+            },
+            deleteQueries = { count, ids ->
+                for (i in 0 until count) if (ids[i] != 0) deletedIds.add(ids[i])
+            },
+            beginQuery = { id -> begunIds.add(id) },
+            endQuery = { endCalls++ },
+            isQueryResultAvailable = { id -> id in availableIds },
+            getQueryResultNanos = { id -> resultsById[id] ?: 0L },
+            checkAndClearDisjoint = {
+                val wasDisjoint = disjointFlag
+                disjointFlag = false
+                wasDisjoint
+            },
+        )
+
+        tracker.initialize(timerQuerySupported = true)
+        assertTrue(tracker.isSupported)
+
+        // Frame 1: begin/end query 10; not available yet -> poll returns 0L without blocking.
+        assertTrue(tracker.beginFrame())
+        tracker.endFrame()
+        assertEquals(1, tracker.inFlightQueryCount)
+        assertEquals(0L, tracker.pollCompleted())
+
+        // Frame 2: begin/end query 11; query 10 completes with 3.2 ms.
+        assertTrue(tracker.beginFrame())
+        tracker.endFrame()
+        assertEquals(2, tracker.inFlightQueryCount)
+        resultsById[10] = 3_200_000L
+        val _ = availableIds.add(10)
+        assertEquals(3_200_000L, tracker.pollCompleted())
+        assertEquals(1, tracker.inFlightQueryCount)
+
+        // Frame 3: query 11 completes while GL_GPU_DISJOINT_EXT is true -> sample discarded, slot freed.
+        resultsById[11] = 95_000_000L
+        val _ = availableIds.add(11)
+        disjointFlag = true
+        assertEquals(3_200_000L, tracker.pollCompleted())
+        assertEquals(0, tracker.inFlightQueryCount)
+
+        // Normal teardown deletes all 3 query objects.
+        tracker.destroy()
+        assertFalse(tracker.isSupported)
+        assertEquals(0L, tracker.lastCompletedGpuDurationNanos)
+        assertEquals(listOf(10, 11, 12), deletedIds)
+
+        // Re-initialize after recovery, then simulate EGL_CONTEXT_LOST -> resets without glDeleteQueries.
+        deletedIds.clear()
+        tracker.initialize(timerQuerySupported = true)
+        assertTrue(tracker.isSupported)
+        assertTrue(tracker.beginFrame())
+        tracker.endFrame()
+        tracker.resetAfterContextLoss()
+        assertFalse(tracker.isSupported)
+        assertEquals(0, tracker.inFlightQueryCount)
+        assertEquals(0L, tracker.lastCompletedGpuDurationNanos)
+        assertTrue("Context loss must not invoke glDeleteQueries on invalidated context", deletedIds.isEmpty())
     }
 }

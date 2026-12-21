@@ -7,6 +7,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
+import android.opengl.GLES30
 import android.view.Surface
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TexturePixelFormat
@@ -105,6 +106,7 @@ internal object GlesEglErrorPolicy {
 internal object GlesVersionPolicy {
     const val EGL_OPENGL_ES3_BIT_KHR: Int = 0x0040
     const val EXT_ELEMENT_INDEX_UINT: String = "GL_OES_element_index_uint"
+    const val EXT_DISJOINT_TIMER_QUERY: String = "GL_EXT_disjoint_timer_query"
 
     fun engineLabel(majorVersion: Int): String = when {
         majorVersion >= 3 -> "GLES 3.0"
@@ -112,6 +114,8 @@ internal object GlesVersionPolicy {
     }
 
     fun supportsGpuSkinning(majorVersion: Int, maxVertexUniformVectors: Int): Boolean = majorVersion >= 3 && maxVertexUniformVectors >= 256
+
+    fun supportsGpuTimerQuery(majorVersion: Int, extensions: String?): Boolean = majorVersion >= 3 && hasExtension(extensions, EXT_DISJOINT_TIMER_QUERY)
 
     fun hasExtension(extensions: String?, extensionName: String): Boolean {
         if (extensions.isNullOrEmpty() || extensionName.isEmpty()) return false
@@ -303,6 +307,8 @@ internal class GlesContextManager {
     var maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         private set
     var supportsPresentationTime: Boolean = false
+        private set
+    var supportsGpuTimerQuery: Boolean = false
         private set
     var appliedSwapInterval: Int = 0
         private set
@@ -504,6 +510,7 @@ internal class GlesContextManager {
         supportsAnisotropicFiltering = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         supportsPresentationTime = false
+        supportsGpuTimerQuery = false
         appliedSwapInterval = 0
     }
 
@@ -587,5 +594,266 @@ internal class GlesContextManager {
             null
         }
         supportsPresentationTime = GlesPresentationPacingPolicy.supportsPresentationTime(eglExtensions)
+        supportsGpuTimerQuery = GlesVersionPolicy.supportsGpuTimerQuery(glMajorVersion, extensions)
+    }
+}
+
+/**
+ * Bounded, zero-allocation non-blocking OpenGL ES GPU timer query tracker using
+ * `GL_EXT_disjoint_timer_query` (`GL_TIME_ELAPSED_EXT`).
+ *
+ * Uses a pre-allocated ring of OpenGL query objects (`GLES30.glGenQueries`) and non-blocking
+ * `GLES30.glGetQueryObjectuiv(GL_QUERY_RESULT_AVAILABLE_EXT)` polling so the render thread never
+ * stalls waiting for GPU completion. Checks `GL_GPU_DISJOINT_EXT` before accepting samples and
+ * discards disjoint measurements while still reclaiming completed query slots.
+ */
+internal class GlesGpuTimerTracker(
+    maxSlots: Int = DEFAULT_MAX_SLOTS,
+    private val genQueries: (Int, IntArray) -> Unit,
+    private val deleteQueries: (Int, IntArray) -> Unit,
+    private val beginQuery: (Int) -> Unit,
+    private val endQuery: () -> Unit,
+    private val isQueryResultAvailable: (Int) -> Boolean,
+    private val getQueryResultNanos: (Int) -> Long,
+    private val checkAndClearDisjoint: () -> Boolean,
+) {
+    private val slotCount: Int = maxSlots.coerceIn(2, MAX_SLOTS)
+    private val queryIds = IntArray(slotCount)
+    private val inFlight = BooleanArray(slotCount)
+    private val submittedSeq = LongArray(slotCount)
+    private var nextSeq: Long = 1L
+    private var latestCompletedSeq: Long = 0L
+    private var initialized: Boolean = false
+    private var supported: Boolean = false
+    private var nextSlot: Int = 0
+    private var activeSlot: Int = -1
+
+    val isSupported: Boolean
+        get() = supported && initialized
+
+    var lastCompletedGpuDurationNanos: Long = 0L
+        private set
+
+    val inFlightQueryCount: Int
+        get() {
+            var count = 0
+            for (i in 0 until slotCount) {
+                if (inFlight[i]) count++
+            }
+            return count
+        }
+
+    /**
+     * Initializes the bounded query ring when [timerQuerySupported] is `true`, or disables GPU
+     * timer tracking cleanly (reporting [isSupported] `== false` and `0L`) when unavailable.
+     */
+    fun initialize(timerQuerySupported: Boolean) {
+        if (!timerQuerySupported) {
+            supported = false
+            initialized = false
+            activeSlot = -1
+            lastCompletedGpuDurationNanos = 0L
+            return
+        }
+        if (initialized) return
+        try {
+            genQueries(slotCount, queryIds)
+            var allValid = true
+            for (i in 0 until slotCount) {
+                if (queryIds[i] == 0) {
+                    allValid = false
+                    break
+                }
+            }
+            if (!allValid) {
+                deleteValidQueries()
+                resetAfterContextLoss()
+                return
+            }
+            val _ = checkAndClearDisjoint()
+            for (i in 0 until slotCount) {
+                inFlight[i] = false
+                submittedSeq[i] = 0L
+            }
+            nextSlot = 0
+            activeSlot = -1
+            nextSeq = 1L
+            latestCompletedSeq = 0L
+            lastCompletedGpuDurationNanos = 0L
+            supported = true
+            initialized = true
+        } catch (_: Throwable) {
+            resetAfterContextLoss()
+        }
+    }
+
+    /**
+     * Polls all in-flight timer queries non-blockingly, checks `GL_GPU_DISJOINT_EXT`, discards
+     * disjoint samples, and returns the latest valid GPU execution duration in nanoseconds (`0L`
+     * when unsupported or before any valid sample completes).
+     */
+    fun pollCompleted(): Long {
+        if (!isSupported) return 0L
+        val disjoint = try {
+            checkAndClearDisjoint()
+        } catch (_: Throwable) {
+            true
+        }
+        for (i in 0 until slotCount) {
+            if (!inFlight[i] || i == activeSlot) continue
+            val queryId = queryIds[i]
+            if (queryId == 0) {
+                inFlight[i] = false
+                submittedSeq[i] = 0L
+                continue
+            }
+            val available = try {
+                isQueryResultAvailable(queryId)
+            } catch (_: Throwable) {
+                false
+            }
+            if (available) {
+                val resultNanos = try {
+                    getQueryResultNanos(queryId)
+                } catch (_: Throwable) {
+                    -1L
+                }
+                val seq = submittedSeq[i]
+                inFlight[i] = false
+                submittedSeq[i] = 0L
+                if (!disjoint && resultNanos >= 0L && seq >= latestCompletedSeq) {
+                    latestCompletedSeq = seq
+                    lastCompletedGpuDurationNanos = resultNanos
+                }
+            }
+        }
+        return lastCompletedGpuDurationNanos
+    }
+
+    /**
+     * Begins a `GL_TIME_ELAPSED_EXT` query on the next free ring slot. Returns `true` if started,
+     * or `false` when unsupported or all ring slots are still in flight.
+     */
+    fun beginFrame(): Boolean {
+        if (!isSupported || activeSlot >= 0) return false
+        var chosen = -1
+        for (offset in 0 until slotCount) {
+            val idx = (nextSlot + offset) % slotCount
+            if (!inFlight[idx] && queryIds[idx] != 0) {
+                chosen = idx
+                break
+            }
+        }
+        if (chosen < 0) return false
+        return try {
+            beginQuery(queryIds[chosen])
+            activeSlot = chosen
+            true
+        } catch (_: Throwable) {
+            activeSlot = -1
+            false
+        }
+    }
+
+    /** Ends the active `GL_TIME_ELAPSED_EXT` query and marks its ring slot in flight. */
+    fun endFrame() {
+        val slot = activeSlot
+        if (!isSupported || slot < 0) return
+        activeSlot = -1
+        try {
+            endQuery()
+            inFlight[slot] = true
+            submittedSeq[slot] = nextSeq++
+            nextSlot = (slot + 1) % slotCount
+        } catch (_: Throwable) {
+            inFlight[slot] = false
+            submittedSeq[slot] = 0L
+        }
+    }
+
+    /**
+     * Drops all stale query handles on `EGL_CONTEXT_LOST` without issuing `glDeleteQueries`
+     * against an invalidated EGL context.
+     */
+    fun resetAfterContextLoss() {
+        for (i in 0 until slotCount) {
+            queryIds[i] = 0
+            inFlight[i] = false
+            submittedSeq[i] = 0L
+        }
+        nextSlot = 0
+        activeSlot = -1
+        nextSeq = 1L
+        latestCompletedSeq = 0L
+        initialized = false
+        supported = false
+        lastCompletedGpuDurationNanos = 0L
+    }
+
+    /** Deletes all allocated query objects while the EGL context is current and resets state. */
+    fun destroy() {
+        if (activeSlot >= 0 && isSupported) {
+            try {
+                endQuery()
+            } catch (_: Throwable) {
+                // Ignore teardown race.
+            }
+        }
+        if (initialized) {
+            deleteValidQueries()
+        }
+        resetAfterContextLoss()
+    }
+
+    private fun deleteValidQueries() {
+        var hasValid = false
+        for (i in 0 until slotCount) {
+            if (queryIds[i] != 0) {
+                hasValid = true
+                break
+            }
+        }
+        if (hasValid) {
+            try {
+                deleteQueries(slotCount, queryIds)
+            } catch (_: Throwable) {
+                // Ignore driver teardown errors.
+            }
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_SLOTS: Int = 4
+        const val GL_TIME_ELAPSED_EXT: Int = 0x88BF
+        const val GL_QUERY_RESULT_EXT: Int = 0x8866
+        const val GL_QUERY_RESULT_AVAILABLE_EXT: Int = 0x8867
+        const val GL_GPU_DISJOINT_EXT: Int = 0x8FBB
+        private const val MAX_SLOTS: Int = 8
+
+        fun createAndroid(maxSlots: Int = DEFAULT_MAX_SLOTS): GlesGpuTimerTracker {
+            val scratchInt = IntArray(1)
+            return GlesGpuTimerTracker(
+                maxSlots = maxSlots,
+                genQueries = { count, ids -> GLES30.glGenQueries(count, ids, 0) },
+                deleteQueries = { count, ids -> GLES30.glDeleteQueries(count, ids, 0) },
+                beginQuery = { id -> GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, id) },
+                endQuery = { GLES30.glEndQuery(GL_TIME_ELAPSED_EXT) },
+                isQueryResultAvailable = { id ->
+                    scratchInt[0] = 0
+                    GLES30.glGetQueryObjectuiv(id, GL_QUERY_RESULT_AVAILABLE_EXT, scratchInt, 0)
+                    scratchInt[0] != 0
+                },
+                getQueryResultNanos = { id ->
+                    scratchInt[0] = 0
+                    GLES30.glGetQueryObjectuiv(id, GL_QUERY_RESULT_EXT, scratchInt, 0)
+                    scratchInt[0].toLong() and 0xFFFF_FFFFL
+                },
+                checkAndClearDisjoint = {
+                    scratchInt[0] = 0
+                    GLES20.glGetIntegerv(GL_GPU_DISJOINT_EXT, scratchInt, 0)
+                    scratchInt[0] != 0
+                },
+            )
+        }
     }
 }
