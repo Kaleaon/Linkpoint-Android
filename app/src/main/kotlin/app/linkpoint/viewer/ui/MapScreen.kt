@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -132,6 +131,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1231,11 +1232,12 @@ private fun MapInspectorSheet(
     val layout = LocalLinkpointLayout.current
     val mod = modifier
     with(uiState) {
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             modifier = mod,
             shape = layout.topSheetShape(),
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
         ) {
             Column(
                 modifier = Modifier
@@ -1574,11 +1576,12 @@ private fun WorldMapCanvasPanel(
                         .offset { IntOffset((beaconPt.x - 40f).roundToInt(), (beaconPt.y - 46f).roundToInt()) }
                         .testTag("map_friend_beacon"),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.tertiaryContainer,
+                        containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
-                        border = BorderStroke(1.dp, cs.tertiary),
+                        borderColor = cs.tertiary,
                     ) {
                         Text(
                             text = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—",
@@ -1588,11 +1591,12 @@ private fun WorldMapCanvasPanel(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = CircleShape,
-                        color = cs.tertiaryContainer,
+                        containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
-                        border = BorderStroke(1.dp, cs.tertiary),
+                        borderColor = cs.tertiary,
                         modifier = Modifier.size(28.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1641,7 +1645,7 @@ private fun WorldMapCanvasPanel(
                     shape = CircleShape,
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
-                    border = BorderStroke(1.dp, if (lm.isFavorite) cs.tertiary else cs.secondary),
+                    borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
                     modifier = Modifier
                         .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
                         .size(28.dp)
@@ -1671,10 +1675,11 @@ private fun WorldMapCanvasPanel(
                         .offset { IntOffset((pinPt.x - 40f).roundToInt(), (pinPt.y - 46f).roundToInt()) }
                         .testTag("map_destination_pin"),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, cs.primary),
+                        containerColor = cs.surfaceContainerHigh,
+                        borderColor = cs.primary,
                     ) {
                         Text(
                             text = target.regionName,
@@ -1685,9 +1690,10 @@ private fun WorldMapCanvasPanel(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = CircleShape,
-                        color = cs.primaryContainer,
+                        containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
                     ) {
@@ -1703,14 +1709,15 @@ private fun WorldMapCanvasPanel(
             }
 
             // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .testTag("map_grid_hud"),
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                borderColor = cs.outlineVariant,
                 tonalElevation = 2.dp,
             ) {
                 Row(
@@ -1776,13 +1783,14 @@ private fun WorldMapCanvasPanel(
             }
 
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
+                borderColor = cs.outlineVariant,
                 tonalElevation = 4.dp,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1896,13 +1904,14 @@ private fun WorldMapCanvasPanel(
             }
 
             // 4. Accessible Directional Pan Step Controls (48.dp targets for keyboard & TalkBack)
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+                borderColor = cs.outlineVariant,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ThemedIconButton(
@@ -2018,10 +2027,11 @@ private fun MapInspectorTeleportHeader(
                 }
                 ?: stringResource(R.string.world_map_region_coords_fallback, friendLoc.gridX, friendLoc.gridY)
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                color = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
-                border = BorderStroke(1.dp, if (isUnavailable) cs.error else cs.tertiary),
+                containerColor = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
+                borderColor = if (isUnavailable) cs.error else cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(
@@ -2357,10 +2367,11 @@ private fun MapInspectorSearchAndSelectionSection(
                 modifier = Modifier.testTag("map_search_error"),
             )
         } else if (searchResults.isNotEmpty()) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                containerColor = cs.surfaceContainer,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),
@@ -3940,7 +3951,8 @@ private fun WorldMapLiveOverlayContent(
     }
 
     // "YOU" badge anchored below current avatar reticle; reads agentPosState in layout phase only
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         modifier = Modifier
             .offset {
                 val badgeSelfPos = agentPosState.value
@@ -3956,9 +3968,9 @@ private fun WorldMapLiveOverlayContent(
             }
             .testTag("map_center_badge"),
         shape = MaterialTheme.shapes.extraSmall,
-        color = mapPalette.badgeBackground,
+        containerColor = mapPalette.badgeBackground,
         contentColor = mapPalette.badgeForeground,
-        border = BorderStroke(1.dp, mapPalette.badgeForeground),
+        borderColor = mapPalette.badgeForeground,
     ) {
         Text(
             text = MapScreenAccessibility.CENTER_BADGE_LABEL,
@@ -4090,12 +4102,13 @@ internal fun MiniMapView(
                     nearbyFlow = nearbyFlow,
                     modifier = Modifier.fillMaxSize(),
                 )
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
+                    containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -4224,11 +4237,12 @@ internal fun MiniMapNearbyCountBadge(
     onComposed: (() -> Unit)? = null,
     content: @Composable (Int) -> Unit = { nearbyCount ->
         val cs = MaterialTheme.colorScheme
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
             shape = MaterialTheme.shapes.extraSmall,
-            color = cs.surface.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surface.copy(alpha = 0.90f),
+            borderColor = cs.outlineVariant,
         ) {
             Text(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),

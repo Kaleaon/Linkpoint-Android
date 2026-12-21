@@ -349,7 +349,16 @@ data class ResolvedLook(
     val controlBorderWidth: Dp,
     val uppercaseLabels: Boolean,
     val measure: Dp?,
-)
+) {
+    /**
+     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
+     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     */
+    fun borderStroke(
+        color: Color = controlBorder,
+        width: Dp = controlBorderWidth,
+    ): BorderStroke = BorderStroke(width, color)
+}
 
 /**
  * Pure, JVM-testable look resolver modeled on `linkpoint-design/docs/react/src/theme/look.js`.
