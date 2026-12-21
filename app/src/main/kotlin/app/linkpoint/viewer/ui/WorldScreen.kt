@@ -285,6 +285,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1959,6 +1960,7 @@ private fun WorldScreenActiveContent(
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
+        HudSharedMediaProducerEffect()
         WorldInputHandlerEffects()
         WorldViewportAndOverlayHost()
     }
@@ -3427,6 +3429,38 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                 }
             }
             onOpenMoreDestination("DIAGNOSTICS")
+        }
+    }
+}
+
+@Composable
+private fun WorldScreenState.HudSharedMediaProducerEffect() {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
+    val producer = remember(ctx, host, activeGridCacheKey) {
+        HudSharedMediaWebViewProducer.createAndroid(
+            context = ctx,
+            session = host.session,
+            deviceTierProvider = { host.deviceTier },
+            webViewStorage = host.webViewStorage,
+            gridCacheKeyProvider = { activeGridCacheKey },
+            appLanguageTagProvider = { latestLanguageTag },
+        )
+    }
+    DisposableEffect(producer) {
+        onDispose {
+            producer.dispose()
+        }
+    }
+    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
+        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
+            producer.clear()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val _ = producer.pollAndProduce()
+            delay(producer.effectiveCaptureIntervalMs)
         }
     }
 }
