@@ -459,11 +459,13 @@ fun TeleportModalSheetContent(
                         TELEPORT_MILESTONES.forEachIndexed { index, stage ->
                             val stageLabel = stringResource(stage.labelRes)
                             val reached = percent >= stage.minPercent
-                            val milestoneState = AccessibleControlsDefaults.resolveTeleportMilestoneState(
-                                milestoneIndex = index,
-                                milestoneThresholds = milestoneThresholds,
-                                percent = percent,
-                                isFailed = false,
+                            val milestoneState = stringResource(
+                                AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                                    milestoneIndex = index,
+                                    milestoneThresholds = milestoneThresholds,
+                                    percent = percent,
+                                    isFailed = false,
+                                ).labelRes,
                             )
                             val milestoneColors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
                                 reached = reached,

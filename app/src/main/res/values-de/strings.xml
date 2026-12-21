@@ -2482,6 +2482,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_open_folder_action">Ordner öffnen</string>
+    <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
     <string name="inventory_preview_animation_action">Animation vorschauen</string>
     <string name="inventory_preview_animation_action_desc">Lokal oder in der Welt auf deinem Avatar testen</string>
@@ -7814,6 +7816,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_milestone_contact">Kontakt</string>
     <string name="teleport_milestone_prepare">Vorbereiten</string>
     <string name="teleport_milestone_resolve">Auflösen</string>
+    <string name="teleport_milestone_state_completed">Abgeschlossen</string>
+    <string name="teleport_milestone_state_failed">Fehlgeschlagen</string>
+    <string name="teleport_milestone_state_in_progress">In Bearbeitung</string>
+    <string name="teleport_milestone_state_pending">Ausstehend</string>
     <string name="teleport_progress_cd">Teleport-Fortschritt</string>
     <string name="teleport_transfer_failed">Übertragung konnte nicht abgeschlossen werden</string>
     <string name="teleport_within_region">Teleport innerhalb von %1$s</string>
@@ -9760,6 +9766,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_age_minutes">vor %1$d min</string>
     <string name="world_lag_meter_age_seconds">vor %1$d s</string>
     <string name="world_lag_meter_age_unknown">Alter unbekannt</string>
+    <string name="world_lag_meter_bottleneck_badge">Engpass</string>
+    <string name="world_lag_meter_bottleneck_state">Haupt-Lag-Engpass</string>
     <string name="world_lag_meter_cause_client_high_vram">Geräte-Lag: Hohe Grafikspeicherauslastung; Grafikqualität oder Avatar-Komplexität senken.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Geräte-Lag: Texturen und Meshes werden geladen; kurz warten oder Sichtweite verringern.</string>
     <string name="world_lag_meter_cause_client_low_fps">Geräte-Lag: Niedrige Bildrate; Sichtweite oder Schatten reduzieren.</string>
@@ -9797,6 +9805,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_section_network">Netzwerk</string>
     <string name="world_lag_meter_section_simulator">Regionsserver</string>
     <string name="world_lag_meter_server_chip">Region %1$s</string>
+    <string name="world_lag_meter_severity_critical">Kritisch</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Unbekannt</string>
+    <string name="world_lag_meter_severity_warning">Warnung</string>
     <string name="world_lag_meter_sim_counts">Avatare %1$s · Skripte %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim-FPS %1$s · Zeitdehnung %2$s · Physik %3$s</string>
     <string name="world_lag_meter_status_healthy">Alle Systeme normal.</string>

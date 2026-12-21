@@ -2547,6 +2547,8 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_open_folder_action">Abrir carpeta</string>
+    <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_preview_animation_action">Previsualizar animación</string>
     <string name="inventory_preview_animation_action_desc">Probar en tu avatar localmente o en el mundo</string>
@@ -8036,6 +8038,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_milestone_contact">Contactar</string>
     <string name="teleport_milestone_prepare">Preparar</string>
     <string name="teleport_milestone_resolve">Resolver</string>
+    <string name="teleport_milestone_state_completed">Completado</string>
+    <string name="teleport_milestone_state_failed">Fallido</string>
+    <string name="teleport_milestone_state_in_progress">En curso</string>
+    <string name="teleport_milestone_state_pending">Pendiente</string>
     <string name="teleport_progress_cd">Progreso de teletransporte</string>
     <string name="teleport_transfer_failed">No se pudo completar la transferencia</string>
     <string name="teleport_within_region">Teletransportándote dentro de %1$s</string>
@@ -10052,6 +10058,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_age_minutes">hace %1$dm</string>
     <string name="world_lag_meter_age_seconds">hace %1$ds</string>
     <string name="world_lag_meter_age_unknown">antigüedad desconocida</string>
+    <string name="world_lag_meter_bottleneck_badge">Cuello</string>
+    <string name="world_lag_meter_bottleneck_state">Principal cuello de botella de lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag del cliente: uso alto de memoria gráfica; reduce la calidad o complejidad de avatares.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag del cliente: cargando texturas y mallas; espera o reduce la distancia de dibujo.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag del cliente: baja velocidad de fotogramas; intenta reducir la distancia de dibujo o sombras.</string>
@@ -10090,6 +10098,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_section_network">Red</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_severity_critical">Crítico</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Desconocido</string>
+    <string name="world_lag_meter_severity_warning">Advertencia</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Guiones %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim IPS %1$s · Dilatación %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos los sistemas normales.</string>

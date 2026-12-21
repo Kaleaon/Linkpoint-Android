@@ -3042,8 +3042,10 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
 }
 
 /**
- * Shared top-center overlay container that applies top inset padding once and stacks active alert
- * toasts and [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ * Shared top-center overlay container that applies safe-area and IME inset padding once,
+ * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
+ * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
+ * without overlapping.
  */
 @Composable
 internal fun TopOverlayStack(
@@ -3077,9 +3079,11 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .safeAreaChromePadding()
+            .imePadding()
             .widthIn(max = 460.dp)
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("top_overlay_stack"),
         verticalArrangement = Arrangement.spacedBy(8.dp),

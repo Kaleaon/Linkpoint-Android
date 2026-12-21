@@ -57,7 +57,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
@@ -164,7 +164,7 @@ fun PresenceStatusChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val presence by host.session.presenceConfig.collectAsState()
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
     val cs = MaterialTheme.colorScheme
@@ -257,7 +257,7 @@ fun PresenceQuickStatusMenu(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val presence by host.session.presenceConfig.collectAsState()
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -375,7 +375,7 @@ fun PresenceSettingsDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val presence by host.session.presenceConfig.collectAsState()
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
@@ -762,11 +762,11 @@ fun ChatLogHistorySheet(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val logsEnabled by host.chatLogsEnabled.collectAsState()
-    val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val groups by host.session.groups.collectAsState()
+    val logsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
+    val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1338,10 +1338,10 @@ fun AltAccountSwitcherDialog(
     onOpenPresenceSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val accounts by host.savedAccounts.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
-    val presence by host.session.presenceConfig.collectAsState()
-    val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val accounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()

@@ -2417,6 +2417,8 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_open_folder_action">フォルダを開く</string>
+    <string name="inventory_open_item_action">アイテムを開く</string>
     <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
     <string name="inventory_preview_animation_action">アニメーションをプレビュー</string>
     <string name="inventory_preview_animation_action_desc">アバターでローカルまたはインワールド再生</string>
@@ -7592,6 +7594,10 @@
     <string name="teleport_milestone_contact">連絡</string>
     <string name="teleport_milestone_prepare">準備</string>
     <string name="teleport_milestone_resolve">解決</string>
+    <string name="teleport_milestone_state_completed">完了</string>
+    <string name="teleport_milestone_state_failed">失敗</string>
+    <string name="teleport_milestone_state_in_progress">進行中</string>
+    <string name="teleport_milestone_state_pending">保留中</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
     <string name="teleport_transfer_failed">転送を完了できませんでした</string>
     <string name="teleport_within_region">%1$s 内をテレポート中</string>
@@ -9468,6 +9474,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">経過時間不明</string>
+    <string name="world_lag_meter_bottleneck_badge">ボトルネック</string>
+    <string name="world_lag_meter_bottleneck_state">主なラグのボトルネック</string>
     <string name="world_lag_meter_cause_client_high_vram">クライアントラグ: グラフィックメモリ使用量が高いです。画質またはアバター複雑度を下げてください。</string>
     <string name="world_lag_meter_cause_client_loading_assets">クライアントラグ: テクスチャとメッシュを読み込み中です。少し待つか描画距離を下げてください。</string>
     <string name="world_lag_meter_cause_client_low_fps">クライアントラグ: 端末のフレームレートが低下しています。描画距離や影を下げてみてください。</string>
@@ -9504,6 +9512,10 @@
     <string name="world_lag_meter_section_network">ネットワーク</string>
     <string name="world_lag_meter_section_simulator">シミュレーター</string>
     <string name="world_lag_meter_server_chip">サーバー %1$s</string>
+    <string name="world_lag_meter_severity_critical">重大</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">不明</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>
