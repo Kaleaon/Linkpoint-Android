@@ -1139,19 +1139,10 @@ class InventoryPushAndFetchRefreshTest {
             // The invalidated contents list must be refilled by a delayed
             // RequestTaskInventory refresh (not left blank, and not requested
             // immediately enough to race MoveTaskInventory processing).
-            val refreshDeadlineMs = System.currentTimeMillis() + 5_000L
-            while (
-                sim.received.count { it == Msg.RequestTaskInventory } <=
-                taskInventoryRequestsBefore &&
-                System.currentTimeMillis() < refreshDeadlineMs
-            ) {
-                delay(25L)
+            val _ = sim.awaitState(what = "delayed RequestTaskInventory refresh") { s ->
+                val count = s.received.count { it == Msg.RequestTaskInventory }
+                if (count > taskInventoryRequestsBefore) count else null
             }
-            assertTrue(
-                "copyTaskInventoryToFolder must schedule a delayed RequestTaskInventory refresh",
-                sim.received.count { it == Msg.RequestTaskInventory } >
-                    taskInventoryRequestsBefore,
-            )
         } finally {
             session.logout()
             scope.cancel()
