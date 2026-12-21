@@ -795,7 +795,6 @@ fun AutoPilotStatusBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .testTag("autopilot_status_banner"),
