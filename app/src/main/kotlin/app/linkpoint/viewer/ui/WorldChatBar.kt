@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -115,6 +116,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -136,6 +138,8 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1968,6 +1972,19 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+            StargateChevronTelemetryAccent(
+                activeIndex = if (inputFocused) 6 else 0,
+                accentColor = if (inputFocused) cs.primary else cs.secondary,
+                surfaceBackground = containerColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .padding(horizontal = 8.dp)
+                    .testTag("world_chat_stargate_chevron_accent"),
+            )
+        }
+
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS ->
                 Modifier
@@ -1983,6 +2000,20 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+
+            NavChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = if (inputFocused) cs.primary else cs.secondary,
+                    surfaceBackground = containerColor,
+                )
+                Modifier
+                    .fillMaxWidth()
+                    .stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                    )
+            }
 
             else -> Modifier.fillMaxWidth()
         }

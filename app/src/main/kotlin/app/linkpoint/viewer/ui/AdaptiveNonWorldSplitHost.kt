@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalDensity
@@ -35,12 +36,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -142,6 +149,19 @@ internal fun NonWorldSplitHost(
     primaryContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+        )
+    } else {
+        null
+    }
     val secondaryContent: @Composable (Modifier) -> Unit = { paneModifier ->
         Box(
             modifier = paneModifier.testTag("non_world_split_secondary_pane"),
@@ -165,30 +185,59 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
+        val railBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val railFrameModifier = if (stargateColors != null) {
+            Modifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+                chamferSize = 5.dp,
+                showChevronNotches = false,
+            )
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(railBackground)
+                .then(railFrameModifier)
                 .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (sidePaneVisible) {
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight
-                } else {
-                    Icons.AutoMirrored.Filled.KeyboardArrowLeft
-                },
-                contentDescription = stringResource(
-                    if (sidePaneVisible) {
-                        R.string.shell_side_pane_hide
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        chevronCount = 3,
+                        accentColor = cs.primary,
+                        surfaceBackground = railBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
+                    )
+                }
+                Icon(
+                    imageVector = if (sidePaneVisible) {
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight
                     } else {
-                        R.string.shell_side_pane_show
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
                     },
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -206,7 +255,7 @@ internal fun NonWorldSplitHost(
             ) {
                 primaryContent()
             }
-            ThemedVerticalDivider()
+            ThemedVerticalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             sidePaneToggleRail()
         }
         return
@@ -253,15 +302,39 @@ internal fun NonWorldSplitHost(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(hingeGapDp)
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(cs.background)
+                        .then(
+                            if (stargateColors != null) {
+                                Modifier.stargateTacticalFrame(
+                                    borderColor = stargateColors.border,
+                                    chevronColor = stargateColors.chevronActive,
+                                    chamferSize = 4.dp,
+                                    showChevronNotches = false,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedHorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = stargateColors?.divider ?: cs.outlineVariant,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    if (stargateColors != null) {
+                        StargateChevronTelemetryAccent(
+                            activeIndex = destination.ordinal % 7,
+                            accentColor = cs.primary,
+                            surfaceBackground = cs.background,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth(0.4f)
+                                .height(4.dp)
+                                .testTag("non_world_split_hinge_stargate_chevron_accent"),
+                        )
+                    }
                     ThemedHorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = stargateColors?.divider ?: cs.outlineVariant,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -309,13 +382,27 @@ internal fun NonWorldSplitHost(
                     modifier = Modifier
                         .width(hingeGapDp)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(cs.background)
+                        .then(
+                            if (stargateColors != null) {
+                                Modifier.stargateTacticalFrame(
+                                    borderColor = stargateColors.border,
+                                    chevronColor = stargateColors.chevronActive,
+                                    chamferSize = 4.dp,
+                                    showChevronNotches = false,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("posture_hinge_spacer"),
                 ) {
                     ThemedVerticalDivider(
+                        color = stargateColors?.divider ?: Color.Unspecified,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     ThemedVerticalDivider(
+                        color = stargateColors?.divider ?: Color.Unspecified,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -338,7 +425,7 @@ internal fun NonWorldSplitHost(
                 ) {
                     primaryContent()
                 }
-                ThemedVerticalDivider()
+                ThemedVerticalDivider(color = stargateColors?.divider ?: Color.Unspecified)
                 secondaryContent(
                     Modifier
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)

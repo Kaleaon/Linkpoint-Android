@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -96,6 +97,8 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -109,6 +112,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
 
@@ -200,6 +205,17 @@ fun WorldTouchCockpit(
     driveInteractions: TouchCockpitDriveInteractions? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+        )
+    } else {
+        null
+    }
     var internalSelectedTab by rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
     val activeTab = selectedTab ?: internalSelectedTab
     val selectTab: (TouchCockpitTab) -> Unit = { nextTab ->
@@ -224,22 +240,23 @@ fun WorldTouchCockpit(
         Column(modifier = Modifier.fillMaxSize()) {
             TouchCockpitHeader(
                 presentationState = presentationState,
+                activeTab = activeTab,
                 onToggleShowWornHuds = onToggleShowWornHuds,
                 onExitTheaterMode = onExitTheaterMode,
             )
-            ThemedHorizontalDivider()
+            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
             )
-            ThemedHorizontalDivider()
+            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             if (driveState.isSeated) {
                 TouchCockpitSeatedStandBanner(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
                 )
-                ThemedHorizontalDivider()
+                ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
             }
             Box(
                 modifier = Modifier
@@ -390,11 +407,23 @@ private fun TouchCockpitSeatedStandBanner(
 @Composable
 private fun TouchCockpitHeader(
     presentationState: ExternalPresentationState,
+    activeTab: TouchCockpitTab,
     onToggleShowWornHuds: (Boolean) -> Unit,
     onExitTheaterMode: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+        )
+    } else {
+        null
+    }
     val displayFallback = stringResource(R.string.world_touch_cockpit_external_display_fallback)
     val displayName = presentationState.activeDisplayName?.takeIf { it.isNotBlank() } ?: displayFallback
     val resolution = presentationState.activeResolutionLabel
@@ -407,9 +436,30 @@ private fun TouchCockpitHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(look.panelSurface)
+            .then(
+                if (stargateColors != null) {
+                    Modifier.stargateTacticalFrame(
+                        borderColor = stargateColors.border,
+                        chevronColor = stargateColors.chevronActive,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
+        if (isStargate) {
+            StargateChevronTelemetryAccent(
+                activeIndex = activeTab.ordinal % 7,
+                accentColor = cs.primary,
+                surfaceBackground = look.panelSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .testTag("world_touch_cockpit_stargate_chevron_accent"),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

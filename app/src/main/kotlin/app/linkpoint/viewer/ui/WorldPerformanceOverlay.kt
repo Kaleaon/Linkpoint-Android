@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,13 +47,17 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -173,6 +179,18 @@ internal fun WorldPerformanceMonitorOverlay(
         else -> "${stats.maxRenderScalePercent}%"
     }
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, HUD_PERF_OVERLAY_MAX_WIDTH)
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.panelSurface,
+        )
+    } else {
+        null
+    }
 
     ThemedHudSurface(
         modifier = modifier
@@ -187,6 +205,23 @@ internal fun WorldPerformanceMonitorOverlay(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            if (isStargate) {
+                val activeChevron = when {
+                    stats.fps <= 0 -> 0
+                    stats.fps >= (stats.targetFps * 0.8f).toInt().coerceAtLeast(24) -> 6
+                    stats.fps >= 20 -> 3
+                    else -> 1
+                }
+                StargateChevronTelemetryAccent(
+                    activeIndex = activeChevron,
+                    accentColor = fpsColor,
+                    surfaceBackground = look.panelSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .testTag("world_perf_overlay_stargate_chevron_accent"),
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -200,7 +235,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 Text(
                     text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        fontFamily = look.monoFontFamily,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = fpsColor,
@@ -223,7 +258,10 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.SUBTLE,
+                color = stargateColors?.divider ?: Color.Unspecified,
+            )
 
             Text(
                 text = stringResource(

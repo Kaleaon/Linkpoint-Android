@@ -116,6 +116,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -125,6 +126,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -739,6 +741,22 @@ fun FavoritesBar(
     }
 }
 
+@Composable
+private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
+    if (LocalLinkpointLayout.current.navChrome != NavChrome.STARGATE_COMMAND) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    StargateChevronTelemetryAccent(
+        activeIndex = effectiveTab.ordinal % 7,
+        accentColor = cs.primary,
+        surfaceBackground = look.panelSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .testTag("places_drawer_stargate_chevron_accent"),
+    )
+}
+
 /**
  * Unified Places drawer providing one-tap access to Favorites (`typeDefault == 23`),
  * Landmarks (`typeDefault == 3`), recent teleport History (`recentTeleportLocations`),
@@ -1113,6 +1131,7 @@ fun PlacesDrawer(
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
         ) {
+            PlacesDrawerStargateAccent(effectiveTab)
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
                 Spacer(Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
