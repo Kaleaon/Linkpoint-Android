@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -273,12 +275,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -323,7 +325,7 @@ class RezAndDeRezTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
             session.activateGroup(activeGroupId)
@@ -726,12 +728,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -848,7 +850,7 @@ class RezAndDeRezTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            val login = buildLogin(sim, "http://sim.test/seed")
+            val login = buildLogin(sim, "https://sim.test/seed")
             session.connect(login)
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
@@ -932,12 +934,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> {
+                "https://sim.test/fetch" -> {
                     fetchCount.incrementAndGet()
                     HttpResponse(
                         200,
@@ -986,7 +988,7 @@ class RezAndDeRezTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
             assertEquals(1, fetchCount.get())
@@ -1045,12 +1047,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> {
+                "https://sim.test/fetch" -> {
                     val items = if (itemPresentOnServer.get()) {
                         listOf(
                             mapOf(
@@ -1103,7 +1105,7 @@ class RezAndDeRezTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
 
@@ -1285,12 +1287,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -1357,7 +1359,7 @@ class RezAndDeRezTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
 
@@ -1463,12 +1465,12 @@ class RezAndDeRezTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                "http://sim.test/seed" -> HttpResponse(
+                "https://sim.test/seed" -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
                 )
 
-                "http://sim.test/fetch" -> HttpResponse(
+                "https://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
                         mapOf(
@@ -1513,7 +1515,7 @@ class RezAndDeRezTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
             val crate = session.inventory.value.findItem(itemId)!!
@@ -1614,7 +1616,7 @@ class RezAndDeRezTest {
             override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
                 url.endsWith("/seed") -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/cap/fetch")).toByteArray(),
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/cap/fetch")).toByteArray(),
                 )
 
                 url.endsWith("/cap/fetch") -> HttpResponse(
@@ -1662,7 +1664,7 @@ class RezAndDeRezTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
             val box = session.inventory.value.findItem(itemId)!!
@@ -1698,6 +1700,67 @@ class RezAndDeRezTest {
                 val restored = session.rezInventoryItemResult(box)
                 assertTrue("Expected Success after @rez=y, got $restored", restored is OutfitActionResult.Success)
                 val _ = sim.awaitPacket(Msg.RezObject)
+            } finally {
+                noticesDeferred.cancel()
+            }
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun rezPrimAndDuplicateObjectBlockWhenRlvaRezRestricted() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
+
+            val noticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(2).toList()
+            }
+            try {
+                sim.packets.clear()
+                assertFalse("rezPrim must return false under @rez=n", session.rezPrim(PrimPreset.BOX))
+                assertFalse("duplicateObject must return false under @rez=n", session.duplicateObject(42L))
+                assertTrue(
+                    "No ObjectAdd packet should be sent under @rez=n",
+                    sim.packets.none { it.first == Msg.ObjectAdd },
+                )
+                assertTrue(
+                    "No ObjectDuplicate packet should be sent under @rez=n",
+                    sim.packets.none { it.first == Msg.ObjectDuplicate },
+                )
+                val emittedNotices = withTimeout(2_000L) { noticesDeferred.await() }
+                assertEquals(
+                    listOf(SessionNoticeReason.RlvaRezRestricted, SessionNoticeReason.RlvaRezRestricted),
+                    emittedNotices.map { it.typedReason },
+                )
+
+                // Lifting @rez=y restores prim creation and object duplication
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=y")
+                assertTrue("rezPrim must return true after @rez=y", session.rezPrim(PrimPreset.BOX))
+                val _ = sim.awaitPacket(Msg.ObjectAdd)
+
+                assertTrue("duplicateObject must return true after @rez=y", session.duplicateObject(42L))
+                val _ = sim.awaitPacket(Msg.ObjectDuplicate)
             } finally {
                 noticesDeferred.cancel()
             }

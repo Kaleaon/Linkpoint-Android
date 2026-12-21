@@ -475,6 +475,30 @@ data class TextureDecodeTelemetry(
 )
 
 /**
+ * Lightweight Perfetto/systrace hook for `:core` (pure JVM) so asset decode stages emit
+ * `androidx.tracing.Trace` sections when wired by `:app` while remaining a safe no-op in
+ * headless JVM unit tests.
+ */
+object DiagnosticsTrace {
+    @Volatile
+    var beginSection: (String) -> Unit = {}
+
+    @Volatile
+    var endSection: () -> Unit = {}
+
+    inline fun <T> section(label: String, block: () -> T): T {
+        val begin = beginSection
+        val end = endSection
+        begin(label)
+        return try {
+            block()
+        } finally {
+            end()
+        }
+    }
+}
+
+/**
  * Immutable snapshot of cache, HTTP, and decode latency metrics for a single asset fetcher
  * (textures, meshes, or materials). Computed on demand from primitive atomics.
  */
@@ -489,6 +513,10 @@ data class AssetFetcherTelemetry(
     val decodeAvgMs: Float = 0f,
     val decodeMaxMs: Float = 0f,
     val decodeLastMs: Float = 0f,
+    val httpFetchCount: Long = 0L,
+    val httpFetchAvgMs: Float = 0f,
+    val httpFetchMaxMs: Float = 0f,
+    val httpFetchLastMs: Float = 0f,
 ) {
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?
@@ -550,6 +578,9 @@ data class AssetPipelineTelemetry(
             textures.decodeCount > 0L ||
             meshes.decodeCount > 0L ||
             materials.decodeCount > 0L ||
+            textures.httpFetchCount > 0L ||
+            meshes.httpFetchCount > 0L ||
+            materials.httpFetchCount > 0L ||
             textures.pending > 0 ||
             meshes.pending > 0 ||
             materials.pending > 0 ||
@@ -1209,6 +1240,10 @@ object SceneDiagnosticsFormatter {
                     decodeAvgMs = cleanFloat(f.decodeAvgMs),
                     decodeMaxMs = cleanFloat(f.decodeMaxMs),
                     decodeLastMs = cleanFloat(f.decodeLastMs),
+                    httpFetchCount = f.httpFetchCount,
+                    httpFetchAvgMs = cleanFloat(f.httpFetchAvgMs),
+                    httpFetchMaxMs = cleanFloat(f.httpFetchMaxMs),
+                    httpFetchLastMs = cleanFloat(f.httpFetchLastMs),
                     ramHitRate = f.ramHitRate?.let(::cleanFloat),
                     diskHitRate = f.diskHitRate?.let(::cleanFloat),
                 )
@@ -1465,6 +1500,11 @@ object SceneDiagnosticsFormatter {
                             "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}), " +
                             "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount})",
                     )
+                    appendLine(
+                        "- **HTTP Fetch Latency:** tex=`avg ${f2(at.textures.httpFetchAvgMs)} ms / max ${f2(at.textures.httpFetchMaxMs)} ms / last ${f2(at.textures.httpFetchLastMs)} ms` (n=${at.textures.httpFetchCount}), " +
+                            "mesh=`avg ${f2(at.meshes.httpFetchAvgMs)} ms / max ${f2(at.meshes.httpFetchMaxMs)} ms / last ${f2(at.meshes.httpFetchLastMs)} ms` (n=${at.meshes.httpFetchCount}), " +
+                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount})",
+                    )
                 }
                 snapshot.streamerStats?.let { st ->
                     appendLine(
@@ -1498,6 +1538,16 @@ object SceneDiagnosticsFormatter {
                     appendLine(
                         "- **Simulator:** simFps=`$simFps`, timeDilation=`$td`, physicsFps=`$physFps`, " +
                             "agents=`${sim.activeAgents?.toString() ?: "—"}`, scripts=`${sim.activeScripts?.toString() ?: "—"}`",
+                    )
+                    val simFrameMs = sim.frameTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    val simNetMs = sim.netTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    val simPhysicsMs = sim.physicsTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    val simScriptsMs = sim.scriptsTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    val simAgentMs = sim.agentTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    val simImageMs = sim.imageTimeMs?.let { "${f2(it)} ms" } ?: "—"
+                    appendLine(
+                        "- **Simulator Times:** frame=`$simFrameMs`, net=`$simNetMs`, physics=`$simPhysicsMs`, " +
+                            "scripts=`$simScriptsMs`, agent=`$simAgentMs`, image=`$simImageMs`",
                     )
                 }
             }
@@ -1909,6 +1959,10 @@ object SceneDiagnosticsFormatter {
         val decodeAvgMs: Float,
         val decodeMaxMs: Float,
         val decodeLastMs: Float,
+        val httpFetchCount: Long,
+        val httpFetchAvgMs: Float,
+        val httpFetchMaxMs: Float,
+        val httpFetchLastMs: Float,
         val ramHitRate: Float?,
         val diskHitRate: Float?,
     )

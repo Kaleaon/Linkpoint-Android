@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpAccessScope
+import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpCatalog
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Msg
@@ -15,6 +17,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.world.GraphicsPreset
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -33,7 +36,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -127,7 +129,6 @@ private class McpTestSharedPreferences(
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class McpInternetAndBridgeTest {
 
     @Test
@@ -699,5 +700,163 @@ class McpInternetAndBridgeTest {
             val namedJson = Json.parseToJsonElement(namedRes.text).jsonObject
             assertEquals(1, namedJson["count"]?.jsonPrimitive?.int)
         }
+    }
+
+    @Test
+    fun `ui_interact rejects mutating actions while MCP approvals are pending and resumes after resolution`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+        host.setMcpToolPermission("get_app_state", McpToolPermission.ASK)
+
+        runBlocking {
+            val blockedActions = listOf(
+                "tap",
+                "long_press",
+                "double_tap",
+                "text",
+                "type_text",
+                "swipe",
+                "scroll",
+                "back",
+                "focus",
+                "key",
+            )
+
+            // 1. Pending approval blocks every mutating ui_interact action and resumes once denied.
+            val denyJob = launch(Dispatchers.Default) {
+                val _ = host.mcpPolicy.authorizeAndExecuteTool(
+                    clientName = "TestAgent",
+                    toolName = "get_app_state",
+                    arguments = buildJsonObject {},
+                    bridge = bridge,
+                )
+            }
+            val pendingForDeny = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approval for deny check",
+            ) { it.isNotEmpty() }.first()
+
+            for (action in blockedActions) {
+                val blocked = bridge.executeTool(
+                    "ui_interact",
+                    buildJsonObject { put("action", action) },
+                )
+                assertTrue("Expected ui_interact '$action' to be blocked while approval is pending", blocked.isError)
+                assertTrue(
+                    "Expected pending-approval policy error for '$action', got: ${blocked.text}",
+                    blocked.text.contains("approval", ignoreCase = true) &&
+                        blocked.text.contains("human interaction", ignoreCase = true),
+                )
+            }
+
+            // Read-only wait_for is not rejected by the pending-approval gate.
+            val waitForWhilePending = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "wait_for") },
+            )
+            assertFalse(
+                "wait_for should not hit the pending-approval policy error, got: ${waitForWhilePending.text}",
+                waitForWhilePending.text.contains("human interaction", ignoreCase = true),
+            )
+
+            host.resolveMcpApproval(pendingForDeny.id, McpApprovalChoice.DENY)
+            val _ = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approvals cleared after deny",
+            ) { it.isEmpty() }
+            denyJob.join()
+
+            val afterDeny = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "text") },
+            )
+            assertFalse(
+                "ui_interact should resume after approval is denied, got: ${afterDeny.text}",
+                afterDeny.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected post-deny ui_interact to reach McpUiAutomation validation, got: ${afterDeny.text}",
+                afterDeny.text.contains("requires a 'value' argument", ignoreCase = true),
+            )
+
+            // 2. Resolving via APPROVE_ONCE also clears the pending-approval gate.
+            val approveJob = launch(Dispatchers.Default) {
+                val _ = host.mcpPolicy.authorizeAndExecuteTool(
+                    clientName = "TestAgent",
+                    toolName = "get_app_state",
+                    arguments = buildJsonObject {},
+                    bridge = bridge,
+                )
+            }
+            val pendingForApprove = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approval for approve check",
+            ) { it.isNotEmpty() }.first()
+
+            val blockedDuringSecond = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "tap") },
+            )
+            assertTrue(blockedDuringSecond.isError)
+            assertTrue(blockedDuringSecond.text.contains("human interaction", ignoreCase = true))
+
+            host.resolveMcpApproval(pendingForApprove.id, McpApprovalChoice.APPROVE_ONCE)
+            val _ = host.mcpPolicy.pendingApprovals.awaitState(
+                timeoutMs = 5_000L,
+                what = "pending MCP approvals cleared after approve",
+            ) { it.isEmpty() }
+            approveJob.join()
+
+            val afterApprove = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject { put("action", "focus") },
+            )
+            assertFalse(
+                "ui_interact should resume after approval is resolved, got: ${afterApprove.text}",
+                afterApprove.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected post-approve ui_interact to reach McpUiAutomation validation, got: ${afterApprove.text}",
+                afterApprove.text.contains("focus requires one of", ignoreCase = true),
+            )
+
+            // Defense-in-depth: even when no approval is pending, mcp_approve_* tags stay blocked.
+            val protectedTagTap = bridge.executeTool(
+                "ui_interact",
+                buildJsonObject {
+                    put("action", "tap")
+                    put("testTag", "mcp_approve_once_button")
+                },
+            )
+            assertFalse(
+                "Expected defense-in-depth refusal for mcp_approve_once_button, got: ${protectedTagTap.text}",
+                protectedTagTap.text.contains("human interaction", ignoreCase = true),
+            )
+            assertTrue(
+                "Expected protected MCP approval control refusal, got: ${protectedTagTap.text}",
+                protectedTagTap.text.contains("protected MCP approval control", ignoreCase = true),
+            )
+        }
+    }
+
+    @Test
+    fun `incompleteTransformGroups flags only partially provided axis groups`() {
+        // Omitted groups (0 axes) are preserved; complete groups (3 axes) are fine,
+        // including a single complete group such as position-only.
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 0, 0))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(0, 3, 3))
+        assertEquals(emptyList<String>(), incompleteTransformGroups(3, 3, 3))
+
+        // Partial groups need current values from the scene snapshot.
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(1, 0, 0))
+        assertEquals(listOf("position (x/y/z)"), incompleteTransformGroups(2, 3, 3))
+        assertEquals(listOf("rotation (rotationX/Y/Z)"), incompleteTransformGroups(3, 2, 0))
+        assertEquals(listOf("scale (scaleX/Y/Z)"), incompleteTransformGroups(0, 0, 1))
+        assertEquals(
+            listOf("position (x/y/z)", "rotation (rotationX/Y/Z)", "scale (scaleX/Y/Z)"),
+            incompleteTransformGroups(1, 2, 1),
+        )
     }
 }

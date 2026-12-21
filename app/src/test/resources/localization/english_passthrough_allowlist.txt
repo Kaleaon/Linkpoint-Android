@@ -236,6 +236,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_map_item_type_infohub
+string:world_map_item_type_telehub
 string:world_map_sim_flag_sandbox
 string:world_map_sim_rating_general
 string:world_object_kind_prim
@@ -343,6 +345,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_map_item_type_infohub
+string:world_map_item_type_telehub
 string:world_map_sim_flag_sandbox
 string:world_object_kind_prim
 string:world_object_trait_animesh
@@ -506,6 +510,7 @@ string:world_gesture_editor_add_animation
 string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
 string:world_map_destination_label
+string:world_map_item_type_infohub
 string:world_map_photo_memory_item_label
 string:world_minimap_rotate_cam_short
 string:world_object_detail_description
@@ -1142,6 +1147,8 @@ string:world_world_menu
 string:world_world_performance_memory_gpu_pss
 string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_vram_mb_sync_csm_ibl
+string:world_map_item_type_infohub
+string:world_map_item_type_telehub
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint

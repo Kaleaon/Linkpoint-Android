@@ -17,6 +17,7 @@ import app.linkpoint.viewer.LiveUpdateNotificationSupport
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -66,14 +67,38 @@ object EventReminderNotification {
     }
 
     /**
+     * Returns `true` when the active event reminders `NotificationChannel` at [revision]
+     * already matches [expectedToneUri] (using the shared raw URI equality fast-path), or when OS
+     * channel inspection is unavailable.
+     */
+    fun currentChannelSoundMatches(
+        context: Context,
+        revision: Int,
+        expectedToneUri: String?,
+        resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+    ): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val existing = runCatching {
+            nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(revision.coerceAtLeast(1)))
+        }.getOrNull() ?: return true
+        return AndroidBackgroundNotificationPoster.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = resolveSound,
+        )
+    }
+
+    /**
      * Ensures the versioned [BackgroundNotificationChannel.EVENT_REMINDERS] channel is registered
      * with [NotificationManager], including during cold-start alarm delivery, applying the user's
      * stored tri-state tone preference (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
-     * or custom URI) via [AndroidBackgroundNotificationPoster.applyChannelSound].
+     * or custom URI) via [AndroidBackgroundNotificationPoster.applyChannelSound] when creating a
+     * new channel while preserving existing Android OS channel customizations.
      */
     fun ensureChannel(
         context: Context,
         resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+        reconcileSoundMismatch: Boolean = false,
     ): String {
         val prefs = runCatching { Prefs(context) }.getOrNull()
         val revision = (
@@ -88,53 +113,69 @@ object EventReminderNotification {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return currentChannelId
         val localized = LocalizedContextProvider.wrap(context)
         val existing = runCatching { nm.getNotificationChannel(currentChannelId) }.getOrNull()
-        val expectedSound: Uri? = if (Prefs.isSilentNotificationTone(storedToneUri)) {
-            null
-        } else {
-            resolveSound(storedToneUri)
-        }
-        val soundMismatched = existing != null && existing.sound != expectedSound
+        val soundMismatched = reconcileSoundMismatch &&
+            existing != null &&
+            !AndroidBackgroundNotificationPoster.channelSoundMatches(
+                existingSound = existing.sound,
+                expectedToneUri = storedToneUri,
+                resolveSound = resolveSound,
+            )
         val targetRevision = if (soundMismatched) revision + 1 else revision
         val targetChannelId = BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(targetRevision)
-        val priorChannel = if (soundMismatched) existing else null
+        val sourceChannel = existing
         val channel = NotificationChannel(
             targetChannelId,
             localized.getString(BackgroundNotificationChannel.EVENT_REMINDERS.displayNameRes),
-            priorChannel?.importance ?: BackgroundNotificationChannel.EVENT_REMINDERS.importance,
+            sourceChannel?.importance ?: BackgroundNotificationChannel.EVENT_REMINDERS.importance,
         ).apply {
             description = localized.getString(BackgroundNotificationChannel.EVENT_REMINDERS.descriptionRes)
-            if (priorChannel != null) {
-                val shouldVibrate = priorChannel.shouldVibrate()
+            if (sourceChannel != null) {
+                val shouldVibrate = sourceChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
-                val pattern = priorChannel.vibrationPattern
+                val pattern = sourceChannel.vibrationPattern
                 if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
                     vibrationPattern = pattern.copyOf()
                 }
-                lightColor = priorChannel.lightColor
-                enableLights(priorChannel.shouldShowLights())
-                lockscreenVisibility = priorChannel.lockscreenVisibility
-                setShowBadge(priorChannel.canShowBadge())
-                setBypassDnd(priorChannel.canBypassDnd())
-                setAllowBubbles(priorChannel.canBubble())
+                lightColor = sourceChannel.lightColor
+                enableLights(sourceChannel.shouldShowLights())
+                lockscreenVisibility = sourceChannel.lockscreenVisibility
+                setShowBadge(sourceChannel.canShowBadge())
+                setBypassDnd(sourceChannel.canBypassDnd())
+                setAllowBubbles(sourceChannel.canBubble())
             } else {
                 setShowBadge(BackgroundNotificationChannel.EVENT_REMINDERS.showBadge)
             }
-            AndroidBackgroundNotificationPoster.applyChannelSound(
-                toneUri = storedToneUri,
-                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
-                resolveSound = resolveSound,
-                audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
-            )
+            if (existing != null && !soundMismatched) {
+                setSound(existing.sound, existing.audioAttributes)
+            } else {
+                AndroidBackgroundNotificationPoster.applyChannelSound(
+                    toneUri = storedToneUri,
+                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                    resolveSound = resolveSound,
+                    audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+                )
+            }
         }
         nm.createNotificationChannel(channel)
         if (soundMismatched) {
-            val _ = runCatching { nm.deleteNotificationChannel(currentChannelId) }
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = currentChannelId,
+                protectedChannelId = targetChannelId,
+                prefs = prefs,
+            )
             val _ = runCatching {
                 prefs?.setNotificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId, targetRevision)
             }
             (context.applicationContext as? LinkpointApp)?.hostOrNull?.syncNotificationChannelRevision(
                 BackgroundNotificationChannel.EVENT_REMINDERS,
                 targetRevision,
+            )
+        } else {
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = setOf(targetChannelId),
+                prefs = prefs,
             )
         }
         return targetChannelId
@@ -338,5 +379,6 @@ object EventReminderNotification {
     fun cancel(context: Context, reminderId: String, numericId: Int = 0) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(notificationIdFor(reminderId, numericId)) }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 }

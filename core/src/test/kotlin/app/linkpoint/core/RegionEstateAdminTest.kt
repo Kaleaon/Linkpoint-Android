@@ -242,17 +242,17 @@ class RegionEstateAdminTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://cap.test/seed" -> {
+                    "https://cap.test/seed" -> {
                         val caps = linkedMapOf(
-                            "EventQueueGet" to "http://cap.test/eq",
-                            "EstateChangeInfo" to "http://cap.test/estate-change-info",
+                            "EventQueueGet" to "https://cap.test/eq",
+                            "EstateChangeInfo" to "https://cap.test/estate-change-info",
                         )
                         HttpResponse(200, Llsd.toXml(caps).toByteArray())
                     }
 
-                    "http://cap.test/eq" -> eqQueue.pollResponse()
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
 
-                    "http://cap.test/estate-change-info" -> {
+                    "https://cap.test/estate-change-info" -> {
                         postedCapBodies += url to body.toString(Charsets.UTF_8)
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
@@ -270,7 +270,7 @@ class RegionEstateAdminTest {
                     circuitCode = 202,
                     simIp = "127.0.0.1",
                     simPort = sim.socket.localPort,
-                    seedCapability = "http://cap.test/seed",
+                    seedCapability = "https://cap.test/seed",
                     firstName = "Estate",
                     lastName = "Manager",
                     regionX = 256000,
@@ -413,7 +413,7 @@ class RegionEstateAdminTest {
             assertEquals(listOf(sim.agent.toString(), EstateAccessDeltaFlags.BANNED_AGENT_ADD.toString(), bannedId.toString()), deltaMsg.params)
 
             // 5. updateEstateInfo uses EstateChangeInfo capability when present
-            session.setCapabilitiesForTest(mapOf("EstateChangeInfo" to "http://cap.test/estate-change-info"))
+            session.setCapabilitiesForTest(mapOf("EstateChangeInfo" to "https://cap.test/estate-change-info"))
             val capFlags = RegionFlags.EXTERNALLY_VISIBLE or RegionFlags.ALLOW_VOICE
             assertTrue(session.updateEstateInfo("Aurelia Private Estate", capFlags))
             assertEquals(1, postedCapBodies.size)

@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">Intervalo personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Atraso personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_range_error">Digite um número inteiro entre %1$d e %2$d segundos.</string>
+    <string name="automation_custom_routine_default_name">Rotina personalizada</string>
     <string name="automation_custom_routines_heading">Rotinas personalizadas</string>
     <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>
     <string name="automation_debounce_section_title">Atraso antes de executar</string>
@@ -404,6 +405,16 @@
     <string name="planet_viewport_content_description_named">Visualização do planeta 3D: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Mensagem oculta enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_chat_sender">Chat privado</string>
+    <string name="quick_routine_status_blocked_tool">Bloqueado: rotinas rápidas não podem executar a ferramenta de construção ou restrita \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s concluída (%2$d etapa)</item>
+        <item quantity="many">%1$s concluída (%2$d etapas)</item>
+        <item quantity="other">%1$s concluída (%2$d etapas)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Interrompido pelo interruptor de emergência</string>
+    <string name="quick_routine_status_stopped_by_user">Interrompido pelo usuário</string>
+    <string name="quick_routine_trigger_source_nfc">Etiqueta NFC</string>
+    <string name="quick_routine_trigger_source_uri">Link de URI</string>
     <string name="quick_routines_cancelled_banner">%1$s interrompida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dispensar</string>
     <string name="quick_routines_failed_banner">%1$s falhou na etapa %2$d (%3$s): %4$s</string>
@@ -1599,6 +1610,14 @@
     <string name="world_cam_state_orbit">Órbita livre ativa</string>
     <string name="world_cam_state_pan">Panorâmica ativa</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Divisão por zero</string>
+    <string name="world_chat_error_calc_expected_number">Era esperado um número</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">A expressão está aninhada demais</string>
+    <string name="world_chat_error_calc_invalid_number">Número inválido</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Falta o parêntese de fechamento</string>
+    <string name="world_chat_error_calc_result_not_finite">O resultado não é finito</string>
+    <string name="world_chat_error_calc_unexpected_character">Caractere inesperado \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Fim inesperado da expressão</string>
     <string name="world_chat_error_camera_position_unavailable">A posição da câmera 3D não está disponível</string>
     <string name="world_chat_error_command_failed">Falha no comando</string>
     <string name="world_chat_error_invalid_expression">Expressão inválida: %1$s</string>
@@ -1924,6 +1943,32 @@
     <string name="world_grief_guard_action_restore">Restaurar</string>
     <string name="world_grief_guard_action_turn_off">Desativar</string>
     <string name="world_grief_guard_action_undo">Desfazer</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s anexo</item>
+        <item quantity="many">%1$s anexos</item>
+        <item quantity="other">%1$s anexos</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s anexo)</item>
+        <item quantity="many">ARC %1$s (%2$s anexos)</item>
+        <item quantity="other">ARC %1$s (%2$s anexos)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s partícula</item>
+        <item quantity="many">%1$s partículas</item>
+        <item quantity="other">%1$s partículas</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s partícula (%2$s%% do limite)</item>
+        <item quantity="many">%1$s partículas (%2$s%% do limite)</item>
+        <item quantity="other">%1$s partículas (%2$s%% do limite)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s disparo/%2$s</item>
+        <item quantity="many">%1$s disparos/%2$s</item>
+        <item quantity="other">%1$s disparos/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nenhuma fonte em quarentena automática nesta sessão.</string>
     <string name="world_grief_guard_incidents_header">Incidentes registrados (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Partículas desligadas, áudio 3D silenciado, avatares próximos simplificados</string>
@@ -2466,15 +2511,18 @@
     <string name="world_parcel_section_terraform_brush">Pincel de terraformação (ao redor do avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Err %4$s (%5$s atv)</string>
     <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · malha %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · malha %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s fila · %2$s atv · %3$s GPU (%4$sMB) · %5$s falha</string>
     <string name="world_perf_overlay_hide_cd">Ocultar sobreposição do monitor de desempenho</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (méd %3$s, máx %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Fís %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_times">Tempos: quadro %1$s · rede %2$s · fís %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Perda %3$s · R:%4$s P:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Pipeline de ativos</string>
     <string name="world_perf_overlay_section_collapsed">Recolhido</string>
     <string name="world_perf_overlay_section_expanded">Expandido</string>
     <string name="world_perf_overlay_section_network_sim">Rede e simulador</string>
+    <string name="world_perf_overlay_thermal">Térmico: %1$s · %2$s (margem %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Abertura (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Ambiente e Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tempo Dinâmico Aurora</string>
@@ -2816,6 +2864,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Meia-noite</string>
     <string name="world_quick_prefs_sky_preset_portrait">Retrato</string>
     <string name="world_quick_prefs_sky_preset_region">Região</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Nascer do sol</string>
     <string name="world_quick_prefs_sky_preset_sunset">Pôr do sol</string>
     <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Polegar Posicionamento</string>

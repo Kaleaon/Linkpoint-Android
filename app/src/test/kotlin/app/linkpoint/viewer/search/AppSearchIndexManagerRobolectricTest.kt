@@ -30,7 +30,6 @@ import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class AppSearchIndexManagerRobolectricTest {
 
     private class InMemoryAppSearchBackend(

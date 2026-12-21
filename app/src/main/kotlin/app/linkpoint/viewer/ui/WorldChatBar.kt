@@ -271,9 +271,26 @@ internal fun isViewerChatBarCommandInput(
     return token in FIRESTORM_COMMAND_TOKENS
 }
 
+internal enum class MathEvalErrorKind(
+    @param:StringRes val messageRes: Int,
+) {
+    DIVISION_BY_ZERO(R.string.world_chat_error_calc_division_by_zero),
+    EXPECTED_NUMBER(R.string.world_chat_error_calc_expected_number),
+    EXPRESSION_TOO_DEEPLY_NESTED(R.string.world_chat_error_calc_expression_too_deeply_nested),
+    INVALID_NUMBER(R.string.world_chat_error_calc_invalid_number),
+    MISSING_CLOSING_PARENTHESIS(R.string.world_chat_error_calc_missing_closing_parenthesis),
+    RESULT_NOT_FINITE(R.string.world_chat_error_calc_result_not_finite),
+    UNEXPECTED_CHARACTER(R.string.world_chat_error_calc_unexpected_character),
+    UNEXPECTED_END(R.string.world_chat_error_calc_unexpected_end),
+}
+
 internal sealed class MathEvalResult {
     data class Success(val value: Double, val formatted: String) : MathEvalResult()
-    data class Error(val message: String) : MathEvalResult()
+    data class Error(
+        val message: String,
+        val kind: MathEvalErrorKind? = null,
+        val detail: String? = null,
+    ) : MathEvalResult()
 }
 
 /**
@@ -292,14 +309,18 @@ internal object SafeMathExpressionEvaluator {
             val result = parser.parseExpression(depth = 0)
             parser.skipWhitespace()
             if (!parser.isAtEnd()) {
-                return MathEvalResult.Error("Unexpected character '${parser.peek()}'")
+                return MathEvalResult.Error(
+                    "Unexpected character '${parser.peek()}'",
+                    MathEvalErrorKind.UNEXPECTED_CHARACTER,
+                    parser.peek().toString(),
+                )
             }
             result
         } catch (e: EvalException) {
-            return MathEvalResult.Error(e.reason)
+            return MathEvalResult.Error(e.reason, e.kind)
         }
         if (!value.isFinite()) {
-            return MathEvalResult.Error("Result is not finite")
+            return MathEvalResult.Error("Result is not finite", MathEvalErrorKind.RESULT_NOT_FINITE)
         }
         val normalized = if (value == 0.0) 0.0 else value
         return MathEvalResult.Success(normalized, formatNumber(normalized))
@@ -318,7 +339,10 @@ internal object SafeMathExpressionEvaluator {
             .trimEnd('.')
     }
 
-    private class EvalException(val reason: String) : RuntimeException(reason)
+    private class EvalException(
+        val reason: String,
+        val kind: MathEvalErrorKind,
+    ) : RuntimeException(reason)
 
     private class Parser(private val input: String) {
         private var pos = 0
@@ -334,7 +358,7 @@ internal object SafeMathExpressionEvaluator {
         }
 
         fun parseExpression(depth: Int): Double {
-            if (depth > MAX_DEPTH) throw EvalException("Expression is too deeply nested")
+            if (depth > MAX_DEPTH) throw EvalException("Expression is too deeply nested", MathEvalErrorKind.EXPRESSION_TOO_DEEPLY_NESTED)
             var left = parseTerm(depth)
             while (true) {
                 skipWhitespace()
@@ -370,14 +394,14 @@ internal object SafeMathExpressionEvaluator {
                     '/' -> {
                         pos++
                         val right = parseUnary(depth)
-                        if (right == 0.0) throw EvalException("Division by zero")
+                        if (right == 0.0) throw EvalException("Division by zero", MathEvalErrorKind.DIVISION_BY_ZERO)
                         left /= right
                     }
 
                     '%' -> {
                         pos++
                         val right = parseUnary(depth)
-                        if (right == 0.0) throw EvalException("Division by zero")
+                        if (right == 0.0) throw EvalException("Division by zero", MathEvalErrorKind.DIVISION_BY_ZERO)
                         left %= right
                     }
 
@@ -388,9 +412,9 @@ internal object SafeMathExpressionEvaluator {
         }
 
         private fun parseUnary(depth: Int): Double {
-            if (depth > MAX_DEPTH) throw EvalException("Expression is too deeply nested")
+            if (depth > MAX_DEPTH) throw EvalException("Expression is too deeply nested", MathEvalErrorKind.EXPRESSION_TOO_DEEPLY_NESTED)
             skipWhitespace()
-            if (isAtEnd()) throw EvalException("Unexpected end of expression")
+            if (isAtEnd()) throw EvalException("Unexpected end of expression", MathEvalErrorKind.UNEXPECTED_END)
             return when (peek()) {
                 '+' -> {
                     pos++
@@ -413,7 +437,7 @@ internal object SafeMathExpressionEvaluator {
                 pos++
                 val exponent = parseUnary(depth + 1)
                 val result = base.pow(exponent)
-                if (!result.isFinite()) throw EvalException("Result is not finite")
+                if (!result.isFinite()) throw EvalException("Result is not finite", MathEvalErrorKind.RESULT_NOT_FINITE)
                 return result
             }
             return base
@@ -421,13 +445,13 @@ internal object SafeMathExpressionEvaluator {
 
         private fun parsePrimary(depth: Int): Double {
             skipWhitespace()
-            if (isAtEnd()) throw EvalException("Unexpected end of expression")
+            if (isAtEnd()) throw EvalException("Unexpected end of expression", MathEvalErrorKind.UNEXPECTED_END)
             if (peek() == '(') {
                 pos++
                 val inner = parseExpression(depth + 1)
                 skipWhitespace()
                 if (isAtEnd() || peek() != ')') {
-                    throw EvalException("Missing closing parenthesis")
+                    throw EvalException("Missing closing parenthesis", MathEvalErrorKind.MISSING_CLOSING_PARENTHESIS)
                 }
                 pos++
                 return inner
@@ -456,10 +480,10 @@ internal object SafeMathExpressionEvaluator {
                 }
             }
             if (!hasDigit) {
-                throw EvalException("Expected a number")
+                throw EvalException("Expected a number", MathEvalErrorKind.EXPECTED_NUMBER)
             }
             return input.substring(start, pos).toDoubleOrNull()
-                ?: throw EvalException("Invalid number")
+                ?: throw EvalException("Invalid number", MathEvalErrorKind.INVALID_NUMBER)
         }
     }
 }
@@ -755,7 +779,19 @@ internal fun validateSlashCommandError(
             if (argText.isEmpty()) {
                 context?.getString(R.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
             } else {
-                val err = (SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error)?.message
+                val evalError = SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error
+                val err = evalError?.let { error ->
+                    val kind = error.kind
+                    if (context != null && kind != null) {
+                        if (error.detail != null) {
+                            context.getString(kind.messageRes, error.detail)
+                        } else {
+                            context.getString(kind.messageRes)
+                        }
+                    } else {
+                        error.message
+                    }
+                }
                 if (err != null) context?.getString(R.string.world_chat_error_invalid_expression, err) ?: "Invalid expression: $err" else context?.getString(R.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
             }
         }
@@ -1961,7 +1997,11 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 4.dp else 0.dp,
+            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
+                LocalLinkpointLook.current.cardElevation
+            } else {
+                0.dp
+            },
             modifier = surfaceModifier,
         ) {
             Row(
