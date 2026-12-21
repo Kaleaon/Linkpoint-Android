@@ -1933,6 +1933,32 @@
     <string name="world_grief_guard_action_restore">Restaurer</string>
     <string name="world_grief_guard_action_turn_off">Désactiver</string>
     <string name="world_grief_guard_action_undo">Annuler</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s attachement</item>
+        <item quantity="many">%1$s attachements</item>
+        <item quantity="other">%1$s attachements</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s attachement)</item>
+        <item quantity="many">ARC %1$s (%2$s attachements)</item>
+        <item quantity="other">ARC %1$s (%2$s attachements)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s particule</item>
+        <item quantity="many">%1$s particules</item>
+        <item quantity="other">%1$s particules</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s particule (%2$s %% du budget)</item>
+        <item quantity="many">%1$s particules (%2$s %% du budget)</item>
+        <item quantity="other">%1$s particules (%2$s %% du budget)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s déclenchement/%2$s</item>
+        <item quantity="many">%1$s déclenchements/%2$s</item>
+        <item quantity="other">%1$s déclenchements/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Aucune source mise en quarantaine durant cette session.</string>
     <string name="world_grief_guard_incidents_header">Incidents détectés (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Particules coupées, audio 3D muet, avatars proches simplifiés</string>
