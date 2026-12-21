@@ -3207,6 +3207,8 @@
     <string name="outfits_worn_attachment_touch_desc">触发附件脚本或缩放菜单</string>
     <string name="outfits_worn_attachment_touch_failed">无法触摸 %1$s。</string>
     <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
+    <string name="outfits_worn_layer">%1$s · 图层 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必需身体部位</string>
     <string name="parcel_action_about_region">关于区域</string>
     <string name="parcel_action_landmark">地标</string>
     <string name="parcel_action_landmark_failed">无法在此保存地标</string>
@@ -3985,6 +3987,8 @@
         <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
+    <string name="settings_cache_switch_root_target_external">应用私有外部存储</string>
+    <string name="settings_cache_switch_root_target_internal">应用内部缓存</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">已启用</string>
@@ -8023,6 +8027,7 @@
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
+    <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
     <string name="world_ao_subtitle_off">已关闭 · %1$s（%2$d 个动画）</string>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>

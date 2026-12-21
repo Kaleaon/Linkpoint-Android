@@ -3323,6 +3323,8 @@
     <string name="outfits_worn_attachment_touch_desc">Trigger attachment scripts or resizer menu</string>
     <string name="outfits_worn_attachment_touch_failed">Could not touch %1$s.</string>
     <string name="outfits_worn_attachment_touched">Touched %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Layer %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Required body part</string>
     <string name="parcel_action_about_region">About Region</string>
     <string name="parcel_action_landmark">Landmark</string>
     <string name="parcel_action_landmark_failed">Could not save landmark here</string>
@@ -4130,6 +4132,8 @@
         <item quantity="other">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Storage, Caches (Up to 100 GB) &amp; Credentials</string>
+    <string name="settings_cache_switch_root_target_external">app-private external storage</string>
+    <string name="settings_cache_switch_root_target_internal">internal app cache</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Active</string>
@@ -8283,6 +8287,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
     <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>

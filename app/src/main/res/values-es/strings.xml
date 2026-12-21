@@ -3407,6 +3407,8 @@
     <string name="outfits_worn_attachment_touch_desc">Activar scripts del accesorio o menú de tamaño</string>
     <string name="outfits_worn_attachment_touch_failed">No se pudo tocar %1$s.</string>
     <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Capa %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del cuerpo requerida</string>
     <string name="parcel_action_about_region">Acerca de la región</string>
     <string name="parcel_action_landmark">Hito</string>
     <string name="parcel_action_landmark_failed">No se pudo guardar el hito aquí</string>
@@ -4233,6 +4235,8 @@
         <item quantity="other">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Almacenamiento, cachés (hasta 100 GB) y credenciales</string>
+    <string name="settings_cache_switch_root_target_external">almacenamiento externo privado de la app</string>
+    <string name="settings_cache_switch_root_target_internal">caché interna de la app</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Activo</string>
@@ -8487,6 +8491,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
+    <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
     <string name="world_ao_subtitle_off">Apagado · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>

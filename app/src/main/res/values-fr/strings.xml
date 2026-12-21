@@ -3407,6 +3407,8 @@
     <string name="outfits_worn_attachment_touch_desc">Déclencher les scripts de l\'accessoire ou le menu de taille</string>
     <string name="outfits_worn_attachment_touch_failed">Impossible de toucher %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s touché.</string>
+    <string name="outfits_worn_layer">%1$s · Couche %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Partie du corps requise</string>
     <string name="parcel_action_about_region">À propos de la région</string>
     <string name="parcel_action_landmark">Repère</string>
     <string name="parcel_action_landmark_failed">Impossible d\'enregistrer le repère ici</string>
@@ -4233,6 +4235,8 @@
         <item quantity="other">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Stockage, caches (jusqu\'à 100 Go) et identifiants</string>
+    <string name="settings_cache_switch_root_target_external">stockage externe privé de l\'application</string>
+    <string name="settings_cache_switch_root_target_internal">cache interne de l\'application</string>
     <string name="settings_cache_unit_gb">Go</string>
     <string name="settings_cache_unit_mb">Mo</string>
     <string name="settings_cellular_data_saver_badge_active">Actif</string>
@@ -8487,6 +8491,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflit HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pause en vue subjective</string>
+    <string name="world_ao_subtitle_no_override">Actif · %1$s (aucun remplacement assigné)</string>
     <string name="world_ao_subtitle_off">Arrêt · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">En pause sur un meuble</string>
     <string name="world_ao_subtitle_yielded">Cédé à %1$s</string>

@@ -520,7 +520,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
         }
 
         pendingExternalLocation?.let { targetExternal ->
-            val targetLabel = if (targetExternal) "app-private external storage" else "internal app cache"
+            val targetLabel = stringResource(
+                if (targetExternal) {
+                    R.string.settings_cache_switch_root_target_external
+                } else {
+                    R.string.settings_cache_switch_root_target_internal
+                },
+            )
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_confirm_switch_root_title),
                 message = stringResource(R.string.settings_cache_confirm_switch_root_message, targetLabel),

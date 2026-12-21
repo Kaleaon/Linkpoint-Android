@@ -3407,6 +3407,8 @@
     <string name="outfits_worn_attachment_touch_desc">Acionar scripts do anexo ou menu de tamanho</string>
     <string name="outfits_worn_attachment_touch_failed">Não foi possível tocar em %1$s.</string>
     <string name="outfits_worn_attachment_touched">Tocou em %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Camada %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte do corpo obrigatória</string>
     <string name="parcel_action_about_region">Sobre a região</string>
     <string name="parcel_action_landmark">Marco</string>
     <string name="parcel_action_landmark_failed">Não foi possível salvar o marco aqui</string>
@@ -4233,6 +4235,8 @@
         <item quantity="other">%1$s · %2$s usados de %3$s (%4$s em %5$d grades)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Armazenamento, caches (até 100 GB) e credenciais</string>
+    <string name="settings_cache_switch_root_target_external">armazenamento externo privado do app</string>
+    <string name="settings_cache_switch_root_target_internal">cache interno do app</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Ativo</string>
@@ -8487,6 +8491,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
     <string name="world_ao_subtitle_off">Desligado · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>

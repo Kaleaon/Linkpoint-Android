@@ -3507,6 +3507,8 @@
     <string name="outfits_worn_attachment_touch_desc">Запустить скрипты объекта или меню изменения размера</string>
     <string name="outfits_worn_attachment_touch_failed">Не удалось коснуться %1$s.</string>
     <string name="outfits_worn_attachment_touched">Коснулись %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Слой %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Обязательная часть тела</string>
     <string name="parcel_action_about_region">О регионе</string>
     <string name="parcel_action_landmark">Закладка</string>
     <string name="parcel_action_landmark_failed">Не удалось сохранить закладку здесь</string>
@@ -4357,6 +4359,8 @@
         <item quantity="other">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Хранилище, кэши (до 100 ГБ) и учётные данные</string>
+    <string name="settings_cache_switch_root_target_external">внешнее хранилище, приватное для приложения</string>
+    <string name="settings_cache_switch_root_target_internal">внутренний кэш приложения</string>
     <string name="settings_cache_unit_gb">ГБ</string>
     <string name="settings_cache_unit_mb">МБ</string>
     <string name="settings_cellular_data_saver_badge_active">Активно</string>
@@ -8719,6 +8723,7 @@
     <string name="world_ao_sit_mode_smart_summary">Использует позу AO на обычных сиденьях и уступает скриптовой мебели</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
+    <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
     <string name="world_ao_subtitle_off">Выкл. · %1$s (%2$d аним.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>

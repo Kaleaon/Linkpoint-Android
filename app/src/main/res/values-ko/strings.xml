@@ -3207,6 +3207,8 @@
     <string name="outfits_worn_attachment_touch_desc">부착물 스크립트 또는 크기 조절 메뉴를 실행합니다</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s을(를) 터치할 수 없습니다.</string>
     <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
+    <string name="outfits_worn_layer">%1$s · 레이어 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 필수 신체 부위</string>
     <string name="parcel_action_about_region">지역 정보</string>
     <string name="parcel_action_landmark">랜드마크</string>
     <string name="parcel_action_landmark_failed">여기에 랜드마크를 저장할 수 없습니다</string>
@@ -3985,6 +3987,8 @@
         <item quantity="other">%1$s · %3$s 중 %2$s 사용 (%5$d개 그리드 총 %4$s)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">저장소, 캐시 (최대 100 GB) 및 자격 증명</string>
+    <string name="settings_cache_switch_root_target_external">앱 전용 외부 저장소</string>
+    <string name="settings_cache_switch_root_target_internal">앱 내부 캐시</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">활성</string>
@@ -8023,6 +8027,7 @@
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
+    <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
     <string name="world_ao_subtitle_off">꺼짐 · %1$s(%2$d개 애니메이션)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>
