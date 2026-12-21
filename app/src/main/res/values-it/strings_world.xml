@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Nebbia leggera</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreale</string>
     <string name="enum_weather_preset_thunderstorm">Temporale</string>
+    <string name="hud_layout_cluster_action_cluster_label">Gruppo azioni</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barra chat</string>
+    <string name="hud_layout_cluster_minimap_label">Minimappa</string>
+    <string name="hud_layout_cluster_movement_pad_label">Pad di movimento</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Overlay prestazioni</string>
+    <string name="hud_layout_cluster_scales_label">Scala gruppi HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barra superiore</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
@@ -1044,6 +1051,7 @@
     <string name="world_build_studio_apply_transform">Applica trasformazione</string>
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
     <string name="world_build_studio_blank">Vuoto</string>
+    <string name="world_build_studio_blank_texture_name">Texture vuota</string>
     <string name="world_build_studio_blue">Blu</string>
     <string name="world_build_studio_browse">Sfoglia</string>
     <string name="world_build_studio_bumpiness">Rilievo</string>
@@ -1488,6 +1496,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID texture normale non valido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID texture non valido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Spostato %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Selezione multipla disattivata</string>
+    <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l\'ultimo toccato è la radice)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>

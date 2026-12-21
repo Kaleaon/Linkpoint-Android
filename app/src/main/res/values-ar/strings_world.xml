@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">ضباب خفيف</string>
     <string name="enum_weather_preset_northern_lights">الشفق القطبي</string>
     <string name="enum_weather_preset_thunderstorm">عاصفة رعدية</string>
+    <string name="hud_layout_cluster_action_cluster_label">مجموعة الإجراءات</string>
+    <string name="hud_layout_cluster_chat_bar_label">شريط الدردشة</string>
+    <string name="hud_layout_cluster_minimap_label">الخريطة المصغّرة</string>
+    <string name="hud_layout_cluster_movement_pad_label">لوحة الحركة</string>
+    <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
+    <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
@@ -1176,6 +1183,7 @@
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
+    <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_blue">أزرق</string>
     <string name="world_build_studio_browse">استعراض</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
@@ -1647,6 +1655,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
+    <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>

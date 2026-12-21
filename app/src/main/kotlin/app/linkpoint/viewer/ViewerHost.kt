@@ -12205,6 +12205,30 @@ class ViewerHost(
         updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
     }
 
+    fun setHudTopEssentialsScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topEssentialsScale = scale) }
+    }
+
+    fun setHudMovementPadScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(movementPadScale = scale) }
+    }
+
+    fun setHudActionClusterScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(actionClusterScale = scale) }
+    }
+
+    fun setHudChatBarScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(chatBarScale = scale) }
+    }
+
+    fun setHudMinimapScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(minimapScale = scale) }
+    }
+
+    fun setHudPerfOverlayScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(perfOverlayScale = scale) }
+    }
+
     fun setHudHorizontalPadding(padding: Float) {
         updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
     }

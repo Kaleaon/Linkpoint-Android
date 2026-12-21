@@ -1000,6 +1000,7 @@
     <string name="social_profile_card_groups">Gruppen</string>
     <string name="social_profile_card_rezzed">Erstellt</string>
     <string name="social_profile_card_second_life">2. Leben</string>
+    <string name="social_profile_classified_ad_default_title">Kleinanzeige</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Automatisch verlängern"</string>
     <string name="social_profile_classified_details">Kleinanzeigendetails</string>
     <string name="social_profile_classified_err_invalid_fee">Gib eine ganzzahlige Gebühr von mindestens L$ 0 ein.</string>
@@ -1137,6 +1138,7 @@
     <string name="social_profile_request_tp_failed">Teleport-Anfrage konnte nicht gesendet werden.</string>
     <string name="social_profile_request_tp_sent">Teleport-Anfrage an %1$s gesendet.</string>
     <string name="social_profile_resident_profile">Bewohnerprofil</string>
+    <string name="social_profile_resident_uuid_clip_label">Bewohner-UUID</string>
     <string name="social_profile_save_pick">Favorit speichern</string>
     <string name="social_profile_share_profile">Profil teilen</string>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>

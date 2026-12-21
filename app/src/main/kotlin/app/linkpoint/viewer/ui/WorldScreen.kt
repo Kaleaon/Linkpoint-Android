@@ -786,6 +786,16 @@ private data class WorldHudLayoutMetrics(
     val isCompactChatBar: Boolean,
     val viewportMaxHeight: Dp,
     val joystickDiameter: Dp,
+    val dpadButtonSize: Dp,
+    val movementButtonSize: Dp,
+    val movementSpacing: Dp,
+    val topEssentialsChipMinHeight: Dp,
+    val topEssentialsSpacing: Dp,
+    val actionChipMinHeight: Dp,
+    val actionSpacing: Dp,
+    val chatBarMaxWidth: Dp,
+    val chatBarMinHeight: Dp,
+    val minimapScale: Float,
     val bottomSlots: WorldHudBottomSlots,
     val pick: PickHit?,
     val banner: Pair<PickHit, String>?,
@@ -4087,16 +4097,38 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
-                val joystickDiameter = computeJoystickDiameter(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                )
-                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
-                val pick = selectedPick
-                val banner = quickTouchBanner
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val joystickDiameter = computeJoystickDiameter(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    scale = hudOverlayLayout.movementPadScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                    extraBottomInsetDp = extraHudPadBottom,
+                )
+                val dpadButtonSize = computeDpadButtonSizeDp(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    scale = hudOverlayLayout.movementPadScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                    extraBottomInsetDp = extraHudPadBottom,
+                )
+                val movementButtonSize = computeScaledTouchTargetDp(scale = hudOverlayLayout.movementPadScale)
+                val movementSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.movementPadScale)
+                val topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.topEssentialsScale)
+                val topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.topEssentialsScale)
+                val actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale)
+                val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = maxWidth,
+                    scale = hudOverlayLayout.chatBarScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                )
+                val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
+                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
+                val pick = selectedPick
+                val banner = quickTouchBanner
                 val dockedViewportHostActive = !zenMode &&
                     pick == null &&
                     !showSnapshotPreview &&
@@ -4120,6 +4152,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 val topStartAvailableWidth = computeTopStartAvailableWidth(
                     viewportWidthDp = maxWidth,
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
+                    perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                 )
                 val chatBarVisible = !zenMode && pick == null
                 val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
@@ -4136,6 +4169,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     measuredBottomHudHeight = measuredBottomHudHeight,
                     bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
                     extraBottomPadding = extraHudPadBottom,
+                    minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
                 )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
@@ -4154,6 +4188,16 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     isCompactChatBar = isCompactChatBar,
                     viewportMaxHeight = viewportMaxHeight,
                     joystickDiameter = joystickDiameter,
+                    dpadButtonSize = dpadButtonSize,
+                    movementButtonSize = movementButtonSize,
+                    movementSpacing = movementSpacing,
+                    topEssentialsChipMinHeight = topEssentialsChipMinHeight,
+                    topEssentialsSpacing = topEssentialsSpacing,
+                    actionChipMinHeight = actionChipMinHeight,
+                    actionSpacing = actionSpacing,
+                    chatBarMaxWidth = chatBarMaxWidth,
+                    chatBarMinHeight = chatBarMinHeight,
+                    minimapScale = hudOverlayLayout.minimapScale,
                     bottomSlots = bottomSlots,
                     pick = pick,
                     banner = banner,
@@ -4483,12 +4527,14 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         ActiveWorldTool.SCRIPT_DEBUG,
                     ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                     ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
+                        horizontalSpacing = topEssentialsSpacing,
                     ) {
                         AudioMuteHudChip(
                             muted = audioSettings.masterMuted,
                             onToggle = host::toggleMasterMute,
-                            modifier = Modifier.testTag("world_audio_mute_chip"),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                                .testTag("world_audio_mute_chip"),
                         )
                         VoiceCockpitPill(
                             host = host,
@@ -4524,7 +4570,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                 activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
                             },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                                 .focusRequester(quickPrefsTriggerFocusRequester)
                                 .testTag("world_quick_prefs_chip"),
                         )
@@ -4541,7 +4587,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                 activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
                             },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                                 .focusRequester(toolsMenuTriggerFocusRequester)
                                 .testTag("world_tools_menu_chip"),
                         )
@@ -4918,6 +4964,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
             val minimapBudget = computeMinimapBudget(
                 viewportWidthDp = maxWidth,
                 availableHeightDp = (viewportMaxHeight - minimapTopClearance - bottomReservedForMinimap).coerceAtLeast(0.dp),
+                scale = minimapScale,
+                extraHorizontalInsetDp = extraHudPadH,
                 isPanned = miniMapState.isPanned,
             )
             val topBannerMaxWidth = computeTopBannerMaxWidth(
@@ -4978,6 +5026,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                     topClearance = minimapTopClearance,
                     endPadding = 10.dp + extraHudPadH,
                     compact = isCompactMinimap,
+                    widthOverride = minimapBudget.widthDp,
                     canvasSizeOverride = minimapBudget.canvasSizeDp,
                     collapsedToPill = minimapBudget.collapsedToPill,
                     minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
@@ -5217,6 +5266,9 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     joystickHorizontalMode = joystickHorizontalMode,
                     isNarrowActionStack = isNarrowActionStack,
                     joystickDiameter = joystickDiameter,
+                    dpadButtonSize = dpadButtonSize,
+                    movementButtonSize = movementButtonSize,
+                    movementSpacing = movementSpacing,
                     onTouchJoystickStateChange = { touchJoystickState = it },
                     onPulseForwardStep = ::pulseForwardStep,
                     onPulseTurnStep = ::pulseTurnStep,
@@ -5248,6 +5300,8 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     onHudEditLayoutModeChange = { hudEditLayoutMode = it },
                     onHudScalePercentChange = { hudScalePercent = it },
                     isNarrowActionStack = isNarrowActionStack,
+                    actionChipMinHeight = actionChipMinHeight,
+                    actionSpacing = actionSpacing,
                     isSeated = isSeated,
                     isFlying = isFlying,
                     isConnected = isConnected,
@@ -5369,7 +5423,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                             top = 6.dp,
                             bottom = 6.dp + extraHudPadBottom,
                         )
-                        .widthIn(max = 680.dp),
+                        .widthIn(max = chatBarMaxWidth),
                 ) {
                     if (showLiveCaptionsOverlay) {
                         DisposableEffect(Unit) {
@@ -5404,6 +5458,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 }
                             },
                             compactLayout = isCompactChatBar,
+                            barMinHeight = chatBarMinHeight,
                             feedExpanded = chatMiniFeedExpanded,
                             onFeedExpandedChange = { expanded ->
                                 applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
@@ -6735,6 +6790,9 @@ private fun BoxScope.WorldMovementPadOverlay(
     joystickHorizontalMode: JoystickHorizontalMode,
     isNarrowActionStack: Boolean,
     joystickDiameter: Dp,
+    dpadButtonSize: Dp,
+    movementButtonSize: Dp,
+    movementSpacing: Dp,
     onTouchJoystickStateChange: (TouchJoystickState) -> Unit,
     onPulseForwardStep: (Int) -> Unit,
     onPulseTurnStep: (Int) -> Unit,
@@ -6786,7 +6844,8 @@ private fun BoxScope.WorldMovementPadOverlay(
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(movementButtonSize)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .border(
                             width = layout.borderWidth.coerceAtLeast(1.dp),
                             color = cs.outlineVariant.copy(alpha = 0.7f),
@@ -6819,7 +6878,8 @@ private fun BoxScope.WorldMovementPadOverlay(
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(movementButtonSize)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .border(
                                 width = layout.borderWidth.coerceAtLeast(1.dp),
                                 color = cs.outlineVariant.copy(alpha = 0.7f),
@@ -6842,6 +6902,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                     AlwaysRunToggleButton(
                         alwaysRun = alwaysRun,
                         enabled = rlvaCanAlwaysRun,
+                        buttonSize = movementButtonSize,
                         onToggle = {
                             val nextRun = !alwaysRun
                             LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
@@ -6933,7 +6994,8 @@ private fun BoxScope.WorldMovementPadOverlay(
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .size(movementButtonSize)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .testTag("world_movement_hide_button"),
                     ) {
                         Icon(
@@ -6947,18 +7009,18 @@ private fun BoxScope.WorldMovementPadOverlay(
                     // Narrow widths (< 430dp): 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
                     Column(
                         horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(movementSpacing),
                         modifier = Modifier.testTag("world_joystick_toolbar_grid"),
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(movementSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             styleToggleButton()
                             alwaysRunButton()
                         }
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(movementSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             horizontalModeButton()
@@ -6969,7 +7031,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                     }
                 } else {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(movementSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         styleToggleButton()
@@ -7016,6 +7078,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             interactionSource = fwdInteraction,
                             onStepClick = { onPulseForwardStep(1) },
                             testTag = "world_move_forward",
+                            buttonSize = dpadButtonSize,
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
@@ -7044,10 +7107,12 @@ private fun BoxScope.WorldMovementPadOverlay(
                                         }
                                     },
                                     testTag = "world_turn_left",
+                                    buttonSize = dpadButtonSize,
                                 )
                                 AlwaysRunToggleButton(
                                     alwaysRun = alwaysRun,
                                     enabled = rlvaCanAlwaysRun,
+                                    buttonSize = dpadButtonSize,
                                     onToggle = {
                                         val nextRun = !alwaysRun
                                         LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
@@ -7076,6 +7141,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                                         }
                                     },
                                     testTag = "world_turn_right",
+                                    buttonSize = dpadButtonSize,
                                 )
                             }
                         }
@@ -7085,6 +7151,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                             interactionSource = backInteraction,
                             onStepClick = { onPulseForwardStep(-1) },
                             testTag = "world_move_back",
+                            buttonSize = dpadButtonSize,
                         )
                     }
                 }
@@ -7110,6 +7177,8 @@ private fun BoxScope.WorldCamFlyActionCluster(
     onHudEditLayoutModeChange: (Boolean) -> Unit,
     onHudScalePercentChange: (Int) -> Unit,
     isNarrowActionStack: Boolean,
+    actionChipMinHeight: Dp,
+    actionSpacing: Dp,
     isSeated: Boolean,
     isFlying: Boolean,
     isConnected: Boolean,
@@ -7156,7 +7225,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
             .onSizeChanged { onSizeChanged(it.width, it.height) }
             .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(actionSpacing),
     ) {
         if (displayedHud != null && rlvaCanShowHud) {
             AnimatedVisibility(
@@ -7394,7 +7463,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
             val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
             val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 VerticalMovementButton(
@@ -7403,6 +7472,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                     onStepClick = { onPulseVerticalStep(1) },
                     onSustainedHoldRelease = onCancelVerticalStep,
                     testTag = "world_fly_up",
+                    minHeight = actionChipMinHeight,
                 )
                 VerticalMovementButton(
                     label = downLabel,
@@ -7410,6 +7480,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                     onStepClick = { onPulseVerticalStep(-1) },
                     onSustainedHoldRelease = onCancelVerticalStep,
                     testTag = "world_fly_down",
+                    minHeight = actionChipMinHeight,
                 )
             }
         }
@@ -7440,7 +7511,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 },
                 label = { Text(stringResource(R.string.world_world_cam)) },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                     .testTag("world_cam_controls_toggle"),
             )
         }
@@ -7472,7 +7543,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 shape = MaterialTheme.shapes.small,
                 label = { Text(stringResource(R.string.world_world_sit)) },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                     .semantics {
                         if (sitRlvaLocked) {
                             stateDescription = sitLockedState
@@ -7517,7 +7588,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                             stringResource(R.string.world_world_fly)
                         }
                         Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                             .semantics {
                                 contentDescription = flyContentDescription
                                 if (flyRlvaLocked) {
@@ -7916,6 +7987,7 @@ private fun VerticalMovementButton(
     onStepClick: () -> Unit,
     onSustainedHoldRelease: () -> Unit,
     testTag: String,
+    minHeight: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val performHaptic = rememberHapticPerformer()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -7926,6 +7998,7 @@ private fun VerticalMovementButton(
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
     }
+    val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     ThemedButton(
         onClick = {
             val started = pressStartedAtMs
@@ -7939,7 +8012,7 @@ private fun VerticalMovementButton(
         interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
             .semantics { contentDescription = label }
             .testTag(testTag),
         variant = ThemedButtonVariant.TONAL,
@@ -7954,10 +8027,12 @@ private fun AlwaysRunToggleButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
             !enabled -> R.string.world_always_run_state_locked
@@ -7965,7 +8040,7 @@ private fun AlwaysRunToggleButton(
             else -> R.string.world_always_run_state_off
         },
     )
-    Box(modifier = modifier.size(48.dp)) {
+    Box(modifier = modifier.size(effectiveSize)) {
         ThemedFilledTonalIconButton(
             onClick = onToggle,
             enabled = enabled,
@@ -7977,8 +8052,8 @@ private fun AlwaysRunToggleButton(
                 disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
             ),
             modifier = Modifier
-                .size(48.dp)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .size(effectiveSize)
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .border(
                     width = layout.borderWidth.coerceAtLeast(1.dp),
                     color = when {
@@ -8032,9 +8107,11 @@ private fun DirectionalPadButton(
     interactionSource: MutableInteractionSource,
     onStepClick: () -> Unit,
     testTag: String,
+    buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val isPressed by interactionSource.collectIsPressedAsState()
     var pressStartedAtMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(isPressed) {
@@ -8057,8 +8134,8 @@ private fun DirectionalPadButton(
             contentColor = cs.onSurface,
         ),
         modifier = Modifier
-            .size(48.dp)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .size(effectiveSize)
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .testTag(testTag),
     ) {
         Icon(imageVector = icon, contentDescription = label)
@@ -8242,6 +8319,7 @@ internal fun BoxScope.WorldMinimapHud(
     topClearance: Dp,
     endPadding: Dp = 10.dp,
     compact: Boolean = false,
+    widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
@@ -8401,6 +8479,7 @@ internal fun BoxScope.WorldMinimapHud(
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
         compact = compact,
+        widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
         restoreFocusRequester = minimapRestoreFocusRequester,

@@ -1590,6 +1590,12 @@ internal fun SettingsScreen(
                                     HudOverlayLayoutControls(
                                         settings = hudOverlayLayout,
                                         onGlobalScaleChange = host::setGlobalHudScale,
+                                        onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+                                        onMovementPadScaleChange = host::setHudMovementPadScale,
+                                        onActionClusterScaleChange = host::setHudActionClusterScale,
+                                        onChatBarScaleChange = host::setHudChatBarScale,
+                                        onMinimapScaleChange = host::setHudMinimapScale,
+                                        onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
                                         onHorizontalPaddingChange = host::setHudHorizontalPadding,
                                         onTopPaddingChange = host::setHudTopPadding,
                                         onBottomPaddingChange = host::setHudBottomPadding,
