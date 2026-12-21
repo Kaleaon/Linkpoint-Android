@@ -20,6 +20,38 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
+ * A user-visible update-download failure. [message] stays the English
+ * diagnostic for logs and tests; [kind] lets the controller render the
+ * same detail through localized string resources instead of inserting
+ * raw English into the localized failure notice.
+ */
+class UpdateDownloadException(
+    val kind: Kind,
+    message: String,
+) : IllegalStateException(message) {
+    sealed interface Kind {
+        data class ExceedsMaxSize(
+            val maxBytes: Long,
+        ) : Kind
+
+        data class ExceededMaxSize(
+            val maxBytes: Long,
+        ) : Kind
+
+        data class Http(
+            val code: Int,
+        ) : Kind
+
+        data class Incomplete(
+            val writtenBytes: Long,
+            val expectedBytes: Long,
+        ) : Kind
+
+        data object ChecksumMismatch : Kind
+    }
+}
+
+/**
  * Thin OkHttp wrapper over the GitHub releases API for
  * `Kaleaon/Linkpoint-Android` (public repo — no auth). Every failure is a
  * null / failed [Result], never an exception escaping to the caller: an
@@ -126,7 +158,10 @@ class UpdateChecker(
         var wroteDestFile = false
         runCatching {
             if (asset.sizeBytes > maxDownloadBytes) {
-                error("Download exceeds maximum allowed size of $maxDownloadBytes bytes")
+                throw UpdateDownloadException(
+                    UpdateDownloadException.Kind.ExceedsMaxSize(maxDownloadBytes),
+                    "Download exceeds maximum allowed size of $maxDownloadBytes bytes",
+                )
             }
             val effectiveMaxBytes = if (asset.sizeBytes > 0L) {
                 minOf(asset.sizeBytes, maxDownloadBytes)
@@ -138,11 +173,19 @@ class UpdateChecker(
                 allowedHosts = allowedDownloadHosts,
                 acceptHeader = null,
             ) { response ->
-                if (!response.isSuccessful) error("Download failed (HTTP ${response.code})")
+                if (!response.isSuccessful) {
+                    throw UpdateDownloadException(
+                        UpdateDownloadException.Kind.Http(response.code),
+                        "Download failed (HTTP ${response.code})",
+                    )
+                }
                 val body = response.body
                 val declaredLength = body.contentLength()
                 if (declaredLength > effectiveMaxBytes) {
-                    error("Download exceeds maximum allowed size of $effectiveMaxBytes bytes")
+                    throw UpdateDownloadException(
+                        UpdateDownloadException.Kind.ExceedsMaxSize(effectiveMaxBytes),
+                        "Download exceeds maximum allowed size of $effectiveMaxBytes bytes",
+                    )
                 }
                 val total = if (asset.sizeBytes > 0) asset.sizeBytes else declaredLength
                 val _ = destFile.parentFile?.mkdirs()
@@ -157,7 +200,10 @@ class UpdateChecker(
                             if (read < 0) break
                             written += read
                             if (written > effectiveMaxBytes) {
-                                error("Download exceeded maximum allowed size of $effectiveMaxBytes bytes")
+                                throw UpdateDownloadException(
+                                    UpdateDownloadException.Kind.ExceededMaxSize(effectiveMaxBytes),
+                                    "Download exceeded maximum allowed size of $effectiveMaxBytes bytes",
+                                )
                             }
                             out.write(buffer, 0, read)
                             digest?.update(buffer, 0, read)
@@ -166,12 +212,18 @@ class UpdateChecker(
                     }
                 }
                 if (asset.sizeBytes > 0 && written != asset.sizeBytes) {
-                    error("Download incomplete: got $written of ${asset.sizeBytes} bytes")
+                    throw UpdateDownloadException(
+                        UpdateDownloadException.Kind.Incomplete(written, asset.sizeBytes),
+                        "Download incomplete: got $written of ${asset.sizeBytes} bytes",
+                    )
                 }
                 if (digest != null) {
                     val actual = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!actual.equals(asset.sha256, ignoreCase = true)) {
-                        error("Download failed its SHA-256 checksum check")
+                        throw UpdateDownloadException(
+                            UpdateDownloadException.Kind.ChecksumMismatch,
+                            "Download failed its SHA-256 checksum check",
+                        )
                     }
                 }
                 destFile

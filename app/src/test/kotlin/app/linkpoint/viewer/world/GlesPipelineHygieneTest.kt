@@ -1,15 +1,23 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
+import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.SkyState
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesEglErrorPolicy
 import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
+import app.linkpoint.viewer.world.gles.GlesPostBloomPass
+import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
@@ -946,5 +954,222 @@ class GlesPipelineHygieneTest {
         assertEquals(MAX_GL_ERROR_DRAIN_ITERATIONS + 2, getErrorCalls)
         assertEquals(1, alloc24Calls)
         assertEquals(1, alloc16Calls)
+    }
+
+    @Test
+    fun postBloomFinishAndCompositeResetsUDofBeforePass4AndUnbindsTextureUnitsOnExit() {
+        val sceneColorTexId = 101
+        val sceneDepthTexId = 102
+        val bloomFboAId = 201
+        val bloomTexAId = 202
+        val bloomFboBId = 203
+        val bloomTexBId = 204
+        val dofFboAId = 301
+        val dofTexAId = 302
+        val dofFboBId = 303
+        val dofTexBId = 304
+
+        val fboColorAttachments =
+            mapOf(
+                bloomFboAId to bloomTexAId,
+                bloomFboBId to bloomTexBId,
+                dofFboAId to dofTexAId,
+                dofFboBId to dofTexBId,
+            )
+
+        val locScene = 10
+        val locBloom = 11
+        val locDepth = 12
+        val locDof = 13
+        val locMode = 14
+        val locToneMapper = 15
+
+        val postProgram =
+            GlesProgram(
+                id = GlesShaderProgramId.POST_BLOOM,
+                handle = 42,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(postProgram)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        for ((name, loc) in mapOf(
+            "uSceneTex" to locScene,
+            "uBloomTex" to locBloom,
+            "uDepthTex" to locDepth,
+            "uDofTex" to locDof,
+            "uPassMode" to locMode,
+            "uToneMapper" to locToneMapper,
+        )) {
+            check(putMethod.invoke(uniformCache, name, loc) == null)
+        }
+
+        // Simulated GL state across frames (no ES 3.0 lit prims rebinding GL_TEXTURE3 between frames).
+        var boundFbo = 0
+        var activeTexture = GLES20.GL_TEXTURE0
+        val boundTextures = IntArray(4)
+        val uniformInts = HashMap<Int, Int>()
+        val pass4Snapshots = mutableListOf<Pair<Int, Int>>()
+        var drawCount = 0
+
+        val pass =
+            GlesPostBloomPass(
+                isEs3 = true,
+                glBindFramebuffer = { target, framebuffer ->
+                    if (target == GLES20.GL_FRAMEBUFFER) {
+                        boundFbo = framebuffer
+                    }
+                },
+                glViewport = { _, _, _, _ -> },
+                glActiveTexture = { texture ->
+                    activeTexture = texture
+                },
+                glBindTexture = { target, texture ->
+                    if (target == GLES20.GL_TEXTURE_2D) {
+                        val unit = activeTexture - GLES20.GL_TEXTURE0
+                        if (unit in boundTextures.indices) {
+                            boundTextures[unit] = texture
+                        }
+                    }
+                },
+                glUniform1i = { location, value ->
+                    uniformInts[location] = value
+                },
+                glDrawArrays = { _, _, _ ->
+                    drawCount++
+                    val attachedTex = fboColorAttachments[boundFbo]
+                    if (attachedTex != null) {
+                        for ((samplerName, loc) in listOf(
+                            "uSceneTex" to locScene,
+                            "uBloomTex" to locBloom,
+                            "uDepthTex" to locDepth,
+                            "uDofTex" to locDof,
+                        )) {
+                            val unit = uniformInts[loc] ?: 0
+                            val sampledTex = boundTextures.getOrElse(unit) { 0 }
+                            assertFalse(
+                                "Feedback loop on FBO $boundFbo (attachment $attachedTex): " +
+                                    "$samplerName points to GL_TEXTURE$unit which binds $sampledTex",
+                                sampledTex == attachedTex,
+                            )
+                        }
+                    }
+                    if (uniformInts[locMode] == 4) {
+                        val dofUnit = uniformInts[locDof] ?: -1
+                        pass4Snapshots += boundFbo to dofUnit
+                    }
+                },
+            )
+
+        fun setPassField(
+            name: String,
+            value: Any,
+        ) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+
+        setPassField("quadVbo", 7)
+        setPassField("fboWidth", 640)
+        setPassField("fboHeight", 360)
+        setPassField("sceneFbo", 100)
+        setPassField("sceneColorTex", sceneColorTexId)
+        setPassField("sceneDepthTex", sceneDepthTexId)
+        setPassField("depthTexAllocated", true)
+        setPassField("bloomFbosAllocated", true)
+        setPassField("bloomFboA", bloomFboAId)
+        setPassField("bloomTexA", bloomTexAId)
+        setPassField("bloomFboB", bloomFboBId)
+        setPassField("bloomTexB", bloomTexBId)
+        setPassField("dofFboA", dofFboAId)
+        setPassField("dofTexA", dofTexAId)
+        setPassField("dofFboB", dofFboBId)
+        setPassField("dofTexB", dofTexBId)
+        setPassField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+
+        val envSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
+        val cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f))
+        val bloomFrame =
+            AuroraAtmosphere.evaluate(
+                sample = envSample,
+                cameraPose = cameraPose,
+                aspectRatio = 16f / 9f,
+                waterHeight = 20f,
+                timeSeconds = 1.0f,
+                glowEnabled = true,
+            )
+        val noBloomFrame =
+            AuroraAtmosphere.evaluate(
+                sample = envSample,
+                cameraPose = cameraPose,
+                aspectRatio = 16f / 9f,
+                waterHeight = 20f,
+                timeSeconds = 1.0f,
+                glowEnabled = false,
+            )
+        val dofGrade =
+            CinematicLook.resolve(
+                CinematicLookSettings.DEFAULT.copy(
+                    dofEnabled = true,
+                    dofApertureFStop = 2.8f,
+                ),
+            )
+        val noDofGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT.copy(dofEnabled = false))
+
+        // Frame 1: Pre-seed stale GL_TEXTURE3 = dofTexB and uDof = 3 (simulating prior frame without exit cleanup).
+        // Pass 4 must still redirect uDof away from GL_TEXTURE3 before drawing into dofFboB.
+        boundTextures[3] = dofTexBId
+        uniformInts[locDof] = 3
+        setPassField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = bloomFrame,
+            grade = dofGrade,
+        )
+        assertEquals(listOf(dofFboBId to 0), pass4Snapshots)
+        assertEquals(GLES20.GL_TEXTURE0, activeTexture)
+        assertEquals(0, boundTextures[1])
+        assertEquals(0, boundTextures[2])
+        assertEquals(0, boundTextures[3])
+
+        // Frame 2: runBloom = false, dofActive = true, with stale uDof = 3 and GL_TEXTURE3 = dofTexB.
+        // Resetting uDof outside `if (runBloom)` must still prevent a feedback loop in Pass 4.
+        pass4Snapshots.clear()
+        boundTextures[3] = dofTexBId
+        uniformInts[locDof] = 3
+        setPassField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = noBloomFrame,
+            grade = dofGrade,
+        )
+        assertEquals(listOf(dofFboBId to 0), pass4Snapshots)
+        assertEquals(GLES20.GL_TEXTURE0, activeTexture)
+        assertEquals(0, boundTextures[1])
+        assertEquals(0, boundTextures[2])
+        assertEquals(0, boundTextures[3])
+
+        // Frame 3: dofActive = false. Pass 2 binds sceneColorTex to GL_TEXTURE1..3; exit cleanup unbinds them.
+        setPassField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = noBloomFrame,
+            grade = noDofGrade,
+        )
+        assertTrue("Expected draw calls across all frames", drawCount >= 10)
+        assertEquals(GLES20.GL_TEXTURE0, activeTexture)
+        assertEquals(0, boundTextures[1])
+        assertEquals(0, boundTextures[2])
+        assertEquals(0, boundTextures[3])
     }
 }

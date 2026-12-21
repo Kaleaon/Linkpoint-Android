@@ -342,6 +342,7 @@ fun VirtualTouchJoystick(
     diameter: Dp = 136.dp,
     onDiscreteStep: ((JoystickDirection) -> Unit)? = null,
     onSwitchToDpad: (() -> Unit)? = null,
+    inputEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -356,6 +357,7 @@ fun VirtualTouchJoystick(
     val currentOnStateChanged by rememberUpdatedState(onStateChanged)
     val currentOnDiscreteStep by rememberUpdatedState(onDiscreteStep)
     val currentOnSwitchToDpad by rememberUpdatedState(onSwitchToDpad)
+    val currentInputEnabled by rememberUpdatedState(inputEnabled)
 
     var knobNormX by remember { mutableFloatStateOf(0f) }
     var knobNormY by remember { mutableFloatStateOf(0f) }
@@ -377,6 +379,7 @@ fun VirtualTouchJoystick(
     }
 
     fun triggerDiscreteStep(direction: JoystickDirection) {
+        if (!currentInputEnabled) return
         val externalStep = currentOnDiscreteStep
         if (externalStep != null) {
             performHaptic(HapticEffect.MOVEMENT_PRESS)
@@ -444,7 +447,14 @@ fun VirtualTouchJoystick(
         }
     }
 
+    LaunchedEffect(inputEnabled) {
+        if (!inputEnabled) {
+            resetToNeutral()
+        }
+    }
+
     LaunchedEffect(horizontalMode) {
+        if (!currentInputEnabled) return@LaunchedEffect
         when {
             pressedDirections.isNotEmpty() -> {
                 val (state, knob) = VirtualJoystickAccessibility.resolveKeysState(
@@ -481,8 +491,9 @@ fun VirtualTouchJoystick(
                     resetToNeutral()
                 }
             }
-            .linkpointFocusable(shape = CircleShape)
+            .linkpointFocusable(shape = CircleShape, enabled = inputEnabled)
             .onKeyEvent { event ->
+                if (!currentInputEnabled) return@onKeyEvent false
                 isShiftHeld = event.isShiftPressed
                 VirtualJoystickAccessibility.handleJoystickKeyEvent(
                     key = event.key,
@@ -523,6 +534,7 @@ fun VirtualTouchJoystick(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!currentInputEnabled) return@awaitEachGesture
                     down.consume()
                     val center = Offset(size.width / 2f, size.height / 2f)
                     isPressed = true
@@ -548,6 +560,9 @@ fun VirtualTouchJoystick(
                         emitForPosition(down.position)
                         while (true) {
                             val event = awaitPointerEvent()
+                            if (!currentInputEnabled) {
+                                break
+                            }
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
                                 break

@@ -349,19 +349,34 @@ class BuildManifestIntegrityTest {
         val publish = File(root, ".github/workflows/publish.yml").readText()
         assertTrue(
             "publish.yml versionCode formula changed",
-            publish.contains("CODE=\$((1000 + RUN_NUMBER))"),
+            "CODE=\$((1000 + RUN_NUMBER))" in publish,
+        )
+        assertTrue(
+            "publish.yml Wear OS versionCode offset formula changed",
+            "WEAR_CODE=\$((100000000 + 1000 + RUN_NUMBER))" in publish &&
+                "WEAR_VERSION_CODE=\$((100000000 + 1000 + RUN_NUMBER))" in publish,
+        )
+        assertTrue(
+            "publish.yml must pass LINKPOINT_WEAR_VERSION_CODE to :wear:assembleRelease",
+            "LINKPOINT_WEAR_VERSION_CODE: \${{ steps.version.outputs.wear_code }}" in publish,
+        )
+        assertTrue(
+            "publish.yml must enforce Google Play 2100000000 versionCode limit and phone/Wear distinctness",
+            "MAX_PLAY_VERSION_CODE=2100000000" in publish &&
+                "\"\$WEAR_CODE\" -eq \"\$PHONE_CODE\"" in publish &&
+                "\"\$ACTUAL_WEAR_VERSION_CODE\" -eq \"\$PHONE_VERSION_CODE\"" in publish,
         )
         assertTrue(
             "publish.yml versionName formula changed",
-            publish.contains("NAME=\"2.\$((N / 1000)).\$((N % 1000))\""),
+            "NAME=\"2.\$((N / 1000)).\$((N % 1000))\"" in publish,
         )
         assertTrue(
             "publish.yml release tag formula changed",
-            publish.contains("RELEASE_TAG: v2.0.0.\${{ github.run_number }}"),
+            "RELEASE_TAG: v2.0.0.\${{ github.run_number }}" in publish,
         )
         assertTrue(
             "publish.yml must not push README commits directly to main",
-            !publish.contains("update-readme") && !publish.contains("git push origin main"),
+            "update-readme" !in publish && "git push origin main" !in publish,
         )
         // defaultConfig keeps static local defaults (run 0) so BuildConfig
         // stays cacheable; release builds inject per-run Gradle properties
@@ -369,23 +384,47 @@ class BuildManifestIntegrityTest {
         val appBuild = File(root, "app/build.gradle.kts").readText()
         assertTrue(
             "app defaultConfig versionCode default changed",
-            appBuild.contains("versionCode = 1"),
+            "versionCode = 1" in appBuild,
         )
         assertTrue(
             "app defaultConfig versionName default changed",
-            appBuild.contains("versionName = \"2.0.0\""),
+            "versionName = \"2.0.0\"" in appBuild,
         )
         assertTrue(
             "app releaseVersionCode lazy property wiring missing",
-            appBuild.contains("providers.gradleProperty(\"linkpointVersionCode\")"),
+            "providers.gradleProperty(\"linkpointVersionCode\")" in appBuild,
         )
         assertTrue(
             "app releaseVersionName lazy property wiring missing",
-            appBuild.contains("providers.gradleProperty(\"linkpointVersionName\")"),
+            "providers.gradleProperty(\"linkpointVersionName\")" in appBuild,
         )
         assertTrue(
             "app androidComponents release manifest stamping missing",
-            appBuild.contains("androidComponents") && appBuild.contains("SingleArtifact.MERGED_MANIFEST"),
+            "androidComponents" in appBuild && "SingleArtifact.MERGED_MANIFEST" in appBuild,
+        )
+        val wearBuild = File(root, "wear/build.gradle.kts").readText()
+        assertTrue(
+            "wear defaultConfig must keep shared applicationId for Wearable Data Layer pairing",
+            "applicationId = \"app.linkpoint.viewer\"" in wearBuild,
+        )
+        assertTrue(
+            "wear defaultConfig versionCode default changed",
+            "versionCode = 1" in wearBuild,
+        )
+        assertTrue(
+            "wear releaseVersionCode must honor LINKPOINT_WEAR_VERSION_CODE / linkpointWearVersionCode",
+            "environmentVariable(\"LINKPOINT_WEAR_VERSION_CODE\")" in wearBuild &&
+                "gradleProperty(\"linkpointWearVersionCode\")" in wearBuild,
+        )
+        assertTrue(
+            "wear releaseVersionCode must derive 100_000_000 offset from LINKPOINT_VERSION_CODE / linkpointVersionCode",
+            "100_000_000" in wearBuild &&
+                "environmentVariable(\"LINKPOINT_VERSION_CODE\")" in wearBuild &&
+                "gradleProperty(\"linkpointVersionCode\")" in wearBuild,
+        )
+        assertTrue(
+            "wear androidComponents release manifest stamping missing",
+            "androidComponents" in wearBuild && "SingleArtifact.MERGED_MANIFEST" in wearBuild,
         )
         // README uses the live release badge and permanent /releases/latest
         // links rather than a bot-rewritten static release pin.

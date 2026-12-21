@@ -55,7 +55,6 @@ import java.util.UUID
  * `snapshot_preview_retake`.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class TouchFloorAndFontScaleComposeRobolectricTest {
 
     @get:Rule
@@ -321,7 +320,7 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp", fontScale = 2.0f)
+    @Config(fontScale = 2.0f)
     fun snapshotPreviewRetakeExpandsAbove48DpAt200PercentFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sampleBitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)

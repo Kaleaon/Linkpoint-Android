@@ -279,15 +279,19 @@ class UpdateController(
                     }
                 },
                 onFailure = { e ->
-                    val detail = e.message
+                    val detail =
+                        (e as? UpdateDownloadException)?.let { downloadDetail(it.kind) }
+                            ?: e.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { UiText.DynamicString(it) }
                     _state.value =
                         UpdateUiState.Failed(
-                            if (detail.isNullOrBlank()) {
+                            if (detail == null) {
                                 UiText.StringResource(R.string.shell_update_failed_download)
                             } else {
                                 UiText.StringResource(
                                     R.string.shell_update_failed_download_detail,
-                                    UiText.DynamicString(detail),
+                                    detail,
                                 )
                             },
                             release,
@@ -295,6 +299,37 @@ class UpdateController(
                 },
             )
         }
+    }
+
+    /** Localized detail for a typed download failure; English stays byte-identical. */
+    private fun downloadDetail(kind: UpdateDownloadException.Kind): UiText = when (kind) {
+        is UpdateDownloadException.Kind.ExceedsMaxSize ->
+            UiText.StringResource(
+                R.string.shell_update_download_detail_exceeds,
+                kind.maxBytes,
+            )
+
+        is UpdateDownloadException.Kind.ExceededMaxSize ->
+            UiText.StringResource(
+                R.string.shell_update_download_detail_exceeded,
+                kind.maxBytes,
+            )
+
+        is UpdateDownloadException.Kind.Http ->
+            UiText.StringResource(
+                R.string.shell_update_download_detail_http,
+                kind.code,
+            )
+
+        is UpdateDownloadException.Kind.Incomplete ->
+            UiText.StringResource(
+                R.string.shell_update_download_detail_incomplete,
+                kind.writtenBytes,
+                kind.expectedBytes,
+            )
+
+        UpdateDownloadException.Kind.ChecksumMismatch ->
+            UiText.StringResource(R.string.shell_update_download_detail_checksum)
     }
 
     private fun installOrAskPermission(
