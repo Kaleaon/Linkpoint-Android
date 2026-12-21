@@ -419,7 +419,7 @@ private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = wh
     else -> InventoryTab.ALL
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,
@@ -1558,7 +1558,7 @@ private fun InventoryScreenModalsHost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -2093,7 +2093,7 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun InventorySearchAndStatusSection(
     host: ViewerHost,
@@ -2694,7 +2694,7 @@ private fun InventorySearchAndStatusSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -4719,6 +4719,8 @@ internal fun FolderRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_folder_action),
+                    onLongClickLabel = stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onOpen,
                     onLongClick = onEnterMultiSelect,
                 )
@@ -4895,6 +4897,8 @@ internal fun ItemRow(
                 Modifier.audioCombinedClickable(
                     enabled = !busy,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.inventory_open_item_action),
+                    onLongClickLabel = if (enableCrossPaneDrag) null else stringResource(R.string.inventory_multi_select_toggle),
                     onClick = onPrimaryTap,
                     onLongClick = if (enableCrossPaneDrag) null else onEnterMultiSelect,
                 )
@@ -5111,7 +5115,7 @@ internal fun InventoryCreateMenuBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryFilterSheet(
     filterState: InventoryFilterState,
@@ -7541,7 +7545,7 @@ private enum class GroupDetailTab {
     LAND_AND_MONEY,
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
@@ -9777,7 +9781,6 @@ private fun GroupsListAndNoticesView(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupsActiveTitleBanner(
     groups: List<GroupInfo>,
@@ -9882,7 +9885,6 @@ private fun GroupsActiveTitleBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupListCard(
     group: GroupInfo,

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -215,7 +214,6 @@ internal fun localizedMapItemTypeLabel(itemType: Int): String = stringResource(
     },
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorldMapSimInfoCard(
     snapshot: WorldMapSimInfoSnapshot,
