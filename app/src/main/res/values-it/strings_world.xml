@@ -1880,6 +1880,7 @@
     <string name="world_gestures_loading_asset">caricamento risorsa…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Nessun gesto attivo. Attiva un gesto dal tuo inventario qui sotto.</string>
     <string name="world_gestures_no_search_matches">Nessun gesto corrisponde a \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Apri gestione gesti</string>
     <string name="world_gestures_open_your_gestures_folder_in">Apri la cartella Gesti nell\'Inventario se i tuoi gesti non sono ancora stati caricati.</string>
     <string name="world_gestures_play_cd">Riproduci %1$s</string>
     <string name="world_gestures_search_placeholder">Cerca gesti o comandi</string>
@@ -3035,7 +3036,6 @@
     <string name="world_tools_more_area_search">Ricerca area</string>
     <string name="world_tools_more_asset_blacklist">Lista nera risorse</string>
     <string name="world_tools_more_diagnostics">Diagnostica</string>
-    <string name="world_tools_more_gestures">Gesti</string>
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Arresto panico</string>
     <string name="world_tools_photo">Foto</string>

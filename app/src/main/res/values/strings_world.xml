@@ -1821,6 +1821,7 @@
     <string name="world_gestures_loading_asset">loading asset…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">No active gestures yet. Activate a gesture from your inventory below.</string>
     <string name="world_gestures_no_search_matches">No gestures match \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Open Gestures manager</string>
     <string name="world_gestures_open_your_gestures_folder_in">Open your Gestures folder in Inventory if your gestures have not loaded yet.</string>
     <string name="world_gestures_play_cd">Play %1$s</string>
     <string name="world_gestures_search_placeholder">Search gestures or triggers</string>
@@ -2958,7 +2959,6 @@
     <string name="world_tools_more_area_search">Area Search</string>
     <string name="world_tools_more_asset_blacklist">Asset Blacklist</string>
     <string name="world_tools_more_diagnostics">Diagnostics</string>
-    <string name="world_tools_more_gestures">Gestures</string>
     <string name="world_tools_more_mcp_agent">MCP Agent</string>
     <string name="world_tools_panic_stop">Panic Stop</string>
     <string name="world_tools_photo">Photo</string>
