@@ -49,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,6 +87,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
@@ -561,25 +561,25 @@ fun ParcelAdminScreen(host: ViewerHost) {
     LocalRecompositionObserver.current?.invoke("ParcelAdminScreen")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val capabilities by host.session.capabilities.collectAsState()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
     val hasParcelPropertiesUpdateCap = !capabilities["ParcelPropertiesUpdate"].isNullOrBlank()
-    val parcel by host.session.parcel.collectAsState()
-    val sessionState by host.session.state.collectAsState()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val region by host.session.region.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val estateCovenant by host.session.estateCovenant.collectAsState()
-    val allowedList by host.session.parcelAllowedList.collectAsState()
-    val bannedList by host.session.parcelBannedList.collectAsState()
-    val parcelExperiences by host.session.parcelExperiences.collectAsState()
-    val objectOwners by host.session.parcelObjectOwners.collectAsState()
-    val audioState by host.parcelAudio.state.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val allowedList by host.session.parcelAllowedList.collectAsStateWithLifecycle()
+    val bannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
+    val parcelExperiences by host.session.parcelExperiences.collectAsStateWithLifecycle()
+    val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+    val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PARCEL] ?: "general"
     val activeTab = when (activeSubView) {
         "media" -> ParcelAdminTab.MEDIA
@@ -3063,12 +3063,12 @@ internal fun ParcelBoundsSelectorSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val groups by host.session.groups.collectAsState()
-    val estateCovenant by host.session.estateCovenant.collectAsState()
-    val parcelOverlay by host.session.parcelOverlay.collectAsState()
-    val terrainTile by host.terrainTileBitmap.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -3895,7 +3895,7 @@ private fun ParcelAccessResidentSuggestions(
     onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
     val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions =
         remember(
@@ -3980,7 +3980,7 @@ private fun ParcelBoundsAvatarMarkerOverlay(
     avatarColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val agentPositionState = agentPositionFlow.collectAsState()
+    val agentPositionState = agentPositionFlow.collectAsStateWithLifecycle()
     Canvas(modifier = modifier) {
         val canvasW = size.width
         val canvasH = size.height
@@ -4043,7 +4043,7 @@ private fun ParcelTextureSelectorRow(
     onClear: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val inventory by host.session.inventory.collectAsState()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val validTextureId = textureId?.takeUnless { it == Messages.NULL_UUID }
     val inventoryName = remember(inventory.items, validTextureId) {
         validTextureId?.let { id ->

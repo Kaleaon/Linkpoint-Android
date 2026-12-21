@@ -2384,13 +2384,19 @@ class Prefs(
         get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
         set(v) = sp.edit { putString("double_tap_land_action", v.name) }
 
-    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), and per-cluster 2D HUD scale (0.75..1.40) settings. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(
             globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
             horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
             topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
             bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            chatBarScale = sp.getFloat("hud_scale_chat_bar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            minimapScale = sp.getFloat("hud_scale_minimap", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            perfOverlayScale = sp.getFloat("hud_scale_perf_overlay", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
         ).normalized()
         set(v) {
             val normalized = v.normalized()
@@ -2399,6 +2405,12 @@ class Prefs(
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
                 putFloat("hud_padding_top", normalized.topPadding)
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
+                putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
+                putFloat("hud_scale_movement_pad", normalized.movementPadScale)
+                putFloat("hud_scale_action_cluster", normalized.actionClusterScale)
+                putFloat("hud_scale_chat_bar", normalized.chatBarScale)
+                putFloat("hud_scale_minimap", normalized.minimapScale)
+                putFloat("hud_scale_perf_overlay", normalized.perfOverlayScale)
             }
         }
 

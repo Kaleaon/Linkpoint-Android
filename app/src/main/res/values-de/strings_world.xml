@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Leichter Nebel</string>
     <string name="enum_weather_preset_northern_lights">Nordlichter</string>
     <string name="enum_weather_preset_thunderstorm">Gewitter</string>
+    <string name="hud_layout_cluster_action_cluster_label">Aktionsgruppe</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat-Leiste</string>
+    <string name="hud_layout_cluster_minimap_label">Minikarte</string>
+    <string name="hud_layout_cluster_movement_pad_label">Steuerungsfeld</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
     <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>

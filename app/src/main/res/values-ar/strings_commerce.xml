@@ -307,6 +307,7 @@
     <string name="commerce_object_buy_loading_contents">محتويات الجسم الضعيف…</string>
     <string name="commerce_object_buy_no_contained_items">لم يتضمن أي أصناف أُبلغ عنها لهذا الغرض.</string>
     <string name="commerce_object_buy_no_extra_items">لا أصناف إضافية في الداخل، يشتري الجسم نفسه.</string>
+    <string name="commerce_object_buy_perm_no_transfer">بدون تحويل</string>
     <string name="commerce_object_buy_processing">تجهيز…</string>
     <string name="commerce_object_buy_purchased">تم شراء %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">المحتويات</string>

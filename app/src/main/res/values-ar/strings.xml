@@ -1819,6 +1819,18 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">لا يتوفر محرك تحويل نص إلى كلام على هذا الجهاز. قم بتثبيت أو تفعيل خدمات الكلام في إعدادات Android لاستخدام القراءة الصوتية.</string>
     <string name="sound_spoken_readout_unmute_chip">إلغاء كتم القراءة</string>
     <string name="sound_spoken_readout_volume_label">مستوى صوت الكلام</string>
+    <string name="spoken_readout_dialog_choices_inline">الخيارات: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="zero">%1$d خيارات تشمل %2$s.</item>
+        <item quantity="one">خيار واحد (%1$d) يشمل %2$s.</item>
+        <item quantity="two">خياران (%1$d) يشملان %2$s.</item>
+        <item quantity="few">%1$d خيارات تشمل %2$s.</item>
+        <item quantity="many">%1$d خياراً تشمل %2$s.</item>
+        <item quantity="other">%1$d خيار تشمل %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">كائن مبرمج</string>
+    <string name="spoken_readout_dialog_header">حوار من %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">مطلوب رد نصي.</string>
     <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="system_dialog_block_object">حظر الكائن</string>
     <string name="system_dialog_block_owner">حظر المالك</string>
@@ -2002,6 +2014,7 @@
     <string name="voice_active_channel">أصوات نشطة</string>
     <string name="voice_call_accept_failed">تعذر قبول المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_call_decline_failed">تعذر رفض المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="voice_call_default_label">مكالمة صوتية</string>
     <string name="voice_call_start_failed">تعذر بدء المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_error_listen_only_fallback">التقاط الميكروفون غير متاح، لذلك بقي الصوت في وضع الاستماع فقط. تحقق من إذن الميكروفون أو تطبيقات الصوت وحاول مرة أخرى.</string>
     <string name="voice_error_missing_call_capability">المكالمات الصوتية غير مدعومة في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>

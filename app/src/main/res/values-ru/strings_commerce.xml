@@ -301,6 +301,7 @@
     <string name="commerce_object_buy_loading_contents">Загрузка содержимого объекта…</string>
     <string name="commerce_object_buy_no_contained_items">Для этого объекта не указано вложенных предметов.</string>
     <string name="commerce_object_buy_no_extra_items">Внутри нет дополнительных предметов; покупается сам объект.</string>
+    <string name="commerce_object_buy_perm_no_transfer">Без передачи</string>
     <string name="commerce_object_buy_processing">Обработка…</string>
     <string name="commerce_object_buy_purchased">Куплено: %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Купленное содержимое</string>

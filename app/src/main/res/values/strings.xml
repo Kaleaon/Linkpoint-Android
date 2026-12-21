@@ -1603,6 +1603,14 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Install or enable Speech Services in Android Settings to use Commute Spoken Readout.</string>
     <string name="sound_spoken_readout_unmute_chip">Unmute Readout</string>
     <string name="sound_spoken_readout_volume_label">Speech Volume</string>
+    <string name="spoken_readout_dialog_choices_inline">Choices: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d choice including %2$s.</item>
+        <item quantity="other">%1$d choices including %2$s.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">Scripted object</string>
+    <string name="spoken_readout_dialog_header">Dialog from %1$s.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">Text reply requested.</string>
     <string name="system_dialog_anonymous_resident">A resident</string>
     <string name="system_dialog_block_object">Block object</string>
     <string name="system_dialog_block_owner">Block owner</string>
@@ -1792,6 +1800,7 @@
     <string name="voice_active_channel">Active Voice Calls</string>
     <string name="voice_call_accept_failed">Could not accept the voice call. Please try again.</string>
     <string name="voice_call_decline_failed">Could not decline the voice call. Please try again.</string>
+    <string name="voice_call_default_label">Voice Call</string>
     <string name="voice_call_start_failed">Could not start the voice call. Please try again.</string>
     <string name="voice_error_listen_only_fallback">Microphone capture is unavailable, so voice stayed in listen-only mode. Check microphone permission or audio apps and try again.</string>
     <string name="voice_error_missing_call_capability">Voice calls are not supported in this region. Move to a voice-enabled region and try again.</string>

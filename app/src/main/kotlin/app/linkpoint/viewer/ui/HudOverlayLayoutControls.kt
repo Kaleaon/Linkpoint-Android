@@ -48,11 +48,13 @@ import kotlin.math.roundToInt
 private const val SCALE_STEP = 0.05f
 private const val PADDING_STEP = 0.02f
 private const val SCALE_SLIDER_STEPS = 24 // 0.50..1.75 in 0.05 (5%) increments
+private const val CLUSTER_SCALE_SLIDER_STEPS = 12 // 0.75..1.40 in 0.05 (5%) increments
 private const val PADDING_SLIDER_STEPS = 14 // 0.00..0.30 in 0.02 (2%) increments
 
 /**
- * Reusable global HUD scaling slider, edge-padding preset chips, per-edge padding sliders,
- * and live viewport inset preview shared by [QuickPrefsDrawer] and Settings.
+ * Reusable global 3D HUD scaling slider, per-cluster 2D HUD scale sliders, edge-padding preset
+ * chips, per-edge padding sliders, and live viewport schematic preview shared by
+ * [QuickPrefsDrawer] and Settings.
  */
 @Composable
 fun HudOverlayLayoutControls(
@@ -64,6 +66,12 @@ fun HudOverlayLayoutControls(
     onSelectPreset: (HudOverlayPaddingPreset) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    onTopEssentialsScaleChange: (Float) -> Unit = {},
+    onMovementPadScaleChange: (Float) -> Unit = {},
+    onActionClusterScaleChange: (Float) -> Unit = {},
+    onChatBarScaleChange: (Float) -> Unit = {},
+    onMinimapScaleChange: (Float) -> Unit = {},
+    onPerfOverlayScaleChange: (Float) -> Unit = {},
     tagPrefix: String = "hud_layout",
     showSummary: Boolean = false,
 ) {
@@ -104,6 +112,50 @@ fun HudOverlayLayoutControls(
             unit = SliderValueUnit.PERCENT,
             valueFormatter = { "${(it * 100f).roundToInt()}%" },
             sliderModifier = Modifier.testTag("${tagPrefix}_global_scale_slider"),
+        )
+
+        Text(
+            text = stringResource(R.string.hud_layout_cluster_scales_label),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurface,
+        )
+
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_top_essentials_label),
+            value = normalized.topEssentialsScale,
+            onValueChange = onTopEssentialsScaleChange,
+            testTag = "${tagPrefix}_top_essentials_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_movement_pad_label),
+            value = normalized.movementPadScale,
+            onValueChange = onMovementPadScaleChange,
+            testTag = "${tagPrefix}_movement_pad_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_action_cluster_label),
+            value = normalized.actionClusterScale,
+            onValueChange = onActionClusterScaleChange,
+            testTag = "${tagPrefix}_action_cluster_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_chat_bar_label),
+            value = normalized.chatBarScale,
+            onValueChange = onChatBarScaleChange,
+            testTag = "${tagPrefix}_chat_bar_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_minimap_label),
+            value = normalized.minimapScale,
+            onValueChange = onMinimapScaleChange,
+            testTag = "${tagPrefix}_minimap_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_perf_overlay_label),
+            value = normalized.perfOverlayScale,
+            onValueChange = onPerfOverlayScaleChange,
+            testTag = "${tagPrefix}_perf_overlay_scale_slider",
         )
 
         Row(
@@ -218,9 +270,32 @@ fun HudOverlayLayoutControls(
     }
 }
 
+@Composable
+private fun ClusterScaleSlider(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    testTag: String,
+) {
+    ThemedLabeledSlider(
+        label = label,
+        value = value,
+        onValueChange = { raw ->
+            val snapped = ((raw / SCALE_STEP).roundToInt() * SCALE_STEP)
+                .coerceIn(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE, HudOverlayLayoutSettings.MAX_CLUSTER_SCALE)
+            onValueChange(snapped)
+        },
+        valueRange = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE..HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+        steps = CLUSTER_SCALE_SLIDER_STEPS,
+        unit = SliderValueUnit.PERCENT,
+        valueFormatter = { "${(it * 100f).roundToInt()}%" },
+        sliderModifier = Modifier.testTag(testTag),
+    )
+}
+
 /**
- * Compact schematic preview illustrating how global HUD scale and horizontal/top/bottom padding
- * reposition and resize HUD overlays inside the viewport.
+ * Compact schematic preview illustrating how per-cluster 2D HUD scales and horizontal/top/bottom
+ * edge padding reposition and resize all six 2D cockpit clusters inside the viewport.
  */
 @Composable
 private fun HudOverlayLayoutPreview(
@@ -248,7 +323,7 @@ private fun HudOverlayLayoutPreview(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .height(104.dp)
                 .padding(8.dp),
         ) {
             val frameRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
@@ -285,40 +360,72 @@ private fun HudOverlayLayoutPreview(
                 ),
             )
 
-            // Scaled representative HUD overlay chips inside the safe area
-            val scaleFactor = settings.globalScale.coerceIn(
-                HudOverlayLayoutSettings.MIN_GLOBAL_SCALE,
-                HudOverlayLayoutSettings.MAX_GLOBAL_SCALE,
-            )
+            // Per-cluster 2D HUD schematic blocks inside the safe area
             val blockRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-            val innerGap = 4.dp.toPx()
-            val topBlockW = (30.dp.toPx() * scaleFactor).coerceAtMost((safeWidth - innerGap * 3f) * 0.48f)
-            val topBlockH = (12.dp.toPx() * scaleFactor).coerceAtMost((safeHeight - innerGap * 3f) * 0.42f)
-            val bottomBlockW = (46.dp.toPx() * scaleFactor).coerceAtMost((safeWidth - innerGap * 2f).coerceAtLeast(12.dp.toPx()))
-            val bottomBlockH = (10.dp.toPx() * scaleFactor).coerceAtMost((safeHeight - innerGap * 3f) * 0.36f)
+            val innerGap = 3.dp.toPx()
+            val maxHalfW = ((safeWidth - innerGap * 3f) * 0.48f).coerceAtLeast(6.dp.toPx())
 
-            // Top-left HUD overlay sample
+            // 1. Top Essentials Bar (top-left)
+            val topEssentialsW = (34.dp.toPx() * settings.topEssentialsScale).coerceIn(14.dp.toPx(), maxHalfW)
+            val topEssentialsH = (8.dp.toPx() * settings.topEssentialsScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
             drawRoundRect(
-                color = cs.primary.copy(alpha = 0.85f),
+                color = cs.primary.copy(alpha = 0.88f),
                 topLeft = Offset(padLeft + innerGap, padTop + innerGap),
-                size = Size(topBlockW, topBlockH),
+                size = Size(topEssentialsW, topEssentialsH),
                 cornerRadius = blockRadius,
             )
-            // Top-right HUD overlay sample
+
+            // 2. Performance & Lag Overlay (below top-left essentials)
+            val perfW = (28.dp.toPx() * settings.perfOverlayScale).coerceIn(12.dp.toPx(), maxHalfW)
+            val perfH = (9.dp.toPx() * settings.perfOverlayScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
+            drawRoundRect(
+                color = cs.outline.copy(alpha = 0.72f),
+                topLeft = Offset(padLeft + innerGap, padTop + innerGap * 2f + topEssentialsH),
+                size = Size(perfW, perfH),
+                cornerRadius = blockRadius,
+            )
+
+            // 3. Minimap Overlay (top-right)
+            val minimapW = (22.dp.toPx() * settings.minimapScale).coerceIn(12.dp.toPx(), maxHalfW)
+            val minimapH = (20.dp.toPx() * settings.minimapScale).coerceIn(10.dp.toPx(), safeHeight * 0.42f)
             drawRoundRect(
                 color = cs.tertiary.copy(alpha = 0.85f),
-                topLeft = Offset(padLeft + safeWidth - innerGap - topBlockW, padTop + innerGap),
-                size = Size(topBlockW, topBlockH),
+                topLeft = Offset(padLeft + safeWidth - innerGap - minimapW, padTop + innerGap),
+                size = Size(minimapW, minimapH),
                 cornerRadius = blockRadius,
             )
-            // Bottom-center HUD overlay sample
+
+            // 4. Bottom Chat Bar (bottom-center)
+            val chatW = (54.dp.toPx() * settings.chatBarScale)
+                .coerceIn(24.dp.toPx(), (safeWidth - innerGap * 2f).coerceAtLeast(12.dp.toPx()))
+            val chatH = (8.dp.toPx() * settings.chatBarScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
+            val chatTop = padTop + safeHeight - innerGap - chatH
             drawRoundRect(
-                color = cs.secondary.copy(alpha = 0.85f),
+                color = cs.secondary.copy(alpha = 0.88f),
+                topLeft = Offset(padLeft + (safeWidth - chatW) * 0.5f, chatTop),
+                size = Size(chatW, chatH),
+                cornerRadius = blockRadius,
+            )
+
+            // 5. Movement Pad / Joystick (bottom-left above chat bar)
+            val moveSize = (18.dp.toPx() * settings.movementPadScale).coerceIn(10.dp.toPx(), minOf(maxHalfW, safeHeight * 0.36f))
+            drawRoundRect(
+                color = cs.primary.copy(alpha = 0.72f),
+                topLeft = Offset(padLeft + innerGap, (chatTop - innerGap - moveSize).coerceAtLeast(padTop + innerGap)),
+                size = Size(moveSize, moveSize),
+                cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
+            )
+
+            // 6. Action Cluster (bottom-right above chat bar)
+            val actionW = (24.dp.toPx() * settings.actionClusterScale).coerceIn(12.dp.toPx(), maxHalfW)
+            val actionH = (16.dp.toPx() * settings.actionClusterScale).coerceIn(9.dp.toPx(), safeHeight * 0.34f)
+            drawRoundRect(
+                color = cs.tertiary.copy(alpha = 0.72f),
                 topLeft = Offset(
-                    padLeft + (safeWidth - bottomBlockW) * 0.5f,
-                    padTop + safeHeight - innerGap - bottomBlockH,
+                    padLeft + safeWidth - innerGap - actionW,
+                    (chatTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
                 ),
-                size = Size(bottomBlockW, bottomBlockH),
+                size = Size(actionW, actionH),
                 cornerRadius = blockRadius,
             )
         }
