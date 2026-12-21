@@ -1,338 +1,311 @@
 {
   "schemaVersion": 1,
   "defaults": {
-    "softThresholdPct": 60.0,
-    "hardThresholdPct": 200.0,
-    "p95SoftThresholdPct": 60.0,
-    "p95HardThresholdPct": 200.0,
-    "minDeltaAbs": 100.0,
-    "minSamples": 1
+    "softThresholdPct": 35.0,
+    "hardThresholdPct": 100.0,
+    "p95SoftThresholdPct": 50.0,
+    "p95HardThresholdPct": 125.0,
+    "minDeltaAbs": 150.0,
+    "minDeltaRelCap": 0.25,
+    "minDeltaAbsByUnit": {
+      "ms": 150.0,
+      "MiB": 8.0
+    },
+    "minSamples": 5
   },
   "commit": {
-    "sha": "baseline-calibrated",
+    "sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1",
     "ref": "main",
-    "timestampUtc": "2026-12-19T00:00:00Z"
+    "timestampUtc": "2026-12-21T18:06:54Z"
   },
   "benchmarks": {
-    "sparse-baseline::loginDurationMs": {
-      "suite": "sparse-baseline",
-      "metric": "loginDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 2500.0,
-      "p95": 2500.0,
-      "minDeltaAbs": 500.0
-    },
-    "sparse-baseline::streamSettleDurationMs": {
-      "suite": "sparse-baseline",
-      "metric": "streamSettleDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 5500.0,
-      "p95": 5500.0,
-      "minDeltaAbs": 1000.0
-    },
-    "sparse-baseline::primGeometryBuildMs": {
-      "suite": "sparse-baseline",
-      "metric": "primGeometryBuildMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 120.0,
-      "p95": 120.0,
-      "minDeltaAbs": 100.0
-    },
-    "sparse-baseline::textureDecodeTotalMs": {
-      "suite": "sparse-baseline",
-      "metric": "textureDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 2000.0,
-      "p95": 2000.0,
-      "minDeltaAbs": 500.0
-    },
-    "sparse-baseline::meshDecodeTotalMs": {
-      "suite": "sparse-baseline",
-      "metric": "meshDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 1500.0,
-      "p95": 1500.0,
-      "minDeltaAbs": 500.0
-    },
-    "sparse-baseline::sculptDecodeTotalMs": {
-      "suite": "sparse-baseline",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 500.0,
-      "p95": 500.0,
-      "minDeltaAbs": 250.0
-    },
-    "sparse-baseline::teleportAvgDurationMs": {
-      "suite": "sparse-baseline",
-      "metric": "teleportAvgDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 0.0,
-      "p95": 0.0,
-      "minDeltaAbs": 250.0
-    },
-    "sparse-baseline::heapDeltaMb": {
-      "suite": "sparse-baseline",
+    "crowded-avatars::heapDeltaMb": {
+      "suite": "crowded-avatars",
       "metric": "heapDeltaMb",
       "unit": "MiB",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 64.0,
-      "p95": 64.0,
-      "minDeltaAbs": 24.0
-    },
-    "dense-pbr::loginDurationMs": {
-      "suite": "dense-pbr",
-      "metric": "loginDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 3000.0,
-      "p95": 3000.0,
-      "minDeltaAbs": 500.0
-    },
-    "dense-pbr::streamSettleDurationMs": {
-      "suite": "dense-pbr",
-      "metric": "streamSettleDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 8000.0,
-      "p95": 8000.0,
-      "minDeltaAbs": 1500.0
-    },
-    "dense-pbr::primGeometryBuildMs": {
-      "suite": "dense-pbr",
-      "metric": "primGeometryBuildMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 450.0,
-      "p95": 450.0,
-      "minDeltaAbs": 150.0
-    },
-    "dense-pbr::textureDecodeTotalMs": {
-      "suite": "dense-pbr",
-      "metric": "textureDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 6000.0,
-      "p95": 6000.0,
-      "minDeltaAbs": 1000.0
-    },
-    "dense-pbr::meshDecodeTotalMs": {
-      "suite": "dense-pbr",
-      "metric": "meshDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 4000.0,
-      "p95": 4000.0,
-      "minDeltaAbs": 750.0
-    },
-    "dense-pbr::sculptDecodeTotalMs": {
-      "suite": "dense-pbr",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 1500.0,
-      "p95": 1500.0,
-      "minDeltaAbs": 500.0
-    },
-    "dense-pbr::teleportAvgDurationMs": {
-      "suite": "dense-pbr",
-      "metric": "teleportAvgDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 0.0,
-      "p95": 0.0,
-      "minDeltaAbs": 250.0
-    },
-    "dense-pbr::heapDeltaMb": {
-      "suite": "dense-pbr",
-      "metric": "heapDeltaMb",
-      "unit": "MiB",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 128.0,
-      "p95": 128.0,
-      "minDeltaAbs": 32.0
+      "sampleCount": 5,
+      "median": 16.75,
+      "p95": 18.444
     },
     "crowded-avatars::loginDurationMs": {
       "suite": "crowded-avatars",
       "metric": "loginDurationMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 10000.0,
-      "p95": 10000.0,
-      "minDeltaAbs": 1500.0
-    },
-    "crowded-avatars::streamSettleDurationMs": {
-      "suite": "crowded-avatars",
-      "metric": "streamSettleDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 7000.0,
-      "p95": 7000.0,
-      "minDeltaAbs": 1500.0
-    },
-    "crowded-avatars::primGeometryBuildMs": {
-      "suite": "crowded-avatars",
-      "metric": "primGeometryBuildMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 250.0,
-      "p95": 250.0,
-      "minDeltaAbs": 150.0
-    },
-    "crowded-avatars::textureDecodeTotalMs": {
-      "suite": "crowded-avatars",
-      "metric": "textureDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 4000.0,
-      "p95": 4000.0,
-      "minDeltaAbs": 750.0
+      "sampleCount": 5,
+      "median": 2806.0,
+      "p95": 2979.6
     },
     "crowded-avatars::meshDecodeTotalMs": {
       "suite": "crowded-avatars",
       "metric": "meshDecodeTotalMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 3000.0,
-      "p95": 3000.0,
-      "minDeltaAbs": 750.0
+      "sampleCount": 5,
+      "median": 591.0,
+      "p95": 877.4
+    },
+    "crowded-avatars::primGeometryBuildMs": {
+      "suite": "crowded-avatars",
+      "metric": "primGeometryBuildMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 24.0,
+      "p95": 46.8
     },
     "crowded-avatars::sculptDecodeTotalMs": {
       "suite": "crowded-avatars",
       "metric": "sculptDecodeTotalMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 1000.0,
-      "p95": 1000.0,
-      "minDeltaAbs": 350.0
+      "sampleCount": 5,
+      "median": 1.0,
+      "p95": 1.8
+    },
+    "crowded-avatars::streamSettleDurationMs": {
+      "suite": "crowded-avatars",
+      "metric": "streamSettleDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 5007.0,
+      "p95": 5008.8
     },
     "crowded-avatars::teleportAvgDurationMs": {
       "suite": "crowded-avatars",
       "metric": "teleportAvgDurationMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
+      "sampleCount": 5,
       "median": 0.0,
-      "p95": 0.0,
-      "minDeltaAbs": 250.0
+      "p95": 0.0
     },
-    "crowded-avatars::heapDeltaMb": {
+    "crowded-avatars::textureDecodeTotalMs": {
       "suite": "crowded-avatars",
-      "metric": "heapDeltaMb",
-      "unit": "MiB",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 128.0,
-      "p95": 128.0,
-      "minDeltaAbs": 32.0
-    },
-    "teleport-churn::loginDurationMs": {
-      "suite": "teleport-churn",
-      "metric": "loginDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 3000.0,
-      "p95": 3000.0,
-      "minDeltaAbs": 500.0
-    },
-    "teleport-churn::streamSettleDurationMs": {
-      "suite": "teleport-churn",
-      "metric": "streamSettleDurationMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 6500.0,
-      "p95": 6500.0,
-      "minDeltaAbs": 1200.0
-    },
-    "teleport-churn::primGeometryBuildMs": {
-      "suite": "teleport-churn",
-      "metric": "primGeometryBuildMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 250.0,
-      "p95": 250.0,
-      "minDeltaAbs": 150.0
-    },
-    "teleport-churn::textureDecodeTotalMs": {
-      "suite": "teleport-churn",
       "metric": "textureDecodeTotalMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 4500.0,
-      "p95": 4500.0,
-      "minDeltaAbs": 800.0
+      "sampleCount": 5,
+      "median": 1762.0,
+      "p95": 2046.4
     },
-    "teleport-churn::meshDecodeTotalMs": {
-      "suite": "teleport-churn",
+    "dense-pbr::heapDeltaMb": {
+      "suite": "dense-pbr",
+      "metric": "heapDeltaMb",
+      "unit": "MiB",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 3.83,
+      "p95": 3.938
+    },
+    "dense-pbr::loginDurationMs": {
+      "suite": "dense-pbr",
+      "metric": "loginDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1488.0,
+      "p95": 1580.8
+    },
+    "dense-pbr::meshDecodeTotalMs": {
+      "suite": "dense-pbr",
       "metric": "meshDecodeTotalMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 2500.0,
-      "p95": 2500.0,
-      "minDeltaAbs": 500.0
+      "sampleCount": 5,
+      "median": 119.0,
+      "p95": 152.0
     },
-    "teleport-churn::sculptDecodeTotalMs": {
-      "suite": "teleport-churn",
+    "dense-pbr::primGeometryBuildMs": {
+      "suite": "dense-pbr",
+      "metric": "primGeometryBuildMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 96.0,
+      "p95": 144.0
+    },
+    "dense-pbr::sculptDecodeTotalMs": {
+      "suite": "dense-pbr",
       "metric": "sculptDecodeTotalMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 1000.0,
-      "p95": 1000.0,
-      "minDeltaAbs": 350.0
+      "sampleCount": 5,
+      "median": 117.0,
+      "p95": 131.8
     },
-    "teleport-churn::teleportAvgDurationMs": {
-      "suite": "teleport-churn",
+    "dense-pbr::streamSettleDurationMs": {
+      "suite": "dense-pbr",
+      "metric": "streamSettleDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 5005.0,
+      "p95": 6008.0
+    },
+    "dense-pbr::teleportAvgDurationMs": {
+      "suite": "dense-pbr",
       "metric": "teleportAvgDurationMs",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 4000.0,
-      "p95": 4000.0,
-      "minDeltaAbs": 750.0
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "dense-pbr::textureDecodeTotalMs": {
+      "suite": "dense-pbr",
+      "metric": "textureDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 2375.0,
+      "p95": 3420.8
+    },
+    "sparse-baseline::heapDeltaMb": {
+      "suite": "sparse-baseline",
+      "metric": "heapDeltaMb",
+      "unit": "MiB",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 3.59,
+      "p95": 3.878
+    },
+    "sparse-baseline::loginDurationMs": {
+      "suite": "sparse-baseline",
+      "metric": "loginDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1476.0,
+      "p95": 1577.6
+    },
+    "sparse-baseline::meshDecodeTotalMs": {
+      "suite": "sparse-baseline",
+      "metric": "meshDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1.0,
+      "p95": 1.8
+    },
+    "sparse-baseline::primGeometryBuildMs": {
+      "suite": "sparse-baseline",
+      "metric": "primGeometryBuildMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 27.0,
+      "p95": 46.2
+    },
+    "sparse-baseline::sculptDecodeTotalMs": {
+      "suite": "sparse-baseline",
+      "metric": "sculptDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "sparse-baseline::streamSettleDurationMs": {
+      "suite": "sparse-baseline",
+      "metric": "streamSettleDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 5003.0,
+      "p95": 5006.2
+    },
+    "sparse-baseline::teleportAvgDurationMs": {
+      "suite": "sparse-baseline",
+      "metric": "teleportAvgDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "sparse-baseline::textureDecodeTotalMs": {
+      "suite": "sparse-baseline",
+      "metric": "textureDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1358.0,
+      "p95": 1790.6
     },
     "teleport-churn::heapDeltaMb": {
       "suite": "teleport-churn",
       "metric": "heapDeltaMb",
       "unit": "MiB",
       "direction": "lower_is_better",
-      "sampleCount": 1,
-      "median": 128.0,
-      "p95": 128.0,
-      "minDeltaAbs": 32.0
+      "sampleCount": 5,
+      "median": 4.03,
+      "p95": 4.112
+    },
+    "teleport-churn::loginDurationMs": {
+      "suite": "teleport-churn",
+      "metric": "loginDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1535.0,
+      "p95": 1557.8
+    },
+    "teleport-churn::meshDecodeTotalMs": {
+      "suite": "teleport-churn",
+      "metric": "meshDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 85.0,
+      "p95": 117.2
+    },
+    "teleport-churn::primGeometryBuildMs": {
+      "suite": "teleport-churn",
+      "metric": "primGeometryBuildMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 34.0,
+      "p95": 72.6
+    },
+    "teleport-churn::sculptDecodeTotalMs": {
+      "suite": "teleport-churn",
+      "metric": "sculptDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 1.0,
+      "p95": 1.0
+    },
+    "teleport-churn::streamSettleDurationMs": {
+      "suite": "teleport-churn",
+      "metric": "streamSettleDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 5002.0,
+      "p95": 5003.8
+    },
+    "teleport-churn::teleportAvgDurationMs": {
+      "suite": "teleport-churn",
+      "metric": "teleportAvgDurationMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 8514.0,
+      "p95": 8568.2
+    },
+    "teleport-churn::textureDecodeTotalMs": {
+      "suite": "teleport-churn",
+      "metric": "textureDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 2400.0,
+      "p95": 2988.8
     }
   }
 }

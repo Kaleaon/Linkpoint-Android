@@ -246,6 +246,7 @@ jobs:
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
             --latency-dir core/build/reports/live-latency \
+            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 

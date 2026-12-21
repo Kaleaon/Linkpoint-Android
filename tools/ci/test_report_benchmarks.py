@@ -1149,9 +1149,17 @@ class ReportBenchmarksTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
         baseline = report_benchmarks.load_baseline(baseline_path)
         self.assertIsNotNone(baseline)
+        assert baseline is not None
+        self.assertIs(report_benchmarks.validate_baseline_document(baseline, require_commit=True), baseline)
+        self.assertTrue(report_benchmarks.is_valid_commit_sha(baseline["commit"]["sha"]))
+        self.assertGreaterEqual(baseline["defaults"]["minSamples"], 5)
+        self.assertLess(baseline["defaults"]["hardThresholdPct"], 200.0)
         for profile in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
             for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
                 self.assertIn(f"{profile}::{metric}", baseline["benchmarks"])
+
+        def _base(metric: str) -> float:
+            return float(baseline["benchmarks"][f"teleport-churn::{metric}"]["median"])
 
         with tempfile.TemporaryDirectory() as tmp:
             report_path = os.path.join(tmp, "teleport-churn.json")
@@ -1161,14 +1169,14 @@ class ReportBenchmarksTest(unittest.TestCase):
                 {
                     "profile": "teleport-churn",
                     "seed": 1337,
-                    "loginDurationMs": 2800,
-                    "streamSettleDurationMs": 6200,
-                    "primGeometryBuildMs": 240,
-                    "textureDecodeTotalMs": 4200,
-                    "meshDecodeTotalMs": 2400,
-                    "sculptDecodeTotalMs": 950,
-                    "teleportAvgDurationMs": 3900,
-                    "heapDeltaMb": 120.5,
+                    "loginDurationMs": _base("loginDurationMs"),
+                    "streamSettleDurationMs": _base("streamSettleDurationMs"),
+                    "primGeometryBuildMs": _base("primGeometryBuildMs"),
+                    "textureDecodeTotalMs": _base("textureDecodeTotalMs"),
+                    "meshDecodeTotalMs": _base("meshDecodeTotalMs"),
+                    "sculptDecodeTotalMs": _base("sculptDecodeTotalMs"),
+                    "teleportAvgDurationMs": _base("teleportAvgDurationMs"),
+                    "heapDeltaMb": _base("heapDeltaMb"),
                 },
             )
             stdout_buf = io.StringIO()
@@ -1178,6 +1186,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--results-dir", report_path,
                     "--baseline", baseline_path,
                     "--suite", "teleport-churn",
+                    "--min-samples", "1",
                     "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 0)
@@ -1190,22 +1199,29 @@ class ReportBenchmarksTest(unittest.TestCase):
 
     def test_opensim_workload_soft_warn_hard_fail_and_missing_metric_fail(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path)
+        assert baseline is not None
+
+        def _base(metric: str) -> float:
+            return float(baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"])
+
+        base_login = _base("loginDurationMs")
         with tempfile.TemporaryDirectory() as tmp:
-            # Soft warning (+80% on loginDurationMs: 2500 -> 4500; soft=60%, hard=200%)
+            # Soft warning (+55% on loginDurationMs: soft=35%, hard=100%)
             warn_path = os.path.join(tmp, "sparse-warn.json")
             warn_summary = os.path.join(tmp, "warn.md")
             _write_json(
                 warn_path,
                 {
                     "profile": "sparse-baseline",
-                    "loginDurationMs": 4500,
-                    "streamSettleDurationMs": 5500,
-                    "primGeometryBuildMs": 120,
-                    "textureDecodeTotalMs": 2000,
-                    "meshDecodeTotalMs": 1500,
-                    "sculptDecodeTotalMs": 500,
-                    "teleportAvgDurationMs": 0,
-                    "heapDeltaMb": 64.0,
+                    "loginDurationMs": round(base_login * 1.55),
+                    "streamSettleDurationMs": _base("streamSettleDurationMs"),
+                    "primGeometryBuildMs": _base("primGeometryBuildMs"),
+                    "textureDecodeTotalMs": _base("textureDecodeTotalMs"),
+                    "meshDecodeTotalMs": _base("meshDecodeTotalMs"),
+                    "sculptDecodeTotalMs": _base("sculptDecodeTotalMs"),
+                    "teleportAvgDurationMs": _base("teleportAvgDurationMs"),
+                    "heapDeltaMb": _base("heapDeltaMb"),
                 },
             )
             warn_out = io.StringIO()
@@ -1214,25 +1230,26 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--results-dir", warn_path,
                     "--baseline", baseline_path,
                     "--suite", "sparse-baseline",
+                    "--min-samples", "1",
                     "--summary-file", warn_summary,
                 ])
             self.assertEqual(rc_warn, 0)
             self.assertIn("::warning title=sparse-baseline%3A%3AloginDurationMs::", warn_out.getvalue())
 
-            # Hard failure (+300% on loginDurationMs: 2500 -> 10000) and missing heapDeltaMb
+            # Hard failure (+250% on loginDurationMs) and missing heapDeltaMb
             fail_path = os.path.join(tmp, "sparse-fail.json")
             fail_summary = os.path.join(tmp, "fail.md")
             _write_json(
                 fail_path,
                 {
                     "profile": "sparse-baseline",
-                    "loginDurationMs": 10000,
-                    "streamSettleDurationMs": 5500,
-                    "primGeometryBuildMs": 120,
-                    "textureDecodeTotalMs": 2000,
-                    "meshDecodeTotalMs": 1500,
-                    "sculptDecodeTotalMs": 500,
-                    "teleportAvgDurationMs": 0,
+                    "loginDurationMs": round(base_login * 3.5),
+                    "streamSettleDurationMs": _base("streamSettleDurationMs"),
+                    "primGeometryBuildMs": _base("primGeometryBuildMs"),
+                    "textureDecodeTotalMs": _base("textureDecodeTotalMs"),
+                    "meshDecodeTotalMs": _base("meshDecodeTotalMs"),
+                    "sculptDecodeTotalMs": _base("sculptDecodeTotalMs"),
+                    "teleportAvgDurationMs": _base("teleportAvgDurationMs"),
                 },
             )
             fail_out = io.StringIO()
@@ -1241,11 +1258,80 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--results-dir", fail_path,
                     "--baseline", baseline_path,
                     "--suite", "sparse-baseline",
+                    "--min-samples", "1",
                     "--summary-file", fail_summary,
                 ])
             self.assertEqual(rc_fail, 1)
             self.assertIn("::error title=sparse-baseline%3A%3AloginDurationMs::", fail_out.getvalue())
             self.assertIn("::error title=sparse-baseline%3A%3AheapDeltaMb::", fail_out.getvalue())
+
+    def test_opensim_workload_multi_sample_aggregation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_values = [1000, 1200, 1400, 1600, 2000]
+            for idx, login_ms in enumerate(sample_values, start=1):
+                _write_json(
+                    os.path.join(tmp, f"sample-{idx}", "sparse-baseline.json"),
+                    {
+                        "profile": "sparse-baseline",
+                        "loginDurationMs": login_ms,
+                        "streamSettleDurationMs": 5000 + idx,
+                        "primGeometryBuildMs": 20 + idx,
+                        "textureDecodeTotalMs": 1200 + idx * 50,
+                        "meshDecodeTotalMs": 10,
+                        "sculptDecodeTotalMs": 0,
+                        "teleportAvgDurationMs": 0,
+                        "heapDeltaMb": 3.0 + idx * 0.2,
+                    },
+                )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(errors, [])
+            self.assertEqual(file_count, 5)
+            login_rec = records["sparse-baseline::loginDurationMs"]
+            self.assertEqual(login_rec["sampleCount"], 5)
+            self.assertEqual(login_rec["median"], 1400.0)
+            self.assertEqual(login_rec["min"], 1000.0)
+            self.assertEqual(login_rec["max"], 2000.0)
+            self.assertAlmostEqual(login_rec["p95"], 1920.0, places=3)
+
+    def test_rejects_and_flags_placeholder_commit_shas(self) -> None:
+        base_doc = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minDeltaAbs": 1.0},
+            "benchmarks": {
+                "SuiteA::metric_a": {
+                    "suite": "SuiteA",
+                    "metric": "metric_a",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 10.0,
+                    "p95": 12.0,
+                }
+            },
+        }
+        records = {
+            "SuiteA::metric_a": {
+                "suite": "SuiteA",
+                "metric": "metric_a",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 10.0,
+                "p95": 12.0,
+            }
+        }
+        for bad_sha in ("baseline-calibrated", "local", "abc123", ""):
+            doc = dict(base_doc)
+            doc["commit"] = {"sha": bad_sha, "ref": "main"}
+            with self.assertRaises(ValueError, msg=f"Expected commit SHA {bad_sha!r} to be rejected"):
+                report_benchmarks.validate_baseline_document(doc, require_commit=True)
+            comp = report_benchmarks.compare_against_baseline(records, doc, in_ci=True)
+            self.assertTrue(comp["warnings"], f"Expected CI warning for commit SHA {bad_sha!r}")
+
+        good_doc = dict(base_doc)
+        good_doc["commit"] = {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"}
+        self.assertIs(report_benchmarks.validate_baseline_document(good_doc, require_commit=True), good_doc)
+        self.assertEqual(report_benchmarks.compare_against_baseline(records, good_doc, in_ci=True)["warnings"], [])
 
 
 if __name__ == "__main__":

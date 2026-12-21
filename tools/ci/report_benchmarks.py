@@ -13,12 +13,16 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -71,6 +75,22 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
+
+
+def is_valid_commit_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
+
+
+def _default_env_commit() -> dict[str, str]:
+    sha = os.environ.get("GITHUB_SHA", "").strip()
+    ref = os.environ.get("GITHUB_REF_NAME", "").strip()
+    if sha:
+        return {
+            "sha": sha,
+            "ref": ref or "unknown",
+            "timestampUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+    return {"sha": "unknown", "ref": "unknown", "timestampUtc": ""}
 
 
 def _merge_unit_floors(raw: Any) -> dict[str, float]:
@@ -131,37 +151,65 @@ def _is_opensim_workload_report(payload: Any) -> bool:
     )
 
 
-def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def _extract_opensim_workload_samples(
+    payload: dict[str, Any],
+) -> list[tuple[str, str, str, str, float, dict[str, Any] | None]]:
     profile = str(payload.get("profile") or "").strip()
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
-    cases: list[dict[str, Any]] = []
+    samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
         if metric_name not in payload:
             continue
         raw_val = payload[metric_name]
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
-        val = float(raw_val)
+        samples.append((profile, metric_name, unit, direction, float(raw_val), commit))
+    return samples
+
+
+def _aggregate_opensim_workload_samples(
+    grouped: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+    for key in sorted(grouped.keys()):
+        bucket = grouped[key]
+        values: list[float] = bucket["values"]
+        commit = bucket["commit"] or _default_env_commit()
         cases.append(
             _normalize_case(
                 {
-                    "suite": profile,
-                    "metric": metric_name,
-                    "unit": unit,
-                    "direction": direction,
-                    "sampleCount": 1,
-                    "median": val,
-                    "p95": val,
-                    "min": val,
-                    "max": val,
+                    "suite": bucket["suite"],
+                    "metric": bucket["metric"],
+                    "unit": bucket["unit"],
+                    "direction": bucket["direction"],
+                    "sampleCount": len(values),
+                    "median": _percentile(values, 50.0),
+                    "p95": _percentile(values, 95.0),
+                    "min": min(values),
+                    "max": max(values),
                 },
-                fallback_suite=profile,
+                fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
         )
     return cases
+
+
+def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
+        key = f"{profile}::{metric_name}"
+        grouped[key] = {
+            "suite": profile,
+            "metric": metric_name,
+            "unit": unit,
+            "direction": direction,
+            "values": [val],
+            "commit": commit,
+        }
+    return _aggregate_opensim_workload_samples(grouped)
 
 
 def escape_annotation_value(value: str) -> str:
@@ -433,6 +481,7 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
     """Parse JSON benchmark reports and return (records_by_key, parse_errors, file_count)."""
     json_files = discover_json_files(results_paths)
     records: dict[str, dict[str, Any]] = {}
+    opensim_grouped: dict[str, dict[str, Any]] = {}
     parse_errors: list[dict[str, str]] = []
 
     for path in json_files:
@@ -461,7 +510,22 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
             elif isinstance(payload, dict) and "metric" in payload:
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
-                extracted.extend(_extract_opensim_workload_cases(payload))
+                for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
+                    key = f"{profile}::{metric_name}"
+                    bucket = opensim_grouped.get(key)
+                    if bucket is None:
+                        opensim_grouped[key] = {
+                            "suite": profile,
+                            "metric": metric_name,
+                            "unit": unit,
+                            "direction": direction,
+                            "values": [val],
+                            "commit": commit,
+                        }
+                    else:
+                        bucket["values"].append(val)
+                        if commit and not bucket["commit"]:
+                            bucket["commit"] = commit
             else:
                 raise ValueError(
                     "Unsupported benchmark JSON structure (expected envelope with 'cases', "
@@ -476,6 +540,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 "message": str(exc),
             })
 
+    for rec in _aggregate_opensim_workload_samples(opensim_grouped):
+        records[rec["key"]] = rec
+
     return records, parse_errors, len(json_files)
 
 
@@ -488,7 +555,12 @@ def _require_finite_number(value: Any, label: str, *, non_negative: bool = False
     return num
 
 
-def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+def validate_baseline_document(
+    data: Any,
+    source: str = "<baseline>",
+    *,
+    require_commit: bool = False,
+) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Baseline file {source!r} must be a JSON object")
@@ -499,6 +571,17 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
             f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
             f"(expected {SCHEMA_VERSION})"
         )
+
+    if "commit" in data or require_commit:
+        commit_info = data.get("commit")
+        if not isinstance(commit_info, dict):
+            raise ValueError(f"Baseline file {source!r} must contain a 'commit' JSON object")
+        sha_val = commit_info.get("sha")
+        if not is_valid_commit_sha(sha_val):
+            raise ValueError(
+                f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
+                f"(got {sha_val!r})"
+            )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -674,14 +757,14 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     return data
 
 
-def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+def load_baseline(baseline_path: str | None, *, require_commit: bool = False) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     with open(baseline_path, encoding="utf-8") as fh:
         data = json.load(fh)
-    return validate_baseline_document(data, source=baseline_path)
+    return validate_baseline_document(data, source=baseline_path, require_commit=require_commit)
 
 
 def compute_regression_pct(actual: float, baseline: float, direction: str) -> float:
@@ -779,20 +862,40 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
-    if ci_active and isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict):
-        commit_info = baseline["commit"]
-        sha_val = str(commit_info.get("sha") or "").strip().lower()
-        ref_val = str(commit_info.get("ref") or "").strip().lower()
-        if sha_val == "local" or ref_val == "local":
+    if ci_active and isinstance(baseline, dict):
+        commit_info = baseline.get("commit")
+        if not isinstance(commit_info, dict):
             warnings.append({
                 "key": "benchmark_baseline",
-                "kind": "local_baseline",
+                "kind": "uncalibrated_baseline",
                 "message": (
-                    f"Committed benchmark baseline has local commit metadata "
-                    f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
-                    f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                    "Committed benchmark baseline is missing 'commit' metadata; "
+                    "refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
                 ),
             })
+        else:
+            sha_raw = str(commit_info.get("sha") or "").strip()
+            ref_raw = str(commit_info.get("ref") or "").strip()
+            if sha_raw.lower() == "local" or ref_raw.lower() == "local":
+                warnings.append({
+                    "key": "benchmark_baseline",
+                    "kind": "local_baseline",
+                    "message": (
+                        f"Committed benchmark baseline has local commit metadata "
+                        f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                        f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                    ),
+                })
+            elif not is_valid_commit_sha(sha_raw):
+                warnings.append({
+                    "key": "benchmark_baseline",
+                    "kind": "uncalibrated_baseline",
+                    "message": (
+                        f"Committed benchmark baseline has non-hex/placeholder commit SHA "
+                        f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                        f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                    ),
+                })
 
     for key in all_keys:
         rec = filtered_records.get(key)
@@ -1072,6 +1175,10 @@ def build_baseline_document(
     for key in sorted(records.keys()):
         commit_meta = records[key].get("commit", commit_meta)
         break
+    if not is_valid_commit_sha(commit_meta.get("sha")):
+        env_commit = _default_env_commit()
+        if is_valid_commit_sha(env_commit.get("sha")):
+            commit_meta = env_commit
 
     benchmarks: dict[str, dict[str, Any]] = {}
     for key in sorted(records.keys()):
@@ -1335,7 +1442,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            baseline_doc = load_baseline(args.validate_baseline)
+            baseline_doc = load_baseline(args.validate_baseline, require_commit=True)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
