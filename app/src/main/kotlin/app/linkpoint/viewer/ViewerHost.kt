@@ -926,6 +926,7 @@ class ViewerHost(
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
     networkMonitorOverride: NetworkMonitor? = null,
+    notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -3126,10 +3127,32 @@ class ViewerHost(
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
         isGroupMuted = { isGroupMuted(it) },
+        ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
+        beforeInitialChannelRegistration = {
+            if (prefs.pendingNotificationChannelRestoreReconcile) {
+                try {
+                    val _ = NotificationChannelSoundReconciler.reconcileAll(
+                        context = app,
+                        prefs = prefs,
+                        onBackgroundChannelRevisionUpdated = ::syncNotificationChannelRevision,
+                        onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
+                        onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
+                        onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
+                    )
+                    prefs.pendingNotificationChannelRestoreReconcile = false
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Background notification init failed",
+                    )
+                }
+            }
+        },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -4671,17 +4694,6 @@ class ViewerHost(
             },
         ).start()
         try {
-            if (prefs.pendingNotificationChannelRestoreReconcile) {
-                val _ = NotificationChannelSoundReconciler.reconcileAll(
-                    context = app,
-                    prefs = prefs,
-                    onBackgroundChannelRevisionUpdated = ::syncNotificationChannelRevision,
-                    onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
-                    onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
-                    onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
-                )
-                prefs.pendingNotificationChannelRestoreReconcile = false
-            }
             backgroundNotifications.start()
             mcpApprovalNotifications.start()
         } catch (t: Throwable) {
