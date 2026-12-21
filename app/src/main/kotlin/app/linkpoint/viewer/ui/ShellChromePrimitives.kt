@@ -857,6 +857,7 @@ private fun DecoratedChromeSurface(
     applySurfaceTreatment: Boolean,
     glassAlpha: Float,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -878,6 +879,8 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
+                    cornerRadius = cornerRadius,
+                    drawRim = border == null,
                 )
         } else {
             Modifier
@@ -915,6 +918,7 @@ internal fun ShellBottomBarContainer(
     applySystemBarPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     glassAlpha: Float = 0.82f,
+    cornerRadius: Dp? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
@@ -928,6 +932,7 @@ internal fun ShellBottomBarContainer(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassAlpha = glassAlpha,
+        cornerRadius = cornerRadius,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
@@ -1062,6 +1067,7 @@ internal fun ShellTopBarFrame(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     glassAlpha: Float = 0.82f,
+    cornerRadius: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!applySurfaceTreatment) {
@@ -1087,6 +1093,7 @@ internal fun ShellTopBarFrame(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = true,
         glassAlpha = glassAlpha,
+        cornerRadius = cornerRadius,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),

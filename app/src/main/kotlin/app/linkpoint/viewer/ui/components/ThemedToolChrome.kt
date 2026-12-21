@@ -710,21 +710,25 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
+    cornerRadius: Dp? = null,
+    drawRim: Boolean = true,
 ): Modifier {
     val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
         SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
+            val effectiveCornerRadius = cornerRadius ?: pack.cornerLarge
             themedLiquidGlass(
-                cornerRadius = pack.cornerLarge,
+                cornerRadius = effectiveCornerRadius,
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
-                bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
+                bottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius,
+                drawRim = drawRim,
             )
         } else {
             this
         }
 
         SurfaceTreatment.GLOSS -> {
-            val glossCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            val glossCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
             frutigerAeroGloss(
                 cornerRadius = glossCornerRadius,
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,

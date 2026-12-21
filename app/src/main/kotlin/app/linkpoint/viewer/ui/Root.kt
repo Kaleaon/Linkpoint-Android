@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -4713,6 +4714,18 @@ private fun PressEditorialShell(
     }
 }
 
+/**
+ * Resolves the Orbital HUD canopy and dock capsule accent border color so [ColorScheme.primary]
+ * meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against both [ColorScheme.surfaceContainerHigh]
+ * and [ColorScheme.background].
+ */
+internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrastAgainstBoth(
+    fg = colorScheme.primary,
+    bg1 = colorScheme.surfaceContainerHigh,
+    bg2 = colorScheme.background,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -4728,8 +4741,9 @@ private fun OrbitalHudShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs)
+    val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
@@ -4811,7 +4825,8 @@ private fun OrbitalHudShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
                     shape = capsuleShape,
-                    border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.4f), width = chromeRuleWidth),
+                    cornerRadius = state.layout.navIndicatorRadius.topStart,
+                    border = capsuleBorder,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     containerModifier = Modifier
@@ -4849,7 +4864,8 @@ private fun OrbitalHudShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         shape = capsuleShape,
-                        border = chromeBorder ?: look.borderStroke(cs.primary.copy(alpha = 0.45f), width = chromeRuleWidth),
+                        cornerRadius = state.layout.navIndicatorRadius.topStart,
+                        border = capsuleBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         applySystemBarPadding = false,
