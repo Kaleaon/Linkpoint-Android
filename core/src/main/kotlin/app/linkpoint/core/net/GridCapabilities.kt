@@ -48,9 +48,7 @@ enum class GridPlatform {
             if (host == "127.0.0.1" || host == "localhost" || host == "::1") {
                 return if (simulatorFeatures?.containsKey("OpenSimExtras") == true) OPENSIM else LOCAL
             }
-            if (host == "lindenlab.com" || host.endsWith(".lindenlab.com") ||
-                host == "secondlife.com" || host.endsWith(".secondlife.com")
-            ) {
+            if (TrustedGridDomains.isTrustedHost(host)) {
                 return SECOND_LIFE
             }
             if (simulatorFeatures?.containsKey("OpenSimExtras") == true) return OPENSIM
