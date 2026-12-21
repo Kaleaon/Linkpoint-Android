@@ -1110,7 +1110,6 @@ private class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
-    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -2154,7 +2153,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
-    val simTelemetry by host.session.simTelemetry.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -2326,7 +2324,6 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
-    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -5124,7 +5121,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                                     maxOverlayWidth = topStartAvailableWidth,
                                     showLagMeter = showLagMeter,
-                                    simTelemetry = simTelemetry,
+                                    simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
                                     circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
@@ -8692,6 +8689,8 @@ private fun DirectionalPadButton(
     }
 }
 
+private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
+
 @Composable
 internal fun WorldStatsAndPerformanceOverlay(
     perfMonitorEnabled: Boolean,
@@ -8704,7 +8703,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
     showLagMeter: Boolean = false,
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
     circuitPingRttMsProvider: () -> Long? = { null },
@@ -8716,7 +8715,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     if (showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
             regionName = regionName,
             vramBudgetMb = vramBudgetMb,
             onDisableOverlay = onDisableLagMeter,
@@ -8740,7 +8739,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             assetTelemetryProvider = assetTelemetryProvider,
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
-            simTelemetry = simTelemetry,
+            simTelemetryFlow = simTelemetryFlow,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -8826,9 +8825,10 @@ private fun WorldScopedPerformanceMonitorOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
-    simTelemetry: SimTelemetry = SimTelemetry(),
+    simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     val assetTelemetry = remember(stats) { assetTelemetryProvider() }
     val streamerStats = remember(stats) { streamerStatsProvider() }
     val networkTelemetry = remember(stats) { networkTelemetryProvider() }
@@ -8850,7 +8850,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
 @Composable
 private fun WorldScopedLagMeterOverlay(
     latestWorldStatsFlow: StateFlow<WorldStats>,
-    simTelemetry: SimTelemetry,
+    simTelemetryFlow: StateFlow<SimTelemetry>,
     regionName: String?,
     vramBudgetMb: Int,
     onDisableOverlay: () -> Unit,
@@ -8860,6 +8860,7 @@ private fun WorldScopedLagMeterOverlay(
     circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
+    val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
         worldStats = stats,
         simTelemetry = simTelemetry,
