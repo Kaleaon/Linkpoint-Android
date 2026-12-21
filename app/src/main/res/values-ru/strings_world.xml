@@ -2317,6 +2317,10 @@
     <string name="world_map_sim_grid_coords">Грид %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">Для этого региона не указаны телехабы, инфохабы, события или объявления.</string>
     <string name="world_map_sim_items_heading">Объекты карты</string>
+    <string name="world_map_sim_rating_adult">Взрослый</string>
+    <string name="world_map_sim_rating_general">Общий</string>
+    <string name="world_map_sim_rating_moderate">Умеренный</string>
+    <string name="world_map_sim_rating_unknown">Неизвестно</string>
     <string name="world_map_sim_refresh_info">Обновить</string>
     <string name="world_map_sim_set_beacon">Поставить маяк</string>
     <string name="world_map_sim_status_offline">Офлайн</string>

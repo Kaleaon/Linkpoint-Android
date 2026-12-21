@@ -2116,6 +2116,10 @@
     <string name="world_map_sim_grid_coords">网格 %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">此区域未报告任何传送枢纽、信息中心、活动或列表。</string>
     <string name="world_map_sim_items_heading">地图项目</string>
+    <string name="world_map_sim_rating_adult">成人</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">中等</string>
+    <string name="world_map_sim_rating_unknown">未知</string>
     <string name="world_map_sim_refresh_info">刷新</string>
     <string name="world_map_sim_set_beacon">设置信标</string>
     <string name="world_map_sim_status_offline">离线</string>

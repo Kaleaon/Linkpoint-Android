@@ -38,6 +38,7 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionFlagKind
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -59,7 +60,7 @@ internal data class WorldMapSimInfoSnapshot(
     val isCurrentRegion: Boolean,
     val isOnline: Boolean,
     val access: Int?,
-    val maturityLabel: String,
+    val maturityKind: RegionRatingKind,
     val residentCount: Int?,
     val waterHeightLabel: String,
     val regionFlags: List<RegionFlagKind>,
@@ -94,7 +95,7 @@ internal object WorldMapSimInfoFormatter {
             ?: "—"
 
         val access = block?.access ?: selectedTarget?.access ?: if (isCurrent) currentRegion.access else null
-        val maturityLabel = MapTiles.ratingName(access)
+        val maturityKind = MapTiles.ratingKind(access)
 
         val itemsByType = mapItemsByRegion[handle].orEmpty()
         val agentDots = itemsByType[MapItemType.AGENT_LOCATIONS].orEmpty()
@@ -146,7 +147,7 @@ internal object WorldMapSimInfoFormatter {
             isCurrentRegion = isCurrent,
             isOnline = isOnline,
             access = access,
-            maturityLabel = maturityLabel,
+            maturityKind = maturityKind,
             residentCount = residentCount,
             waterHeightLabel = waterHeightLabel,
             regionFlags = decodedFlags,
@@ -162,6 +163,19 @@ internal object WorldMapSimInfoFormatter {
         localZ = snapshot.localZ.toInt(),
     )
 }
+
+/** Localized region-rating label; English resources are byte-identical to core labels. */
+@Composable
+internal fun localizedRegionRatingLabel(kind: RegionRatingKind): String = stringResource(
+    when (kind) {
+        RegionRatingKind.GENERAL -> R.string.world_map_sim_rating_general
+        RegionRatingKind.MODERATE -> R.string.world_map_sim_rating_moderate
+        RegionRatingKind.ADULT -> R.string.world_map_sim_rating_adult
+        RegionRatingKind.OFFLINE -> R.string.world_map_sim_status_offline
+        RegionRatingKind.WATER -> R.string.world_map_sim_status_water
+        RegionRatingKind.UNKNOWN -> R.string.world_map_sim_rating_unknown
+    },
+)
 
 /** Localized region-flag chip label; English resources are byte-identical to core labels. */
 @Composable
@@ -259,7 +273,7 @@ internal fun WorldMapSimInfoCard(
                     tone = statusTone,
                     surface = cs.surfaceContainer,
                 )
-                SimInfoBadge(label = snapshot.maturityLabel, containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
+                SimInfoBadge(label = localizedRegionRatingLabel(snapshot.maturityKind), containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
                 SimInfoBadge(
                     label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it).asString() } ?: "—",
                     containerColor = cs.surfaceContainerHigh,
