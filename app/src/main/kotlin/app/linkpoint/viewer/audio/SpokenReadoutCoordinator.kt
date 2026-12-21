@@ -570,6 +570,7 @@ class SpokenReadoutCoordinator(
     private val engine: SpokenReadoutTtsEngine,
     private val audioFocusCoordinator: AppAudioFocusCoordinator,
     private val settingsProvider: () -> AudioSettings,
+    private val policyGate: SystemAudioPolicyGate? = null,
     private val isVoiceOrRingingActive: () -> Boolean = { false },
     private val isDoNotDisturb: () -> Boolean = { false },
     private val mutedIdsProvider: () -> Set<UUID> = { emptySet() },
@@ -791,6 +792,7 @@ class SpokenReadoutCoordinator(
         if (isDoNotDisturb() && item.respectDoNotDisturb) return
         if (item.senderId != null && item.senderId in mutedIdsProvider()) return
         if (settings.spokenReadoutHeadsetOnly && !isHeadsetConnected()) return
+        if (policyGate?.allowsSpokenReadout() == false) return
         if (isVoiceOrRingingActive() || audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) {
             return
         }
@@ -952,6 +954,43 @@ class SpokenReadoutCoordinator(
         }
     }
 
+    /**
+     * Immediately stops active spoken readout and abandons audio focus when Android OS audio
+     * policy transitions to a blocked state (external call, Silent/Vibrate, or Do Not Disturb).
+     */
+    fun onSystemAudioPolicyChanged() {
+        if (released.get()) return
+        if (policyGate?.allowsSpokenReadout() != false) return
+        val shouldStop: Boolean
+        val shouldAbandonFocus: Boolean
+        synchronized(lock) {
+            shouldStop = activeUtterance != null
+            activeUtterance = null
+            shouldAbandonFocus = focusHeld
+            focusHeld = false
+            publishStateLocked()
+        }
+        if (shouldStop) {
+            engine.stop()
+        }
+        if (shouldAbandonFocus) {
+            audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
+        }
+    }
+
+    /**
+     * Immediately stops active spoken readout, clears pending utterances, and abandons audio focus
+     * when headset output disconnects (`ACTION_AUDIO_BECOMING_NOISY` or removed headset device).
+     *
+     * No-op when `spokenReadoutHeadsetOnly` is `false` so intentional speaker playback is not
+     * suppressed by noisy-output events.
+     */
+    fun onAudioBecomingNoisy() {
+        if (released.get()) return
+        if (!settingsProvider().spokenReadoutHeadsetOnly) return
+        stopAndClearInternal(abandonFocus = true)
+    }
+
     /** Skips the currently spoken utterance and advances to the next queued item, if any. */
     fun skipCurrent() {
         if (released.get()) return
@@ -1090,6 +1129,7 @@ class SpokenReadoutCoordinator(
         val settings = settingsProvider()
         val blocked = !settings.spokenReadoutEnabled ||
             (settings.spokenReadoutHeadsetOnly && !isHeadsetConnected()) ||
+            policyGate?.allowsSpokenReadout() == false ||
             isVoiceOrRingingActive() ||
             audioFocusCoordinator.isVoiceFocusActive ||
             audioFocusCoordinator.isRingtoneFocusActive
@@ -1170,8 +1210,16 @@ class SpokenReadoutCoordinator(
             }
             var abandonSuperseded = false
             synchronized(lock) {
-                if (activeUtterance?.id != next.id || sessionMuted || dictationListening) {
+                if (
+                    activeUtterance?.id != next.id ||
+                    sessionMuted ||
+                    dictationListening ||
+                    policyGate?.allowsSpokenReadout() == false
+                ) {
                     // Superseded while acquiring focus.
+                    if (activeUtterance?.id == next.id) {
+                        activeUtterance = null
+                    }
                     focusHeld = false
                     publishStateLocked()
                     abandonSuperseded = true

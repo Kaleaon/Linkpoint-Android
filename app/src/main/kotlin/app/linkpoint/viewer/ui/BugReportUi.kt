@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -631,6 +632,7 @@ fun DiagnosticsAndBugReportsContent(
     }
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
+    val networkTelemetry = remember(session, telemetryNowMs) { session.networkTelemetrySnapshot() }
 
     val profileReports = remember(reports, gridProfileFilter) {
         reports.filter { matchesDiagnosticsGridProfile(it.gridName, gridProfileFilter) }
@@ -668,6 +670,16 @@ fun DiagnosticsAndBugReportsContent(
                             statusNotice = telemetryCopiedMsg
                         }
                     },
+                )
+            }
+
+            item(key = "diagnostics_subsystem_breakdown") {
+                DiagnosticsTelemetryBreakdownSection(
+                    simTelemetry = simTelemetry,
+                    networkTelemetry = networkTelemetry,
+                    region = region,
+                    circuitRemote = session.currentCircuit?.remote?.toString(),
+                    nowMs = telemetryNowMs,
                 )
             }
 
@@ -2446,6 +2458,14 @@ internal fun LiveSimulatorTelemetryPanel(
                 modifier = Modifier.testTag("diagnostics_telemetry_stale_state"),
             )
         }
+        val simFps = simTelemetry.simFps
+        val timeDilation = simTelemetry.timeDilation
+        val fpsTargetValue = LocaleFormatters.formatDecimal(45.0f, decimals = 1)
+        val dilationTargetValue = LocaleFormatters.formatDecimal(1.00f, decimals = 2)
+        val pingTargetValue = LocaleFormatters.formatInteger(250)
+        val lossTargetValue = LocaleFormatters.formatDecimal(2.0f, decimals = 1)
+        val lossPercent = liveLoss?.let { (it * 100f).coerceIn(0f, 100f) }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2453,25 +2473,54 @@ internal fun LiveSimulatorTelemetryPanel(
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_sim_fps_label),
                 value = fpsText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (fpsHealthy) {
-                    extra.ok
-                } else {
-                    extra.warn
+                valueSuffix = "/ $fpsTargetValue",
+                accent = when {
+                    !isLive || simFps == null -> mutedAccent
+                    simFps < 20f -> cs.error
+                    fpsHealthy -> extra.ok
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_sim_fps_target, fpsTargetValue),
+                meterValue = simFps,
+                meterMin = 0f,
+                meterMax = 45f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = true,
+                meterWarnThreshold = 35f,
+                meterCriticalThreshold = 20f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_sim_fps_meter_cd,
+                    fpsText,
+                    fpsTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_fps_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
             )
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_time_dilation_label),
                 value = dilationText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (dilationHealthy) {
-                    extra.ok
-                } else {
-                    extra.warn
+                accent = when {
+                    !isLive || timeDilation == null -> mutedAccent
+                    timeDilation < 0.50f -> cs.error
+                    dilationHealthy -> extra.ok
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_time_dilation_target, dilationTargetValue),
+                meterValue = timeDilation,
+                meterMin = 0f,
+                meterMax = 1f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = true,
+                meterWarnThreshold = 0.85f,
+                meterCriticalThreshold = 0.50f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_time_dilation_meter_cd,
+                    dilationText,
+                    dilationTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_dilation_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
             )
         }
@@ -2482,25 +2531,52 @@ internal fun LiveSimulatorTelemetryPanel(
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_ping_rtt_label),
                 value = pingText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (pingHealthy) {
-                    cs.primary
-                } else {
-                    extra.warn
+                accent = when {
+                    !isLive || liveRtt == null -> mutedAccent
+                    liveRtt > 400L -> cs.error
+                    pingHealthy -> cs.primary
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_ping_rtt_target, pingTargetValue),
+                meterValue = liveRtt?.toFloat(),
+                meterMin = 0f,
+                meterMax = 500f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = false,
+                meterWarnThreshold = 250f,
+                meterCriticalThreshold = 400f,
+                meterNominalColor = cs.primary,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_ping_rtt_meter_cd,
+                    pingText,
+                    pingTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_ping_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
             )
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_packet_loss_label),
                 value = lossText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (lossHealthy) {
-                    extra.ok
-                } else {
-                    cs.error
+                accent = when {
+                    !isLive || liveLoss == null -> mutedAccent
+                    lossHealthy -> extra.ok
+                    else -> cs.error
                 },
+                targetCaption = stringResource(R.string.diagnostics_packet_loss_target, lossTargetValue),
+                meterValue = lossPercent,
+                meterMin = 0f,
+                meterMax = 10f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = false,
+                meterWarnThreshold = 2f,
+                meterCriticalThreshold = 5f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_packet_loss_meter_cd,
+                    lossText,
+                    lossTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_loss_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
             )
         }
@@ -2533,9 +2609,22 @@ private fun TelemetryMetricTile(
     label: String,
     value: String,
     accent: androidx.compose.ui.graphics.Color,
+    targetCaption: String,
+    meterValue: Float?,
+    meterMin: Float,
+    meterMax: Float,
+    meterIsLive: Boolean,
+    meterHigherIsBetter: Boolean,
+    meterWarnThreshold: Float?,
+    meterCriticalThreshold: Float?,
+    meterNominalColor: androidx.compose.ui.graphics.Color,
+    meterContentDescription: String,
+    meterTestTag: String,
     modifier: Modifier = Modifier,
+    valueSuffix: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
@@ -2545,7 +2634,7 @@ private fun TelemetryMetricTile(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
@@ -2554,13 +2643,49 @@ private fun TelemetryMetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = look.monoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (valueSuffix != null) {
+                    Text(
+                        text = valueSuffix,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                        ),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            SegmentedMeter(
+                value = meterValue,
+                min = meterMin,
+                max = meterMax,
+                segments = 15,
+                isLive = meterIsLive,
+                higherIsBetter = meterHigherIsBetter,
+                warnThreshold = meterWarnThreshold,
+                criticalThreshold = meterCriticalThreshold,
+                nominalColor = meterNominalColor,
+                contentDescription = meterContentDescription,
+                modifier = Modifier.testTag(meterTestTag),
+            )
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = accent,
+                text = targetCaption,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

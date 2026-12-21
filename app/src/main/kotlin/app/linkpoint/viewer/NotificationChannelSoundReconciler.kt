@@ -87,13 +87,13 @@ object NotificationChannelSoundReconciler {
                 val expectedToneUri = prefs.notificationToneUri(channel.channelId)
                 if (!poster.currentChannelSoundMatches(channel, previousRevision, expectedToneUri)) {
                     val nextRevision = previousRevision + 1
-                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
                     poster.rotateChannel(
                         channel = channel,
                         previousRevision = previousRevision,
                         newRevision = nextRevision,
                         toneUri = expectedToneUri,
                     )
+                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
                     rotated[channel] = nextRevision
                     onChannelRevisionUpdated(channel, nextRevision)
                 }
@@ -120,13 +120,13 @@ object NotificationChannelSoundReconciler {
             val expectedToneUri = prefs.incomingVoiceCallRingtoneUri
             if (!VoiceCallNotifications.currentIncomingCallChannelSoundMatches(context, previousRevision, expectedToneUri)) {
                 val nextRevision = previousRevision + 1
-                prefs.incomingVoiceCallChannelRevision = nextRevision
                 val _ = VoiceCallNotifications.rotateIncomingCallChannel(
                     context = context,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = expectedToneUri,
                 )
+                prefs.incomingVoiceCallChannelRevision = nextRevision
                 rotatedIncoming = nextRevision
                 onIncomingVoiceRevisionUpdated(nextRevision)
             }
@@ -139,13 +139,13 @@ object NotificationChannelSoundReconciler {
             val expectedToneUri = prefs.missedVoiceCallToneUri
             if (!VoiceCallNotifications.currentMissedCallChannelSoundMatches(context, previousRevision, expectedToneUri)) {
                 val nextRevision = previousRevision + 1
-                prefs.missedVoiceCallChannelRevision = nextRevision
                 val _ = VoiceCallNotifications.rotateMissedCallChannel(
                     context = context,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = expectedToneUri,
                 )
+                prefs.missedVoiceCallChannelRevision = nextRevision
                 rotatedMissed = nextRevision
                 onMissedVoiceRevisionUpdated(nextRevision)
             }
@@ -158,13 +158,13 @@ object NotificationChannelSoundReconciler {
             val expectedToneUri = prefs.appUpdatesToneUri
             if (!UpdateNotifications.currentChannelSoundMatches(context, previousRevision, expectedToneUri)) {
                 val nextRevision = previousRevision + 1
-                prefs.appUpdatesChannelRevision = nextRevision
                 val _ = UpdateNotifications.rotateChannel(
                     context = context,
                     previousRevision = previousRevision,
                     newRevision = nextRevision,
                     toneUri = expectedToneUri,
                 )
+                prefs.appUpdatesChannelRevision = nextRevision
                 rotatedUpdates = nextRevision
                 onAppUpdatesRevisionUpdated(nextRevision)
             }

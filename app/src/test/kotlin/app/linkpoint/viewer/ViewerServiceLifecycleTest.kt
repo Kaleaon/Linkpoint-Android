@@ -2287,7 +2287,7 @@ class ViewerServiceLifecycleTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "fr")
+@Config(qualifiers = "+fr")
 class ViewerServiceDisconnectingNotificationRobolectricTest {
 
     @Test
@@ -2357,7 +2357,6 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ViewerServiceColdStartHostResolutionRobolectricTest {
 
     private lateinit var app: TestLinkpointApp

@@ -311,11 +311,12 @@ internal object PlanetRendererConfig {
         osPowerSaveMode: Boolean = false,
         pictureInPictureMode: Boolean = false,
         dynamicResolutionSupported: Boolean = true,
+        effectiveBatterySaver: Boolean = false,
     ): WorldRenderOptimization.RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
         dynamicResolutionEnabled = settings.dynamicResolutionEnabled,
         drawDistanceMeters = settings.drawDistanceMeters,
         maxDrawnObjects = settings.maxDrawnObjects,
-        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
+        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode || effectiveBatterySaver,
         pictureInPictureMode = pictureInPictureMode,
         thermalTier = thermalTier,
         dynamicResolutionSupported = dynamicResolutionSupported,
@@ -333,13 +334,14 @@ internal object PlanetRendererConfig {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
+        effectiveBatterySaver: Boolean = false,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
         dynamicSkyIbl = false,
         postProcessingActive = postProcessingActive,
-        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
+        batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode || effectiveBatterySaver,
         thermalThrottling = thermalThrottling,
         dynamicResolutionActive = dynamicResolutionActive,
         fsrUpscalingActive = fsrUpscalingActive,
@@ -371,10 +373,11 @@ internal object PlanetRendererConfig {
         osPowerSaveMode: Boolean = false,
         thermalThrottling: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        effectiveBatterySaver: Boolean = false,
     ): WorldRenderOptimization.ColorGradingOutputProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
         phototoolsGradingActive = false,
         displayWideColorGamut = displayWideColorGamut,
-        batterySaverEnabled = settings.batterySaverEnabled,
+        batterySaverEnabled = settings.batterySaverEnabled || effectiveBatterySaver,
         osPowerSaveMode = osPowerSaveMode,
         thermalThrottling = thermalThrottling,
         thermalTier = thermalTier,
@@ -690,7 +693,7 @@ class PlanetRenderer(
         val powerState = telemetry.powerState
         val settings = currentSettings
         val inPip = pictureInPictureMode
-        val effectiveBatterySaver = settings.batterySaverEnabled || powerState.osPowerSaveMode
+        val effectiveBatterySaver = powerState.isEffectiveBatterySaver(settings.batterySaverEnabled)
         val nextProfile = PlanetRendererConfig.resolveRenderProfile(
             deviceTier = deviceTier,
             batterySaverEnabled = effectiveBatterySaver,
@@ -708,6 +711,7 @@ class PlanetRenderer(
                 osPowerSaveMode = powerState.osPowerSaveMode,
                 pictureInPictureMode = inPip,
                 dynamicResolutionSupported = postProcessingSupported,
+                effectiveBatterySaver = effectiveBatterySaver,
             )
         }
         val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
@@ -722,6 +726,7 @@ class PlanetRenderer(
             deviceTier = deviceTier,
             fxaaSupported = postProcessingSupported,
             postProcessingSupported = postProcessingSupported,
+            effectiveBatterySaver = effectiveBatterySaver,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,
@@ -729,6 +734,7 @@ class PlanetRenderer(
             osPowerSaveMode = powerState.osPowerSaveMode,
             thermalThrottling = powerState.thermalThrottling,
             thermalTier = powerState.thermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
         )
         if (!viewQualityDirty &&
             appliedResolutionProfile == resProfile &&
@@ -837,7 +843,7 @@ class PlanetRenderer(
         }
         val powerState = telemetry.powerState
         val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
-            effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode,
+            effectiveBatterySaver = powerState.isEffectiveBatterySaver(currentSettings.batterySaverEnabled),
             powerState = powerState,
             pictureInPictureMode = pictureInPictureMode,
         )

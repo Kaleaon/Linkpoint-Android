@@ -25,12 +25,15 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class OutfitsSearchSaveAndQuickStripTest {
 
@@ -1951,6 +1955,162 @@ class OutfitsSearchSaveAndQuickStripTest {
                     SessionNoticeReason.BrokenOutfitLinksSkipped(4),
                     infoNotice.typedReason,
                 )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceBatchesDescriptionUpdatesAndAppliesMergedVersionsOnPartialFailure(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val tatTargets = List(8) { UUID.randomUUID() }
+                val tatAssets = List(8) { UUID.randomUUID() }
+
+                // Existing outfit has reverse layer order so all 8 links require description PATCHes.
+                val existingTatLinks = tatTargets.mapIndexed { idx, target ->
+                    testItem(
+                        parentId = activeOutfitId,
+                        name = "Tattoo ${idx + 1}",
+                        assetType = 24,
+                        invType = 18,
+                        description = "@140${7 - idx}",
+                        assetId = target,
+                        flags = WearableType.TATTOO.code,
+                    )
+                }
+                val cofTatLinks = tatTargets.mapIndexed { idx, target ->
+                    testItem(
+                        parentId = cofId,
+                        name = "Tattoo ${idx + 1}",
+                        assetType = 24,
+                        invType = 18,
+                        description = "@140$idx",
+                        assetId = target,
+                        flags = WearableType.TATTOO.code,
+                    )
+                }
+                val cofFolderLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = 25,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+
+                val baseHttp = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to (cofTatLinks + cofFolderLink),
+                        activeOutfitId to existingTatLinks,
+                    ),
+                )
+                val failLinkId = existingTatLinks[3].id.toString()
+                val inFlight = AtomicInteger(0)
+                val peakInFlight = AtomicInteger(0)
+                val patchVersion = AtomicInteger(10)
+                val twoInFlight = CompletableDeferred<Unit>()
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "PATCH" && url.contains("/ais/item/")) {
+                            calls += RecordedCall(method, url, body?.toString(Charsets.UTF_8))
+                            val active = inFlight.incrementAndGet()
+                            val _ = peakInFlight.accumulateAndGet(active, ::maxOf)
+                            if (active >= 2) {
+                                val _ = twoInFlight.complete(Unit)
+                            }
+                            try {
+                                val _ = withTimeoutOrNull(250L) { twoInFlight.await() }
+                                val itemId = url.substringAfterLast('/')
+                                if (itemId == failLinkId) {
+                                    return HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+                                }
+                                val ver = patchVersion.incrementAndGet()
+                                val respXml = Llsd.toXml(
+                                    mapOf(
+                                        "item_id" to UUID.fromString(itemId),
+                                        "_categories_versions" to mapOf(activeOutfitId.toString() to ver),
+                                    ),
+                                )
+                                return HttpResponse(200, respXml.toByteArray(Charsets.UTF_8))
+                            } finally {
+                                val _ = inFlight.decrementAndGet()
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = MutableStateFlow<List<ViewerNotice>>(emptyList())
+                val noticeCollector = scope.launch {
+                    session.notices.collect { notice -> notices.value = notices.value + notice }
+                }
+                val sessionId = UUID.randomUUID()
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                // Set onFolderVersionsUpdated = null so version propagation relies on
+                // ViewerSession handling PartialBatchUpdateItemPropertiesException.
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = AisClient(
+                            transport = HttpAisTransport(http),
+                            capabilityUrl = "https://sim.test/ais",
+                            onFolderVersionsUpdated = null,
+                        ),
+                        udpDataSource = UdpInventoryDataSource(),
+                    ),
+                )
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = tatTargets.mapIndexed { idx, target ->
+                                Triple(target, tatAssets[idx], WearableType.TATTOO.code)
+                            },
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "8 tattoos worn") { it[WearableType.TATTOO]?.size == 8 }
+                calls.clear()
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+                assertTrue("Expected Failed on partial PATCH 403, got $res", res is OutfitActionResult.Failed)
+                assertTrue(
+                    "Expected concurrent PATCH execution (peakInFlight in 2..6), got ${peakInFlight.get()}",
+                    peakInFlight.get() in 2..6,
+                )
+                assertEquals(
+                    "Merged folder version from PartialBatchUpdateItemPropertiesException must be applied",
+                    17,
+                    session.inventory.value.folders[activeOutfitId]?.version,
+                )
+                assertFalse("Outfit folder must be marked unloaded on partial PATCH failure", activeOutfitId in session.inventory.value.loaded)
+                val errorNotice = notices.awaitStateValue(what = "UpdateOutfitLayerOrderFailed notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.UpdateOutfitLayerOrderFailed }
+                }
+                assertTrue(errorNotice.typedReason is SessionNoticeReason.UpdateOutfitLayerOrderFailed)
+                noticeCollector.cancel()
             } finally {
                 scope.cancel()
             }
