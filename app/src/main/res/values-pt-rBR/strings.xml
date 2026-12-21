@@ -53,6 +53,7 @@
     <string name="automation_custom_cooldown_label">Intervalo personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Atraso personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_range_error">Digite um número inteiro entre %1$d e %2$d segundos.</string>
+    <string name="automation_custom_routine_default_name">Rotina personalizada</string>
     <string name="automation_custom_routines_heading">Rotinas personalizadas</string>
     <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>
     <string name="automation_debounce_section_title">Atraso antes de executar</string>
@@ -10591,6 +10592,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_sky_preset_midnight">Meia-noite</string>
     <string name="world_quick_prefs_sky_preset_portrait">Retrato</string>
     <string name="world_quick_prefs_sky_preset_region">Região</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Nascer do sol</string>
     <string name="world_quick_prefs_sky_preset_sunset">Pôr do sol</string>
     <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Polegar Posicionamento</string>

@@ -1438,7 +1438,20 @@ private fun RoutineBuilderSheet(
                             ThemedChip(
                                 selected = presetParam.equals(opt, ignoreCase = true),
                                 onClick = { presetParam = opt },
-                                label = { Text(opt) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (opt) {
+                                                "Region" -> R.string.world_quick_prefs_sky_preset_region
+                                                "Sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
+                                                "Midday" -> R.string.world_quick_prefs_sky_preset_midday
+                                                "Sunset" -> R.string.world_quick_prefs_sky_preset_sunset
+                                                "Midnight" -> R.string.world_quick_prefs_sky_preset_midnight
+                                                else -> R.string.world_quick_prefs_sky_preset_region
+                                            },
+                                        ),
+                                    )
+                                },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -1801,6 +1814,7 @@ private fun RoutineBuilderSheet(
             }
 
             Spacer(Modifier.height(4.dp))
+            val defaultRoutineName = stringResource(R.string.automation_custom_routine_default_name)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1821,7 +1835,7 @@ private fun RoutineBuilderSheet(
                         onSave(
                             QuickRoutine(
                                 id = routineId,
-                                name = name.trim().ifBlank { "Custom Routine" },
+                                name = name.trim().ifBlank { defaultRoutineName },
                                 summary = AutomationStepBuilders.summarizeSteps(steps),
                                 icon = selectedIcon,
                                 steps = steps,

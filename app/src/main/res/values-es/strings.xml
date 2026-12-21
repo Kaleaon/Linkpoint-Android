@@ -53,6 +53,7 @@
     <string name="automation_custom_cooldown_label">Enfriamiento personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Retraso personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_range_error">Introduce un número entero entre %1$d y %2$d segundos.</string>
+    <string name="automation_custom_routine_default_name">Rutina personalizada</string>
     <string name="automation_custom_routines_heading">Rutinas personalizadas</string>
     <string name="automation_custom_seconds_chip">Personalizado: %1$ds</string>
     <string name="automation_debounce_section_title">Retraso antes de ejecutar</string>
@@ -10591,6 +10592,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_sky_preset_midnight">Medianoche</string>
     <string name="world_quick_prefs_sky_preset_portrait">Retrato</string>
     <string name="world_quick_prefs_sky_preset_region">Región</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Amanecer</string>
     <string name="world_quick_prefs_sky_preset_sunset">Atardecer</string>
     <string name="world_quick_prefs_subtitle">Rutinas · Presencia · Iluminación · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Colocación del palillo</string>

@@ -53,6 +53,7 @@
     <string name="automation_custom_cooldown_label">Temps de recharge personnalisé (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Délai personnalisé (%1$d–%2$d s)</string>
     <string name="automation_custom_range_error">Saisissez un nombre entier entre %1$d et %2$d secondes.</string>
+    <string name="automation_custom_routine_default_name">Routine personnalisée</string>
     <string name="automation_custom_routines_heading">Routines personnalisées</string>
     <string name="automation_custom_seconds_chip">Perso : %1$ds</string>
     <string name="automation_debounce_section_title">Délai avant exécution</string>
@@ -10591,6 +10592,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_quick_prefs_sky_preset_midnight">Minuit</string>
     <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
     <string name="world_quick_prefs_sky_preset_region">Région</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Lever du soleil</string>
     <string name="world_quick_prefs_sky_preset_sunset">Coucher de soleil</string>
     <string name="world_quick_prefs_subtitle">Routines · Présence · Éclairage · Graphismes</string>
     <string name="world_quick_prefs_thumbstick_section">Placement de la tige d\'appui</string>

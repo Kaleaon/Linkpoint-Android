@@ -56,6 +56,7 @@
     <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_debounce_label">تأخير مخصص (%1$d–%2$d ثانية)</string>
     <string name="automation_custom_range_error">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</string>
+    <string name="automation_custom_routine_default_name">روتين مخصص</string>
     <string name="automation_custom_routines_heading">الروتين المخصص</string>
     <string name="automation_custom_seconds_chip">مخصص: %1$d ث</string>
     <string name="automation_debounce_section_title">التأخير قبل التشغيل</string>
@@ -11488,6 +11489,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
     <string name="world_quick_prefs_sky_preset_portrait">بورتريه</string>
     <string name="world_quick_prefs_sky_preset_region">المنطقة</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">شروق الشمس</string>
     <string name="world_quick_prefs_sky_preset_sunset">غروب الشمس</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
