@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.NotificationManager
 import android.app.backup.BackupAgent
 import android.app.backup.BackupDataInput
 import android.app.backup.BackupDataOutput
@@ -103,6 +104,7 @@ open class LinkpointBackupAgent : BackupAgent() {
                         selectedCategories = SettingsCategory.entries.toSet(),
                         commit = true,
                     )
+                    prefs.setPendingNotificationChannelRestoreReconcileSync(true)
                     reconcileNotificationChannelSoundsSafe(prefs)
                 }
             }
@@ -116,6 +118,9 @@ open class LinkpointBackupAgent : BackupAgent() {
     private fun reconcileNotificationChannelSoundsSafe(prefs: Prefs) {
         try {
             reconcileRestoredNotificationChannels(prefs)
+            if (runCatching { getSystemService(NotificationManager::class.java) }.getOrNull() != null) {
+                prefs.setPendingNotificationChannelRestoreReconcileSync(false)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to reconcile notification channel sounds during Auto Backup restore", e)
         }
