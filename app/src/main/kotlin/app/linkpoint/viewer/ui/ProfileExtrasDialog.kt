@@ -1456,7 +1456,9 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                         }
                         if (result.isSuccess) {
                             val savedId = result.getOrThrow()
-                            val title = pickTitleInput.trim().ifBlank { "My Pick" }
+                            val title = pickTitleInput.trim().ifBlank {
+                                context.getString(R.string.social_profile_pick_default_name)
+                            }
                             picks = if (picks.any { it.pickId == savedId }) {
                                 picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
                             } else {
