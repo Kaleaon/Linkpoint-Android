@@ -50,7 +50,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioMediaComposeRobolectricTest {
 
     @get:Rule
@@ -302,7 +301,7 @@ class BuildStudioMediaComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "es-w360dp-h891dp")
+    @Config(qualifiers = "+es")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapMediaActionsInsideCard() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val obj = SimObject(

@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
  * font scale.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w600dp-h1200dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 class MapDestinationBarLayoutComposeRobolectricTest {
 
     @get:Rule
@@ -230,7 +230,7 @@ class MapDestinationBarLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "fr-w600dp-h1200dp", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+fr")
     fun narrowSplitPaneAt200PercentFrenchWithErrorWrapsButtonsWithinViewport() {
         val viewportWidth = 220.dp
         renderDestinationBar(
@@ -265,7 +265,7 @@ class MapDestinationBarLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "fr-w600dp-h1200dp", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+fr")
     fun constrainedWidthAt200PercentFrenchWrapsGoOntoSecondActionLine() {
         val viewportWidth = 120.dp
         renderDestinationBar(
