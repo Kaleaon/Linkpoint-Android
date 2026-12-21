@@ -354,7 +354,7 @@ class EndpointPolicy private constructor(
             if (scheme == "https") return uri
             if (allowLoopback && isLoopbackHost(uri.host)) return uri
             throw IllegalArgumentException(
-                "HTTPS is required for remote host '${uri.host}' (cleartext http:// is only allowed for loopback)",
+                "HTTPS is required for '${uri.host}'. Enable HTTPS on the server or forward it over an SSH or ADB loopback tunnel (cleartext http:// is only allowed for loopback hosts such as localhost or 127.0.0.1).",
             )
         }
 

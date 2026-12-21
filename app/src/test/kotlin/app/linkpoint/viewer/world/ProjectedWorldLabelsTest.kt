@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
@@ -1229,6 +1231,185 @@ class ProjectedWorldLabelsTest {
         assertEquals(
             listOf(302L),
             coordinator.projectedWorldLabels.value.map { it.localId },
+        )
+    }
+
+    @Test
+    fun `mouselook HIDE_HEAD_ONLY hides only head-region self attachment labels and error badges while preserving HIDE_ALL and SHOW_ALL`() {
+        val store = SceneStore()
+        val selfUuid = UUID(8L, 40L)
+        val otherUuid = UUID(8L, 41L)
+        val selfHeadUuid = UUID(8L, 42L)
+        val selfHeadChildUuid = UUID(8L, 43L)
+        val selfChestUuid = UUID(8L, 44L)
+        val selfHandUuid = UUID(8L, 45L)
+        val otherHeadUuid = UUID(8L, 46L)
+
+        val selfAv = SimObject(
+            localId = 1L,
+            fullId = selfUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(8f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val otherAv = SimObject(
+            localId = 2L,
+            fullId = otherUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(12f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        // Head-region self attachment (Skull = 2) with child prim
+        val selfHeadRoot = SimObject(
+            localId = 401L,
+            fullId = selfHeadUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            text = "Self Head Titler",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        val selfHeadChild = SimObject(
+            localId = 402L,
+            fullId = selfHeadChildUuid,
+            parentId = selfHeadRoot.localId,
+            attachmentPoint = 0,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.05f),
+            text = "Self Head Child",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Non-head self attachments (Chest = 1, Right Hand = 6)
+        val selfChest = SimObject(
+            localId = 403L,
+            fullId = selfChestUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 1,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.1f),
+            text = "Self Chest Badge",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        val selfHand = SimObject(
+            localId = 404L,
+            fullId = selfHandUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 6,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.1f),
+            text = "Self Hand Tool",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Other avatar's head-region attachment (must remain visible in all self visibility modes)
+        val otherHead = SimObject(
+            localId = 405L,
+            fullId = otherHeadUuid,
+            parentId = otherAv.localId,
+            attachmentPoint = 11, // Mouth (head region)
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            text = "Friend Mouth Label",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+
+        store.putForTest(selfAv)
+        store.putForTest(otherAv)
+        store.putForTest(selfHeadRoot)
+        store.putForTest(selfHeadChild)
+        store.putForTest(selfChest)
+        store.putForTest(selfHand)
+        store.putForTest(otherHead)
+
+        fun errorGroup(objectId: UUID, name: String): ScriptDebugObjectGroup = ScriptDebugObjectGroup(
+            objectId = objectId,
+            objectName = name,
+            ownerId = selfUuid,
+            position = Vec3(8f, 0f, 2f),
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 1L,
+                    objectId = objectId,
+                    objectName = name,
+                    ownerId = selfUuid,
+                    position = Vec3(8f, 0f, 2f),
+                    message = "Script run-time error",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+            unreadCount = 1,
+            lastTimestampMs = 1_700_000_000_000L,
+        )
+
+        val scriptErrorGroups = listOf(
+            errorGroup(selfHeadUuid, "Self Head Titler"),
+            errorGroup(selfHeadChildUuid, "Self Head Child"),
+            errorGroup(selfChestUuid, "Self Chest Badge"),
+            errorGroup(selfHandUuid, "Self Hand Tool"),
+            errorGroup(otherHeadUuid, "Friend Mouth Label"),
+        )
+
+        val cameraPose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showAvatarNameplateLabels = false
+        var now = 6_000_000_000L
+
+        fun updateCoordinator(hideSelfAttachments: Boolean, hideSelfHeadOnly: Boolean) {
+            now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+            coordinator.update(
+                scene = store,
+                selfAvatarId = selfUuid,
+                knownNameProvider = { null },
+                pose = cameraPose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = selfAv.localId,
+                viewportWidth = 1000,
+                viewportHeight = 2000,
+                nowNanos = now,
+                destroyed = false,
+                cubemapPoseOverride = null,
+                stereoPreviewEnabled = false,
+                lastStereoEyes = null,
+                avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+                hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
+                scriptDebugGroups = scriptErrorGroups,
+            )
+        }
+
+        // SHOW_ALL: all self (head + body) and friend hovertext labels and script error badges render.
+        updateCoordinator(hideSelfAttachments = false, hideSelfHeadOnly = false)
+        assertEquals(
+            setOf(401L, 402L, 403L, 404L, 405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(selfHeadUuid, selfHeadChildUuid, selfChestUuid, selfHandUuid, otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
+        )
+
+        // HIDE_HEAD_ONLY: head-region self attachments (root + child) hide; body self attachments and friend head attachment render.
+        updateCoordinator(hideSelfAttachments = true, hideSelfHeadOnly = true)
+        assertEquals(
+            setOf(403L, 404L, 405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(selfChestUuid, selfHandUuid, otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
+        )
+
+        // HIDE_ALL: all self attachments hide; only friend attachment renders.
+        updateCoordinator(hideSelfAttachments = true, hideSelfHeadOnly = false)
+        assertEquals(
+            setOf(405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
         )
     }
 

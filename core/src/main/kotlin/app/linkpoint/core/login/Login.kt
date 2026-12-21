@@ -832,7 +832,7 @@ object LoginClient {
 
     /**
      * Validate and normalize a user-supplied or `/get_grid_info` login URI.
-     * Bare `host` / `host:port` inputs default to `http://` unless [requireExplicitScheme] is set.
+     * Bare `host` / `host:port` inputs default to `https://` unless [requireExplicitScheme] is set.
      * Rejects non-HTTP(S) schemes (`ftp://`, `secondlife://`, `file://`, `javascript:`, etc.).
      */
     fun normalizeLoginUri(rawUri: String, requireExplicitScheme: Boolean = false): String {
@@ -853,7 +853,7 @@ object LoginClient {
                     require(port != null && port in 1..65535) { "Only http:// and https:// grid URIs are supported" }
                 }
             }
-            "http://$trimmed"
+            "https://$trimmed"
         }
 
         val uri = try {
@@ -933,6 +933,18 @@ object LoginClient {
         return trimmed
     }
 
+    /**
+     * Validate an optional grid metadata URL, requiring `https://` for all non-loopback hosts
+     * while permitting `http://` only for exact loopback literals.
+     */
+    fun sanitizeOptionalHttpsOrLoopbackUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val uri = runCatching { EndpointPolicy.requireHttpsOrLoopback(trimmed) }.getOrNull() ?: return ""
+        if (uri.rawUserInfo != null) return ""
+        return trimmed
+    }
+
     internal fun defaultGridLabel(normalizedLoginUri: String): String {
         val uri = runCatching { URI(normalizedLoginUri) }.getOrNull() ?: return normalizedLoginUri
         val host = uri.host ?: return normalizedLoginUri
@@ -969,13 +981,13 @@ object LoginClient {
         } else {
             ""
         }
-        val welcome = sanitizeOptionalHttpUrl(fields["welcome"].orEmpty())
-        val destinations = sanitizeOptionalHttpUrl(
+        val welcome = sanitizeOptionalHttpsOrLoopbackUrl(fields["welcome"].orEmpty())
+        val destinations = sanitizeOptionalHttpsOrLoopbackUrl(
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
         )
-        val register = sanitizeOptionalHttpUrl(fields["register"].orEmpty())
-        val password = sanitizeOptionalHttpUrl(fields["password"].orEmpty())
-        val help = sanitizeOptionalHttpUrl(fields["help"].orEmpty())
+        val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty())
+        val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty())
+        val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty())
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -994,7 +1006,9 @@ object LoginClient {
      */
     suspend fun resolveCustomGrid(http: Http, rawUri: String, customLabel: String = ""): Grid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl)
         val probed = runCatching {
             val response = http.get(
                 probeUrl,
@@ -1009,6 +1023,7 @@ object LoginClient {
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
             validateLoginRedirectTarget(fallbackLoginUrl, candidate)
         } ?: fallbackLoginUrl
+        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl)
         val label = customLabel.trim()
             .ifEmpty { probed?.gridName.orEmpty() }
             .ifEmpty { probed?.gridNick.orEmpty() }
