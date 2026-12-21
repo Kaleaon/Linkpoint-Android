@@ -498,7 +498,9 @@ object InventoryActionLogic {
             val eff = state.effectiveAssetType(item)
             when {
                 eff == ASSET_LINK -> assetTypeLabel(eff, context)
+
                 context == null -> "${assetTypeLabel(eff)} link"
+
                 else -> context.getString(
                     R.string.inventory_asset_type_link_suffix,
                     assetTypeLabel(eff, context),

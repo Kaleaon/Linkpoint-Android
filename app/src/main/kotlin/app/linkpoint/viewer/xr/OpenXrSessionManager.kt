@@ -252,9 +252,13 @@ class OpenXrSessionManager internal constructor(
                 }
 
                 detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> XrRuntimeKind.META
+
                 detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> XrRuntimeKind.ANDROID_XR
+
                 detectedPkg.contains("pico", true) -> XrRuntimeKind.PICO
+
                 detectedPkg.contains("monado", true) -> XrRuntimeKind.MONADO
+
                 else -> XrRuntimeKind.OPENXR_PACKAGE
             }
             return XrRuntimeStatus(
