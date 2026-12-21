@@ -3707,6 +3707,7 @@ private fun LcarsSplitFrameShell(
             "12-SYS",
         )
 
+    val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val showCompactBottomBar = !state.isWide && !imeVisible
     Scaffold(
         containerColor = cs.background,
@@ -3742,7 +3743,7 @@ private fun LcarsSplitFrameShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                            vertical = if (isWorldMode) 2.dp else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
@@ -3750,8 +3751,16 @@ private fun LcarsSplitFrameShell(
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
-                        val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                        val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
+                        val pillBg = if (active) cs.onBackground else blockColors[blockIndex % blockColors.size]
+                        val preferredPillFg = if (active) cs.background else blockOnColors[blockIndex % blockOnColors.size]
+                        val pillFg =
+                            ColorContrast.bestOnColor(
+                                container = pillBg,
+                                preferred = preferredPillFg,
+                                alternate = cs.scrim,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
                         Column(
                             modifier =
                             itemModifier
@@ -3813,10 +3822,13 @@ private fun LcarsSplitFrameShell(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 58.dp)
+                            .heightIn(min = if (isWorldMode) packGeometry.toolbarHeightDp.dp else 58.dp)
                             .height(IntrinsicSize.Min)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.Top,
+                            .padding(
+                                horizontal = if (isWorldMode) 2.dp else 4.dp,
+                                vertical = if (isWorldMode) 0.dp else 2.dp,
+                            ),
+                        verticalAlignment = if (isWorldMode) Alignment.CenterVertically else Alignment.Top,
                     ) {
                         // Swept LCARS elbow (outer top-left arc + inner concave quarter-arc cut)
                         Box(
@@ -3827,9 +3839,10 @@ private fun LcarsSplitFrameShell(
                         ) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val spineW = spineWidth.toPx()
-                                val barH = 16.dp.toPx()
-                                val outerR = 26.dp.toPx().coerceAtMost(size.height * 0.7f)
-                                val innerR = 16.dp.toPx().coerceAtMost(size.height - barH)
+                                val barH = (if (isWorldMode) 12.dp else 16.dp).toPx()
+                                val outerR = (if (isWorldMode) 20.dp else 26.dp).toPx().coerceAtMost(size.height * 0.7f)
+                                val innerR =
+                                    (if (isWorldMode) 12.dp else 16.dp).toPx().coerceAtMost((size.height - barH).coerceAtLeast(0f))
                                 val elbowPath =
                                     Path().apply {
                                         moveTo(0f, size.height)
@@ -3869,46 +3882,48 @@ private fun LcarsSplitFrameShell(
                             )
                         }
                         Spacer(Modifier.width(panelGap))
-                        // Horizontal sweep bar + live title
+                        // Horizontal sweep bar + live title (slims to a single 48dp row in world mode)
                         Column(
                             modifier =
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = if (isWorldMode) Arrangement.Center else Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(panelGap),
-                            ) {
-                                Box(
+                            if (!isWorldMode) {
+                                Row(
+                                    modifier =
                                     Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .background(cs.primary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(44.dp)
-                                        .fillMaxHeight()
-                                        .background(cs.secondary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(24.dp)
-                                        .fillMaxHeight()
-                                        .clip(look.navIndicatorShape)
-                                        .background(cs.tertiary),
-                                )
+                                        .fillMaxWidth()
+                                        .height(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(panelGap),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .background(cs.primary),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .width(44.dp)
+                                            .fillMaxHeight()
+                                            .background(cs.secondary),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .width(24.dp)
+                                            .fillMaxHeight()
+                                            .clip(look.navIndicatorShape)
+                                            .background(cs.tertiary),
+                                    )
+                                }
                             }
                             ShellHeaderRow(
                                 state = state,
                                 modifier = Modifier.padding(start = 4.dp),
                                 titleText = state.title.uppercase(),
-                                subtitleText = state.subtitle.uppercase(),
+                                subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                                 titleStyle = MaterialTheme.typography.titleSmall,
                                 titleColor = cs.primary,
                                 titleFontWeight = FontWeight.Black,
@@ -3918,72 +3933,106 @@ private fun LcarsSplitFrameShell(
                         }
                     }
                 } else {
-                    // Compact LCARS swept top strip + full-width header (no side rail on phones)
+                    // Compact LCARS swept top strip + full-width header (merges to a single 48dp row in world mode)
                     Column(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                            .padding(
+                                horizontal = if (isWorldMode) 4.dp else 6.dp,
+                                vertical = if (isWorldMode) 0.dp else 2.dp,
+                            ),
+                        verticalArrangement = if (isWorldMode) Arrangement.Center else Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(panelGap),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium))
-                                    .background(cs.primary)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                                contentAlignment = Alignment.Center,
+                        if (!isWorldMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(panelGap),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = stringResource(R.string.shell_root_lcars_47),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.8.sp,
-                                    color = cs.onPrimary,
-                                    maxLines = 1,
+                                Box(
+                                    modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium))
+                                        .background(cs.primary)
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.shell_root_lcars_47),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.8.sp,
+                                        color = cs.onPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(20.dp)
+                                        .background(cs.primary),
+                                )
+                                Box(
+                                    Modifier
+                                        .width(44.dp)
+                                        .height(20.dp)
+                                        .background(cs.secondary),
+                                )
+                                Box(
+                                    Modifier
+                                        .width(26.dp)
+                                        .height(20.dp)
+                                        .clip(look.navIndicatorShape)
+                                        .background(cs.tertiary),
                                 )
                             }
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(20.dp)
-                                    .background(cs.primary),
-                            )
-                            Box(
-                                Modifier
-                                    .width(44.dp)
-                                    .height(20.dp)
-                                    .background(cs.secondary),
-                            )
-                            Box(
-                                Modifier
-                                    .width(26.dp)
-                                    .height(20.dp)
-                                    .clip(look.navIndicatorShape)
-                                    .background(cs.tertiary),
-                            )
                         }
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
                             titleText = state.title.uppercase(),
-                            subtitleText = state.subtitle.uppercase(),
+                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
                             titleFontWeight = FontWeight.Black,
                             titleLetterSpacing = 1.2.sp,
                             subtitleColor = cs.secondary,
+                            leadingContent =
+                            if (isWorldMode) {
+                                {
+                                    Box(
+                                        modifier =
+                                        Modifier
+                                            .clip(
+                                                RoundedCornerShape(
+                                                    topStart = layout.cornerMedium,
+                                                    bottomStart = layout.cornerMedium,
+                                                ),
+                                            ).background(cs.primary)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.shell_root_lcars_47),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 0.8.sp,
+                                            color = cs.onPrimary,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(panelGap))
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(panelGap))
+            Spacer(Modifier.height(if (isWorldMode) panelGap / 2 else panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
             Row(
@@ -3991,7 +4040,17 @@ private fun LcarsSplitFrameShell(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, bottom = if (state.isWide) 4.dp else 2.dp),
+                    .padding(
+                        start = if (isWorldMode) 2.dp else 4.dp,
+                        end = if (isWorldMode) 2.dp else 4.dp,
+                        bottom = if (isWorldMode) {
+                            0.dp
+                        } else if (state.isWide) {
+                            4.dp
+                        } else {
+                            2.dp
+                        },
+                    ),
             ) {
                 if (state.isWide) {
                     ScrollableShellRail(
@@ -4180,12 +4239,7 @@ private fun LcarsSplitFrameShell(
                         .weight(1f)
                         .fillMaxHeight()
                         .imePadding(),
-                    shape =
-                    if (state.isWide) {
-                        look.panelShape
-                    } else {
-                        RoundedCornerShape(layout.cornerMedium)
-                    },
+                    shape = look.panelShape,
                     containerColor = cs.surface,
                     contentColor = cs.onSurface,
                     border = chromeBorder,
