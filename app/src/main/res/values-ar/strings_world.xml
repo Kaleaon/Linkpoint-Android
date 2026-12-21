@@ -2547,6 +2547,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">المحتويات (جارٍ التحميل…)</string>
     <string name="world_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
+    <string name="world_object_buy_delivery_contents_default">يسلّم مباشرة إلى مجلد \"المحتويات المشتراة\"</string>
+    <string name="world_object_buy_delivery_contents_named">يسلّم مباشرة إلى مجلد \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">ينقل الجسم الأصلي داخل العالم</string>
+    <string name="world_object_buy_delivery_received_items">يسلّم مباشرة إلى مجلد العناصر المستلمة</string>
     <string name="world_object_buy_error_balance_timeout">تعذر التحقق من رصيد L$. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_contents_timeout">تعذر تحميل محتويات الكائن. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_missing_id">تعذر تحميل محتويات الكائن. معرّف الكائن مفقود.</string>
