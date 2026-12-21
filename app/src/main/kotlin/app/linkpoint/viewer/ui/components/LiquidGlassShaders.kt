@@ -801,7 +801,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth = strokeWidth,
 )
 
-private data class Bevel3DFrameElement(
+internal data class Bevel3DFrameElement(
     val sunken: Boolean,
     val lightEdge: Color?,
     val darkEdge: Color?,
@@ -845,7 +845,7 @@ private data class Bevel3DFrameElement(
     }
 }
 
-private class Bevel3DFrameNode(
+internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
     private var darkEdge: Color?,
@@ -926,7 +926,7 @@ fun Modifier.bevel3DFrame(
 ): Modifier = bevel3DFrame(
     sunken = !raised,
     doubleBevel = thickness >= 2.dp,
-    strokeWidth = thickness.coerceAtMost(1.5.dp),
+    strokeWidth = thickness,
 )
 
 /**

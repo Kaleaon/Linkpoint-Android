@@ -1639,7 +1639,7 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
-private fun Modifier.themedSurfaceTreatment(
+internal fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
     isLight: Boolean,
@@ -1649,11 +1649,18 @@ private fun Modifier.themedSurfaceTreatment(
     glassEnabled: Boolean,
     useShaderBackdrop: Boolean,
     frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    isSharpBevel: Boolean = false,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     val shadowColor = colorScheme.scrim
     return when {
         resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
+            bevel3DFrame(
+                raised = true,
+                thickness = bevelThickness,
+            )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             drawBehind {
@@ -1795,7 +1802,8 @@ fun ThemedSurface(
         ThemedSurfaceRole.PANEL -> layout.cornerLarge
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
     }
-    val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
     } else {
         1.5.dp
@@ -1822,6 +1830,7 @@ fun ThemedSurface(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    isSharpBevel = isSharpBevel,
                 )
                 .padding(contentPadding),
             propagateMinConstraints = true,
@@ -1881,7 +1890,8 @@ fun ThemedCard(
     val topRuleWidth = look.cardTopRuleWidth
     val bottomRuleWidth = look.cardBottomRuleWidth
     val ruleColor = look.headerDividerColor
-    val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
     } else {
         1.5.dp
@@ -1929,6 +1939,7 @@ fun ThemedCard(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    isSharpBevel = isSharpBevel,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2436,7 +2447,8 @@ private fun Modifier.themedDropdownSurfaceTreatment(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val cornerRadius = if (layout.cornerMedium > 0.dp) layout.cornerMedium else 12.dp
-    val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
     } else {
         1.5.dp
@@ -2451,6 +2463,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+        isSharpBevel = isSharpBevel,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2808,7 +2821,8 @@ fun ThemedClickableSurface(
         ThemedSurfaceRole.PANEL -> layout.cornerLarge
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
     }
-    val bevelThickness = if (LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelThickness = if (isSharpBevel || layout.navChrome == NavChrome.WINAMP_CLASSIC) {
         2.dp
     } else {
         1.5.dp
@@ -2851,6 +2865,7 @@ fun ThemedClickableSurface(
                             glassEnabled = glassEnabled,
                             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            isSharpBevel = isSharpBevel,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,
