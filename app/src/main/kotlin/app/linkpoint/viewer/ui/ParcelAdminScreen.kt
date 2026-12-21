@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -1221,10 +1219,11 @@ private fun ParcelAdminScreenState.GeneralTabContent(
     val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
     val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1438,10 +1437,12 @@ private fun ParcelAdminScreenState.MediaTabContent(
             ?: stringResource(R.string.parcel_audio_no_stream)
     val externalMediaUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = look.cardSurface,
-        border = look.cardBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = look.cardSurface,
+        border = look.cardBorder,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1464,10 +1465,11 @@ private fun ParcelAdminScreenState.MediaTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainer,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1660,10 +1662,11 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     isConnected: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1957,10 +1960,11 @@ private fun ParcelAdminScreenState.AccessTabContent(
     val sellPasses = (activeDraft.flags and ParcelFlags.USE_PASS_LIST) != 0L
     val passPriceErrorText = passPriceErrorRes?.let { stringResource(it) }
     val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -2646,10 +2650,11 @@ private fun ParcelObjectsSection(
     val cs = MaterialTheme.colorScheme
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
         Column(
@@ -3433,10 +3438,11 @@ internal fun ParcelBoundsSelectorSection(
         val selectActionLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
         val resetActionLabel = stringResource(R.string.settings_parcel_bounds_reset)
 
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerHigh,
+            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -3688,12 +3694,14 @@ internal fun ParcelBoundsSelectorSection(
                 )
 
                 // North indicator badge
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = cs.inverseSurface.copy(alpha = 0.82f),
+                    containerColor = cs.inverseSurface.copy(alpha = 0.82f),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -3718,10 +3726,11 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Selected bounds and area readout
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("parcel_selection_summary"),
@@ -4475,10 +4484,11 @@ private fun ParcelAudioPrivacyCard(
     val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
     val voiceRestrictedToParcel =
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -4576,10 +4586,11 @@ private fun ParcelGroupAccessCard(
     onApply: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -4652,10 +4663,11 @@ private fun ParcelAccountVerificationGatesCard(
     val cs = MaterialTheme.colorScheme
     val denyAnonymous = (draft.flags and ParcelFlags.DENY_ANONYMOUS) != 0L
     val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
