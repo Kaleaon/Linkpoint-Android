@@ -31,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -592,7 +591,6 @@ class LiveUpdateNotificationTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LiveUpdateNotificationRobolectricTest {
 
     private class CapturingViewerService(
