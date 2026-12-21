@@ -1016,7 +1016,7 @@ fun MoreScreen(
                     Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("more_back_button"),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
                 if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))
