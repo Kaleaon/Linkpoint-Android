@@ -8,7 +8,6 @@ import android.provider.OpenableColumns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -838,7 +837,6 @@ internal fun OfflineGridOarPreviewCard(
  * Local Asset & SL Upload Center displayed above the scene prim list in `OfflineGridScreen`'s
  * `assets` sub-view, enforcing explicit two-step `NewFileAgentInventory` fee confirmation.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OfflineGridAssetUploadCard(
     host: ViewerHost?,
