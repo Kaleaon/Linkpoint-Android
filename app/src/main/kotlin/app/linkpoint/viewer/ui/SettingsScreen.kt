@@ -1453,49 +1453,14 @@ internal fun SettingsScreen(
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_gamepad_rumble_title),
-                                        summary =
-                                        stringResource(
-                                            if (gamepadRumbleEnabled) {
-                                                R.string.settings_gamepad_rumble_summary_on
-                                            } else {
-                                                R.string.settings_gamepad_rumble_summary_off
-                                            },
-                                        ),
-                                        checked = gamepadRumbleEnabled,
-                                        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
+                                    WorldAndBeatHapticsSettingsControls(
+                                        host = host,
+                                        hapticsEnabled = hapticsEnabled,
+                                        worldHapticsEnabled = worldHapticsEnabled,
+                                        gamepadRumbleEnabled = gamepadRumbleEnabled,
+                                        worldHapticsIntensity = worldHapticsIntensity,
+                                        worldHapticsQuietMode = worldHapticsQuietMode,
                                     )
-                                    ThemedLabeledSlider(
-                                        label = stringResource(R.string.settings_world_haptics_intensity_label),
-                                        value = worldHapticsIntensity,
-                                        onValueChange = { host.setWorldHapticsIntensity(it) },
-                                        sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
-                                        valueRange = 0f..1f,
-                                        steps = 9,
-                                        unit = SliderValueUnit.PERCENT,
-                                        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-                                        summary = stringResource(R.string.settings_world_haptics_intensity_summary),
-                                        enabled = hapticsEnabled && worldHapticsEnabled && !worldHapticsQuietMode,
-                                    )
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_world_haptics_quiet_mode_title),
-                                        summary =
-                                        stringResource(
-                                            if (worldHapticsQuietMode) {
-                                                R.string.settings_world_haptics_quiet_mode_summary_on
-                                            } else {
-                                                R.string.settings_world_haptics_quiet_mode_summary_off
-                                            },
-                                        ),
-                                        checked = worldHapticsQuietMode,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
-                                        enabled = hapticsEnabled && worldHapticsEnabled,
-                                        modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
-                                    )
-                                    MusicBeatHapticsSettingsControls(host, hapticsEnabled, worldHapticsQuietMode)
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
                                         summary =
@@ -2973,42 +2938,6 @@ private fun SettingsHudOverlayLayoutPanel(
             onShowAllClusters = host::showAllHudClusters,
         )
     }
-}
-
-@Composable
-private fun MusicBeatHapticsSettingsControls(
-    host: ViewerHost,
-    hapticsEnabled: Boolean,
-    worldHapticsQuietMode: Boolean,
-) {
-    val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
-    val beatHapticsIntensity by host.musicBeatHapticsIntensity.collectAsStateWithLifecycle()
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_music_beat_haptics_title),
-        summary = stringResource(
-            if (beatHapticsEnabled) {
-                R.string.settings_music_beat_haptics_summary_on
-            } else {
-                R.string.settings_music_beat_haptics_summary_off
-            },
-        ),
-        checked = beatHapticsEnabled,
-        onCheckedChange = { enabled -> host.setMusicBeatHapticsEnabled(enabled) },
-        enabled = hapticsEnabled,
-        modifier = Modifier.testTag("settings_beat_haptics_toggle"),
-    )
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_music_beat_haptics_intensity_label),
-        value = beatHapticsIntensity,
-        onValueChange = { host.setMusicBeatHapticsIntensity(it) },
-        sliderModifier = Modifier.testTag("settings_beat_haptics_intensity_slider"),
-        valueRange = 0f..1f,
-        steps = 9,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = stringResource(R.string.settings_music_beat_haptics_intensity_summary),
-        enabled = hapticsEnabled && beatHapticsEnabled && !worldHapticsQuietMode,
-    )
 }
 
 private fun formatLovenseError(

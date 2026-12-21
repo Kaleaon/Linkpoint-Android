@@ -1595,16 +1595,6 @@ class Prefs(
         get() = sp.getBoolean("world_haptics_quiet_mode", false)
         set(v) = sp.edit { putBoolean("world_haptics_quiet_mode", v) }
 
-    /** Opt-in beat-reactive haptics driven by live parcel music bass onsets (defaults to off). */
-    var musicBeatHapticsEnabled: Boolean
-        get() = sp.getBoolean("music_beat_haptics_enabled", false)
-        set(v) = sp.edit { putBoolean("music_beat_haptics_enabled", v) }
-
-    /** Intensity multiplier (`0.0f..1.0f`) for beat-reactive parcel music haptics. */
-    var musicBeatHapticsIntensity: Float
-        get() = sp.getFloat("music_beat_haptics_intensity", 0.7f).coerceIn(0f, 1f)
-        set(v) = sp.edit { putFloat("music_beat_haptics_intensity", v.coerceIn(0f, 1f)) }
-
     /** In-app reduced motion toggle (supplements Android Settings.Global.ANIMATOR_DURATION_SCALE). */
     var reduceMotionEnabled: Boolean
         get() = sp.getBoolean("reduce_motion_enabled", false)

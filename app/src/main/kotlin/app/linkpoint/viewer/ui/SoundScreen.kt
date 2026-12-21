@@ -85,7 +85,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -125,7 +124,6 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
-import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -156,24 +154,6 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
-
-@Composable
-private fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(host.soundController, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                host.soundController.cancelStereoPanTest()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            host.soundController.cancelStereoPanTest()
-        }
-    }
-}
 
 @Composable
 private fun SpatialAndRadarControlsSection(
@@ -207,10 +187,6 @@ private fun SpatialAndRadarControlsSection(
                 stringResource(R.string.world_sound_spatial_status_no_head_tracker)
             }
         }
-    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
-    val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
-    val beatHapticsIntensity by host.musicBeatHapticsIntensity.collectAsStateWithLifecycle()
-    val quietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     ThemedSwitchRow(
         title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
         summary = spatialStatusSummary,
@@ -218,32 +194,7 @@ private fun SpatialAndRadarControlsSection(
         onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
         modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
     )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_music_beat_haptics_title),
-        summary = stringResource(
-            if (beatHapticsEnabled) {
-                R.string.settings_music_beat_haptics_summary_on
-            } else {
-                R.string.settings_music_beat_haptics_summary_off
-            },
-        ),
-        checked = beatHapticsEnabled,
-        onCheckedChange = { enabled -> host.setMusicBeatHapticsEnabled(enabled) },
-        enabled = hapticsEnabled,
-        modifier = Modifier.testTag("sound_beat_haptics_switch"),
-    )
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_music_beat_haptics_intensity_label),
-        value = beatHapticsIntensity,
-        onValueChange = { host.setMusicBeatHapticsIntensity(it) },
-        sliderModifier = Modifier.testTag("sound_beat_haptics_intensity_slider"),
-        valueRange = 0f..1f,
-        steps = 9,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = stringResource(R.string.settings_music_beat_haptics_intensity_summary),
-        enabled = hapticsEnabled && beatHapticsEnabled && !quietMode,
-    )
+    SoundScreenBeatHapticsControls(host)
     SoundRadarModeSelector(
         selectedMode = cfg.soundRadarMode,
         onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
