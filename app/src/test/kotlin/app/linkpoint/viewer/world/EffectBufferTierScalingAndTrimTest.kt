@@ -8,11 +8,10 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.CategoryBeacon
-import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesParticleBatchPacker
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -32,7 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -42,7 +40,6 @@ import java.util.UUID
  * Filament and OpenGL ES, including trim release, runtime tier reclassification, and context loss.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class EffectBufferTierScalingAndTrimTest {
 
     @Test
@@ -151,17 +148,19 @@ class EffectBufferTierScalingAndTrimTest {
         assertEquals(3_276, packer.indexBufferCapacityBytes)
 
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
-        val excessSprites = List(400) { i ->
-            ParticleSprite(
+        val excessBatches = ParticleBatchSet(1)
+        val excessBuf = excessBatches.getOrCreate(UUID(0L, 1L), emissive = false, expectedAdditionalSprites = 400)
+        for (i in 0 until 400) {
+            excessBuf.add(
                 x = i.toFloat(),
                 y = 2f,
                 z = 3f,
-                sizeX = 1f,
-                sizeY = 1f,
                 r = 1f,
                 g = 1f,
                 b = 1f,
                 a = 1f,
+                sizeX = 1f,
+                sizeY = 1f,
             )
         }
         val excessBeacons = List(32) { i ->
@@ -175,7 +174,7 @@ class EffectBufferTierScalingAndTrimTest {
 
         val totalQuads = packer.packFrame(
             outBuffer = buffer,
-            particleBatches = mapOf((UUID(0L, 1L) to false) to excessSprites),
+            particleBatches = excessBatches,
             beacon = WorldBeacon(label = "Goal", position = Vec3(0f, 0f, 0f)),
             categoryBeacons = excessBeacons,
             rx = 1f,
@@ -219,7 +218,7 @@ class EffectBufferTierScalingAndTrimTest {
             env.drawParticlesAndBeacon(
                 program = dummyProgram,
                 viewProj = FloatArray(16),
-                particleBatches = emptyMap(),
+                particleBatches = ParticleBatchSet.EMPTY,
                 beacon = null,
                 rx = 1f,
                 ry = 0f,

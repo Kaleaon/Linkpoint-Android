@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.scene.AnimationPlayer
 import app.linkpoint.core.scene.AvatarMotionPose
+import app.linkpoint.core.scene.AvatarPoseWorkspace
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.Quat
@@ -111,9 +112,32 @@ class AnimationEaseBasePoseTest {
     }
 
     @Test
-    fun proceduralLocalRotationsCoverStandAndWalk() {
-        // STAND at phase 0: exactly the 9 joints the idle pose drives.
-        val stand = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, 0f)
+    fun writeProceduralLocalRotationsIntoCoversStandAndWalk() {
+        val workspace = AvatarPoseWorkspace()
+
+        fun localRotOf(jointName: String): Quat {
+            val i4 = AvatarRig.JOINT_INDEX.getValue(jointName) * 4
+            return Quat(
+                workspace.localRot[i4],
+                workspace.localRot[i4 + 1],
+                workspace.localRot[i4 + 2],
+                workspace.localRot[i4 + 3],
+            )
+        }
+
+        fun drivenJoints(): Set<String> = AvatarRig.JOINTS.indices
+            .filter { i ->
+                val i4 = i * 4
+                workspace.localRot[i4] != 0f ||
+                    workspace.localRot[i4 + 1] != 0f ||
+                    workspace.localRot[i4 + 2] != 0f ||
+                    workspace.localRot[i4 + 3] != 1f
+            }
+            .map { AvatarRig.JOINTS[it].name }
+            .toSet()
+
+        // STAND at a non-zero breathing phase: exactly the 9 joints the idle pose drives.
+        AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, 0.5f)
         assertEquals(
             setOf(
                 "mTorso", "mChest", "mHead",
@@ -121,18 +145,18 @@ class AnimationEaseBasePoseTest {
                 "mShoulderLeft", "mShoulderRight",
                 "mElbowLeft", "mElbowRight",
             ),
-            stand.keys,
+            drivenJoints(),
         )
         // Arms hang down at the sides: the shoulder rotation is X-dominant
-        // (euler(-1.14, -0.04, -0.05) -> x ~= -0.54).
-        val shoulder = stand["mShoulderLeft"]
-        assertNotNull(shoulder)
-        assertTrue("Shoulder X must dominate the swing down", shoulder!!.x < -0.5f)
+        // (writeEuler(-1.14, -0.04, -0.05) -> x ~= -0.54).
+        val shoulder = localRotOf("mShoulderLeft")
+        assertTrue("Shoulder X must dominate the swing down", shoulder.x < -0.5f)
         assertTrue("Shoulder Y/Z stay small", kotlin.math.abs(shoulder.y) < 0.05f)
-        // WALK drives the legs, which STAND never touches.
-        val walk = AvatarRig.proceduralLocalRotations(AvatarMotionPose.WALK, 0.35f)
-        assertNotNull(walk["mHipLeft"])
-        assertNotNull(walk["mKneeLeft"])
-        assertNull(walk["mHead"])
+        // WALK drives the legs, which STAND never touches, and resets mHead back to identity.
+        AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.WALK, 0.35f)
+        val walkDriven = drivenJoints()
+        assertTrue("WALK must drive mHipLeft", "mHipLeft" in walkDriven)
+        assertTrue("WALK must drive mKneeLeft", "mKneeLeft" in walkDriven)
+        assertEquals(Quat.IDENTITY, localRotOf("mHead"))
     }
 }

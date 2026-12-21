@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Intent
+import android.media.AudioManager
 import android.webkit.WebView
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -25,7 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.Shadows
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ParcelVideoPlayerDialog],
@@ -33,7 +35,6 @@ import org.robolectric.annotation.Config
  * and [LocalLifecycleOwner] `ON_PAUSE` through the shared overlay audio binder.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w412dp-h915dp")
 class OverlayMediaAudioLifecycleRobolectricTest {
 
     @get:Rule
@@ -230,6 +231,144 @@ class OverlayMediaAudioLifecycleRobolectricTest {
         assertTrue(coordinator.isOverlayMediaFocusActive)
 
         showCanvas = false
+        composeRule.waitForIdle()
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+    }
+
+    @Test
+    fun sharedMediaWebViewCanvasPausesAndReleasesLeaseOnAudioBecomingNoisyBroadcast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val coordinator = app.host.audioFocusCoordinator
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        var isPlaybackActive by mutableStateOf(true)
+        var capturedWebView: WebView? = null
+        var pausedCallbacks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SharedMediaWebViewCanvas(
+                        url = "about:blank",
+                        isMuted = false,
+                        gridCacheKey = "test-grid",
+                        generation = 0,
+                        webViewStorage = null,
+                        audioFocusCoordinator = coordinator,
+                        isPlaybackActive = isPlaybackActive,
+                        onPausedByLifecycleOrFocus = {
+                            pausedCallbacks++
+                            isPlaybackActive = false
+                        },
+                        onWebViewReady = { capturedWebView = it },
+                        onPageTitleChanged = {},
+                        onNavStateChanged = { _, _, _ -> },
+                        onInterceptNavigation = { false },
+                        onError = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val webView = capturedWebView
+        assertNotNull(webView)
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+        assertTrue(
+            "Coordinator must register ACTION_AUDIO_BECOMING_NOISY while WebView overlay is active",
+            Shadows.shadowOf(app).registeredReceivers.any {
+                it.intentFilter.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            },
+        )
+
+        // Broadcast ACTION_AUDIO_BECOMING_NOISY (headphone disconnect).
+        composeRule.runOnUiThread {
+            app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(isPlaybackActive)
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+        assertTrue(pausedCallbacks >= 1)
+        assertTrue(Shadows.shadowOf(webView!!).wasOnPauseCalled())
+        assertFalse(
+            "Coordinator must unregister ACTION_AUDIO_BECOMING_NOISY once overlay lease is released",
+            Shadows.shadowOf(app).registeredReceivers.any {
+                it.intentFilter.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            },
+        )
+    }
+
+    @Test
+    fun slurlWebViewBindsAudioFocusLifecycleNoisyDisconnectAndExplicitReloadResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val coordinator = app.host.audioFocusCoordinator
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val controller = SlurlWebViewController()
+        var showWebView by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showWebView) {
+                        SlurlWebView(
+                            url = "https://destinations.secondlife.com/",
+                            reloadKey = "slurl-audio-test",
+                            onSlurlSelected = {},
+                            audioFocusCoordinator = coordinator,
+                            controller = controller,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+
+        // Voice focus ducks (mutes) the SlurlWebView while keeping its lease active.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        composeRule.waitForIdle()
+        assertEquals(MediaFocusState.DUCKED, coordinator.overlayMediaFocusState.value)
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+        coordinator.abandonVoiceFocus(voiceOwner)
+        composeRule.waitForIdle()
+        assertEquals(MediaFocusState.GAINED, coordinator.overlayMediaFocusState.value)
+
+        // Lifecycle ON_PAUSE pauses SlurlWebView and releases overlay lease; ON_RESUME does not auto-resume.
+        composeRule.runOnUiThread {
+            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        composeRule.waitForIdle()
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertFalse("ON_RESUME must not auto-resume SlurlWebView", coordinator.isOverlayMediaFocusActive)
+
+        // Explicit user reload resumes SlurlWebView and re-acquires overlay lease.
+        composeRule.runOnUiThread {
+            controller.reload()
+        }
+        composeRule.waitForIdle()
+        assertTrue(coordinator.isOverlayMediaFocusActive)
+
+        // ACTION_AUDIO_BECOMING_NOISY pauses SlurlWebView and releases overlay lease.
+        composeRule.runOnUiThread {
+            app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        }
+        composeRule.waitForIdle()
+        assertFalse(coordinator.isOverlayMediaFocusActive)
+        assertFalse(
+            Shadows.shadowOf(app).registeredReceivers.any {
+                it.intentFilter.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            },
+        )
+
+        showWebView = false
         composeRule.waitForIdle()
         assertFalse(coordinator.isOverlayMediaFocusActive)
     }

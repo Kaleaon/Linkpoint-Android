@@ -21,7 +21,6 @@ import app.linkpoint.viewer.BackgroundNotificationStrings
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
 import app.linkpoint.viewer.UnreadSummarySnapshot
@@ -40,11 +39,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class AndroidAutoMessagingTest {
 
     private lateinit var context: Context
@@ -411,5 +408,92 @@ class AndroidAutoMessagingTest {
         assertFalse(shieldSnapshot.title.contains("Alice"))
         assertFalse(shieldSnapshot.latestLine.contains("coordinates"))
         assertFalse(shieldSnapshot.allowReply)
+    }
+
+    @Test
+    fun postDirectReplyBlockedClearsSpinnerAndRedactsTitleUnderPrivacyShield() {
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        var shieldActive = false
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { shieldActive },
+        )
+
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
+            replyText = "On my way",
+            notificationId = 7110,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        val expectedBlockedText = context.getString(R.string.notif_direct_reply_blocked_text)
+
+        // When Privacy Shield is off (e.g. RLVa @sendim=n), show conversation title and no RemoteInput action.
+        poster.postDirectReplyBlocked(request)
+        val rlvaPosted = shadowOf(notificationManager).getNotification(7110)
+        assertNotNull(rlvaPosted)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, rlvaPosted.category)
+        assertTrue(rlvaPosted.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertTrue(rlvaPosted.flags and android.app.Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals("Alice", rlvaPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(expectedBlockedText, rlvaPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertTrue(compatActionsOf(rlvaPosted).none { !it.remoteInputs.isNullOrEmpty() })
+
+        // When Privacy Shield is active, redact the title to prevent leaking the sender name.
+        shieldActive = true
+        poster.postDirectReplyBlocked(request)
+        val shieldPosted = shadowOf(notificationManager).getNotification(7110)
+        assertNotNull(shieldPosted)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, shieldPosted.category)
+        assertEquals(
+            context.getString(R.string.privacy_shield_redacted_chat_sender),
+            shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
+        )
+        assertEquals(expectedBlockedText, shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertTrue(compatActionsOf(shieldPosted).none { !it.remoteInputs.isNullOrEmpty() })
+    }
+
+    @Test
+    fun managerOnDirectReplyBlockedDelegatesToPoster() {
+        val blockedRequests = mutableListOf<DirectReplyRequest>()
+        val fakePoster = object : BackgroundNotificationPoster {
+            override fun ensureChannelsRegistered() = Unit
+            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
+            override fun cancel(notificationId: Int) = Unit
+            override fun postDirectReplyBlocked(request: DirectReplyRequest) {
+                blockedRequests += request
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = fakePoster,
+        )
+
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = UUID.randomUUID(), sessionId = UUID.randomUUID(), peerName = "Alice"),
+            replyText = "Blocked reply",
+            notificationId = 7111,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        manager.onDirectReplyBlocked(request)
+        assertEquals(listOf(request), blockedRequests)
     }
 }

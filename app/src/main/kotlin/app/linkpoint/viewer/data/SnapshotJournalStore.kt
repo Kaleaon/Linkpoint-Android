@@ -185,6 +185,44 @@ class SnapshotJournalStore(
     internal val maxTotalBytes: Long get() = effectiveMaxTotalBytes
     internal val maxEntriesPerAccount: Int get() = effectiveMaxEntriesPerAccount
 
+    /**
+     * Updates the global thumbnail byte cap and per-account entry cap in place and immediately
+     * trims excess entries and oldest cached thumbnails across all stored accounts.
+     */
+    fun updateLimits(
+        maxTotalBytes: Long,
+        maxEntriesPerAccount: Int,
+    ) {
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        val clampedEntries = maxEntriesPerAccount.coerceAtLeast(1)
+        val changed = synchronized(lock) {
+            effectiveMaxTotalBytes = clampedBytes
+            effectiveMaxEntriesPerAccount = clampedEntries
+            var mutated = false
+            if (rootDir.isDirectory) {
+                rootDir.listFiles()?.filter { it.isDirectory }?.forEach { accDir ->
+                    val existing = readEntriesLocked(accDir).sortedByDescending { it.capturedAtEpochMs }
+                    if (existing.size > clampedEntries) {
+                        val kept = existing.take(clampedEntries)
+                        val dropped = existing.drop(clampedEntries)
+                        for (old in dropped) {
+                            val _ = runCatching { File(File(accDir, THUMBS_DIR_NAME), "${old.id}.webp").delete() }
+                        }
+                        writeEntriesLocked(accDir, kept)
+                        mutated = true
+                    }
+                }
+            }
+            if (enforceByteBudgetLocked(protectedFile = null)) {
+                mutated = true
+            }
+            mutated
+        }
+        if (changed) {
+            _revision.value += 1L
+        }
+    }
+
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun indexFile(accountScope: String): File = File(accountDirectory(accountScope), INDEX_FILE_NAME)
@@ -316,7 +354,7 @@ class SnapshotJournalStore(
                 merged
             }
             writeEntriesLocked(accDir, kept)
-            enforceByteBudgetLocked(protectedFile = writtenThumbFile)
+            val _ = enforceByteBudgetLocked(protectedFile = writtenThumbFile)
             entry.copy(hasThumbnail = wroteThumb && File(File(accDir, THUMBS_DIR_NAME), "$entryId.webp").isFile)
         }
         _revision.value += 1L
@@ -360,7 +398,10 @@ class SnapshotJournalStore(
     fun loadThumbnailBitmap(accountScope: String, entryId: UUID): Bitmap? {
         val file = thumbnailFile(accountScope, entryId)
         if (!file.isFile) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        return BoundedBitmapDecoder.decodeFile(
+            file = file,
+            maxEdgePx = MAX_THUMB_EDGE_PX,
+        )
     }
 
     /** Removes a single journal entry and its cached thumbnail for [accountScope]. */
@@ -402,6 +443,53 @@ class SnapshotJournalStore(
     }
 
     /**
+     * Deletes only cached `.webp` thumbnails belonging to accounts on [gridScope], preserving
+     * `journal.tsv` records and World Map photo pins.
+     */
+    fun clearThumbnailsForGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
+        val deleted = synchronized(lock) {
+            val safeGrid = sanitizeScope(gridScope)
+            val canonicalGrid = GridCacheKey.sanitize(gridScope)
+            if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
+            val prefix = "${safeGrid}_"
+            var count = 0
+            rootDir.listFiles()?.forEach { child ->
+                if (!child.isDirectory) return@forEach
+                if (matchesGridDir(child.name, safeGrid, canonicalGrid, prefix)) {
+                    count += clearThumbnailsInAccountDirLocked(child)
+                }
+            }
+            count
+        }
+        if (deleted > 0) {
+            _revision.value += 1L
+        }
+        return deleted
+    }
+
+    /**
+     * Deletes only cached `.webp` thumbnails across all grids under [rootDir], preserving
+     * `journal.tsv` records and World Map photo pins.
+     */
+    fun clearAllThumbnails(): Int {
+        val deleted = synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized 0
+            var count = 0
+            rootDir.listFiles()?.forEach { child ->
+                if (child.isDirectory) {
+                    count += clearThumbnailsInAccountDirLocked(child)
+                }
+            }
+            count
+        }
+        if (deleted > 0) {
+            _revision.value += 1L
+        }
+        return deleted
+    }
+
+    /**
      * Deletes all journal directories belonging to accounts on [gridScope] (matching either
      * `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
@@ -414,12 +502,7 @@ class SnapshotJournalStore(
             var count = 0
             rootDir.listFiles()?.forEach { child ->
                 if (!child.isDirectory) return@forEach
-                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-                val matches = if (parsedCanonical != null) {
-                    parsedCanonical.first == canonicalGrid
-                } else {
-                    child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
-                }
+                val matches = matchesGridDir(child.name, safeGrid, canonicalGrid, prefix)
                 if (matches && child.deleteRecursively()) {
                     count++
                 }
@@ -462,12 +545,76 @@ class SnapshotJournalStore(
         rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
             val bytes = collectFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
             if (bytes > 0L) {
-                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                    ?: GridCacheKey.sanitize(dir.name)
+                val gridKey = gridKeyForAccountDir(dir.name)
                 byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
             }
         }
         byGrid
+    }
+
+    /** Per-grid bytes currently occupied by cached `.webp` thumbnails grouped by canonical grid key. */
+    fun perGridThumbnailBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val thumbsDir = File(dir, THUMBS_DIR_NAME)
+            var bytes = 0L
+            thumbsDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".webp", ignoreCase = true)) {
+                    bytes += file.length().coerceAtLeast(0L)
+                }
+            }
+            if (bytes > 0L) {
+                val gridKey = gridKeyForAccountDir(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
+    /** Per-grid bytes currently occupied by `journal.tsv` index files grouped by canonical grid key. */
+    fun perGridIndexBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val idx = File(dir, INDEX_FILE_NAME)
+            val bytes = if (idx.isFile) idx.length().coerceAtLeast(0L) else 0L
+            if (bytes > 0L) {
+                val gridKey = gridKeyForAccountDir(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
+    private fun gridKeyForAccountDir(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first ?: GridCacheKey.sanitize(dirName)
+
+    private fun matchesGridDir(
+        dirName: String,
+        safeGrid: String,
+        canonicalGrid: String,
+        prefix: String,
+    ): Boolean {
+        val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(dirName)
+        return if (parsedCanonical != null) {
+            parsedCanonical.first == canonicalGrid
+        } else {
+            dirName == safeGrid || dirName.startsWith(prefix) || GridCacheKey.sanitize(dirName) == canonicalGrid
+        }
+    }
+
+    private fun clearThumbnailsInAccountDirLocked(accountDir: File): Int {
+        val thumbsDir = File(accountDir, THUMBS_DIR_NAME)
+        var removed = 0
+        thumbsDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".webp", ignoreCase = true)) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    removed++
+                }
+            }
+        }
+        pruneEmptyAccountDirLocked(accountDir)
+        return removed
     }
 
     /** Reclaims up to [bytesToFree] bytes of cached `.webp` thumbnails (oldest first), keeping index records intact. */
@@ -568,23 +715,26 @@ class SnapshotJournalStore(
         return out
     }
 
-    private fun enforceByteBudgetLocked(protectedFile: File?) {
+    private fun enforceByteBudgetLocked(protectedFile: File?): Boolean {
         val budget = effectiveMaxTotalBytes
-        if (budget <= 0L || !rootDir.isDirectory) return
+        if (budget <= 0L || !rootDir.isDirectory) return false
         val protectedPath = protectedFile?.let { f ->
             runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
         }
         val allThumbs = collectAllThumbnailFilesLocked()
         var totalBytes = allThumbs.sumOf { it.sizeBytes }
-        if (totalBytes <= budget) return
+        if (totalBytes <= budget) return false
+        var deletedAny = false
         for (entry in allThumbs.sortedWith(EVICTION_COMPARATOR)) {
             if (totalBytes <= budget) break
             val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
             if (protectedPath != null && entryPath == protectedPath) continue
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
                 totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
+                deletedAny = true
             }
         }
+        return deletedAny
     }
 
     private fun pruneEmptyAccountDirLocked(accountDir: File) {

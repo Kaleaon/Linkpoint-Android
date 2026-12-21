@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -20,6 +21,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
@@ -28,9 +33,10 @@ import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringIoException
 import app.linkpoint.core.tools.GestureStep
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -41,13 +47,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class GestureEditorComposeRobolectricTest {
 
     @get:Rule
@@ -668,6 +672,12 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Reload")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, soundReloads)
+        val _ = composeRule.onNodeWithTag("gesture_step_sound_dialog")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gesture_step_sound_dialog").assertDoesNotExist()
     }
 
     @Test
@@ -1216,5 +1226,88 @@ class GestureEditorComposeRobolectricTest {
             val localized = failure.formatLocalized(context)
             assertTrue("Expected non-blank localized message for $error", localized.isNotBlank())
         }
+    }
+
+    @Test
+    fun previewButtonSuppressesButtonTapAndOnPauseCancelsActivePreview() {
+        val lifecycleOwner = object : LifecycleOwner {
+            private val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle get() = registry
+            fun dispatch(event: Lifecycle.Event) = registry.handleLifecycleEvent(event)
+        }
+        val captured = mutableListOf<UiInteractionSound>()
+        val previewGate = CompletableDeferred<Unit>()
+        var previewStarted = false
+        var previewCancelled = false
+        var stopPreviewCalls = 0
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Audio Wave",
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val initialAsset = GestureAsset(
+            trigger = "/wave",
+            steps = listOf(GestureStep.Chat("Hello!")),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalUiAudioFeedback provides { captured += it },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialogContent(
+                        mode = GestureEditMode.Edit(
+                            item = item,
+                            initialAsset = initialAsset,
+                            initiallyActive = true,
+                        ),
+                        inventoryItems = emptyList(),
+                        filterDispatcher = filterDispatcher,
+                        onPreview = { _, _ ->
+                            previewStarted = true
+                            try {
+                                previewGate.await()
+                            } catch (e: CancellationException) {
+                                previewCancelled = true
+                                throw e
+                            }
+                        },
+                        onStopPreview = { stopPreviewCalls++ },
+                        onSave = { _, _, _, _ -> },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        captured.clear()
+
+        // Tapping preview starts playback without emitting BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { previewStarted }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertTextContains("Stop", substring = true)
+
+        // Dispatching ON_PAUSE cancels the active preview, stops preview audio, and resets the button to Preview.
+        composeRule.runOnUiThread {
+            lifecycleOwner.dispatch(Lifecycle.Event.ON_PAUSE)
+        }
+        composeRule.waitUntil(timeoutMillis = 3_000L) { previewCancelled }
+        composeRule.waitForIdle()
+        assertTrue("ON_PAUSE must cancel the active preview job", previewCancelled)
+        assertTrue("ON_PAUSE must invoke onStopPreview", stopPreviewCalls >= 1)
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertTextContains("Preview", substring = true)
     }
 }

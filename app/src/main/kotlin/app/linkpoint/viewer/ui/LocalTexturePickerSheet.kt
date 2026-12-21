@@ -215,6 +215,7 @@ internal fun LocalTexturePickerSheet(
                 onDismiss()
             }
         },
+        canDismiss = !isImporting,
         dismissButton = {
             ThemedButton(
                 enabled = !isImporting,
