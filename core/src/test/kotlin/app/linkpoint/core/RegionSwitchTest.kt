@@ -21,12 +21,15 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -1122,6 +1125,212 @@ class RegionSwitchTest {
                         alwaysRunFlags(origin).takeIf { it == listOf(false) }
                     }
                     assertEquals(listOf(false), originDisabled)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorTimeoutRollbackRestoresBackgroundPauseAndInactivityMonitor() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val nowMs = AtomicLong(10_000L)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    monotonicClock = { nowMs.get() },
+                    backgroundPauseDelayMs = 40L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    s.updatePresenceConfig(
+                        PresenceConfig(
+                            status = PresenceStatus.ONLINE,
+                            autoAwayOnBackground = false,
+                            autoAwayTimeoutSeconds = 10,
+                        ),
+                    )
+                    s.setForeground(false)
+                    val _ = s.isAgentPaused.awaitStateValue(what = "initial background pause") { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    // Leave 100ms remaining on the 10s inactivity deadline so restarted monitor wakes quickly
+                    // without resetting elapsed idle time.
+                    nowMs.set(19_900L)
+                    val wakesBeforeHandoff = s.presenceInactivityMonitorWakeCount.value
+
+                    val failed = runCatching {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 150L,
+                        )
+                    }
+                    assertTrue("Timed-out enterSimulator must fail with IOException", failed.exceptionOrNull() is java.io.IOException)
+
+                    val _ = s.isAgentPaused.awaitStateValue(
+                        what = "background pause restored after timeout rollback",
+                        timeoutMs = 2_000L,
+                    ) { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    val _ = s.presenceInactivityMonitorWakeCount.awaitStateValue(
+                        what = "inactivity monitor wake after timeout rollback",
+                        timeoutMs = 2_000L,
+                    ) { count -> count.takeIf { it > wakesBeforeHandoff } }
+
+                    nowMs.set(20_100L)
+                    val _ = s.presenceConfig.awaitStateValue(
+                        what = "auto-away after timeout rollback",
+                        timeoutMs = 2_000L,
+                    ) { config -> config.takeIf { it.status == PresenceStatus.AWAY } }
+                    assertTrue(s.autoAwayActive.value)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorCancellationRollbackRestoresBackgroundPauseAndInactivityMonitor() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val nowMs = AtomicLong(10_000L)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    monotonicClock = { nowMs.get() },
+                    backgroundPauseDelayMs = 40L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    s.updatePresenceConfig(
+                        PresenceConfig(
+                            status = PresenceStatus.ONLINE,
+                            autoAwayOnBackground = false,
+                            autoAwayTimeoutSeconds = 10,
+                        ),
+                    )
+                    s.setForeground(false)
+                    val _ = s.isAgentPaused.awaitStateValue(what = "initial background pause") { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    nowMs.set(19_900L)
+                    val wakesBeforeHandoff = s.presenceInactivityMonitorWakeCount.value
+
+                    val handoffJob = launch(Dispatchers.Default) {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 5_000L,
+                            restorePreviousOnCancel = true,
+                        )
+                    }
+                    val _ = s.isAgentPaused.awaitStateValue(
+                        what = "pause cleared while handoff in progress",
+                        timeoutMs = 2_000L,
+                    ) { paused -> paused.takeIf { !it } }
+                    assertEquals(BackgroundPowerProfile.FOREGROUND, s.powerProfile.value)
+
+                    handoffJob.cancelAndJoin()
+
+                    val _ = s.isAgentPaused.awaitStateValue(
+                        what = "background pause restored after cancellation rollback",
+                        timeoutMs = 2_000L,
+                    ) { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    val _ = s.presenceInactivityMonitorWakeCount.awaitStateValue(
+                        what = "inactivity monitor wake after cancellation rollback",
+                        timeoutMs = 2_000L,
+                    ) { count -> count.takeIf { it > wakesBeforeHandoff } }
+
+                    nowMs.set(20_100L)
+                    val _ = s.presenceConfig.awaitStateValue(
+                        what = "auto-away after cancellation rollback",
+                        timeoutMs = 2_000L,
+                    ) { config -> config.takeIf { it.status == PresenceStatus.AWAY } }
+                    assertTrue(s.autoAwayActive.value)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorArrivalRestoresBackgroundPauseAndInactivityMonitor() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { destination ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val nowMs = AtomicLong(10_000L)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    monotonicClock = { nowMs.get() },
+                    backgroundPauseDelayMs = 40L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    s.updatePresenceConfig(
+                        PresenceConfig(
+                            status = PresenceStatus.ONLINE,
+                            autoAwayOnBackground = false,
+                            autoAwayTimeoutSeconds = 10,
+                        ),
+                    )
+                    s.setForeground(false)
+                    val _ = s.isAgentPaused.awaitStateValue(what = "initial background pause") { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    nowMs.set(19_900L)
+                    val wakesBeforeHandoff = s.presenceInactivityMonitorWakeCount.value
+
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = destination.socket.localPort,
+                        seedCapability = caps.seed("destination"),
+                    )
+                    val _ = s.region.awaitStateValue(what = "Destination region") { it?.takeIf { r -> r.name == "Destination" } }
+
+                    val _ = s.isAgentPaused.awaitStateValue(
+                        what = "background pause restored after region arrival",
+                        timeoutMs = 2_000L,
+                    ) { it.takeIf { paused -> paused } }
+                    assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, s.powerProfile.value)
+
+                    val _ = s.presenceInactivityMonitorWakeCount.awaitStateValue(
+                        what = "inactivity monitor wake after region arrival",
+                        timeoutMs = 2_000L,
+                    ) { count -> count.takeIf { it > wakesBeforeHandoff } }
+
+                    nowMs.set(20_100L)
+                    val _ = s.presenceConfig.awaitStateValue(
+                        what = "auto-away after region arrival",
+                        timeoutMs = 2_000L,
+                    ) { config -> config.takeIf { it.status == PresenceStatus.AWAY } }
+                    assertTrue(s.autoAwayActive.value)
                 } finally {
                     s.logout()
                     scope.cancel()
