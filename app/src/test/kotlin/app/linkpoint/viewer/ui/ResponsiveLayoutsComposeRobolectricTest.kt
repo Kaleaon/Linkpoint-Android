@@ -309,6 +309,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     posture = WindowPostureState.FLAT,
                     containerOriginInWindow = Offset.Zero,
                     containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
                     paneMode = paneMode,
                     onCyclePaneMode = {
                         paneMode = paneMode.next()
@@ -379,6 +380,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         posture = bookPosture,
                         containerOriginInWindow = Offset.Zero,
                         containerWidthPx = 720f,
+                        containerHeightPx = 900f,
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
@@ -391,6 +393,162 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists()
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nonWorldSplitHostSplitsVerticallyAroundHingeInTabletopPosture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Inventory Primary Tabletop")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        assertEquals(440f, primaryBounds.height.value, 2f)
+        assertEquals(20f, spacerBounds.height.value, 2f)
+        assertTrue(
+            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
+            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected spacer bottom (${spacerBounds.bottom.value}) <= secondary top (${secondaryBounds.top.value})",
+            spacerBounds.bottom.value <= secondaryBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected secondary height (${secondaryBounds.height.value}) > 0",
+            secondaryBounds.height.value > 0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nonWorldSplitHostAlignsTabletopHingeSpacerWithContainerOriginOffset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 500, right = 720, bottom = 524),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset(x = 0f, y = 80f),
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("More Primary Tabletop")
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        // Window hinge top 500 - containerOriginInWindow.y 80 = 420 local leading height
+        assertEquals(420f, spacerBounds.top.value, 2f)
+        assertEquals(24f, spacerBounds.height.value, 2f)
+        assertTrue(
+            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
+            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected spacer bottom (${spacerBounds.bottom.value}) <= secondary top (${secondaryBounds.top.value})",
+            spacerBounds.bottom.value <= secondaryBounds.top.value + 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nonWorldSplitHostTabletopFallsBackToWeightedVerticalSplitWhenHingeOutOfBounds() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val outOfBoundsTabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 1200, right = 720, bottom = 1220),
+            isSeparating = true,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides outOfBoundsTabletop) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = outOfBoundsTabletop,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 720f,
+                        containerHeightPx = 900f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Inventory Fallback Tabletop")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        assertEquals(DEFAULT_MIN_CREASE_GAP_DP, spacerBounds.height.value, 2f)
+        assertTrue(
+            "Expected primary bottom (${primaryBounds.bottom.value}) <= spacer top (${spacerBounds.top.value})",
+            primaryBounds.bottom.value <= spacerBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected spacer bottom (${spacerBounds.bottom.value}) <= secondary top (${secondaryBounds.top.value})",
+            spacerBounds.bottom.value <= secondaryBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Expected primary height (${primaryBounds.height.value}) > 0 and secondary height (${secondaryBounds.height.value}) > 0",
+            primaryBounds.height.value > 0f && secondaryBounds.height.value > 0f,
+        )
     }
 
     @Test
