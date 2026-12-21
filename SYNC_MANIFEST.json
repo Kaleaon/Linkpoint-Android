@@ -1,9 +1,10 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 993,
+  "import_build_file_count": 994,
   "included_prefixes": [
     "app/src/test/",
     "app/src/androidTest/",
+    "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "core/src/test/",
     "core/src/testFixtures/",
@@ -12,6 +13,7 @@
     "core/src/settingsTest/",
     "wear/src/test/",
     "wear/src/androidTest/",
+    "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
@@ -19,7 +21,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "9b76119cad3ceaf66914e81a3bcd9fdf7fd67c0d",
-  "tests_only_file_count": 1416,
-  "tests_only_total_files": 1417
+  "source_sha": "daefeeb8d44c029ba18a5b9155c477f36fb54e93",
+  "tests_only_file_count": 1427,
+  "tests_only_total_files": 1428
 }
