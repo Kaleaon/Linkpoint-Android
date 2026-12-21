@@ -535,7 +535,7 @@ class UiSemanticTokenGuardrailTest {
         "ControllerMappingDiagram.kt" to 3,
         "ControlsSettingsScreen.kt" to 1,
         "CustomThemeStudioSection.kt" to 3,
-        "DesignPackShells.kt" to 4,
+        "DesignPackShells.kt" to 1,
         "DestinationScreens.kt" to 1,
         "DeveloperSettingsScreen.kt" to 2,
         "ErrorRecoveryComponents.kt" to 2,
@@ -638,7 +638,7 @@ class UiSemanticTokenGuardrailTest {
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 1,
         "CustomThemeStudioSection.kt" to 3,
-        "DesignPackShells.kt" to 9,
+        "DesignPackShells.kt" to 6,
         "InboundShareDestinationSheet.kt" to 1,
         "MapScreen.kt" to 3,
         "MeshUploadDialog.kt" to 1,
@@ -2235,31 +2235,6 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun evaluateRawDividerGuardrail(
-        files: List<Pair<String, List<String>>>,
-        wrappers: Set<String>,
-    ): List<String> {
-        val violations = mutableListOf<String>()
-        val seenFiles = mutableSetOf<String>()
-
-        for ((relPath, lines) in files) {
-            seenFiles += relPath
-            if (relPath in wrappers) continue
-            val hits = countRawDividerCalls(lines)
-            for ((lineNo, trimmed) in hits) {
-                violations += "$relPath:$lineNo (unlisted raw divider call): $trimmed"
-            }
-        }
-
-        for (wrapperPath in wrappers) {
-            if (wrapperPath !in seenFiles) {
-                violations += "$wrapperPath: stale coreDividerWrapperFiles entry (file not found under viewer/ui/)"
-            }
-        }
-
-        return violations
-    }
-
     private fun countLiteralCornerRadiusCalls(lines: List<String>): List<Pair<Int, String>> {
         val hits = mutableListOf<Pair<Int, String>>()
         lines.forEachIndexed { idx, line ->
@@ -2278,296 +2253,20 @@ class UiSemanticTokenGuardrailTest {
     private fun evaluateLiteralCornerRadiusGuardrail(
         files: List<Pair<String, List<String>>>,
         allowlist: Map<String, Int>,
-    ): List<String> {
-        val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
-
-        for ((relPath, lines) in files) {
-            val hits = countLiteralCornerRadiusCalls(lines)
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = allowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo (unlisted literal CornerRadius(<n>.dp.toPx()) call): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: literal CornerRadius(<n>.dp.toPx()) count grew from ceiling $ceiling to ${hits.size}"
-            }
-        }
-
-        for ((relPath, ceiling) in allowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralCornerRadiusAllowlist entry " +
-                    "(0 remaining literal CornerRadius(<n>.dp.toPx()) calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralCornerRadiusAllowlist cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
-        }
-
-        return violations
-    }
-
-    @Test
-    fun noNewRawSurfaceCallsOutsideAllowlist() {
-        val uiDir = resolveUiDir()
-        val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
-        val seenFiles = mutableSetOf<String>()
-
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            seenFiles += relPath
-            if (relPath in coreChromeWrapperFiles) continue
-            val hits = countRawSurfaceCalls(readSourceLines(file))
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = legacyRawSurfaceAllowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo (unlisted raw Surface call): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: raw Surface( count grew from ceiling $ceiling to ${hits.size}"
-            }
-        }
-
-        for (wrapperPath in coreChromeWrapperFiles) {
-            if (wrapperPath !in seenFiles) {
-                violations += "$wrapperPath: stale coreChromeWrapperFiles entry (file not found under viewer/ui/)"
-            }
-        }
-
-        for ((relPath, ceiling) in legacyRawSurfaceAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyRawSurfaceAllowlist entry " +
-                    "(0 remaining raw Surface calls; remove from allowlist, ceiling was $ceiling)"
-            }
-        }
-
-        assertTrue(
-            "Found new raw Surface( calls outside core chrome wrappers and the ratcheted legacy allowlist " +
-                "(use ThemedSurface, ThemedCard, or ThemedInlineStatusBanner instead):\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
-        )
-    }
-
-    @Test
-    fun noNewBorderStrokeCallsOutsideAllowlist() {
-        val uiDir = resolveUiDir()
-        val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
-        val seenFiles = mutableSetOf<String>()
-
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            seenFiles += relPath
-            if (relPath in coreChromeWrapperFiles) continue
-            val hits = countBorderStrokeCalls(readSourceLines(file))
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = legacyBorderStrokeAllowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo (unlisted raw BorderStroke call): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: raw BorderStroke( count grew from ceiling $ceiling to ${hits.size}"
-            }
-        }
-
-        for (wrapperPath in coreChromeWrapperFiles) {
-            if (wrapperPath !in seenFiles) {
-                violations += "$wrapperPath: stale coreChromeWrapperFiles entry (file not found under viewer/ui/)"
-            }
-        }
-
-        for ((relPath, ceiling) in legacyBorderStrokeAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyBorderStrokeAllowlist entry " +
-                    "(0 remaining BorderStroke calls; remove from allowlist, ceiling was $ceiling)"
-            }
-        }
-
-        assertTrue(
-            "Found new raw BorderStroke( calls outside core chrome wrappers and the ratcheted legacy allowlist " +
-                "(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current border tokens instead):\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
-        )
-    }
-
-    @Test
-    fun noNewRawDividerCallsOutsideAllowlist() {
-        val uiDir = resolveUiDir()
-        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
-            relPath to readSourceLines(file)
-        }
-        val violations = evaluateRawDividerGuardrail(
-            files = files,
-            wrappers = coreDividerWrapperFiles,
-        )
-
-        assertTrue(
-            "Found raw HorizontalDivider(/VerticalDivider( calls outside core divider wrappers " +
-                "(use ThemedHorizontalDivider or ThemedVerticalDivider instead):\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
-        )
-    }
-
-    @Test
-    fun rawDividerGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
-        val syntheticFiles = listOf(
-            "components/ThemedControls.kt" to listOf(
-                "HorizontalDivider(thickness = effectiveThickness, color = effectiveColor)",
-                "VerticalDivider(thickness = effectiveThickness, color = effectiveColor)",
-            ),
-            "components/ThemedToolChrome.kt" to listOf(
-                "ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)",
-            ),
-            "NewFeatureScreen.kt" to listOf(
-                "ThemedHorizontalDivider()",
-                "ThemedVerticalDivider()",
-                "// HorizontalDivider() in line comment",
-                "* VerticalDivider() in KDoc",
-                "/* HorizontalDivider() in block comment */",
-                "HorizontalDivider(color = cs.outlineVariant)",
-                "VerticalDivider(color = cs.outlineVariant)",
-            ),
-        )
-        val violations = evaluateRawDividerGuardrail(
-            files = syntheticFiles,
-            wrappers = coreDividerWrapperFiles + "components/MissingWrapper.kt",
-        )
-        assertTrue(
-            "Expected synthetic raw HorizontalDivider call violation, got: $violations",
-            violations.any { it.startsWith("NewFeatureScreen.kt:6 (unlisted raw divider call)") },
-        )
-        assertTrue(
-            "Expected synthetic raw VerticalDivider call violation, got: $violations",
-            violations.any { it.startsWith("NewFeatureScreen.kt:7 (unlisted raw divider call)") },
-        )
-        assertTrue(
-            "Expected stale coreDividerWrapperFiles entry violation, got: $violations",
-            violations.any { it.startsWith("components/MissingWrapper.kt: stale coreDividerWrapperFiles entry") },
-        )
-        assertTrue(
-            "Expected exactly 3 violations (2 synthetic raw calls + 1 stale wrapper entry), got: $violations",
-            violations.size == 3,
-        )
-    }
-
-    @Test
-    fun noNewLiteralCornerRadiusCallsOutsideAllowlist() {
-        val uiDir = resolveUiDir()
-        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
-            relPath to readSourceLines(file)
-        }
-        val violations = evaluateLiteralCornerRadiusGuardrail(
-            files = files,
-            allowlist = legacyLiteralCornerRadiusAllowlist,
-        )
-
-        assertTrue(
-            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
-                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
-        )
-    }
-
-    @Test
-    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
-        val syntheticFiles = listOf(
-            "NewCanvasOverlay.kt" to listOf(
-                "val r = CornerRadius(cornerRad, cornerRad)",
-                "val circle = CornerRadius(moveSize * 0.5f, moveSize * 0.5f)",
-                "// CornerRadius(6.dp.toPx(), 6.dp.toPx()) in line comment",
-                "* CornerRadius(4.dp.toPx(), 4.dp.toPx()) in KDoc",
-                "/* CornerRadius(3.dp.toPx(), 3.dp.toPx()) in block comment */",
-                "val hardcoded = CornerRadius(6.dp.toPx(), 6.dp.toPx())",
-            ),
-            "MigratedCanvasOverlay.kt" to listOf(
-                "val r = CornerRadius(frameCornerDp.toPx(), frameCornerDp.toPx())",
-            ),
-        )
-        val violations = evaluateLiteralCornerRadiusGuardrail(
-            files = syntheticFiles,
-            allowlist = mapOf("MigratedCanvasOverlay.kt" to 2),
-        )
-        assertTrue(
-            "Expected synthetic literal CornerRadius violation, got: $violations",
-            violations.any { it.startsWith("NewCanvasOverlay.kt:6 (unlisted literal CornerRadius(<n>.dp.toPx()) call)") },
-        )
-        assertTrue(
-            "Expected stale allowlist entry violation for MigratedCanvasOverlay.kt, got: $violations",
-            violations.any { it.startsWith("MigratedCanvasOverlay.kt: stale legacyLiteralCornerRadiusAllowlist entry") },
-        )
-        assertTrue(
-            "Expected exactly 2 violations (1 synthetic literal call + 1 stale allowlist entry), got: $violations",
-            violations.size == 2,
-        )
-    }
-
-    @Test
-    fun rawSurfaceBorderAndSafeAreaInsetHelpersCatchRegressionsAndIgnoreComments() {
-        val surfaceLines = listOf(
-            "val cardShape = MaterialTheme.shapes.medium",
-            "Surface(shape = MaterialTheme.shapes.small) {}",
-            "Surface(shape = cardShape) {}",
-            "Surface(color = cs.surfaceContainer) {}",
-            "ThemedSurface(shape = look.panelShape) {}",
-            "// Surface(shape = cardShape) in line comment",
-            "* Surface(color = cs.surface) in KDoc",
-            "/* Surface(color = cs.surface) in block comment */",
-        )
-        val surfaceHits = countRawSurfaceCalls(surfaceLines)
-        assertTrue(
-            "Expected exactly 3 raw Surface( hits (inline, indirect shape var, default shape), got: $surfaceHits",
-            surfaceHits.size == 3,
-        )
-
-        val borderLines = listOf(
-            "border = BorderStroke(1.dp, cs.outlineVariant)",
-            "val b = BorderStroke(look.controlBorderWidth, look.controlBorder)",
-            "// BorderStroke(1.dp, cs.outline) in line comment",
-            "* BorderStroke(1.dp, cs.outline) in KDoc",
-            "/* BorderStroke(1.dp, cs.outline) in block comment */",
-        )
-        val borderHits = countBorderStrokeCalls(borderLines)
-        assertTrue(
-            "Expected exactly 2 BorderStroke( hits, got: $borderHits",
-            borderHits.size == 2,
-        )
-
-        val insetLines = listOf(
-            "Modifier.navigationBarsPadding()",
-            "Modifier.statusBarsPadding()",
-            "Modifier.systemBarsPadding()",
-            "Modifier.safeBottomBarPadding()",
-            "Modifier.safeTopBarPadding()",
-            "// Modifier.navigationBarsPadding() in line comment",
-            "* Modifier.statusBarsPadding() in KDoc",
-            "/* Modifier.systemBarsPadding() in block comment */",
-        )
-        val insetHits = findRawSafeAreaInsetCalls(insetLines)
-        assertTrue(
-            "Expected exactly 3 raw safe-area inset hits, got: $insetHits",
-            insetHits.size == 3,
-        )
-    }
-
-    private fun evaluateRawDividerGuardrail(
-        files: List<Pair<String, List<String>>>,
-        allowlist: Map<String, Int>,
-        wrappers: Set<String>,
     ): List<String> = evaluateCountRatchetGuardrail(
         files = files,
         allowlist = allowlist,
+        allowlistName = "legacyLiteralCornerRadiusAllowlist",
+        itemLabel = "literal CornerRadius(<n>.dp.toPx()) call",
+        hitCounter = { _, lines -> countLiteralCornerRadiusCalls(lines) },
+    )
+
+    private fun evaluateRawDividerGuardrail(
+        files: List<Pair<String, List<String>>>,
+        wrappers: Set<String>,
+    ): List<String> = evaluateCountRatchetGuardrail(
+        files = files,
+        allowlist = emptyMap(),
         allowlistName = "legacyRawDividerAllowlist",
         itemLabel = "raw divider call",
         wrappers = wrappers,
