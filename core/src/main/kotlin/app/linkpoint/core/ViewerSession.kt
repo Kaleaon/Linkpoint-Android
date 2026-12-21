@@ -15692,28 +15692,38 @@ class ViewerSession(
             ?: UUID(0, 0)
     }
 
-    /**
-     * Buy an in-world object marked for sale (`ObjectBuy`, Low 102) with local balance validation,
-     * `PaymentNotice` logging, `MoneyBalanceRequest` refresh, and named folder creation via
-     * `InventoryRepository` for `Contents` (`saleType == 3`) purchases.
-     */
-    suspend fun buyObjectAsync(
+    private sealed interface PreparedObjectPurchase {
+        data class Rejected(val result: BuyObjectResult) : PreparedObjectPurchase
+
+        data class Ready(
+            val targetLocalId: Long,
+            val resolvedObjectId: UUID?,
+            val resolvedName: String,
+            val baseFolder: UUID,
+        ) : PreparedObjectPurchase
+    }
+
+    private fun prepareObjectPurchase(
         localId: Long,
         saleType: Int,
         salePrice: Int,
-        objectName: String = "",
-        objectId: UUID? = null,
-    ): BuyObjectResult {
-        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-            return BuyObjectResult.Disconnected
-        }
+        objectName: String,
+        objectId: UUID?,
+    ): PreparedObjectPurchase {
         if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
+            return PreparedObjectPurchase.Rejected(
+                BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
+            )
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
-            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).",
+                    typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance),
+                ),
+            )
+            return PreparedObjectPurchase.Rejected(BuyObjectResult.InsufficientBalance(currentBalance, salePrice))
         }
         val rawObj = scene.get(localId)
         val rootObj = rawObj?.let { scene.linksetRoot(it) }
@@ -15726,28 +15736,36 @@ class ViewerSession(
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val baseFolder = receivedItemsOrObjectsFolderId()
-        val destFolderId = when (saleType) {
-            3 -> if (baseFolder != UUID(0, 0)) {
-                runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
-            } else {
-                baseFolder
-            }
+        return PreparedObjectPurchase.Ready(
+            targetLocalId = targetLocalId,
+            resolvedObjectId = resolvedObjectId,
+            resolvedName = resolvedName,
+            baseFolder = receivedItemsOrObjectsFolderId(),
+        )
+    }
 
-            2 -> baseFolder
+    private fun resolveDirectPurchaseFolder(saleType: Int, baseFolder: UUID): UUID = if (saleType == 2) {
+        baseFolder
+    } else {
+        _inventory.value.personalSystemFolderId(6) ?: baseFolder
+    }
 
-            else -> _inventory.value.personalSystemFolderId(6) ?: baseFolder
-        }
+    private fun dispatchObjectPurchase(
+        prepared: PreparedObjectPurchase.Ready,
+        saleType: Int,
+        salePrice: Int,
+        destFolderId: UUID,
+    ): BuyObjectResult.Sent {
         val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
                 direction = PaymentDirection.OUTGOING,
                 status = PaymentStatus.SENT,
-                targetId = resolvedObjectId,
-                targetName = resolvedName,
+                targetId = prepared.resolvedObjectId,
+                targetName = prepared.resolvedName,
                 isResident = false,
-                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
+                ownerName = prepared.resolvedObjectId?.let { knownObjectOwnerName(it) },
                 amount = salePrice,
                 description = "Object purchase (${when (saleType) {
                     1 -> "Original"
@@ -15766,7 +15784,7 @@ class ViewerSession(
             Messages.objectBuy(
                 agentId = agentId,
                 sessionId = sessionId,
-                localId = targetLocalId,
+                localId = prepared.targetLocalId,
                 saleType = saleType,
                 salePrice = salePrice,
                 categoryId = destFolderId,
@@ -15775,8 +15793,39 @@ class ViewerSession(
         )
         markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-        system("Purchase request sent for $resolvedName (L$$salePrice)")
+        system("Purchase request sent for ${prepared.resolvedName} (L$$salePrice)")
         return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
+    }
+
+    /**
+     * Buy an in-world object marked for sale (`ObjectBuy`, Low 102) with local balance validation,
+     * `PaymentNotice` logging, `MoneyBalanceRequest` refresh, and named folder creation via
+     * `InventoryRepository` for `Contents` (`saleType == 3`) purchases.
+     */
+    suspend fun buyObjectAsync(
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        objectName: String = "",
+        objectId: UUID? = null,
+    ): BuyObjectResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return BuyObjectResult.Disconnected
+        }
+        val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
+            is PreparedObjectPurchase.Rejected -> return result.result
+            is PreparedObjectPurchase.Ready -> result
+        }
+        val destFolderId = if (saleType == 3) {
+            if (prepared.baseFolder != UUID(0, 0)) {
+                runCatching { createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName) }.getOrElse { prepared.baseFolder }
+            } else {
+                prepared.baseFolder
+            }
+        } else {
+            resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
+        }
+        return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
     }
 
     /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
@@ -15785,76 +15834,19 @@ class ViewerSession(
             requireConnected()
             return BuyObjectResult.Disconnected
         }
-        if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
-        }
-        val currentBalance = _balance.value
-        if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
-            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
-        }
-        val rawObj = scene.get(localId)
-        val rootObj = rawObj?.let { scene.linksetRoot(it) }
-        val targetLocalId = rootObj?.localId ?: localId
-        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
-            rootObj.fullId ?: objectId
-        } else {
-            objectId ?: rawObj?.fullId
+        val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
+            is PreparedObjectPurchase.Rejected -> return result.result
+            is PreparedObjectPurchase.Ready -> result
         }
         if (saleType == 3) {
-            val baseFolder = receivedItemsOrObjectsFolderId()
-            markInventoryFolderStale(baseFolder)
+            markInventoryFolderStale(prepared.baseFolder)
             scope.launch {
-                val _ = runCatching { buyObjectAsync(targetLocalId, saleType, salePrice, objectName, resolvedObjectId) }
+                val _ = runCatching { buyObjectAsync(prepared.targetLocalId, saleType, salePrice, objectName, prepared.resolvedObjectId) }
             }
-            return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
+            return BuyObjectResult.Sent(destinationFolderId = prepared.baseFolder, notice = null)
         }
-        val resolvedName = objectName.ifBlank {
-            resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
-        }
-        val objFolder = if (saleType == 2) {
-            receivedItemsOrObjectsFolderId()
-        } else {
-            _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
-        }
-        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
-        val notice = if (salePrice > 0) {
-            PaymentNotice(
-                id = nextId(),
-                direction = PaymentDirection.OUTGOING,
-                status = PaymentStatus.SENT,
-                targetId = resolvedObjectId,
-                targetName = resolvedName,
-                isResident = false,
-                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
-                amount = salePrice,
-                description = "Object purchase (${when (saleType) {
-                    1 -> "Original"
-                    2 -> "Copy"
-                    else -> "Sale"
-                }})",
-                timestampMs = clock(),
-            ).also { created ->
-                _paymentNotices.update { (listOf(created) + it).take(MAX_PAYMENT_NOTICES) }
-            }
-        } else {
-            null
-        }
-        circuit!!.send(
-            Messages.objectBuy(
-                agentId = agentId,
-                sessionId = sessionId,
-                localId = targetLocalId,
-                saleType = saleType,
-                salePrice = salePrice,
-                categoryId = objFolder,
-                groupId = activeGroup,
-            ),
-        )
-        markInventoryFolderStale(objFolder)
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-        system("Purchase request sent for $resolvedName (L$$salePrice)")
-        return BuyObjectResult.Sent(destinationFolderId = objFolder, notice = notice)
+        val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
+        return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
     }
 
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
