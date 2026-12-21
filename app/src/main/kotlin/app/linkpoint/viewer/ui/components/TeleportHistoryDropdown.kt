@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -380,7 +379,7 @@ fun SearchableTeleportHistoryDropdown(
                             ) {
                                 filteredEntries.forEachIndexed { idx, entry ->
                                     if (idx > 0) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
                                     val ageLabel = formatRecentTeleportAge(entry.timestampMs, context = LocalContext.current)
                                     Row(

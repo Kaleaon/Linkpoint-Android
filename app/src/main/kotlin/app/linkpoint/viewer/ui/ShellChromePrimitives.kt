@@ -106,12 +106,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
+import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -234,17 +236,25 @@ internal fun rememberPackRailWidth(
 )
 
 /**
- * Resolves shell chrome elevation from [shadowPolicy] and [cardElevation].
- * Flat (`ShadowPolicy.NONE`) and beveled (`ShadowPolicy.BEVEL`) packs suppress drop shadows (`0.dp`),
- * while elevated packs apply their resolved [cardElevation].
+ * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
+ * and [glassEnabled].
+ * Flat (`ShadowPolicy.NONE`), beveled (`ShadowPolicy.BEVEL`), and active shader-backed
+ * (`SurfaceTreatment.FROSTED` / `SurfaceTreatment.GLOSS` with [glassEnabled] `true`)
+ * surfaces suppress drop shadows (`0.dp`), while opaque elevated surfaces apply [cardElevation].
  */
 internal fun resolveShellChromeElevation(
     shadowPolicy: ShadowPolicy,
     cardElevation: Dp,
-): Dp = when (shadowPolicy) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 0.dp
-    ShadowPolicy.ELEVATED -> cardElevation
+    surfaceTreatment: SurfaceTreatment = SurfaceTreatment.STANDARD,
+    glassEnabled: Boolean = true,
+): Dp = if (glassEnabled && surfaceTreatment.usesShaderBackdrop()) {
+    0.dp
+} else {
+    when (shadowPolicy) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 0.dp
+        ShadowPolicy.ELEVATED -> cardElevation
+    }
 }
 
 /**
