@@ -1659,6 +1659,14 @@ fun OfflineGridScreen(
                             }
                         }
                     }
+                    item(key = "offline_grid_pfs") {
+                        OfflineGridPfsProjectPanel(
+                            onScenePrimsUpdated = { updated ->
+                                scenePrims = updated
+                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
+                            },
+                        )
+                    }
                 }
 
                 "assets" -> {

@@ -167,6 +167,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -319,6 +320,7 @@ private class BuildStudioExtendedFields(
         kind: BuildEditKind,
         beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
         afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+        onRecorded: ((BuildObjectSnapshot, BuildObjectSnapshot) -> Unit)? = null,
     ) {
         val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
             BuildObjectSnapshot(
@@ -341,6 +343,7 @@ private class BuildStudioExtendedFields(
         if (afterState == preSnapshot) return
         val postSnapshot = afterState.copy(kind = kind)
         history?.recordTransition(preSnapshot, postSnapshot)
+        onRecorded?.invoke(preSnapshot, postSnapshot)
         lastAppliedSnapshot = postSnapshot
         historyRevision += 1
     }
@@ -1270,7 +1273,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val historyByObject = remember { mutableMapOf<Long, EditHistoryStack<BuildObjectSnapshot>>() }
+    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
+    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
@@ -1371,6 +1375,7 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
+            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
         )
         lastEditWasBatch = false
     }
