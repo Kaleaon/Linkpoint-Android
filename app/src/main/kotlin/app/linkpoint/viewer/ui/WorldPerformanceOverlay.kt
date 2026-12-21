@@ -45,13 +45,17 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
 import app.linkpoint.viewer.world.WorldStats
 
 /**
@@ -173,6 +177,18 @@ internal fun WorldPerformanceMonitorOverlay(
         else -> "${stats.maxRenderScalePercent}%"
     }
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, HUD_PERF_OVERLAY_MAX_WIDTH)
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val stargateColors = if (isStargate) {
+        resolveStargateTacticalColors(
+            accentColor = fpsColor,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+        )
+    } else {
+        null
+    }
 
     ThemedHudSurface(
         modifier = modifier
@@ -191,6 +207,15 @@ internal fun WorldPerformanceMonitorOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (isStargate) {
+                    StargateChevronTelemetryAccent(
+                        accentColor = fpsColor,
+                        containerColor = look.panelSurface,
+                        chevronCount = 3,
+                        activeIndex = 0,
+                        compact = true,
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
@@ -200,7 +225,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 Text(
                     text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        fontFamily = look.monoFontFamily,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = fpsColor,
@@ -223,7 +248,11 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (stargateColors != null) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE, color = stargateColors.border)
+            } else {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
 
             Text(
                 text = stringResource(

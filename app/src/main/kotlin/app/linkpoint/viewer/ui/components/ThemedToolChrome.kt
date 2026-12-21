@@ -59,8 +59,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -722,6 +724,139 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor
 }
 
+/**
+ * WCAG 2.2 AA contrast-verified tactical colors for `STARGATE_COMMAND` framing and chevron
+ * telemetry accents against a resolved container background.
+ */
+@Immutable
+internal data class StargateTacticalColors(
+    val border: Color,
+    val chevronActive: Color,
+    val chevronMuted: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1` non-text contrast) border and chevron colors for Stargate
+ * Command tactical surfaces across both light and dark palettes.
+ */
+internal fun resolveStargateTacticalColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+): StargateTacticalColors {
+    val refBg = containerColor.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = refBg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val chevronActive = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = refBg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val chevronMuted = ColorContrast.ensureMinContrast(
+        fg = colorScheme.secondary,
+        bg = refBg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateTacticalColors(
+        border = border,
+        chevronActive = chevronActive,
+        chevronMuted = chevronMuted,
+    )
+}
+
+/**
+ * Draws Stargate Command chamfered corner bevels and tactical chevron accent ticks around a
+ * panel, HUD overlay, chat bar, or split-pane control without altering layout bounds or touch
+ * targets.
+ */
+fun Modifier.stargateTacticalFrame(
+    borderColor: Color,
+    chevronColor: Color = borderColor,
+    chamferSize: Dp = 8.dp,
+    strokeWidth: Dp = 1.5.dp,
+): Modifier = drawWithContent {
+    drawContent()
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return@drawWithContent
+
+    val sw = strokeWidth.toPx().coerceAtLeast(1f)
+    val half = sw * 0.5f
+    val minDim = minOf(w, h)
+    val chamfer = chamferSize.toPx().coerceAtMost(minDim * 0.25f)
+    val arm = (chamfer * 1.4f).coerceAtMost(minDim * 0.32f)
+
+    // Chamfered corner bevels (top-left, top-right, bottom-left, bottom-right)
+    drawLine(borderColor, Offset(half, chamfer), Offset(chamfer, half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - chamfer, half), Offset(w - half, chamfer), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(half, h - chamfer), Offset(chamfer, h - half), sw, StrokeCap.Square)
+    drawLine(borderColor, Offset(w - chamfer, h - half), Offset(w - half, h - chamfer), sw, StrokeCap.Square)
+
+    // Tactical corner extension ticks extending from each chamfer
+    drawLine(chevronColor, Offset(chamfer, half), Offset(chamfer + arm, half), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(half, chamfer), Offset(half, chamfer + arm), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(w - chamfer - arm, half), Offset(w - chamfer, half), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(w - half, chamfer), Offset(w - half, chamfer + arm), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(chamfer, h - half), Offset(chamfer + arm, h - half), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(half, h - chamfer - arm), Offset(half, h - chamfer), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(w - chamfer - arm, h - half), Offset(w - chamfer, h - half), sw, StrokeCap.Square)
+    drawLine(chevronColor, Offset(w - half, h - chamfer - arm), Offset(w - half, h - chamfer), sw, StrokeCap.Square)
+}
+
+/**
+ * Compact Stargate Command chevron telemetry accent strip shared across HUD overlays, drawers,
+ * chat bars, and split-pane rails. Colors are clamped through [resolveStargateTacticalColors]
+ * to preserve WCAG 2.2 AA (`>= 3.0:1`) contrast on both light and dark palettes.
+ */
+@Composable
+fun StargateChevronTelemetryAccent(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    chevronCount: Int = 3,
+    activeIndex: Int = 0,
+    compact: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val count = chevronCount.coerceAtLeast(1)
+    val lockedIndex = activeIndex.coerceIn(0, count - 1)
+    val tacticalColors = resolveStargateTacticalColors(
+        accentColor = accentColor,
+        containerColor = containerColor,
+        colorScheme = cs,
+    )
+    val segWidthDp = if (compact) 8.dp else 10.dp
+    val gapDp = if (compact) 2.dp else 3.dp
+    val defaultWidth = segWidthDp * count + gapDp * (count - 1)
+    val defaultHeight = if (compact) 6.dp else 8.dp
+
+    Canvas(
+        modifier = modifier
+            .defaultMinSize(minWidth = defaultWidth, minHeight = defaultHeight)
+            .size(width = defaultWidth, height = defaultHeight)
+            .clearAndSetSemantics {},
+    ) {
+        val gap = gapDp.toPx()
+        val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(3f)
+        val tip = (2.dp.toPx()).coerceAtMost(segWidth * 0.25f)
+        for (i in 0 until count) {
+            val left = i * (segWidth + gap)
+            val color = if (i == lockedIndex) tacticalColors.chevronActive else tacticalColors.chevronMuted
+            val path = Path().apply {
+                moveTo(left + tip, 0f)
+                lineTo(left + segWidth - tip, 0f)
+                lineTo(left + segWidth, size.height)
+                lineTo(left, size.height)
+                close()
+            }
+            drawPath(path = path, color = color)
+        }
+    }
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -755,10 +890,23 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceTreatment.STANDARD -> this
     }
-    return if (pack.navChrome == NavChrome.PIP_BOY) {
-        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
-    } else {
-        treatmentModifier
+    return when (pack.navChrome) {
+        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+
+        NavChrome.STARGATE_COMMAND -> {
+            val refBg = (containerColorOverride ?: colorScheme.surfaceContainerLow).copy(alpha = 1f)
+            val stargateColors = resolveStargateTacticalColors(
+                accentColor = accentColor,
+                containerColor = refBg,
+                colorScheme = colorScheme,
+            )
+            treatmentModifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+            )
+        }
+
+        else -> treatmentModifier
     }
 }
 

@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -136,6 +137,8 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1969,20 +1972,16 @@ fun WorldChatBar(
         )
 
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS ->
-                Modifier
-                    .fillMaxWidth()
-                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+            NavChrome.LIQUID_GLASS -> Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
 
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.fillMaxWidth().bevel3DFrame(raised = true, thickness = 1.5.dp)
 
-            NavChrome.FRUTIGER_AERO ->
-                Modifier
-                    .fillMaxWidth()
-                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+            NavChrome.FRUTIGER_AERO -> Modifier.fillMaxWidth().frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+
+            NavChrome.STARGATE_COMMAND -> {
+                val stargateColors = resolveStargateTacticalColors(cs.primary, containerColor, cs)
+                Modifier.fillMaxWidth().stargateTacticalFrame(borderColor = stargateColors.border, chevronColor = stargateColors.chevronActive)
+            }
 
             else -> Modifier.fillMaxWidth()
         }
@@ -2011,6 +2010,9 @@ fun WorldChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                    StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = containerColor, compact = true, modifier = Modifier.padding(start = 4.dp))
+                }
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
