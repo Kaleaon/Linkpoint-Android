@@ -2995,6 +2995,14 @@
     <string name="world_sound_state_stopped">arrêté</string>
     <string name="world_sound_stereo_test">Test stéréo G→D</string>
     <string name="world_sound_stop_media">Arrêter le média</string>
+    <string name="world_sound_stream_access_denied_http">Accès au flux refusé (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">URL de flux non publique bloquée</string>
+    <string name="world_sound_stream_blocked_policy">Flux bloqué par la politique de sécurité réseau</string>
+    <string name="world_sound_stream_error_detail">Erreur de flux : %1$s</string>
+    <string name="world_sound_stream_no_playable_url">Aucune URL de flux lisible trouvée</string>
+    <string name="world_sound_stream_offline_http">Flux hors ligne (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Reconnexion (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Résolution du flux…</string>
     <string name="world_sound_stream_status">État du flux : %1$s</string>
     <string name="world_sound_stream_status_connecting">Connexion…</string>
     <string name="world_sound_stream_status_could_not_play">Lecture impossible</string>
@@ -3002,6 +3010,8 @@
     <string name="world_sound_stream_status_off_muted">Désactivé / Muet</string>
     <string name="world_sound_stream_status_paused">En pause</string>
     <string name="world_sound_stream_status_playing">Lecture en cours</string>
+    <string name="world_sound_stream_unavailable_http">Flux indisponible (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">URL de flux non prise en charge (doit être http:// ou https://)</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>

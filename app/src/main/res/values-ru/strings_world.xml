@@ -3077,6 +3077,14 @@
     <string name="world_sound_state_stopped">остановлено</string>
     <string name="world_sound_stereo_test">Стереотест Л→П</string>
     <string name="world_sound_stop_media">Остановить медиа</string>
+    <string name="world_sound_stream_access_denied_http">Доступ к потоку запрещён (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">Заблокирован непубличный URL потока</string>
+    <string name="world_sound_stream_blocked_policy">Поток заблокирован политикой сетевой безопасности</string>
+    <string name="world_sound_stream_error_detail">Ошибка потока: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">Не найден воспроизводимый URL потока</string>
+    <string name="world_sound_stream_offline_http">Поток недоступен (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Повторное подключение (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Определение потока…</string>
     <string name="world_sound_stream_status">Статус потока: %1$s</string>
     <string name="world_sound_stream_status_connecting">Подключение…</string>
     <string name="world_sound_stream_status_could_not_play">Не удалось воспроизвести</string>
@@ -3084,6 +3092,8 @@
     <string name="world_sound_stream_status_off_muted">Выкл. / Без звука</string>
     <string name="world_sound_stream_status_paused">Пауза</string>
     <string name="world_sound_stream_status_playing">Воспроизведение</string>
+    <string name="world_sound_stream_unavailable_http">Поток недоступен (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">Неподдерживаемый URL потока (должен быть http:// или https://)</string>
     <string name="world_sound_streaming_media">Потоковое медиа: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(только текстура, без URL)</string>
     <string name="world_sound_this_parcel_has_no_media">На этом участке нет медиапотока.</string>

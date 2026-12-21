@@ -2918,6 +2918,14 @@
     <string name="world_sound_state_stopped">stopped</string>
     <string name="world_sound_stereo_test">Stereo L→R Test</string>
     <string name="world_sound_stop_media">Stop Media</string>
+    <string name="world_sound_stream_access_denied_http">Stream access denied (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">Blocked non-public stream URL</string>
+    <string name="world_sound_stream_blocked_policy">Stream blocked by network security policy</string>
+    <string name="world_sound_stream_error_detail">Stream error: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">No playable stream URL found</string>
+    <string name="world_sound_stream_offline_http">Stream offline (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Reconnecting (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Resolving stream…</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_stream_status_connecting">Connecting…</string>
     <string name="world_sound_stream_status_could_not_play">Could not play</string>
@@ -2925,6 +2933,8 @@
     <string name="world_sound_stream_status_off_muted">Off / Muted</string>
     <string name="world_sound_stream_status_paused">Paused</string>
     <string name="world_sound_stream_status_playing">Playing</string>
+    <string name="world_sound_stream_unavailable_http">Stream unavailable (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">Unsupported stream URL (must be http:// or https://)</string>
     <string name="world_sound_streaming_media">Streaming Media: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture only, no URL)</string>
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>

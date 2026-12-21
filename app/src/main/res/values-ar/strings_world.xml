@@ -3241,6 +3241,14 @@
     <string name="world_sound_state_stopped">توقف</string>
     <string name="world_sound_stereo_test">اختبار ستيريو يسار←يمين</string>
     <string name="world_sound_stop_media">إيقاف الوسائط</string>
+    <string name="world_sound_stream_access_denied_http">تم رفض الوصول إلى البث (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">تم حظر عنوان URL لبث غير عام</string>
+    <string name="world_sound_stream_blocked_policy">تم حظر البث بواسطة سياسة أمان الشبكة</string>
+    <string name="world_sound_stream_error_detail">خطأ في البث: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">لم يتم العثور على عنوان URL لبث قابل للتشغيل</string>
+    <string name="world_sound_stream_offline_http">البث غير متصل (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">جارٍ إعادة الاتصال (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">جارٍ حل البث…</string>
     <string name="world_sound_stream_status">حالة البث: %1$s</string>
     <string name="world_sound_stream_status_connecting">جارٍ الاتصال…</string>
     <string name="world_sound_stream_status_could_not_play">تعذّر التشغيل</string>
@@ -3248,6 +3256,8 @@
     <string name="world_sound_stream_status_off_muted">إيقاف / كتم الصوت</string>
     <string name="world_sound_stream_status_paused">متوقف مؤقتًا</string>
     <string name="world_sound_stream_status_playing">جارٍ التشغيل</string>
+    <string name="world_sound_stream_unavailable_http">البث غير متاح (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">عنوان URL للبث غير مدعوم (يجب أن يكون http:// أو https://)</string>
     <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
     <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
