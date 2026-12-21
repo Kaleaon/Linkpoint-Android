@@ -18,6 +18,7 @@ enum class GlesTextureSlot {
     DIFFUSE,
     NORMAL,
     METALLIC_ROUGHNESS,
+    OCCLUSION,
     EMISSIVE,
 }
 
@@ -160,19 +161,23 @@ data class GlesDrawItem<T>(
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
     val emissiveTexGlId: Int = 0,
+    val occlusionTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
+    val hasOcclusionMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
+    val occlusionTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    val occlusionKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -210,6 +215,8 @@ data class GlesDrawItem<T>(
     val mrTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR emissive map slot, if any. */
     val emissiveTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR ambient occlusion map slot, if any. */
+    val occlusionTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -548,7 +555,8 @@ fun <T> rebindOrClearDrawItemsTexture(
         val matchNormal = item.normalTexGlId == oldGlId
         val matchMr = item.mrTexGlId == oldGlId
         val matchEmissive = item.emissiveTexGlId == oldGlId
-        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive) continue
+        val matchOcclusion = item.occlusionTexGlId == oldGlId
+        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion) continue
         updated = true
         items[i] =
             if (replacement != null) {
@@ -557,10 +565,12 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) replacement else item.normalTexGlId,
                     mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
+                    occlusionTexGlId = if (matchOcclusion) replacement else item.occlusionTexGlId,
                     textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
+                    occlusionTexFlipY = if (matchOcclusion) replacementFlipY else item.occlusionTexFlipY,
                     textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                 )
@@ -570,13 +580,16 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) 0 else item.normalTexGlId,
                     mrTexGlId = if (matchMr) 0 else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) 0 else item.emissiveTexGlId,
+                    occlusionTexGlId = if (matchOcclusion) 0 else item.occlusionTexGlId,
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
+                    hasOcclusionMap = if (matchOcclusion) false else item.hasOcclusionMap,
                     textureFlipY = if (matchDiffuse) false else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
+                    occlusionTexFlipY = if (matchOcclusion) false else item.occlusionTexFlipY,
                     textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                 )
@@ -621,6 +634,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         val normId = item.normalTextureId
         val mrId = item.mrTextureId
         val emisId = item.emissiveTextureId
+        val occId = item.occlusionTextureId
 
         val checkDiffuse =
             diffId != null &&
@@ -650,8 +664,15 @@ fun <T> applyUploadedTexturesToDrawItems(
                 } else {
                     item.emissiveTexGlId == 0
                 }
+        val checkOcclusion =
+            occId != null &&
+                if (uploadedIds != null) {
+                    occId in uploadedIds
+                } else {
+                    item.occlusionTexGlId == 0
+                }
 
-        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive) continue
+        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive && !checkOcclusion) continue
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
@@ -672,6 +693,9 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newHasEmissiveMap = item.hasEmissiveMap
         var newEmissiveFlipY = item.emissiveTexFlipY
         var newEmissiveIsSrgb = item.emissiveTexIsSrgb
+        var newOcclusionGlId = item.occlusionTexGlId
+        var newHasOcclusionMap = item.hasOcclusionMap
+        var newOcclusionFlipY = item.occlusionTexFlipY
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -769,6 +793,19 @@ fun <T> applyUploadedTexturesToDrawItems(
             }
         }
 
+        if (checkOcclusion) {
+            val binding = resolveBinding(occId, GlesTextureSlot.OCCLUSION)
+            if (binding != null && binding.glId != 0) {
+                if (newOcclusionGlId != binding.glId || !newHasOcclusionMap || newOcclusionFlipY != binding.isTopDown) {
+                    newOcclusionGlId = binding.glId
+                    newHasOcclusionMap = true
+                    newOcclusionFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
         if (itemChanged) {
             updatedCount++
             items[i] =
@@ -782,13 +819,16 @@ fun <T> applyUploadedTexturesToDrawItems(
                     normalTexGlId = newNormalGlId,
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
+                    occlusionTexGlId = newOcclusionGlId,
                     hasNormalMap = newHasNormalMap,
                     hasMrMap = newHasMrMap,
                     hasEmissiveMap = newHasEmissiveMap,
+                    hasOcclusionMap = newHasOcclusionMap,
                     textureFlipY = newTexFlipY,
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
+                    occlusionTexFlipY = newOcclusionFlipY,
                     textureIsSrgb = newTexIsSrgb,
                     emissiveTexIsSrgb = newEmissiveIsSrgb,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
@@ -1434,10 +1474,12 @@ class RetainedGlesDrawCache<T>(
         if (item.normalTexGlId != 0) incrementTextureRef(item.normalTexGlId, 1)
         if (item.mrTexGlId != 0) incrementTextureRef(item.mrTexGlId, 1)
         if (item.emissiveTexGlId != 0) incrementTextureRef(item.emissiveTexGlId, 1)
+        if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
         item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
     }
 
     private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
@@ -1445,6 +1487,7 @@ class RetainedGlesDrawCache<T>(
         if (item.normalTexGlId != 0) decrementTextureRef(item.normalTexGlId)
         if (item.mrTexGlId != 0) decrementTextureRef(item.mrTexGlId)
         if (item.emissiveTexGlId != 0) decrementTextureRef(item.emissiveTexGlId)
+        if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
     }
 
     private fun incrementTextureRef(

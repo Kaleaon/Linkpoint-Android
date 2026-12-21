@@ -5736,9 +5736,11 @@ class GlesWorldRenderer(
                 touchIfUnbound(tex, d.appliedNormalIds[i], null)
                 touchIfUnbound(tex, d.appliedMrIds[i], null)
                 touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
                 d.appliedNormalIds[i] = null
                 d.appliedMrIds[i] = null
                 d.appliedEmissiveIds[i] = null
+                d.appliedOcclusionIds[i] = null
                 continue
             }
             if (hidden && highlightTransparent) {
@@ -5747,9 +5749,11 @@ class GlesWorldRenderer(
                 touchIfUnbound(tex, d.appliedNormalIds[i], null)
                 touchIfUnbound(tex, d.appliedMrIds[i], null)
                 touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
                 d.appliedNormalIds[i] = null
                 d.appliedMrIds[i] = null
                 d.appliedEmissiveIds[i] = null
+                d.appliedOcclusionIds[i] = null
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
@@ -5796,13 +5800,16 @@ class GlesWorldRenderer(
             var normalTex: GlesTexture? = null
             var mrTex: GlesTexture? = null
             var emissiveTex: GlesTexture? = null
+            var occlusionTex: GlesTexture? = null
             var normalId: UUID? = null
             var mrId: UUID? = null
             var emissiveId: UUID? = null
+            var occlusionId: UUID? = null
             val hadSecondaryBound =
                 d.appliedNormalIds[i] != null ||
                     d.appliedMrIds[i] != null ||
-                    d.appliedEmissiveIds[i] != null
+                    d.appliedEmissiveIds[i] != null ||
+                    d.appliedOcclusionIds[i] != null
             val secondaryPolicy =
                 SharedSecondaryMaterialMapPolicy.resolve(
                     tierPolicy = tierPolicy,
@@ -5835,6 +5842,16 @@ class GlesWorldRenderer(
                         ownerAppearance = ownerAppState,
                         ownerAvatarTextures = ownerAv?.textures,
                     )
+                occlusionId =
+                    resolveGlesOcclusionTextureId(
+                        isEs3 = es3Pipeline,
+                        isJelly = isJelly,
+                        pbr = pbr,
+                        mediaTextureId = mediaId,
+                        hasOwnerAvatar = ownerAv != null,
+                        ownerAppearance = ownerAppState,
+                        ownerAvatarTextures = ownerAv?.textures,
+                    )
                 if (pbr != null) {
                     val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
                     emissiveId =
@@ -5848,9 +5865,11 @@ class GlesWorldRenderer(
                 touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
                 touchIfUnbound(tex, d.appliedMrIds[i], mrId)
                 touchIfUnbound(tex, d.appliedEmissiveIds[i], emissiveId)
+                touchIfUnbound(tex, d.appliedOcclusionIds[i], occlusionId)
                 d.appliedNormalIds[i] = normalId
                 d.appliedMrIds[i] = mrId
                 d.appliedEmissiveIds[i] = emissiveId
+                d.appliedOcclusionIds[i] = occlusionId
                 val secTargetDim = secondaryPolicy.targetMaxDimension
                 normalTex =
                     loadSlotTexture(
@@ -5860,6 +5879,17 @@ class GlesWorldRenderer(
                         usage = TextureUsage.TANGENT_NORMAL,
                     )
                 mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false, slotTargetDim = secTargetDim)
+                occlusionTex =
+                    if (occlusionId != null && occlusionId == mrId) {
+                        mrTex
+                    } else {
+                        loadSlotTexture(
+                            occlusionId,
+                            allowCompactRgb565 = false,
+                            slotTargetDim = secTargetDim,
+                            colorSpace = TextureColorSpace.LINEAR,
+                        )
+                    }
                 emissiveTex = loadSlotTexture(
                     emissiveId,
                     slotTargetDim = secTargetDim,
@@ -5870,18 +5900,22 @@ class GlesWorldRenderer(
                 touchIfUnbound(tex, d.appliedNormalIds[i], null)
                 touchIfUnbound(tex, d.appliedMrIds[i], null)
                 touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
                 d.appliedNormalIds[i] = null
                 d.appliedMrIds[i] = null
                 d.appliedEmissiveIds[i] = null
+                d.appliedOcclusionIds[i] = null
                 normalTex = null
                 mrTex = null
                 emissiveTex = null
+                occlusionTex = null
             }
             if (textureDestroyEpoch != destroyEpochBeforeFace) {
                 val hadDiffuse = glesTex != null
                 val hadNormal = normalTex != null
                 val hadMr = mrTex != null
                 val hadEmissive = emissiveTex != null
+                val hadOcclusion = occlusionTex != null
                 glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
                 normalTex = normalId?.let {
                     tex.peekResident(
@@ -5892,10 +5926,12 @@ class GlesWorldRenderer(
                     )
                 }
                 mrTex = mrId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false) }
+                occlusionTex = occlusionId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false) }
                 emissiveTex = emissiveId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
                 if ((hadDiffuse && glesTex == null) ||
                     (hadNormal && normalTex == null) ||
                     (hadMr && mrTex == null) ||
+                    (hadOcclusion && occlusionTex == null) ||
                     (hadEmissive && emissiveTex == null)
                 ) {
                     anyPendingTextures = true
@@ -5975,6 +6011,7 @@ class GlesWorldRenderer(
                 val hadNormal = normalTex != null
                 val hadMr = mrTex != null
                 val hadEmissive = emissiveTex != null
+                val hadOcclusion = occlusionTex != null
                 glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
                 normalTex = normalId?.let {
                     tex.peekResident(
@@ -5985,10 +6022,12 @@ class GlesWorldRenderer(
                     )
                 }
                 mrTex = mrId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false) }
+                occlusionTex = occlusionId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false) }
                 emissiveTex = emissiveId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
                 if ((hadDiffuse && glesTex == null) ||
                     (hadNormal && normalTex == null) ||
                     (hadMr && mrTex == null) ||
+                    (hadOcclusion && occlusionTex == null) ||
                     (hadEmissive && emissiveTex == null)
                 ) {
                     anyPendingTextures = true
@@ -6105,19 +6144,23 @@ class GlesWorldRenderer(
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
                         emissiveTexGlId = emissiveTex?.glId ?: 0,
+                        occlusionTexGlId = occlusionTex?.glId ?: 0,
                         hasNormalMap = effectiveHasNormalMap,
                         hasMrMap = mrTex != null,
                         hasEmissiveMap = emissiveTex != null,
+                        hasOcclusionMap = occlusionTex != null,
                         textureFlipY = glesTex?.isTopDown == true,
                         normalTexFlipY = effectiveNormalFlipY,
                         mrTexFlipY = mrTex?.isTopDown == true,
                         emissiveTexFlipY = emissiveTex?.isTopDown == true,
+                        occlusionTexFlipY = occlusionTex?.isTopDown == true,
                         textureIsSrgb = glesTex?.isSrgb == true,
                         emissiveTexIsSrgb = emissiveTex?.isSrgb == true,
                         baseKhr = resolvedFaceMat.baseKhr,
                         normalKhr = resolvedFaceMat.normalKhr,
                         mrKhr = resolvedFaceMat.mrKhr,
                         emissiveKhr = resolvedFaceMat.emissiveKhr,
+                        occlusionKhr = resolvedFaceMat.occlusionKhr,
                         legacySpecularMode = resolvedFaceMat.legacySpecularMode,
                         legacyNormalUv = resolvedFaceMat.legacyNormalUv,
                         emissiveMask = resolvedFaceMat.emissiveMask,
@@ -6135,6 +6178,7 @@ class GlesWorldRenderer(
                         normalTextureId = normalId,
                         mrTextureId = mrId,
                         emissiveTextureId = emissiveId,
+                        occlusionTextureId = occlusionId,
                         diffuseAlphaPolicy = diffuseAlphaPolicy,
                     )
                 }
@@ -6160,7 +6204,7 @@ class GlesWorldRenderer(
                     allowCompactRgb565 = false,
                 )
 
-                GlesTextureSlot.METALLIC_ROUGHNESS -> tex.peekResident(
+                GlesTextureSlot.METALLIC_ROUGHNESS, GlesTextureSlot.OCCLUSION -> tex.peekResident(
                     id,
                     colorSpace = TextureColorSpace.LINEAR,
                     allowCompactRgb565 = false,
@@ -6267,6 +6311,7 @@ class GlesWorldRenderer(
         var boundNormalTex = -1
         var boundMrTex = -1
         var boundEmissiveTex = -1
+        var boundOcclusionTex = -1
         val fogCol = aurora.skyFogHorizonColor
         val toneMapFlag = if (directToneMap) 1f else 0f
         val isEs3 = useEs3Pipeline
@@ -6304,6 +6349,8 @@ class GlesWorldRenderer(
                     if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
                     val emLoc = prog.uniform("uEmissiveMap")
                     if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
+                    val occLoc = prog.uniform("uOcclusionMap")
+                    if (occLoc >= 0) GLES20.glUniform1i(occLoc, 7)
                     val shLoc = prog.uniform("uShadowMap")
                     if (shLoc >= 0) {
                         if (drawShadowState.shouldActivateTextureUnit(4)) {
@@ -6499,6 +6546,23 @@ class GlesWorldRenderer(
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, emGlId)
                     boundEmissiveTex = emGlId
                 }
+                val occlusionMode = resolveGlesOcclusionMode(item)
+                val occGlId =
+                    if (occlusionMode == LitMaterial.OCCLUSION_MODE_SEPARATE &&
+                        item.hasOcclusionMap &&
+                        item.occlusionTexGlId != 0
+                    ) {
+                        item.occlusionTexGlId
+                    } else {
+                        tex.whiteTextureId
+                    }
+                if (occGlId != boundOcclusionTex) {
+                    if (drawShadowState.shouldActivateTextureUnit(7)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE7)
+                    }
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, occGlId)
+                    boundOcclusionTex = occGlId
+                }
                 val pbrParamsLoc = prog.uPbrParamsLoc
                 val isPbrFlag = if (item.isPbr) 1f else 0f
                 if (drawShadowState.shouldUploadPbrParams(pbrParamsLoc, item.metallic, item.roughness, isPbrFlag)) {
@@ -6510,6 +6574,7 @@ class GlesWorldRenderer(
                         item.hasNormalMap,
                         item.hasMrMap,
                         item.hasEmissiveMap,
+                        occlusionMode,
                     )
                 ) {
                     GLES20.glUniform4f(
@@ -6517,20 +6582,32 @@ class GlesWorldRenderer(
                         if (item.hasNormalMap) 1f else 0f,
                         if (item.hasMrMap) 1f else 0f,
                         if (item.hasEmissiveMap) 1f else 0f,
-                        0f,
+                        occlusionMode,
                     )
                 }
                 val pbrFlipLoc = prog.uPbrMapFlipYLoc
                 val normalFlip = item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY
                 val mrFlip = item.hasMrMap && item.mrTexGlId != 0 && item.mrTexFlipY
                 val emissiveFlip = item.hasEmissiveMap && item.emissiveTexGlId != 0 && item.emissiveTexFlipY
-                if (drawShadowState.shouldUploadPbrMapFlipY(pbrFlipLoc, normalFlip, mrFlip, emissiveFlip)) {
+                val occlusionFlip =
+                    occlusionMode == LitMaterial.OCCLUSION_MODE_SEPARATE &&
+                        item.hasOcclusionMap &&
+                        item.occlusionTexGlId != 0 &&
+                        item.occlusionTexFlipY
+                if (drawShadowState.shouldUploadPbrMapFlipY(
+                        pbrFlipLoc,
+                        normalFlip,
+                        mrFlip,
+                        emissiveFlip,
+                        occlusionFlip,
+                    )
+                ) {
                     GLES20.glUniform4f(
                         pbrFlipLoc,
                         if (normalFlip) 1f else 0f,
                         if (mrFlip) 1f else 0f,
                         if (emissiveFlip) 1f else 0f,
-                        0f,
+                        if (occlusionFlip) 1f else 0f,
                     )
                 }
                 val normalScaleLoc = prog.uNormalScaleLoc
@@ -6564,6 +6641,12 @@ class GlesWorldRenderer(
                     prog.uKhrEmissiveXformLoc,
                     prog.uKhrEmissiveRotLoc,
                     item.emissiveKhr,
+                )
+                uploadKhrUniform(
+                    GlesDrawShadowState.KHR_SLOT_OCCLUSION,
+                    prog.uKhrOcclusionXformLoc,
+                    prog.uKhrOcclusionRotLoc,
+                    item.occlusionKhr,
                 )
                 val legacyNormalUvLoc = prog.uLegacyNormalUvLoc
                 if (drawShadowState.shouldUploadLegacyNormalUv(legacyNormalUvLoc, item.legacyNormalUv)) {
@@ -7163,6 +7246,7 @@ class GlesWorldRenderer(
             for (id in d.appliedNormalIds) if (id != null) active += id
             for (id in d.appliedMrIds) if (id != null) active += id
             for (id in d.appliedEmissiveIds) if (id != null) active += id
+            for (id in d.appliedOcclusionIds) if (id != null) active += id
         }
         envPasses?.collectActiveTextures(active)
         hudPass?.collectActiveTextures(active)
@@ -7189,6 +7273,7 @@ class GlesWorldRenderer(
         for (id in d.appliedNormalIds) if (id != null) tex.touch(id)
         for (id in d.appliedMrIds) if (id != null) tex.touch(id)
         for (id in d.appliedEmissiveIds) if (id != null) tex.touch(id)
+        for (id in d.appliedOcclusionIds) if (id != null) tex.touch(id)
     }
 
     private fun reclaimRetiredGeometry() {
@@ -8275,7 +8360,7 @@ internal class GlesDrawShadowState {
     }
 
     /**
-     * Returns true if a non-zero texture unit (1..4) is currently active so `drawBucket()` can
+     * Returns true if a non-zero texture unit (1..7) is currently active so `drawBucket()` can
      * restore `GL_TEXTURE0` before returning to downstream passes (water, particles, HUD).
      */
     fun shouldRestoreTextureUnit0(): Boolean {
@@ -8342,12 +8427,20 @@ internal class GlesDrawShadowState {
         hasNormalMap: Boolean,
         hasMrMap: Boolean,
         hasEmissiveMap: Boolean,
+        occlusionMode: Float = LitMaterial.OCCLUSION_MODE_NONE,
     ): Boolean {
         if (loc < 0) return false
+        val occBits =
+            when {
+                occlusionMode > 1.5f -> 2
+                occlusionMode > 0.5f -> 1
+                else -> 0
+            }
         val mask =
             (if (hasNormalMap) 1 else 0) or
                 (if (hasMrMap) 2 else 0) or
-                (if (hasEmissiveMap) 4 else 0)
+                (if (hasEmissiveMap) 4 else 0) or
+                (occBits shl 3)
         if (mask == lastPbrMapFlagsMask) return false
         lastPbrMapFlagsMask = mask
         return true
@@ -8358,12 +8451,14 @@ internal class GlesDrawShadowState {
         normalFlip: Boolean,
         mrFlip: Boolean,
         emissiveFlip: Boolean,
+        occlusionFlip: Boolean = false,
     ): Boolean {
         if (loc < 0) return false
         val mask =
             (if (normalFlip) 1 else 0) or
                 (if (mrFlip) 2 else 0) or
-                (if (emissiveFlip) 4 else 0)
+                (if (emissiveFlip) 4 else 0) or
+                (if (occlusionFlip) 8 else 0)
         if (mask == lastPbrMapFlipYMask) return false
         lastPbrMapFlipYMask = mask
         return true
@@ -8584,7 +8679,8 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_NORMAL = 1
         const val KHR_SLOT_MR = 2
         const val KHR_SLOT_EMISSIVE = 3
-        const val KHR_SLOT_COUNT = 4
+        const val KHR_SLOT_OCCLUSION = 4
+        const val KHR_SLOT_COUNT = 5
     }
 }
 
@@ -8645,6 +8741,50 @@ internal fun resolveGlesMrOrSpecTextureId(
     )
 }
 
+private val GLES_IDENTITY_TEXTURE_TRANSFORM = TextureTransform()
+
+/**
+ * Resolve the effective ambient-occlusion texture UUID for a GLES draw item on ES 3.0.
+ *
+ * Returns `null` on ES 2.0, for ARC JellyDolls, or when no explicit glTF 2.0 PBR material is
+ * present. Resolves Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels through
+ * [AvatarAppearanceResolver.resolveSecondaryTexture] when the face belongs to an avatar attachment.
+ */
+internal fun resolveGlesOcclusionTextureId(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    mediaTextureId: UUID? = null,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+): UUID? {
+    if (!isEs3 || isJelly || pbr == null) return null
+    val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaTextureId)
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawOcclusionId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
+}
+
+/**
+ * Resolve the 3-mode `uPbrMapFlags.w` occlusion selector for a GLES draw item, matching
+ * Filament's [LitMaterial.resolveOcclusionMode]:
+ * - [LitMaterial.OCCLUSION_MODE_NONE] (`0f`): no occlusion map, legacy specular, or zero strength.
+ * - [LitMaterial.OCCLUSION_MODE_PACKED_ORM] (`1f`): occlusion shares the bound MR texture and KHR transform.
+ * - [LitMaterial.OCCLUSION_MODE_SEPARATE] (`2f`): standalone or separately transformed occlusion map on unit 7.
+ */
+internal fun resolveGlesOcclusionMode(item: GlesDrawItem<*>): Float = LitMaterial.resolveOcclusionMode(
+    hasLegacySpecular = item.legacySpecularMode,
+    occlusionStrength = item.occlusionStrength,
+    mrNative = if (item.hasMrMap && item.mrTexGlId != 0) item.mrTexGlId.toLong() else 0L,
+    khrMr = item.mrKhr ?: GLES_IDENTITY_TEXTURE_TRANSFORM,
+    occlusionNative = if (item.hasOcclusionMap && item.occlusionTexGlId != 0) item.occlusionTexGlId.toLong() else 0L,
+    khrOcclusion = item.occlusionKhr ?: GLES_IDENTITY_TEXTURE_TRANSFORM,
+)
+
 /**
  * Pure-Kotlin resolved PBR / legacy `RenderMaterials` parameters for one GLES world face.
  */
@@ -8663,6 +8803,7 @@ internal data class GlesResolvedFaceMaterial(
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    val occlusionKhr: TextureTransform? = null,
     val legacySpecularMode: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -8726,6 +8867,7 @@ internal fun resolveGlesFaceMaterial(
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),
         mrKhr = effectivePbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) ?: legacySpec?.specTransform,
         emissiveKhr = effectivePbr?.transforms?.get(TextureSlot.EMISSIVE),
+        occlusionKhr = effectivePbr?.transforms?.get(TextureSlot.OCCLUSION),
         legacySpecularMode = legacySpecularMode,
         legacyNormalUv = legacyNormalUv,
         emissiveMask = emissiveMask,

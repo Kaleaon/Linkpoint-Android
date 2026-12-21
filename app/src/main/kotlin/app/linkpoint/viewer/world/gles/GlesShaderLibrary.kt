@@ -2940,6 +2940,7 @@ object GlesShaderCatalog {
             uniform sampler2D uNormalMap;
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
+            uniform sampler2D uOcclusionMap;
             uniform highp sampler2D uShadowMap;
             uniform highp mat4 uLightViewProj;
             uniform highp vec4 uShadowParams;
@@ -2967,6 +2968,8 @@ object GlesShaderCatalog {
             uniform vec2 uKhrMrRot;
             uniform vec4 uKhrEmissiveXform;
             uniform vec2 uKhrEmissiveRot;
+            uniform vec4 uKhrOcclusionXform;
+            uniform vec2 uKhrOcclusionRot;
             ${spotProjectorDeclsSnippet("            ")}
             ${d.outDecl}
 
@@ -3059,6 +3062,7 @@ object GlesShaderCatalog {
                 vec3 lit;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
+                    float packedOcc = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
@@ -3081,14 +3085,24 @@ object GlesShaderCatalog {
                         float f0Scalar = 0.16 * reflectance * reflectance;
                         vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
                         F0 = vec3(f0Scalar) * srgbToLinear(clamp(specChroma, 0.0, 1.0));
-                    } else if (uPbrMapFlags.y > 0.5) {
-                        vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                        vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
-                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
-                        ao = mix(1.0, mr.r, uOcclusionStrength);
-                        roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
-                        metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
-                        F0 = mix(vec3(0.04), albedoLin, metallic);
+                    } else {
+                        if (uPbrMapFlags.y > 0.5) {
+                            vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                            vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                            vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
+                            packedOcc = mr.r;
+                            roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
+                            metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
+                            F0 = mix(vec3(0.04), albedoLin, metallic);
+                        }
+                        if (uPbrMapFlags.w > 1.5) {
+                            vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);
+                            vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
+                            float occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
+                            ao = mix(1.0, occSample, uOcclusionStrength);
+                        } else if (uPbrMapFlags.w > 0.5 && uPbrMapFlags.y > 0.5) {
+                            ao = mix(1.0, packedOcc, uOcclusionStrength);
+                        }
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
@@ -3190,6 +3204,10 @@ internal class GlesProgram(
         private set
     var uKhrEmissiveRotLoc: Int = -1
         private set
+    var uKhrOcclusionXformLoc: Int = -1
+        private set
+    var uKhrOcclusionRotLoc: Int = -1
+        private set
     var uEmissiveFactorLoc: Int = -1
         private set
     var uEmissiveMaskLoc: Int = -1
@@ -3269,6 +3287,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = uniformLookup("uKhrMrRot")
         uKhrEmissiveXformLoc = uniformLookup("uKhrEmissiveXform")
         uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
+        uKhrOcclusionXformLoc = uniformLookup("uKhrOcclusionXform")
+        uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -3328,6 +3348,8 @@ internal class GlesProgram(
         uKhrMrRotLoc = -1
         uKhrEmissiveXformLoc = -1
         uKhrEmissiveRotLoc = -1
+        uKhrOcclusionXformLoc = -1
+        uKhrOcclusionRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
