@@ -536,6 +536,7 @@ object McpUiAutomation {
      * semantics tree (the same nodes TalkBack would see), dispatching actions through
      * semantics actions or [View.performAccessibilityAction].
      */
+    @Suppress("DEPRECATION") // AccessibilityNodeInfo.isChecked: no non-deprecated equivalent across supported API levels
     private fun collectLiveNodes(activity: Activity, maxNodes: Int, maxDepth: Int): CollectedTree {
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
@@ -1217,10 +1218,10 @@ object McpUiAutomation {
         val endX: Float
         val endY: Float
         if (hasCoords) {
-            startX = request.x!!
-            startY = request.y!!
-            endX = request.x2!!
-            endY = request.y2!!
+            startX = request.x
+            startY = request.y
+            endX = request.x2
+            endY = request.y2
         } else {
             val centerX = width / 2f
             val centerY = height / 2f
