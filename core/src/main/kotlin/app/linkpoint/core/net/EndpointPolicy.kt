@@ -58,7 +58,7 @@ class EndpointPolicy private constructor(
      * hostnames over HTTPS that is not a rebinding attack: HTTPS hostname verification still
      * authenticates the endpoint, and blocking it makes Second Life login impossible
      * on those networks. Only private-proxy ranges (excluding Android emulator loopback
-     * `10.0.2.2`) are excused, only for an exact lindenlab.com / secondlife.com hostname
+     * `10.0.2.2`) are excused, only for a hostname matching [TrustedGridDomains]
      * when the caller explicitly opts in for HTTPS; loopback, link-local, multicast,
      * reserved, plain-UDP, cleartext HTTP, and every other host stay blocked.
      */
@@ -276,18 +276,12 @@ class EndpointPolicy private constructor(
         )
 
         /**
-         * True only for Linden Lab's own grid hostnames (`lindenlab.com`,
-         * `secondlife.com`, and their subdomains). Suffix-spoofed hosts such as
-         * `login.agni.lindenlab.com.evil.example` never match.
+         * True only for Linden Lab's own grid hostnames in [TrustedGridDomains.DOMAINS]
+         * (`lindenlab.com`, `secondlife.com`, `secondlife.io`, `secondlifegrid.net`,
+         * and their subdomains). Suffix-spoofed hosts such as `evilsecondlife.io` or
+         * `simhost.agni.secondlife.io.evil.example` never match.
          */
-        fun isTrustedGridHost(rawHost: String?): Boolean {
-            val host = rawHost?.trim()?.lowercase()?.removeSurrounding("[", "]")?.trimEnd('.')
-                ?: return false
-            return host == "lindenlab.com" ||
-                host.endsWith(".lindenlab.com") ||
-                host == "secondlife.com" ||
-                host.endsWith(".secondlife.com")
-        }
+        fun isTrustedGridHost(rawHost: String?): Boolean = TrustedGridDomains.isTrustedHost(rawHost)
 
         /**
          * Matches exact loopback host literals (`localhost`, `127.0.0.1`, `::1`, `0:0:0:0:0:0:0:1`,

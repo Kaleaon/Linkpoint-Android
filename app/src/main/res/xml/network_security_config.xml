@@ -17,5 +17,7 @@
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">lindenlab.com</domain>
         <domain includeSubdomains="true">secondlife.com</domain>
+        <domain includeSubdomains="true">secondlife.io</domain>
+        <domain includeSubdomains="true">secondlifegrid.net</domain>
     </domain-config>
 </network-security-config>
