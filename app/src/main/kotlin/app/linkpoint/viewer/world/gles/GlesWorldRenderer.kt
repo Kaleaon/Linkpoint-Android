@@ -1809,6 +1809,11 @@ class GlesWorldRenderer(
                     0f
                 }
             val snap = frameTelemetry.snapshot(frameTimeNanos)
+            val sim = session.simTelemetry.value
+            val circuit = session.currentCircuit
+            val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
+            val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+            val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
@@ -1849,6 +1854,17 @@ class GlesWorldRenderer(
                     nativePssMb = snap.nativePssMb,
                     graphicsPssMb = snap.graphicsPssMb,
                     totalPssMb = snap.totalPssMb,
+                    gpuDurationMeanMs = snap.gpuDurationMeanMs,
+                    gpuDurationP50Ms = snap.gpuDurationP50Ms,
+                    gpuDurationP95Ms = snap.gpuDurationP95Ms,
+                    gpuDurationSource = snap.gpuDurationSource,
+                    simFps = sim.simFps,
+                    timeDilation = sim.timeDilation,
+                    pingRttMs = liveRtt,
+                    packetLossRatio = liveLoss,
+                    eventQueueLatencyMs = session.eventQueueLatencyMs,
+                    j2kMeanDecodeMs = j2k.meanDecodeMs,
+                    textureCacheHitRate = textureFetcher.cacheHitRate,
                 )
             frames = 0
             fpsClock = frameTimeNanos

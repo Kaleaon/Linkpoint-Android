@@ -143,6 +143,14 @@ internal fun WorldPerformanceMonitorOverlay(
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
     val totalPssText = if (stats.totalPssMb >= 0) "${stats.totalPssMb}" else "—"
+    val gpuTimeText = stats.gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    val timeDilationText = stats.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
+    val pingText = stats.pingRttMs?.let { "${it}ms" } ?: "—"
+    val lossText = stats.packetLossRatio?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 1)}%" } ?: "—"
+    val eqLatencyText = stats.eventQueueLatencyMs?.let { "${it}ms" } ?: "—"
+    val j2kDecodeText = stats.j2kMeanDecodeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    val cacheHitText = stats.textureCacheHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val syncLabel = when {
         stats.batterySaverActive -> "Eco ${stats.maxRenderScalePercent}%"
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
@@ -222,6 +230,22 @@ internal fun WorldPerformanceMonitorOverlay(
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
                 modifier = Modifier.testTag("world_perf_overlay_cpu_gpu_row"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_world_performance_gpu_sim_net_j2k,
+                    gpuTimeText,
+                    simFpsText,
+                    timeDilationText,
+                    pingText,
+                    lossText,
+                    eqLatencyText,
+                    j2kDecodeText,
+                    cacheHitText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_gpu_sim_net_j2k_row"),
             )
             Text(
                 text = stringResource(

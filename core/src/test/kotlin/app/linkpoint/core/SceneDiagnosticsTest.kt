@@ -1446,6 +1446,156 @@ class SceneDiagnosticsTest {
     }
 
     @Test
+    fun `toJson and toMarkdown export GPU source, simulator and network telemetry, and J2K decode telemetry with null defaults`() {
+        val snapshot = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Telemetry Region",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(135f, 128f, 24f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 10,
+            inSightTotalCount = 12,
+            regionObjectCount = 50,
+            avatarsCount = 2,
+            attachmentsCount = 4,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 60,
+                targetFps = 60,
+                meanFrameMs = 16.2f,
+                p50FrameMs = 16.0f,
+                p95FrameMs = 17.5f,
+                p99FrameMs = 19.0f,
+                jankFrames = 1,
+                sampleCount = 60,
+                gpuDurationMeanMs = 6.4f,
+                gpuDurationP50Ms = 6.1f,
+                gpuDurationP95Ms = 9.2f,
+                gpuDurationSampleCount = 60,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            ),
+            networkDiagnosticsTelemetry = app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry(
+                simFps = 44.9f,
+                timeDilation = 0.99f,
+                physicsFps = 45.0f,
+                pingRttMs = 38L,
+                packetLossRatio = 0.005f,
+                packetsSentCount = 1_200L,
+                packetsResentCount = 6L,
+                packetsLostCount = 2L,
+                activeAgents = 14,
+                activeScripts = 320,
+                eventQueueLatencyMs = 42L,
+            ),
+            textureDecodeTelemetry = app.linkpoint.core.diagnostics.TextureDecodeTelemetry(
+                j2kDecodeCount = 50L,
+                j2kMeanDecodeMs = 3.4f,
+                j2kP95DecodeMs = 8.1f,
+                j2kLastDecodeMs = 2.9f,
+                j2kNativeDecodeCount = 45L,
+                textureCacheHits = 85L,
+                textureCacheMisses = 15L,
+                textureCacheHitRate = 0.85f,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val json = SceneDiagnosticsFormatter.toJson(snapshot)
+        assertEquals("JSON must remain deterministic", json, SceneDiagnosticsFormatter.toJson(snapshot))
+
+        val root = Json.parseToJsonElement(json).jsonObject
+        val gpu = root["frameTelemetry"]!!.jsonObject["gpu"]!!.jsonObject
+        assertEquals(6.4f, gpu["meanMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.1f, gpu["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(9.2f, gpu["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(60, gpu["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, gpu["source"]!!.jsonPrimitive.content)
+
+        val net = root["networkDiagnosticsTelemetry"]!!.jsonObject
+        assertEquals(44.9f, net["simFps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(0.99f, net["timeDilation"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(45.0f, net["physicsFps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(38, net["pingRttMs"]!!.jsonPrimitive.int)
+        assertEquals(0.005f, net["packetLossRatio"]!!.jsonPrimitive.float, 0.0001f)
+        assertEquals(1_200, net["packetsSentCount"]!!.jsonPrimitive.int)
+        assertEquals(6, net["packetsResentCount"]!!.jsonPrimitive.int)
+        assertEquals(2, net["packetsLostCount"]!!.jsonPrimitive.int)
+        assertEquals(14, net["activeAgents"]!!.jsonPrimitive.int)
+        assertEquals(320, net["activeScripts"]!!.jsonPrimitive.int)
+        assertEquals(42, net["eventQueueLatencyMs"]!!.jsonPrimitive.int)
+
+        val tex = root["textureDecodeTelemetry"]!!.jsonObject
+        assertEquals(50, tex["j2kDecodeCount"]!!.jsonPrimitive.int)
+        assertEquals(3.4f, tex["j2kMeanDecodeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(8.1f, tex["j2kP95DecodeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(2.9f, tex["j2kLastDecodeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(45, tex["j2kNativeDecodeCount"]!!.jsonPrimitive.int)
+        assertEquals(85, tex["textureCacheHits"]!!.jsonPrimitive.int)
+        assertEquals(15, tex["textureCacheMisses"]!!.jsonPrimitive.int)
+        assertEquals(0.85f, tex["textureCacheHitRate"]!!.jsonPrimitive.float, 0.01f)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snapshot)
+        assertTrue(md.contains("## Simulator & Network Telemetry"))
+        assertTrue(md.contains("## JPEG 2000 Decode & Texture Cache Telemetry"))
+        assertTrue(md.contains(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS))
+        assertTrue(md.contains("eventQueueLatency=`42 ms`"))
+        assertTrue(md.contains("hitRate=`85.00%`"))
+
+        // Unmeasured snapshot exports null for unmeasured telemetry fields.
+        val unmeasured = snapshot.copy(
+            frameTelemetry = FramePerformanceTelemetry(),
+            networkDiagnosticsTelemetry = null,
+            textureDecodeTelemetry = null,
+        )
+        val unmeasuredRoot = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(unmeasured, prettyPrint = false)).jsonObject
+        val unmeasuredGpu = unmeasuredRoot["frameTelemetry"]!!.jsonObject["gpu"]!!.jsonObject
+        assertEquals(JsonNull, unmeasuredGpu["meanMs"])
+        assertEquals(JsonNull, unmeasuredGpu["p50Ms"])
+        assertEquals(JsonNull, unmeasuredGpu["p95Ms"])
+        assertEquals(0, unmeasuredGpu["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(JsonNull, unmeasuredGpu["source"])
+        assertEquals(JsonNull, unmeasuredRoot["networkDiagnosticsTelemetry"])
+        assertEquals(JsonNull, unmeasuredRoot["textureDecodeTelemetry"])
+
+        // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
+        val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        val session = ViewerSession(
+            http = object : app.linkpoint.core.net.Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            },
+            scope = sessionScope,
+        )
+        assertNull(session.eventQueueLatencyMs)
+        session.recordEventQueueLatencyForTest(42L)
+        assertEquals(42L, session.eventQueueLatencyMs)
+    }
+
+    @Test
     fun `toJson and toMarkdown serialize asset streamer network and sim telemetry with null backward compatibility`() {
         val populated = SceneDiagnosticsSnapshot(
             timestampMs = 1_735_000_000_000L,

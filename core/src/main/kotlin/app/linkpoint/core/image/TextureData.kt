@@ -495,6 +495,30 @@ class TextureFetcher(
     /** Active GPU hardware texture dimension ceiling (e.g. `GL_MAX_TEXTURE_SIZE`). */
     val hardwareMaxDimension: Int get() = _hardwareMaxDimension
 
+    private val textureCacheHits = AtomicLong(0L)
+    private val textureCacheMisses = AtomicLong(0L)
+
+    /** Total texture RAM/disk cache hits recorded by this fetcher. */
+    val cacheHitCount: Long get() = textureCacheHits.get()
+
+    /** Total texture cache misses requiring an HTTP fetch recorded by this fetcher. */
+    val cacheMissCount: Long get() = textureCacheMisses.get()
+
+    /** Ratio of texture cache hits to total lookups in `[0f, 1f]`, or `null` when unmeasured. */
+    val cacheHitRate: Float?
+        get() {
+            val hits = textureCacheHits.get()
+            val misses = textureCacheMisses.get()
+            val total = hits + misses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Resets texture cache hit and miss telemetry counters (primarily for tests). */
+    fun resetCacheTelemetry() {
+        textureCacheHits.set(0L)
+        textureCacheMisses.set(0L)
+    }
+
     /**
      * Update the user/preset texture resolution cap safely across threads.
      *
@@ -1136,19 +1160,23 @@ class TextureFetcher(
                 if (prevTarget == null || clampedTarget > prevTarget) {
                     requestedTargets[usageKey] = clampedTarget
                 }
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             if (prevTarget != null && prevTarget >= clampedTarget) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             // Only replace an existing decode when significantly higher detail is needed (e.g. >= 2x).
             if (prevTarget != null && clampedTarget < prevTarget * 2 && clampedTarget < usageMax) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
             if (prevTarget != null && prevTarget == usageMax) {
                 existing.start()
+                val _ = textureCacheHits.incrementAndGet()
                 return existing
             }
         }
@@ -1190,6 +1218,7 @@ class TextureFetcher(
                 var isPartialTarget = false
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
+                    val _ = textureCacheHits.incrementAndGet()
                     telemetry.recordDiskHit()
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
@@ -1371,7 +1400,10 @@ class TextureFetcher(
     ): TextureData? {
         if (AvatarTextureSlots.isBomSentinel(id)) return null
         val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
-        peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
+        peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let {
+            val _ = textureCacheHits.incrementAndGet()
+            return it
+        }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
             val cap = capability()
@@ -2136,10 +2168,12 @@ class TextureFetcher(
     ): ByteArray {
         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let {
+            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordRamHit()
             return it
         }
         readDiskCachedRaw(cacheKey)?.let {
+            val _ = textureCacheHits.incrementAndGet()
             telemetry.recordDiskHit()
             return it
         }
@@ -2168,6 +2202,7 @@ class TextureFetcher(
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
+                val _ = textureCacheMisses.incrementAndGet()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {
