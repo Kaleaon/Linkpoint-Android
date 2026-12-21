@@ -1,12 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -16,7 +31,10 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,12 +42,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.Instant
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
 class SnapshotJournalMapAndHubTest {
 
     @get:Rule
@@ -290,5 +306,482 @@ class SnapshotJournalMapAndHubTest {
 
         assertEquals(entry.id, teleportedEntry?.id)
         val _ = store.clearAllGrids()
+    }
+
+    @Test
+    fun worldMapPhotoMemorySheetRemoveRequiresConfirmationCancelAndAccept() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_map_pin_confirm"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_map_confirm"
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("map_snap.jpg", Uri.parse("content://media/external/images/media/202")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
+        val removedEntries = mutableListOf<SnapshotJournalEntry>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapPhotoMemorySheet(
+                    pin = pin,
+                    accountScope = scope,
+                    journalStore = store,
+                    onTeleport = {},
+                    onCopySlurl = {},
+                    onRemoveEntry = { removedEntries += it },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // First tap opens confirmation dialog without removing.
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_remove")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(removedEntries.isEmpty())
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_remove_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_remove_cancel")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(removedEntries.isEmpty())
+        composeRule.onNodeWithTag("world_map_photo_memory_remove_confirm").assertDoesNotExist()
+
+        // Second tap followed by confirmation invokes onRemoveEntry.
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_remove")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_remove_confirm")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(entry.id), removedEntries.map { it.id })
+        val _ = store.clearAllGrids()
+    }
+
+    @Test
+    fun worldMapPhotoMemoryTeleportWhileDisconnectedKeepsSheetOpenAndShowsSnackbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_map_pin_teleport_disconnected"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_map_tp_disconnected"
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("map_snap_disc.jpg", Uri.parse("content://media/external/images/media/203")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
+        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+
+        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val snack = remember { SnackbarHostState() }
+                    val coroutineScope = rememberCoroutineScope()
+                    var activePin by remember { mutableStateOf<WorldMapPhotoMemoryPin?>(pin) }
+                    Scaffold(snackbarHost = { SnackbarHost(snack) }) { _ ->
+                        activePin?.let { currentPin ->
+                            WorldMapPhotoMemorySheet(
+                                pin = currentPin,
+                                accountScope = scope,
+                                journalStore = store,
+                                onTeleport = { selected ->
+                                    dispatchPhotoMemoryTeleport(
+                                        session = host.session,
+                                        pin = currentPin,
+                                        entry = selected,
+                                        disconnectedMessage = disconnectedMsg,
+                                        rejectedMessage = rejectedMsg,
+                                        scope = coroutineScope,
+                                        snack = snack,
+                                        onTeleportStarted = { activePin = null },
+                                    )
+                                },
+                                onCopySlurl = {},
+                                onRemoveEntry = {},
+                                onDismiss = { activePin = null },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_teleport")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(disconnectedMsg).assertIsDisplayed()
+        } finally {
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+            val _ = store.clearAllGrids()
+        }
+    }
+
+    @Test
+    fun worldMapPhotoMemoryTeleportRejectionKeepsSheetOpenAndShowsSnackbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_map_pin_teleport_rejected"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_map_tp_rejected"
+        // gridX=0, gridY=0 yields regionHandle == 0L, which ViewerSession.teleportByRegionHandle rejects with false.
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("map_snap_zero.jpg", Uri.parse("content://media/external/images/media/209")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 0,
+                gridY = 0,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
+        assertEquals(0L, pin.regionHandle)
+        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+
+        lateinit var snackRef: SnackbarHostState
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val snack = remember { SnackbarHostState() }
+                    snackRef = snack
+                    val coroutineScope = rememberCoroutineScope()
+                    var activePin by remember { mutableStateOf<WorldMapPhotoMemoryPin?>(pin) }
+                    Scaffold(snackbarHost = { SnackbarHost(snack) }) { _ ->
+                        activePin?.let { currentPin ->
+                            WorldMapPhotoMemorySheet(
+                                pin = currentPin,
+                                accountScope = scope,
+                                journalStore = store,
+                                onTeleport = { selected ->
+                                    dispatchPhotoMemoryTeleport(
+                                        session = host.session,
+                                        pin = currentPin,
+                                        entry = selected,
+                                        disconnectedMessage = disconnectedMsg,
+                                        rejectedMessage = rejectedMsg,
+                                        scope = coroutineScope,
+                                        snack = snack,
+                                        onTeleportStarted = { activePin = null },
+                                    )
+                                },
+                                onCopySlurl = {},
+                                onRemoveEntry = {},
+                                onDismiss = { activePin = null },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_teleport")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_sheet").assertIsDisplayed()
+            assertEquals(rejectedMsg, snackRef.currentSnackbarData?.visuals?.message)
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(rejectedMsg).assertIsDisplayed()
+        } finally {
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+            val _ = store.clearAllGrids()
+        }
+    }
+
+    @Test
+    fun worldMapPhotoMemoryCopySlurlShowsConfirmationSnackbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_map_pin_copy"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_map_copy"
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("map_snap_copy.jpg", Uri.parse("content://media/external/images/media/204")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 140,
+                y = 90,
+                z = 26,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
+        val expectedSlurl = requireNotNull(entry.slurl)
+        val expectedSnack = app.getString(R.string.world_map_copied_slurl, expectedSlurl)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val coroutineScope = rememberCoroutineScope()
+                val clipboard = LocalClipboard.current
+                Scaffold(snackbarHost = { SnackbarHost(snack) }) { _ ->
+                    WorldMapPhotoMemorySheet(
+                        pin = pin,
+                        accountScope = scope,
+                        journalStore = store,
+                        onTeleport = {},
+                        onCopySlurl = { slurl ->
+                            copyPhotoMemorySlurl(
+                                slurl = slurl,
+                                clipLabel = app.getString(R.string.world_map_photo_memory_slurl_label),
+                                copiedMessage = app.getString(R.string.world_map_copied_slurl, slurl),
+                                clipboard = clipboard,
+                                scope = coroutineScope,
+                                snack = snack,
+                            )
+                        },
+                        onRemoveEntry = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_copy_slurl")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(expectedSnack).assertIsDisplayed()
+
+        val _ = store.clearAllGrids()
+    }
+
+    @Test
+    fun worldMapPhotoMemorySheetShowsDatedSelectorChips() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_map_pin_chips"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_map_chips"
+        val dayOneMs = 1_700_000_000_000L
+        val dayTwoMs = dayOneMs + 5 * 24 * 60 * 60 * 1_000L
+        val e1 = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("snap1.jpg", Uri.parse("content://media/external/images/media/205")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 100,
+                y = 100,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(dayOneMs),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val e2 = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("snap2.jpg", Uri.parse("content://media/external/images/media/206")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 120,
+                y = 120,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(dayTwoMs),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(e1, e2)).single()
+        val allTimes = pin.entries.map { it.capturedAtEpochMs }
+        val expectedTsNewer = WorldMapPhotoMemoryLogic.formatChipTimestamp(e2.capturedAtEpochMs, allTimes)
+        val expectedTsOlder = WorldMapPhotoMemoryLogic.formatChipTimestamp(e1.capturedAtEpochMs, allTimes)
+        assertNotEquals(expectedTsNewer, expectedTsOlder)
+
+        // Same-day entries include time so timestamps stay distinct.
+        val sameDayLaterMs = dayOneMs + 3 * 60 * 60 * 1_000L
+        val sameDayFirst = WorldMapPhotoMemoryLogic.formatChipTimestamp(dayOneMs, listOf(dayOneMs, sameDayLaterMs))
+        val sameDaySecond = WorldMapPhotoMemoryLogic.formatChipTimestamp(sameDayLaterMs, listOf(dayOneMs, sameDayLaterMs))
+        assertNotEquals(sameDayFirst, sameDaySecond)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapPhotoMemorySheet(
+                    pin = pin,
+                    accountScope = scope,
+                    journalStore = store,
+                    onTeleport = {},
+                    onCopySlurl = {},
+                    onRemoveEntry = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_chip_${e2.id}")
+            .assertIsDisplayed()
+            .assertTextContains(expectedTsNewer, substring = true)
+        val _ = composeRule.onNodeWithTag("world_map_photo_memory_chip_${e1.id}")
+            .assertIsDisplayed()
+            .assertTextContains(expectedTsOlder, substring = true)
+
+        val _ = store.clearAllGrids()
+    }
+
+    @Test
+    fun offlineTravelJournalRemoveRequiresConfirmationAndShareFailureShowsErrorStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.snapshotJournalStore.clearAllGrids()
+
+        val aliceScope = host.prefs.canonicalAccountScope("agni", "Alice Resident")
+        val bobScope = host.prefs.canonicalAccountScope("agni", "Bob Resident")
+        val aliceAccount = OfflineHubAccountOption(
+            canonicalScope = aliceScope,
+            legacyAccountKey = aliceScope,
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Alice Resident",
+        )
+        val aliceEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+            accountScope = aliceScope,
+            saved = SavedMediaStoreSnapshot("alice_confirm.jpg", Uri.parse("content://media/external/images/media/207")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                parcelName = "Alice Plaza",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val bobEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+            accountScope = bobScope,
+            saved = SavedMediaStoreSnapshot("bob_keep.jpg", Uri.parse("content://media/external/images/media/208")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Morris",
+                x = 64,
+                y = 64,
+                z = 24,
+                gridX = 1001,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+            ),
+            thumbnailWebpBytes = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineTravelJournalTab(
+                    host = host,
+                    account = aliceAccount,
+                    onConnectAndTeleport = {},
+                    launchShareIntent = { throw ActivityNotFoundException("No share target") },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("offline_hub_journal_card_${aliceEntry.id}").assertIsDisplayed()
+            }.isSuccess
+        }
+
+        // Trigger share failure and verify error status message is shown.
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_share_slurl_${aliceEntry.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_status")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.offline_hub_journal_share_failed))
+
+        // Tap Remove -> dialog opens, store is still unchanged.
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_${aliceEntry.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(1, host.snapshotJournalStore.loadEntries(aliceScope).size)
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_confirm").assertIsDisplayed()
+
+        // Cancel leaves entry intact.
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_cancel")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(1, host.snapshotJournalStore.loadEntries(aliceScope).size)
+        composeRule.onNodeWithTag("offline_hub_journal_remove_confirm").assertDoesNotExist()
+
+        // Confirm removes Alice's entry while preserving Bob's entry.
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_${aliceEntry.id}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_remove_confirm")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.snapshotJournalStore.loadEntries(aliceScope).isEmpty()
+        }
+        assertFalse(host.snapshotJournalStore.hasAnyEntries(aliceScope))
+        assertEquals(listOf(bobEntry.id), host.snapshotJournalStore.loadEntries(bobScope).map { it.id })
+        val _ = composeRule.onNodeWithTag("offline_hub_journal_status")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.offline_hub_journal_entry_removed))
+
+        val _ = host.snapshotJournalStore.clearAllGrids()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionConnectionState(session: ViewerSession, state: ConnectionState) {
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(session) as MutableStateFlow<ConnectionState>).value = state
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, if (state == ConnectionState.CONNECTED) UUID.randomUUID() else null)
     }
 }

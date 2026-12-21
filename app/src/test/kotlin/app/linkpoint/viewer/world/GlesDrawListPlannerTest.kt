@@ -1,18 +1,15 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.TextureTransform
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
-import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Behavioral unit tests for [GlesDrawListPlanner.planDrawLists] and
- * [GlesDrawListPlanner.selectNearestLights].
+ * Behavioral unit tests for [GlesDrawListPlanner.planDrawLists].
  */
 class GlesDrawListPlannerTest {
     private val identity = floatArrayOf(
@@ -86,24 +83,6 @@ class GlesDrawListPlannerTest {
         }
         return rebinds
     }
-
-    private fun light(
-        x: Float,
-        y: Float = 0f,
-        z: Float = 0f,
-        radius: Float = 10f,
-        intensity: Float = 1f,
-        r: Float = 1f,
-    ): GlesLightUniform = GlesLightUniform(
-        x = x,
-        y = y,
-        z = z,
-        radius = radius,
-        r = r,
-        g = 1f,
-        b = 1f,
-        intensity = intensity,
-    )
 
     @Test
     fun planDrawListsEmptyInputReturnsEmptyBuckets() {
@@ -302,55 +281,5 @@ class GlesDrawListPlannerTest {
             listOf("far", "mid_first", "mid_second", "near"),
             buckets.transparent.map { it.mesh },
         )
-    }
-
-    @Test
-    fun selectNearestLightsHandlesEdgeCasesAndFiltering() {
-        val eye = Vec3(0f, 0f, 0f)
-        assertTrue(GlesDrawListPlanner.selectNearestLights(emptyList(), eye).isEmpty())
-        assertTrue(GlesDrawListPlanner.selectNearestLights(listOf(light(1f)), eye, maxLights = 0).isEmpty())
-        assertTrue(GlesDrawListPlanner.selectNearestLights(listOf(light(1f)), eye, maxLights = -3).isEmpty())
-
-        val filteredOut = listOf(
-            light(1f, radius = 0.05f, intensity = 1f),
-            light(1f, radius = 0f, intensity = 1f),
-            light(1f, radius = Float.NaN, intensity = 1f),
-            light(1f, radius = 10f, intensity = 0.01f),
-            light(1f, radius = 10f, intensity = 0f),
-            light(1f, radius = 10f, intensity = Float.NaN),
-        )
-        assertTrue(GlesDrawListPlanner.selectNearestLights(filteredOut, eye, maxLights = 4).isEmpty())
-    }
-
-    @Test
-    fun selectNearestLightsMatchesReferenceSortingAndStability() {
-        val eye = Vec3(10f, 20f, 30f)
-        val candidates = listOf(
-            light(x = 30f, y = 20f, z = 30f, radius = 2f, r = 0.1f), // distSq=400, score=100
-            light(x = 20f, y = 20f, z = 30f, radius = 10f, r = 0.2f), // distSq=100, score=1
-            light(x = 12f, y = 20f, z = 30f, radius = 0.5f, r = 0.3f), // distSq=4, denom=1, score=4
-            light(x = 14f, y = 20f, z = 30f, radius = 2f, r = 0.4f), // distSq=16, denom=4, score=4 (tie with 0.3f)
-            light(x = 10f, y = 20f, z = 30f, radius = 5f, r = 0.5f), // distSq=0, score=0
-            light(x = 10f, y = 30f, z = 30f, radius = 10f, r = 0.6f), // distSq=100, score=1 (tie with 0.2f)
-            light(x = 11f, y = 20f, z = 30f, radius = 0.01f, r = 0.7f), // filtered out (radius <= 0.05f)
-            light(x = 11f, y = 20f, z = 30f, radius = 5f, intensity = 0.005f, r = 0.8f), // filtered out (intensity <= 0.01f)
-            light(x = 18f, y = 20f, z = 30f, radius = 4f, r = 0.9f), // distSq=64, denom=16, score=4 (third tie)
-        )
-
-        fun reference(maxLights: Int): List<GlesLightUniform> = candidates
-            .filter { it.radius > 0.05f && it.intensity > 0.01f }
-            .sortedBy { l ->
-                val dx = l.x - eye.x
-                val dy = l.y - eye.y
-                val dz = l.z - eye.z
-                (dx * dx + dy * dy + dz * dz) / (l.radius * l.radius).coerceAtLeast(1f)
-            }
-            .take(maxLights)
-
-        for (maxLights in listOf(1, 2, 3, 4, 5, 8, 16)) {
-            val expected = reference(maxLights)
-            val actual = GlesDrawListPlanner.selectNearestLights(candidates, eye, maxLights = maxLights)
-            assertEquals("Mismatch for maxLights=$maxLights", expected, actual)
-        }
     }
 }

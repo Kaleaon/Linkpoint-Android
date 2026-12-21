@@ -75,10 +75,11 @@ class EnvironmentRenderer(
     private val scene: Scene,
     private val materials: Materials,
     private val gpuTextures: GpuTextures,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterDriver = WaterMaterialDriver(engine, materials, gpuTextures)
-    private val rippleField = WaterRippleGpuField(engine)
+    private val rippleField = WaterRippleGpuField(engine, textureDestroyer)
     private var lastRegionWaterHeight = 20f
 
     /** True when the camera eye is currently below the region water surface. */

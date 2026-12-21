@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.StrictMode
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,22 +41,37 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -66,10 +82,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class NotecardReaderComposeRobolectricTest {
 
     @get:Rule
@@ -80,6 +100,29 @@ class NotecardReaderComposeRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField("_state")
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<ConnectionState>).value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    private fun sessionAssetDiskCache(session: ViewerSession): DiskByteCache {
+        val field = ViewerSession::class.java.getDeclaredField("assetDiskCache")
+        field.isAccessible = true
+        return field.get(session) as DiskByteCache
+    }
+
+    private fun setSessionCircuit(session: ViewerSession, circuit: Circuit?) {
+        val field = ViewerSession::class.java.getDeclaredField("circuit")
+        field.isAccessible = true
+        field.set(session, circuit)
+        if (circuit != null) {
+            ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }.set(session, UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+            ViewerSession::class.java.getDeclaredField("sessionIdBacking").apply { isAccessible = true }.set(session, UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"))
+        }
     }
 
     private fun sampleAttachments(): List<NotecardEmbeddedItem> = listOf(
@@ -953,7 +996,7 @@ class NotecardReaderComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "es-w360dp-h891dp")
+    @Config(qualifiers = "+es")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapAttachmentActionsAcrossCopyStates() {
         val landmarkId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111111")
         val failedLandmarkId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
@@ -1141,5 +1184,509 @@ class NotecardReaderComposeRobolectricTest {
                 layout.didOverflowHeight ||
                 layout.getLineRight(lastLine) > layout.size.width.toFloat() + 0.5f,
         )
+    }
+
+    @Test
+    fun actionSheetPreservesOriginalLinkItemForReadAndEditNotecardActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val notesId = UUID.fromString("10000000-0000-4000-8000-000000000007")
+        val trashId = UUID.fromString("10000000-0000-4000-8000-000000000014")
+        val libraryRootId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+
+        val personalNotecard = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = notesId,
+            name = "Personal Editable Note",
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val trashLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = trashId,
+            name = "Trash Link To Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+        val libraryLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = libraryRootId,
+            name = "Library Link To Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+        val writableLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = notesId,
+            name = "Writable Link To Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                notesId to InventoryFolder(notesId, rootId, "Notecards", 7, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            ),
+            items = linkedMapOf(
+                notesId to listOf(personalNotecard, writableLink),
+                trashId to listOf(trashLink),
+                libraryRootId to listOf(libraryLink),
+            ),
+            loaded = setOf(rootId, notesId, trashId, libraryRootId),
+        )
+
+        var activeTarget by mutableStateOf<InventoryTarget>(InventoryTarget.Item(trashLink))
+        val readItems = mutableListOf<InventoryItem>()
+        val editItems = mutableListOf<InventoryItem>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = activeTarget,
+                    inv = inv,
+                    host = app.host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = { readItems += it },
+                    onPreviewTexture = {},
+                    onEditNotecard = { editItems += it },
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Trash link: Edit row must be hidden, Read row must pass the original Trash link item.
+        assertEquals(0, composeRule.onAllNodesWithTag("inventory_sheet_edit_notecard").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithText("Read Notecard").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(trashLink), readItems)
+
+        // Library link: Edit row must be hidden, Read row must pass the original Library link item.
+        activeTarget = InventoryTarget.Item(libraryLink)
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithTag("inventory_sheet_edit_notecard").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithText("Read Notecard").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(trashLink, libraryLink), readItems)
+
+        // Writable personal link: both Read and Edit rows must pass the original link item.
+        activeTarget = InventoryTarget.Item(writableLink)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_edit_notecard")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithText("Read Notecard").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf(writableLink), editItems)
+        assertEquals(listOf(trashLink, libraryLink, writableLink), readItems)
+    }
+
+    @Test
+    fun trashAndLibraryNotecardLinksOpenReadOnlyWhileWritablePersonalLinkAllowsEditAndCopy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("11000000-0000-4000-8000-000000000001")
+        val notesId = UUID.fromString("11000000-0000-4000-8000-000000000007")
+        val landmarksId = UUID.fromString("11000000-0000-4000-8000-000000000003")
+        val trashId = UUID.fromString("11000000-0000-4000-8000-000000000014")
+        val libraryRootId = UUID.fromString("21000000-0000-4000-8000-000000000001")
+        val targetAssetId = UUID.fromString("41000000-0000-4000-8000-000000000001")
+        val embeddedLandmark = sampleAttachments().first()
+
+        val personalNotecard = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000001"),
+            parentId = notesId,
+            name = "Personal Editable Note",
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = targetAssetId,
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val trashLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000002"),
+            parentId = trashId,
+            name = "Trash Link Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+        val libraryLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000003"),
+            parentId = libraryRootId,
+            name = "Library Link Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+        val writableLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000004"),
+            parentId = notesId,
+            name = "Writable Link Note",
+            assetType = 24,
+            invType = 7,
+            description = "",
+            assetId = personalNotecard.id,
+        )
+
+        val rawNotecard = NotecardParser.encodeLindenNotecard(
+            bodyText = "Linked notecard body \uDBC0\uDC00",
+            embeddedItemsBlock = NotecardParser.serializeEmbeddedItems(listOf(embeddedLandmark)),
+        )
+        sessionAssetDiskCache(host.session).put("notecard_$targetAssetId", rawNotecard)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                landmarksId to InventoryFolder(landmarksId, rootId, "Landmarks", 3, 1),
+                notesId to InventoryFolder(notesId, rootId, "Notecards", 7, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            ),
+            items = linkedMapOf(
+                landmarksId to emptyList(),
+                notesId to listOf(personalNotecard, writableLink),
+                trashId to listOf(trashLink),
+                libraryRootId to listOf(libraryLink),
+            ),
+            loaded = setOf(rootId, landmarksId, notesId, trashId, libraryRootId),
+        )
+        setSessionInventory(host.session, inv)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val captureSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val capturedNotecardId = AtomicReference<UUID?>(null)
+        val receiverThread = Thread {
+            val buf = ByteArray(4096)
+            val dp = DatagramPacket(buf, buf.size)
+            while (!Thread.currentThread().isInterrupted && !captureSocket.isClosed) {
+                try {
+                    captureSocket.receive(dp)
+                    val pkt = PacketCodec.decode(buf, dp.length)
+                    if (pkt.messageId == Msg.CopyInventoryFromNotecard) {
+                        val reader = WireReader(pkt.body)
+                        val _ = reader.uuid() // agentId
+                        val _ = reader.uuid() // sessionId
+                        capturedNotecardId.set(reader.uuid()) // notecardItemId
+                        break
+                    }
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val testCircuit = Circuit(
+            scope = circuitScope,
+            remote = InetSocketAddress("127.0.0.1", captureSocket.localPort),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        ).apply { start() }
+        setSessionCircuit(host.session, testCircuit)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. Tapping a Trash link opens the action sheet; choosing Read Notecard opens reader in read-only mode (no Edit button).
+            val _ = composeRule.onNodeWithText("Trash").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Trash Link Note").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Trash link action sheet must not show Edit Notecard",
+                0,
+                composeRule.onAllNodesWithTag("inventory_sheet_edit_notecard").fetchSemanticsNodes().size,
+            )
+            val _ = composeRule.onNodeWithText("Read Notecard").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("notecard_reader_body_text").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("notecard_reader_body_text")
+                .assertTextContains("Linked notecard body", substring = true)
+            assertEquals(
+                "Trash link to personal notecard must open read-only",
+                0,
+                composeRule.onAllNodesWithTag("inventory_notecard_edit_button").fetchSemanticsNodes().size,
+            )
+            val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+            composeRule.waitForIdle()
+
+            // 2. Primary tap on Library link opens reader in read-only mode (no Edit button).
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Library Link Note").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("notecard_reader_body_text").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Library link to personal notecard must open read-only",
+                0,
+                composeRule.onAllNodesWithTag("inventory_notecard_edit_button").fetchSemanticsNodes().size,
+            )
+            val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+            composeRule.waitForIdle()
+
+            // 3. Primary tap on writable personal link shows Edit button and copies embedded item using resolved target ID.
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("My Inventory").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Notecards").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Writable Link Note").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("notecard_reader_body_text").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_notecard_edit_button").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("notecard_attachment_copy_button_0")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 5_000L) { capturedNotecardId.get() != null }
+            assertEquals(
+                "CopyInventoryFromNotecard must send the resolved target notecard item ID, not the link wrapper ID",
+                personalNotecard.id,
+                capturedNotecardId.get(),
+            )
+        } finally {
+            setSessionCircuit(host.session, null)
+            testCircuit.close()
+            circuitScope.cancel()
+            captureSocket.close()
+            receiverThread.interrupt()
+        }
+    }
+
+    @Test
+    fun notecardEditorDisposeAndDiscardPerformNoMainThreadDiskIo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000991")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000991"),
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000991"),
+            name = "Async Draft Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+        var showDialog by mutableStateOf(true)
+
+        NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        NotecardEditorDialog(
+                            host = app.host,
+                            mode = NotecardEditMode.Edit(
+                                item = item,
+                                initialText = "Initial text",
+                            ),
+                            onSaved = {},
+                            onDismiss = { showDialog = false },
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Initial text edited")
+            composeRule.waitForIdle()
+
+            // Dismissing the dialog must not write to disk synchronously on the main thread.
+            val previousPolicy = StrictMode.getThreadPolicy()
+            try {
+                StrictMode.setThreadPolicy(
+                    StrictMode.ThreadPolicy.Builder()
+                        .detectDiskReads()
+                        .detectDiskWrites()
+                        .penaltyDeath()
+                        .build(),
+                )
+                showDialog = false
+                composeRule.waitForIdle()
+            } finally {
+                StrictMode.setThreadPolicy(previousPolicy)
+            }
+
+            assertNull(
+                "Dispose flush must be deferred to background I/O lane, not executed synchronously on main thread",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+
+            draftIoScheduler.advanceUntilIdle()
+            val flushed = app.host.notecardDraftStore.load(accountKey, draftKey)
+            assertNotNull("Expected background dispose flush to persist draft", flushed)
+            assertEquals("Initial text edited", flushed!!.bodyText)
+
+            // Reopen, confirm discard, and verify clear is also deferred off the main thread and not resurrected.
+            showDialog = true
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+                .assertTextContains("Initial text edited", substring = true)
+
+            val _ = composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+
+            try {
+                StrictMode.setThreadPolicy(
+                    StrictMode.ThreadPolicy.Builder()
+                        .detectDiskReads()
+                        .detectDiskWrites()
+                        .penaltyDeath()
+                        .build(),
+                )
+                val _ = composeRule.onNodeWithTag("notecard_discard_confirm").performClick()
+                composeRule.waitForIdle()
+            } finally {
+                StrictMode.setThreadPolicy(previousPolicy)
+            }
+
+            assertNotNull(
+                "Discard clear must be deferred to background I/O lane, not executed synchronously on main thread",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+
+            draftIoScheduler.advanceUntilIdle()
+            assertNull(
+                "Expected background discard clear to delete persisted draft without onDispose resurrecting it",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+        }
+    }
+
+    @Test
+    fun notecardEditorSerializesDebouncedSaveDisposeFlushAndImmediateReopen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000992")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000992"),
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000992"),
+            name = "Serialized Draft Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+        var showDialog by mutableStateOf(true)
+
+        NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        NotecardEditorDialog(
+                            host = app.host,
+                            mode = NotecardEditMode.Edit(
+                                item = item,
+                                initialText = "Base",
+                            ),
+                            onSaved = {},
+                            onDismiss = { showDialog = false },
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            // Trigger a debounced autosave and let it enqueue on the serialized I/O lane without running yet.
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Base v1")
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            composeRule.waitForIdle()
+
+            // Make a newer edit, dismiss (queuing dispose flush), and immediately reopen (queuing load).
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Base v1 v2")
+            composeRule.waitForIdle()
+            showDialog = false
+            composeRule.waitForIdle()
+            showDialog = true
+            composeRule.waitForIdle()
+
+            // Drain the single-lane I/O scheduler: debounced v1 -> dispose flush v1 v2 -> reopen load.
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            val persisted = app.host.notecardDraftStore.load(accountKey, draftKey)
+            assertNotNull("Expected serialized flush to persist latest draft", persisted)
+            assertEquals("Base v1 v2", persisted!!.bodyText)
+            val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+                .assertTextContains("Base v1 v2", substring = true)
+
+            val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        }
     }
 }

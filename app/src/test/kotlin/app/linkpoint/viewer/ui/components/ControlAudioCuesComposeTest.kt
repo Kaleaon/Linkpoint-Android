@@ -118,7 +118,6 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ControlAudioCuesComposeTest {
 
     @get:Rule
@@ -1138,7 +1137,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h800dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarActionsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceClicks = 0
@@ -2022,7 +2021,6 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventorySharePickerAndInboundShareDestinationRowsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
@@ -2344,7 +2342,6 @@ class ControlAudioCuesComposeTest {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventoryRowsCreateSheetAndActionSheetEmitExpectedAudioCues() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

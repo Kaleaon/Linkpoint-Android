@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -30,8 +31,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -52,7 +55,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class WorldPresentationAndCockpitTest {
 
     @get:Rule
@@ -642,12 +644,17 @@ class WorldPresentationAndCockpitTest {
             }
         }
 
-        // Parcel disallows fly, RLVa disallows always run and ground sit -> all three disabled.
-        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        // Parcel disallows fly -> Fly stays enabled with parcel-restricted accessibility cue so
+        // ViewerSession.setFlying and the simulator remain authoritative; RLVa-blocked actions stay disabled.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle")
+            .assertIsEnabled()
+            .assertContentDescriptionEquals(app.getString(R.string.world_fly_parcel_restricted_cd))
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
 
-        // If parcel allows fly but RLVa blocks fly, Fly remains disabled.
+        // If parcel allows fly but RLVa blocks fly while grounded, Fly is disabled.
         driveState = driveState.copy(parcelAllowsFly = true, rlvaCanFly = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
@@ -657,8 +664,13 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsEnabled()
 
+        // When disconnected, Fly is disabled regardless of flight or RLVa state.
+        driveState = driveState.copy(isConnected = false, isFlying = true, parcelAllowsFly = true, rlvaCanFly = true)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+
         // When seated and RLVa blocks unsit, Stand is displayed but disabled; allowing unsit enables it.
-        driveState = driveState.copy(isSeated = true, isFlying = false, rlvaCanUnsit = false)
+        driveState = driveState.copy(isConnected = true, isSeated = true, isFlying = false, rlvaCanUnsit = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsNotEnabled()
@@ -1045,7 +1057,7 @@ class WorldPresentationAndCockpitTest {
                     selectedTab = selectedTab,
                     onSelectTab = { selectedTab = it },
                     worldKeyboardFocusActive = viewportHoldsFocus,
-                    modifier = Modifier.theaterCockpitFocusAndEscape(
+                    modifier = Modifier.worldHudFocusAndEscape(
                         onFocusChanged = { composeHudFocused = it },
                         canClearFocusOnEscape = {
                             shouldClearTheaterCockpitFocusOnEscape(
@@ -1186,6 +1198,84 @@ class WorldPresentationAndCockpitTest {
         assertTrue(
             "Trackpad arrow key should orbit camera when worldKeyboardFocusActive=false",
             cameraRig.yaw < yawBeforeTrackpadKey,
+        )
+    }
+
+    @Test
+    fun `Theater Mode non-TRACKPAD tabs and modal overlays on TRACKPAD suppress touch and hardware movement through unified gate`() {
+        val input = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+
+        // TRACKPAD with no modal overlay allows both hardware and touch movement dispatch.
+        val trackpadSuppressed = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = false,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertFalse(trackpadSuppressed)
+        assertTrue(
+            shouldDispatchWorldInput(
+                isWorldResumed = true,
+                isWindowFocused = true,
+                overlaySuppressed = trackpadSuppressed,
+            ),
+        )
+        input.overlayOpen = trackpadSuppressed
+        assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(input.axes.value.moveForward > 0.5f)
+
+        // Switching to any non-TRACKPAD tab suppresses both hardware input and the touch movement loop through the same gate.
+        for (tab in listOf(
+            TouchCockpitTab.CHAT,
+            TouchCockpitTab.RADAR,
+            TouchCockpitTab.INVENTORY,
+            TouchCockpitTab.PHOTOTOOLS,
+        )) {
+            input.overlayOpen = false
+            assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            val suppressed = resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = false,
+                theaterCockpitActive = true,
+                theaterCockpitTab = tab,
+            )
+            assertTrue("$tab must set worldInputOverlaySuppressed=true", suppressed)
+            assertFalse(
+                "$tab must disable isWorldInputActive via shouldDispatchWorldInput",
+                shouldDispatchWorldInput(
+                    isWorldResumed = true,
+                    isWindowFocused = true,
+                    overlaySuppressed = suppressed,
+                ),
+            )
+            input.overlayOpen = suppressed
+            assertEquals("Hardware axes must clear on $tab", 0f, input.axes.value.moveForward, 0.0001f)
+            assertFalse("Hardware movement must be ignored on $tab", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        }
+
+        // Opening a modal overlay while on TRACKPAD suppresses both hardware and touch movement through the same gate.
+        input.overlayOpen = false
+        assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        val modalOnTrackpadSuppressed = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = true,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertTrue("Modal overlay on TRACKPAD must set worldInputOverlaySuppressed=true", modalOnTrackpadSuppressed)
+        assertFalse(
+            "Modal overlay on TRACKPAD must disable isWorldInputActive via shouldDispatchWorldInput",
+            shouldDispatchWorldInput(
+                isWorldResumed = true,
+                isWindowFocused = true,
+                overlaySuppressed = modalOnTrackpadSuppressed,
+            ),
+        )
+        input.overlayOpen = modalOnTrackpadSuppressed
+        assertEquals("Hardware axes must clear when modal overlay opens on TRACKPAD", 0f, input.axes.value.moveForward, 0.0001f)
+        assertFalse(
+            "Hardware movement must be ignored when modal overlay opens on TRACKPAD",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
         )
     }
 }

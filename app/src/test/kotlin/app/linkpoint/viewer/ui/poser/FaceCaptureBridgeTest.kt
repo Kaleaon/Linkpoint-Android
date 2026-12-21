@@ -46,7 +46,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FaceCaptureBridgeTest {
 

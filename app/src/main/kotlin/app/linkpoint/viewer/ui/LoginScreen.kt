@@ -4312,6 +4312,9 @@ private fun rememberHasOfflineCompanionData(
             canonicalScopeResolver = { gKey, rName ->
                 prefs.canonicalAccountScope(gKey, rName, customGrids)
             },
+            gridCacheKeyResolver = { gKey ->
+                prefs.canonicalGridCacheKey(gKey, customGrids)
+            },
         )
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsState()

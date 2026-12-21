@@ -98,11 +98,17 @@ object InventoryClipboardPolicy {
     private val ZERO_UUID = UUID(0L, 0L)
 
     /**
-     * Copy captures any item outside Trash and Current Outfit, links
+     * Copy captures personal items outside Trash and Current Outfit (links
      * included: a link cannot be paste-copied, but Paste as Link unwraps
-     * it to the original item.
+     * it to the original item). Read-only Library items cannot be linked, so
+     * they are copyable only when they can be paste-copied (`!item.isLink &&
+     * item.canOwnerCopy`).
      */
-    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean = !state.isItemInTrash(item) && !state.isItemInCurrentOutfit(item)
+    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean {
+        if (state.isItemInTrash(item) || state.isItemInCurrentOutfit(item)) return false
+        if (state.isLibraryItem(item)) return !item.isLink && item.canOwnerCopy
+        return true
+    }
 
     /**
      * A folder may receive a paste only when it exists and is outside
@@ -187,7 +193,7 @@ object InventoryClipboardPolicy {
                 if (unwrappedId == loadedItem.id || unwrappedId == ZERO_UUID) return null
                 val resolvedItem = state.findItem(unwrappedId)
                 if (resolvedItem != null) {
-                    if (resolvedItem.isLink || !canCopyToClipboard(state, resolvedItem)) return null
+                    if (!state.canCreateLinkTo(resolvedItem)) return null
                     resolvedInvType = resolvedItem.invType
                 } else {
                     resolvedInvType = clipboard.invType
@@ -203,7 +209,7 @@ object InventoryClipboardPolicy {
                     if (unwrappedId == ZERO_UUID) return null
                     val resolvedItem = state.findItem(unwrappedId)
                     if (resolvedItem != null) {
-                        if (resolvedItem.isLink || !canCopyToClipboard(state, resolvedItem)) return null
+                        if (!state.canCreateLinkTo(resolvedItem)) return null
                         resolvedInvType = resolvedItem.invType
                     } else {
                         if (targetItem.isLink && unwrappedId == targetItem.id) return null
@@ -218,7 +224,7 @@ object InventoryClipboardPolicy {
         } else {
             if (clipboard.itemId == ZERO_UUID) return null
             val loadedItem = state.findItem(clipboard.itemId) ?: return null
-            if (loadedItem.isLink || !canCopyToClipboard(state, loadedItem)) return null
+            if (!state.canCreateLinkTo(loadedItem)) return null
             targetId = clipboard.itemId
             resolvedInvType = loadedItem.invType
         }

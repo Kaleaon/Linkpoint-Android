@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -32,7 +31,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -41,7 +39,6 @@ import org.robolectric.shadows.ShadowLooper
  * numeric entry validation, double-tap reset, and compact-mode preservation.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class PrecisionSliderComposeRobolectricTest {
 
     @get:Rule
@@ -418,6 +415,79 @@ class PrecisionSliderComposeRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun numericInputSliderSteppersExitInlineEditModeAndUpdateValue() {
+        var current by mutableFloatStateOf(0.50f)
+        var finishedCount = 0
+        val committed = mutableListOf<Float>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedLabeledSlider(
+                    label = "Body Height",
+                    value = current,
+                    onValueChange = { current = it },
+                    onValueChangeFinished = { finishedCount++ },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    precisionStep = 0.01f,
+                    testTagPrefix = "inline_step",
+                    numericInputConfig = SliderNumericInputConfig(
+                        mode = SliderNumericInputMode.INTEGER_0_TO_100,
+                        onNumericCommit = { next ->
+                            committed += next
+                            current = next
+                        },
+                    ),
+                    valueChipTestTag = "inline_step_chip",
+                    numericFieldTestTag = "inline_step_field",
+                )
+            }
+        }
+
+        val chip = composeRule.onNodeWithTag("inline_step_chip")
+        val field = composeRule.onNodeWithTag("inline_step_field")
+        val dec = composeRule.onNodeWithTag("inline_step_step_dec")
+        val inc = composeRule.onNodeWithTag("inline_step_step_inc")
+
+        fun enterInlineEditMode() {
+            composeRule.mainClock.autoAdvance = false
+            try {
+                val _ = chip.performClick()
+                Snapshot.sendApplyNotifications()
+                ShadowLooper.idleMainLooper()
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.mainClock.advanceTimeBy(100L)
+                composeRule.mainClock.advanceTimeByFrame()
+                ShadowLooper.idleMainLooper()
+                composeRule.waitForIdle()
+                val _ = field.assertIsDisplayed()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        }
+
+        // Enter inline edit mode, then click _step_inc: exits edit mode and increments value.
+        enterInlineEditMode()
+        val _ = inc.performClick()
+        composeRule.waitForIdle()
+        field.assertDoesNotExist()
+        val _ = chip.assertIsDisplayed()
+        assertEquals(0.51f, current, 0.001f)
+        assertEquals(1, finishedCount)
+        assertTrue(committed.isEmpty())
+
+        // Re-enter inline edit mode, then click _step_dec: exits edit mode and decrements value.
+        enterInlineEditMode()
+        val _ = dec.performClick()
+        composeRule.waitForIdle()
+        field.assertDoesNotExist()
+        val _ = chip.assertIsDisplayed()
+        assertEquals(0.50f, current, 0.001f)
+        assertEquals(2, finishedCount)
+        assertTrue(committed.isEmpty())
     }
 
     @Test

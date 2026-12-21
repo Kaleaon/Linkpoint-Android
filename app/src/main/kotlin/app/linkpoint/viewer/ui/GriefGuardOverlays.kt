@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -32,10 +33,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -51,6 +54,61 @@ internal fun griefGuardReasonLabel(reason: GriefGuardAnomalyKind): String = when
     GriefGuardAnomalyKind.SOUND_SPAM -> stringResource(R.string.world_grief_guard_reason_sound_spam)
     GriefGuardAnomalyKind.AVATAR_CRASHER_ARC -> stringResource(R.string.world_grief_guard_reason_crasher_arc)
     GriefGuardAnomalyKind.AVATAR_ATTACHMENT_BURST -> stringResource(R.string.world_grief_guard_reason_attachment_burst)
+}
+
+@Composable
+internal fun griefGuardDetailLabel(detail: GriefGuardIncidentDetail): String = when (detail) {
+    is GriefGuardIncidentDetail.ParticleFlood -> {
+        val formattedSprites = LocaleFormatters.formatInteger(detail.spriteCount)
+        val budgetPct = detail.budgetSharePercent?.takeIf { it > 0 }
+        if (budgetPct != null) {
+            pluralStringResource(
+                R.plurals.world_grief_guard_detail_particle_flood_budget,
+                detail.spriteCount,
+                formattedSprites,
+                LocaleFormatters.formatInteger(budgetPct),
+            )
+        } else {
+            pluralStringResource(
+                R.plurals.world_grief_guard_detail_particle_flood,
+                detail.spriteCount,
+                formattedSprites,
+            )
+        }
+    }
+
+    is GriefGuardIncidentDetail.SoundSpam -> {
+        val formattedTriggers = LocaleFormatters.formatInteger(detail.triggeredCount)
+        val formattedWindow = LocaleFormatters.formatDurationSeconds(
+            seconds = detail.windowSeconds.toFloat(),
+            decimals = 0,
+            template = stringResource(R.string.world_grief_guard_detail_window_seconds),
+        )
+        pluralStringResource(
+            R.plurals.world_grief_guard_detail_sound_spam,
+            detail.triggeredCount,
+            formattedTriggers,
+            formattedWindow,
+        )
+    }
+
+    is GriefGuardIncidentDetail.AvatarCrasherArc -> {
+        pluralStringResource(
+            R.plurals.world_grief_guard_detail_crasher_arc,
+            detail.attachmentCount,
+            LocaleFormatters.formatInteger(detail.arcScore),
+            LocaleFormatters.formatInteger(detail.attachmentCount),
+        )
+    }
+
+    is GriefGuardIncidentDetail.AvatarAttachmentBurst -> {
+        val signedDelta = LocaleFormatters.isolateLtr("+${LocaleFormatters.formatInteger(detail.burstDelta)}")
+        pluralStringResource(
+            R.plurals.world_grief_guard_detail_attachment_burst,
+            detail.burstDelta,
+            signedDelta,
+        )
+    }
 }
 
 /**
@@ -130,7 +188,7 @@ internal fun GriefGuardHudBanner(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${griefGuardReasonLabel(latestIncident.reason)} • ${latestIncident.detail}",
+                            text = "${griefGuardReasonLabel(latestIncident.reason)} • ${griefGuardDetailLabel(latestIncident.detail)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSecondaryContainer,
                             maxLines = 2,
@@ -319,7 +377,7 @@ private fun GriefGuardIncidentCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${griefGuardReasonLabel(incident.reason)} • ${incident.detail}",
+                text = "${griefGuardReasonLabel(incident.reason)} • ${griefGuardDetailLabel(incident.detail)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
                 maxLines = 2,

@@ -100,7 +100,6 @@ import java.util.concurrent.atomic.AtomicInteger
  *    supports timed Undo on removal, and stays open with an error when apply returns `false`.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class CameraMicLocalTextureComposeRobolectricTest {
 
     @get:Rule
@@ -112,7 +111,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioShowsCaptureCameraAndRecordMicButtons() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -144,7 +142,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioPreFillsLocalTexturePromotionBanner() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -174,7 +171,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogBindsOnceAndSupportsRetryAndBusyIndicator() {
         val bindCalls = AtomicInteger(0)
         var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
@@ -241,7 +237,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun assetUploadCaptureDialogsEncodesPngOffMainThreadAndRecyclesBitmap() {
         val capturedBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val encodeStarted = CountDownLatch(1)
@@ -353,7 +348,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun micDialogConfirmsDiscardSurfacesErrorsAndEncodesWavOffMainThread() {
         val samplePcm = ShortArray(4410) { 1200 }
         var dismissed = false
@@ -429,7 +423,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetRendersActionsAndHandlesApplyAndUpload() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -485,7 +478,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetKeepsOpenOnApplyFailureAndSupportsUndoAndBusyGuard() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -549,7 +541,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun constrainedRegisterBitmapCapsTo256WithoutResidentPngAndPromotesLazily() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -601,7 +592,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetDisablesImportControlsWhileBusy() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -630,7 +620,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioShowsCameraUnavailableWithoutPromptWhenFeatureAbsent() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
@@ -655,7 +644,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -703,7 +691,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioMicPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -750,7 +737,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerShowsCameraUnavailableWithoutPromptWhenFeatureAbsent() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
@@ -778,7 +764,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -828,7 +813,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun uploadStudioAndLocalTextureDismissingRecoveryPreservesFallbackErrors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -872,7 +856,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerDismissingRecoveryPreservesFallbackError() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -904,7 +887,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogKeepsErrorVisibleWithoutRebindingAndAllowsRetry() {
         var bindCount = 0
         var captureAttempt = 0
@@ -962,7 +944,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogDisablesSnapOnBindFailureWithoutRebinding() {
         var bindCount = 0
         val failingBinder: CameraSessionBinder = { _, _, _, _, _, _, onError ->
@@ -991,7 +972,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogRecyclesPreviewBitmapOnRetakeAndDismiss() {
         val firstBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val secondBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
@@ -1055,7 +1035,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogTransfersOwnershipOnUsePhotoAndRecyclesLateDelivery() {
         val confirmedBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         var deliveredBitmap: Bitmap? = null
@@ -1106,7 +1085,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun cameraCaptureDialogRecyclesLateBitmapDeliveredAfterDispose() {
         var pendingSuccess: ((Bitmap) -> Unit)? = null
         var showDialog by mutableStateOf(true)
@@ -1158,7 +1136,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetExposesEntityQualifiedRowActionsAndBlankFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1338,7 +1315,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetAnnouncesRemovalEmptyAndErrorLiveRegions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1416,7 +1392,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetRestoresFocusToCameraTriggerAfterDialogDismissal() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

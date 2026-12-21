@@ -19,10 +19,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.net.toUri
 import app.linkpoint.core.voice.IncomingVoiceCall
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.VoiceCallAcceptActivity
 import app.linkpoint.viewer.data.Prefs
@@ -198,44 +200,17 @@ object VoiceCallNotifications {
             missedToneUri ?: runCatching { Prefs(context).missedVoiceCallToneUri }.getOrNull()
         }
 
-        val incomingRotated = !currentIncomingCallChannelSoundMatches(context, resolvedRevision, resolvedToneUri)
-        if (incomingRotated) {
-            val nextRevision = resolvedRevision + 1
-            val _ = runCatching { Prefs(context).incomingVoiceCallChannelRevision = nextRevision }
-            val _ = rotateIncomingCallChannel(
-                context = context,
-                previousRevision = resolvedRevision,
-                newRevision = nextRevision,
-                toneUri = resolvedToneUri,
-            )
-            (context.applicationContext as? LinkpointApp)?.hostOrNull?.syncIncomingVoiceCallChannelRevision(nextRevision)
-            onIncomingRevisionUpdated(nextRevision)
-        }
-
-        val missedRotated = !currentMissedCallChannelSoundMatches(context, resolvedMissedRevision, resolvedMissedToneUri)
-        if (missedRotated) {
-            val nextMissedRevision = resolvedMissedRevision + 1
-            val _ = runCatching { Prefs(context).missedVoiceCallChannelRevision = nextMissedRevision }
-            val _ = rotateMissedCallChannel(
-                context = context,
-                previousRevision = resolvedMissedRevision,
-                newRevision = nextMissedRevision,
-                toneUri = resolvedMissedToneUri,
-            )
-            (context.applicationContext as? LinkpointApp)?.hostOrNull?.syncMissedVoiceCallChannelRevision(nextMissedRevision)
-            onMissedRevisionUpdated(nextMissedRevision)
-        }
-
-        val incoming = if (incomingRotated) {
-            null
-        } else {
-            createIncomingCallChannel(
-                localized = localized,
-                channelId = incomingCallChannelId(resolvedRevision),
-                toneUri = resolvedToneUri,
-                priorChannel = null,
-            )
-        }
+        val incomingChannelId = incomingCallChannelId(resolvedRevision)
+        val missedChannelId = missedCallChannelId(resolvedMissedRevision)
+        val existingIncoming = runCatching { nm.getNotificationChannel(incomingChannelId) }.getOrNull()
+        val existingMissed = runCatching { nm.getNotificationChannel(missedChannelId) }.getOrNull()
+        val incoming = createIncomingCallChannel(
+            localized = localized,
+            channelId = incomingChannelId,
+            toneUri = resolvedToneUri,
+            priorChannel = existingIncoming,
+            preserveExistingSound = existingIncoming != null,
+        )
         val active = NotificationChannel(
             CHANNEL_ACTIVE_CALL,
             localized.getString(R.string.voice_active_channel),
@@ -245,29 +220,30 @@ object VoiceCallNotifications {
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        val missed = if (missedRotated) {
-            null
-        } else {
-            createMissedCallChannel(
-                localized = localized,
-                channelId = missedCallChannelId(resolvedMissedRevision),
-                toneUri = resolvedMissedToneUri,
-                priorChannel = null,
-            )
-        }
+        val missed = createMissedCallChannel(
+            localized = localized,
+            channelId = missedChannelId,
+            toneUri = resolvedMissedToneUri,
+            priorChannel = existingMissed,
+            preserveExistingSound = existingMissed != null,
+        )
         registerVoiceCallChannels(
             deleteLegacyChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
-            createIncomingChannel = { if (incoming != null) nm.createNotificationChannel(incoming) },
+            createIncomingChannel = { nm.createNotificationChannel(incoming) },
             createActiveChannel = { nm.createNotificationChannel(active) },
-            createMissedChannel = { if (missed != null) nm.createNotificationChannel(missed) },
+            createMissedChannel = { nm.createNotificationChannel(missed) },
             deleteLegacyMissedChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = context,
+            protectedChannelIds = setOf(incomingChannelId, missedChannelId, CHANNEL_ACTIVE_CALL),
         )
     }
 
     /**
      * Rotates the missed voice call Android `NotificationChannel` from [previousRevision] to
      * [newRevision] with [toneUri] and `USAGE_NOTIFICATION`, preserving user OS customizations
-     * and deleting the superseded channel ID.
+     * and enqueuing the superseded channel ID for deferred deletion.
      */
     fun rotateMissedCallChannel(
         context: Context,
@@ -279,6 +255,7 @@ object VoiceCallNotifications {
         val nm = localized.getSystemService(NotificationManager::class.java)
             ?: return missedCallChannelId(newRevision)
         val priorId = missedCallChannelId(previousRevision)
+        val nextChannelId = missedCallChannelId(newRevision)
         val priorChannel = runCatching {
             nm.getNotificationChannel(priorId) ?: nm.getNotificationChannel(LEGACY_CHANNEL_MISSED_CALL)
         }.getOrNull()
@@ -286,7 +263,13 @@ object VoiceCallNotifications {
             previousRevision = previousRevision,
             nextRevision = newRevision,
             toneUri = toneUri,
-            deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
+            deleteChannel = { oldId ->
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = oldId,
+                    protectedChannelId = nextChannelId,
+                )
+            },
             createChannel = { versionedId, uri ->
                 nm.createNotificationChannel(
                     createMissedCallChannel(
@@ -315,22 +298,17 @@ object VoiceCallNotifications {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         val channelId = missedCallChannelId(revision)
         val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
-        if (!Prefs.isSilentNotificationTone(expectedToneUri)) {
-            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            if (expectedRawUri != null && existing.sound == expectedRawUri) {
-                return true
-            }
-        }
-        val expectedSound = resolveMissedCallSoundUri(context, expectedToneUri)
-        return existing.sound == expectedSound
+        return AndroidBackgroundNotificationPoster.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> resolveMissedCallSoundUri(context, uri) },
+        )
     }
 
     /**
      * Rotates the incoming voice call Android `NotificationChannel` from [previousRevision] to
      * [newRevision] with [toneUri] and `USAGE_NOTIFICATION_RINGTONE`, preserving user OS
-     * customizations and deleting the superseded channel ID.
+     * customizations and enqueuing the superseded channel ID for deferred deletion.
      */
     fun rotateIncomingCallChannel(
         context: Context,
@@ -342,12 +320,19 @@ object VoiceCallNotifications {
         val nm = localized.getSystemService(NotificationManager::class.java)
             ?: return incomingCallChannelId(newRevision)
         val priorId = incomingCallChannelId(previousRevision)
+        val nextChannelId = incomingCallChannelId(newRevision)
         val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
         return rotateIncomingCallChannel(
             previousRevision = previousRevision,
             nextRevision = newRevision,
             toneUri = toneUri,
-            deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
+            deleteChannel = { oldId ->
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = oldId,
+                    protectedChannelId = nextChannelId,
+                )
+            },
             createChannel = { versionedId, uri ->
                 nm.createNotificationChannel(
                     createIncomingCallChannel(
@@ -374,16 +359,11 @@ object VoiceCallNotifications {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return true
         val channelId = incomingCallChannelId(revision)
         val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
-        if (!Prefs.isSilentNotificationTone(expectedToneUri)) {
-            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
-            if (expectedRawUri != null && existing.sound == expectedRawUri) {
-                return true
-            }
-        }
-        val expectedSound = resolveIncomingRingtoneSoundUri(context, expectedToneUri)
-        return existing.sound == expectedSound
+        return AndroidBackgroundNotificationPoster.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> resolveIncomingRingtoneSoundUri(context, uri) },
+        )
     }
 
     private fun createIncomingCallChannel(
@@ -391,6 +371,7 @@ object VoiceCallNotifications {
         channelId: String,
         toneUri: String?,
         priorChannel: NotificationChannel?,
+        preserveExistingSound: Boolean = false,
     ): NotificationChannel {
         val ringtoneAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
@@ -418,7 +399,9 @@ object VoiceCallNotifications {
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
-            if (Prefs.isSilentNotificationTone(toneUri)) {
+            if (preserveExistingSound && priorChannel != null) {
+                setSound(priorChannel.sound, priorChannel.audioAttributes)
+            } else if (Prefs.isSilentNotificationTone(toneUri)) {
                 setSound(null, null)
             } else {
                 setSound(resolveIncomingRingtoneSoundUri(localized, toneUri), ringtoneAudioAttributes)
@@ -445,6 +428,7 @@ object VoiceCallNotifications {
         channelId: String,
         toneUri: String?,
         priorChannel: NotificationChannel?,
+        preserveExistingSound: Boolean = false,
     ): NotificationChannel {
         val notificationAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -471,7 +455,9 @@ object VoiceCallNotifications {
             } else {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
-            if (Prefs.isSilentNotificationTone(toneUri)) {
+            if (preserveExistingSound && priorChannel != null) {
+                setSound(priorChannel.sound, priorChannel.audioAttributes)
+            } else if (Prefs.isSilentNotificationTone(toneUri)) {
                 setSound(null, null)
             } else {
                 setSound(resolveMissedCallSoundUri(localized, toneUri), notificationAudioAttributes)
@@ -595,6 +581,7 @@ object VoiceCallNotifications {
         val _ = ViewerService.dismissIncomingCallNotification()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 
     /**
@@ -876,6 +863,7 @@ object VoiceCallNotifications {
         val _ = activeMissedCalls.remove(sessionId)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(missedCallNotificationId(sessionId)) }
+        val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 
     /**

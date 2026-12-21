@@ -3,7 +3,9 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ParticleSpriteBuffer
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.world.gles.CATEGORY_BEACON_HEIGHT_METERS
@@ -114,6 +116,15 @@ class GlesParticleBatchPackerTest {
         vz = vz,
     )
 
+    private fun batchSetOf(vararg entries: Pair<Pair<UUID, Boolean>, List<ParticleSprite>>): ParticleBatchSet {
+        val set = ParticleBatchSet(entries.size.coerceAtLeast(1))
+        for ((key, sprites) in entries) {
+            val buf = set.getOrCreate(key.first, key.second, expectedAdditionalSprites = sprites.size)
+            for (s in sprites) buf.add(s)
+        }
+        return set
+    }
+
     private fun categoryBeacon(
         id: Long,
         category: BeaconCategory = BeaconCategory.SCRIPTED,
@@ -144,12 +155,15 @@ class GlesParticleBatchPackerTest {
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
 
         // 16 distinct (textureId, emissive) batches totaling 1,024 sprites + 1 world beacon + 64 category beacons.
-        val batches = LinkedHashMap<Pair<UUID, Boolean>, List<ParticleSprite>>()
+        val batches = ParticleBatchSet(16)
         val expectedKeys = mutableListOf<Pair<UUID, Boolean>>()
         for (b in 0 until 16) {
             val key = UUID(0L, b.toLong() + 1L) to (b % 2 == 1)
             expectedKeys += key
-            batches[key] = List(64) { i -> sprite(x = (b * 100 + i).toFloat()) }
+            val buf = batches.getOrCreate(key.first, key.second, expectedAdditionalSprites = 64)
+            for (i in 0 until 64) {
+                buf.add(sprite(x = (b * 100 + i).toFloat()))
+            }
         }
         val worldBeacon = WorldBeacon(label = "Target", position = Vec3(50f, 60f, 70f))
         val categoryBeacons = List(BeaconClassifier.DEFAULT_MAX_BEACONS) { i ->
@@ -214,7 +228,7 @@ class GlesParticleBatchPackerTest {
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
         val sink = RecordingDrawSink()
 
-        val emptyBatches = mapOf((UUID(0L, 1L) to false) to emptyList<ParticleSprite>())
+        val emptyBatches = batchSetOf((UUID(0L, 1L) to false) to emptyList())
         val totalQuads =
             packer.packFrame(
                 outBuffer = buffer,
@@ -248,7 +262,7 @@ class GlesParticleBatchPackerTest {
 
         // 1,600 sprites requested (clamped to 1,536), 1 world beacon, and 80 category beacons (clamped to 64).
         val batches =
-            linkedMapOf(
+            batchSetOf(
                 (UUID(0L, 10L) to false) to List(1000) { sprite(x = it.toFloat()) },
                 (UUID(0L, 20L) to true) to List(600) { sprite(x = (1000 + it).toFloat()) },
             )
@@ -305,7 +319,7 @@ class GlesParticleBatchPackerTest {
         val totalQuads =
             packer.packFrame(
                 outBuffer = buffer,
-                particleBatches = mapOf((UUID(0L, 1L) to false) to listOf(s)),
+                particleBatches = batchSetOf((UUID(0L, 1L) to false) to listOf(s)),
                 beacon = null,
                 categoryBeacons = listOf(cb),
                 rx = 1f,
@@ -354,9 +368,9 @@ class GlesParticleBatchPackerTest {
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
 
         // Frame 1: 40 distinct batches (exceeds initial scratch capacity of 32).
-        val manyBatches = LinkedHashMap<Pair<UUID, Boolean>, List<ParticleSprite>>()
+        val manyBatches = ParticleBatchSet(40)
         for (i in 0 until 40) {
-            manyBatches[UUID(0L, i.toLong() + 1L) to (i % 2 == 0)] = listOf(sprite(x = i.toFloat()))
+            manyBatches.getOrCreate(UUID(0L, i.toLong() + 1L), i % 2 == 0).add(sprite(x = i.toFloat()))
         }
         val frame1Quads =
             packer.packFrame(
@@ -378,7 +392,7 @@ class GlesParticleBatchPackerTest {
         val frame2Quads =
             packer.packFrame(
                 outBuffer = buffer,
-                particleBatches = emptyMap(),
+                particleBatches = ParticleBatchSet.EMPTY,
                 beacon = WorldBeacon(label = "Home", position = Vec3(0f, 0f, 0f)),
                 categoryBeacons = emptyList(),
                 rx = 1f,
@@ -440,7 +454,7 @@ class GlesParticleBatchPackerTest {
         //  farA1 (x=50, d=40), farA2 (x=40, d=30) -> coalesced texA run (2 quads)
         //  midB  (x=30, d=20)                     -> texB run (1 quad)
         //  nearA (x=15, d=5)                      -> texA run (1 quad)
-        val batches = linkedMapOf(
+        val batches = batchSetOf(
             (texA to false) to listOf(
                 sprite(x = 15f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.1f),
                 sprite(x = 50f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.9f),
@@ -537,7 +551,7 @@ class GlesParticleBatchPackerTest {
 
         val totalQuads = packer.packFrame(
             outBuffer = buffer,
-            particleBatches = mapOf((UUID(0L, 1L) to false) to listOf(stationary, moving)),
+            particleBatches = batchSetOf((UUID(0L, 1L) to false) to listOf(stationary, moving)),
             beacon = null,
             categoryBeacons = emptyList(),
             rx = 1f,
@@ -588,7 +602,7 @@ class GlesParticleBatchPackerTest {
 
         val totalQuads = packer.packFrame(
             outBuffer = buffer,
-            particleBatches = mapOf((UUID(0L, 1L) to false) to listOf(nanGlow, glowingHigh, litLow)),
+            particleBatches = batchSetOf((UUID(0L, 1L) to false) to listOf(nanGlow, glowingHigh, litLow)),
             beacon = worldBeacon,
             categoryBeacons = emptyList(),
             rx = 1f,
@@ -613,5 +627,142 @@ class GlesParticleBatchPackerTest {
         assertEquals(0f to 0f, readParams(2))
         // Quad 3: trailing world beacon -> fullbright (emissive=1) with glow=0
         assertEquals(0f to 1f, readParams(3))
+    }
+
+    @Test
+    fun filamentParticleBatchAndGlesParticleBatchPackerProduceMatchingQuadGeometryAndUvParity() {
+        val texId = UUID(0xABC0L, 0xDEF1L)
+        // Ordered strictly far-to-near from camera at (0, 0, 0) so GLES back-to-front sort preserves index order.
+        val spriteBuf = ParticleSpriteBuffer(4)
+        spriteBuf.add(
+            x = 20f,
+            y = 5f,
+            z = 8f,
+            r = 0.8f,
+            g = 0.4f,
+            b = 0.2f,
+            a = 0.9f,
+            sizeX = 1.5f,
+            sizeY = 2.5f,
+            glow = 0.6f,
+            emissive = true,
+            followVelocity = true,
+            vx = 3f,
+            vy = 0f,
+            vz = 4f,
+        )
+        spriteBuf.add(
+            x = 10f,
+            y = 2f,
+            z = 4f,
+            r = 0.3f,
+            g = 0.7f,
+            b = 0.9f,
+            a = 0.75f,
+            sizeX = 2.0f,
+            sizeY = 1.0f,
+            glow = 0.0f,
+            emissive = false,
+            followVelocity = false,
+            vx = 0f,
+            vy = 0f,
+            vz = 0f,
+        )
+
+        val batchSet = ParticleBatchSet(1)
+        val glesBuf = batchSet.getOrCreate(texId, emissive = false, expectedAdditionalSprites = 2)
+        for (i in 0 until spriteBuf.size) glesBuf.add(spriteBuf.toSprite(i))
+
+        val rx = 1f
+        val ry = 0f
+        val rz = 0f
+        val ux = 0f
+        val uy = 0f
+        val uz = 1f
+
+        val filamentOut = ByteBuffer.allocateDirect(4 * ParticleBatch.VERTICES_PER_QUAD * ParticleBatch.VERTEX_STRIDE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        val filamentWritten = packFilamentParticleBatch(
+            sprites = spriteBuf,
+            outData = filamentOut,
+            capacity = 4,
+            rx = rx,
+            ry = ry,
+            rz = rz,
+            ux = ux,
+            uy = uy,
+            uz = uz,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            irradianceR = 1f,
+            irradianceG = 1f,
+            irradianceB = 1f,
+        )
+
+        val packer = GlesParticleBatchPacker(maxParticles = 4, maxBeacons = 2)
+        val glesOut = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val glesWritten = packer.packFrame(
+            outBuffer = glesOut,
+            particleBatches = batchSet,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = rx,
+            ry = ry,
+            rz = rz,
+            ux = ux,
+            uy = uy,
+            uz = uz,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+        )
+
+        assertEquals(2, filamentWritten)
+        assertEquals(2, glesWritten)
+
+        // Compare all 4 vertices of both quads for exact position and UV parity, plus HDR color/alpha consistency.
+        for (q in 0 until 2) {
+            for (v in 0 until 4) {
+                val fOff = (q * 4 + v) * ParticleBatch.VERTEX_STRIDE_BYTES
+                val gOff = (q * 4 + v) * GlesParticleBatchPacker.VERTEX_STRIDE_BYTES
+                filamentOut.position(fOff)
+                glesOut.position(gOff)
+
+                val fx = filamentOut.getFloat()
+                val fy = filamentOut.getFloat()
+                val fz = filamentOut.getFloat()
+                val fR = halfBitsToFloat(filamentOut.getShort())
+                val fG = halfBitsToFloat(filamentOut.getShort())
+                val fB = halfBitsToFloat(filamentOut.getShort())
+                val fA = halfBitsToFloat(filamentOut.getShort())
+                val fU = filamentOut.getFloat()
+                val fV = filamentOut.getFloat()
+
+                val gx = glesOut.getFloat()
+                val gy = glesOut.getFloat()
+                val gz = glesOut.getFloat()
+                val gR = glesOut.getFloat()
+                val gG = glesOut.getFloat()
+                val gB = glesOut.getFloat()
+                val gA = glesOut.getFloat()
+                val gU = glesOut.getFloat()
+                val gV = glesOut.getFloat()
+                val gGlow = glesOut.getFloat()
+                val gEmissive = glesOut.getFloat()
+
+                assertEquals("quad=$q v=$v x mismatch", gx, fx, 1e-5f)
+                assertEquals("quad=$q v=$v y mismatch", gy, fy, 1e-5f)
+                assertEquals("quad=$q v=$v z mismatch", gz, fz, 1e-5f)
+                assertEquals("quad=$q v=$v u mismatch", gU, fU, 1e-5f)
+                assertEquals("quad=$q v=$v v mismatch", gV, fV, 1e-5f)
+                assertEquals("quad=$q v=$v alpha mismatch", gA, fA, 2e-3f)
+                // Verify Filament linear HDR channels match GLES sRGB + glow + emissive formula.
+                val expectedEmissive = gEmissive > 0.5f
+                assertEquals(computeParticleHdrChannel(gR, expectedEmissive, 1f, gGlow), fR, 5e-3f)
+                assertEquals(computeParticleHdrChannel(gG, expectedEmissive, 1f, gGlow), fG, 5e-3f)
+                assertEquals(computeParticleHdrChannel(gB, expectedEmissive, 1f, gGlow), fB, 5e-3f)
+            }
+        }
     }
 }

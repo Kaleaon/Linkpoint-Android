@@ -156,6 +156,396 @@ class SwapChainLifecycleTest {
     }
 
     @Test
+    fun `stalled in-place onSurfaceCreated defers creation until drainPending flushes and blocks headless warmup`() {
+        var backendDrained = true
+        val events = mutableListOf<String>()
+        val scheduledDelays = mutableListOf<Long>()
+        var cancelCalls = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs:$backendDrained"
+                backendDrained
+            },
+            destroySwapChain = { events += "destroy:${it.id}" },
+            scheduleDeferredDrain = { scheduledDelays += it },
+            cancelDeferredDrain = { cancelCalls++ },
+        )
+
+        val sc1 = coordinator.onSurfaceCreated {
+            events += "create:win-1"
+            FakeSwapChain("win-1")
+        }
+        assertSame(sc1, coordinator.windowSwapChain)
+        events.clear()
+
+        // Backend stalls before an in-place replacement (e.g. Camera Passthrough flag toggle).
+        backendDrained = false
+        val deferredResult = coordinator.onSurfaceCreated {
+            events += "create:win-2"
+            FakeSwapChain("win-2")
+        }
+
+        assertNull("In-place replacement on a stalled backend must defer creation", deferredResult)
+        assertNull("Active windowSwapChain must be cleared while replacement is pending", coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue(coordinator.hasPendingDestroy)
+        assertEquals(1, coordinator.pendingDestroyCount)
+        assertEquals(listOf(SwapChainLifecycleCoordinator.DEFAULT_RETRY_DELAY_MS), scheduledDelays)
+        assertNull(
+            "Headless warmup must stay blocked while window replacement is pending",
+            coordinator.ensureHeadlessSwapChain {
+                events += "create:headless"
+                FakeSwapChain("headless")
+            },
+        )
+        assertTrue("Replacement SwapChain must not be created before prior teardown drains", "create:win-2" !in events)
+
+        // Retry while still stalled keeps win-1 queued and does not run win-2 creation.
+        assertEquals(0, coordinator.drainPending())
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertEquals(1, coordinator.pendingDestroyCount)
+        assertTrue("create:win-2" !in events)
+
+        // Backend drains: win-1 is destroyed and flushed strictly before win-2 is created.
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertEquals(FakeSwapChain("win-2"), coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertFalse(coordinator.hasPendingDestroy)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertEquals(1, cancelCalls)
+
+        val destroyTimeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        val probeTimeout = SwapChainLifecycleCoordinator.DEFAULT_PROBE_FLUSH_TIMEOUT_NS
+        assertEquals(
+            listOf(
+                "flush:$destroyTimeout:false",
+                "flush:$probeTimeout:false",
+                "flush:$probeTimeout:true",
+                "destroy:win-1",
+                "flush:$probeTimeout:true",
+                "create:win-2",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `stalled in-place onExternalSurfaceCreated defers creation until drainPending flushes and blocks headless warmup`() {
+        var backendDrained = true
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { events += "destroy:${it.id}" },
+        )
+
+        val ext1 = coordinator.onExternalSurfaceCreated {
+            events += "create:ext-1"
+            FakeSwapChain("ext-1")
+        }
+        assertSame(ext1, coordinator.externalSwapChain)
+        events.clear()
+
+        backendDrained = false
+        val deferred = coordinator.onExternalSurfaceCreated {
+            events += "create:ext-2"
+            FakeSwapChain("ext-2")
+        }
+        assertNull(deferred)
+        assertNull(coordinator.externalSwapChain)
+        assertTrue(coordinator.hasPendingExternalCreate)
+        assertEquals(1, coordinator.pendingDestroyCount)
+        assertNull(
+            "Headless warmup must stay blocked while external replacement is pending",
+            coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless") },
+        )
+        assertTrue("ext-2 must not be created while ext-1 is still pending destroy", events.isEmpty())
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertEquals(FakeSwapChain("ext-2"), coordinator.externalSwapChain)
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertEquals(listOf("destroy:ext-1", "create:ext-2"), events)
+    }
+
+    @Test
+    fun `in-place replacement drains pre-existing pendingDestroy with destroy timeout on healthy backend and defers in FIFO order when stalled`() {
+        var backendDrained = false
+        val events = mutableListOf<String>()
+        val flushTimeouts = mutableListOf<Long>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { timeoutNs ->
+                flushTimeouts += timeoutNs
+                events += "flush:$timeoutNs:$backendDrained"
+                backendDrained
+            },
+            destroySwapChain = { events += "destroy:${it.id}" },
+        )
+
+        // Seed pendingDestroy with an older destroyed surface, then create win-1 on a new surface.
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-0") }
+        assertFalse(coordinator.onSurfaceDestroyed())
+        val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        assertSame(win1, coordinator.windowSwapChain)
+        assertEquals(1, coordinator.pendingDestroyCount)
+
+        // Case 1: Backend recovers before in-place replacement; pendingDestroy drains with surfaceDestroyFlushTimeoutNanos first.
+        backendDrained = true
+        events.clear()
+        flushTimeouts.clear()
+        val win2 = coordinator.onSurfaceCreated {
+            events += "create:win-2"
+            FakeSwapChain("win-2")
+        }
+        assertEquals(FakeSwapChain("win-2"), win2)
+        assertSame(win2, coordinator.windowSwapChain)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertTrue(
+            "Pre-existing pendingDestroy drain must use surfaceDestroyFlushTimeoutNanos",
+            flushTimeouts.all { it == SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS },
+        )
+        assertEquals(
+            listOf("destroy:win-0", "destroy:win-1", "create:win-2"),
+            events.filterNot { it.startsWith("flush:") },
+        )
+
+        // Case 2: Pre-existing pendingDestroy while backend remains stalled queues win-2 behind win-old in FIFO order.
+        backendDrained = false
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-old") }
+        assertFalse(coordinator.onExternalSurfaceDestroyed())
+        assertEquals(1, coordinator.pendingDestroyCount)
+        events.clear()
+
+        val deferred = coordinator.onSurfaceCreated {
+            events += "create:win-3"
+            FakeSwapChain("win-3")
+        }
+        assertNull(deferred)
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertEquals(2, coordinator.pendingDestroyCount)
+        assertTrue("create:win-3" !in events)
+
+        backendDrained = true
+        assertEquals(2, coordinator.drainPending())
+        assertEquals(FakeSwapChain("win-3"), coordinator.windowSwapChain)
+        assertEquals(
+            listOf("destroy:ext-old", "destroy:win-2", "create:win-3"),
+            events.filterNot { it.startsWith("flush:") },
+        )
+    }
+
+    @Test
+    fun `post-destroy flush timeout defers replacement creation without double-destroying previous SwapChain`() {
+        val flushResponses = ArrayDeque<Boolean>()
+        val events = mutableListOf<String>()
+        val scheduledDelays = mutableListOf<Long>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = {
+                val ok = flushResponses.removeFirst()
+                events += "flush:$ok"
+                ok
+            },
+            destroySwapChain = { events += "destroy:${it.id}" },
+            scheduleDeferredDrain = { scheduledDelays += it },
+        )
+
+        val sc1 = coordinator.onSurfaceCreated {
+            events += "create:win-1"
+            FakeSwapChain("win-1")
+        }
+        assertSame(sc1, coordinator.windowSwapChain)
+        events.clear()
+
+        // Pre-destroy flush succeeds, destroySwapChain(win-1) runs, post-destroy flush times out.
+        flushResponses.addLast(true)
+        flushResponses.addLast(false)
+        val deferred = coordinator.onSurfaceCreated {
+            events += "create:win-2"
+            FakeSwapChain("win-2")
+        }
+
+        assertNull("Post-destroy flush timeout must defer replacement creation", deferred)
+        assertNull(coordinator.windowSwapChain)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertTrue("Coordinator must track pending post-destroy flush", coordinator.hasPendingDestroy)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue(coordinator.hasAnySwapChain)
+        assertEquals(listOf(SwapChainLifecycleCoordinator.DEFAULT_RETRY_DELAY_MS), scheduledDelays)
+        assertEquals(listOf("flush:true", "destroy:win-1", "flush:false"), events)
+
+        // First drain retry: post-destroy flush still fails; must not destroy win-1 again or create win-2.
+        flushResponses.addLast(false)
+        assertEquals(0, coordinator.drainPending())
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingDestroy)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertEquals(listOf("flush:true", "destroy:win-1", "flush:false", "flush:false"), events)
+
+        // Second drain retry: post-destroy flush succeeds; win-2 is created now without re-destroying win-1.
+        flushResponses.addLast(true)
+        assertEquals(0, coordinator.drainPending())
+        assertEquals(FakeSwapChain("win-2"), coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingDestroy)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertEquals(
+            listOf("flush:true", "destroy:win-1", "flush:false", "flush:false", "flush:true", "create:win-2"),
+            events,
+        )
+    }
+
+    @Test
+    fun `coalesced in-place onSurfaceCreated calls while stalled run only the latest creation lambda`() {
+        var backendDrained = true
+        val created = mutableListOf<String>()
+        val destroyed = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { destroyed += it.id },
+        )
+
+        val _ = coordinator.onSurfaceCreated {
+            created += "default-1"
+            FakeSwapChain("default-1")
+        }
+        created.clear()
+
+        // User toggles Camera Passthrough ON then OFF while backend is stalled.
+        backendDrained = false
+        assertNull(
+            coordinator.onSurfaceCreated {
+                created += "transparent-stale"
+                FakeSwapChain("transparent-stale")
+            },
+        )
+        assertNull(
+            coordinator.onSurfaceCreated {
+                created += "default-latest"
+                FakeSwapChain("default-latest")
+            },
+        )
+        assertTrue("Neither queued lambda may run while stalled", created.isEmpty())
+        assertEquals(1, coordinator.pendingDestroyCount)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertEquals(listOf("default-1"), destroyed)
+        assertEquals(listOf("default-latest"), created)
+        assertEquals(FakeSwapChain("default-latest"), coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+    }
+
+    @Test
+    fun `surfaceDestroyed, externalSurfaceDestroyed, destroyAll, and abandonAll cancel queued replacement lambdas`() {
+        var backendDrained = true
+        val created = mutableListOf<String>()
+        val destroyed = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { destroyed += it.id },
+        )
+
+        // 1. onSurfaceDestroyed cancels queued window replacement while preserving pending destroy of win-1.
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        backendDrained = false
+        assertNull(
+            coordinator.onSurfaceCreated {
+                created += "win-cancelled"
+                FakeSwapChain("win-cancelled")
+            },
+        )
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue(coordinator.onSurfaceDestroyed())
+        assertFalse(coordinator.hasPendingWindowCreate)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull(coordinator.windowSwapChain)
+        assertTrue("Cancelled window creation lambda must never run", created.isEmpty())
+        assertEquals(listOf("win-1"), destroyed)
+
+        // 2. onExternalSurfaceDestroyed cancels queued external replacement.
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        backendDrained = false
+        assertNull(
+            coordinator.onExternalSurfaceCreated {
+                created += "ext-cancelled"
+                FakeSwapChain("ext-cancelled")
+            },
+        )
+        assertTrue(coordinator.hasPendingExternalCreate)
+        assertTrue(coordinator.onExternalSurfaceDestroyed())
+        assertFalse(coordinator.hasPendingExternalCreate)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull(coordinator.externalSwapChain)
+        assertTrue("Cancelled external creation lambda must never run", created.isEmpty())
+        assertEquals(listOf("win-1", "ext-1"), destroyed)
+
+        // 3. destroyAll clears queued replacements and destroys pending SwapChains.
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }
+        backendDrained = false
+        assertNull(
+            coordinator.onSurfaceCreated {
+                created += "win-destroyAll"
+                FakeSwapChain("win-destroyAll")
+            },
+        )
+        coordinator.destroyAll()
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertFalse(coordinator.hasPendingDestroy)
+        backendDrained = true
+        assertEquals(0, coordinator.drainPending())
+        assertTrue(created.isEmpty())
+        assertEquals(listOf("win-1", "ext-1", "win-2"), destroyed)
+
+        // 4. abandonAll clears queued replacements without destroying anything.
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-3") }
+        backendDrained = false
+        assertNull(
+            coordinator.onSurfaceCreated {
+                created += "win-abandonAll"
+                FakeSwapChain("win-abandonAll")
+            },
+        )
+        coordinator.abandonAll()
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertFalse(coordinator.hasPendingDestroy)
+        assertFalse(coordinator.hasAnySwapChain)
+        backendDrained = true
+        assertEquals(0, coordinator.drainPending())
+        assertTrue(created.isEmpty())
+        assertEquals(listOf("win-1", "ext-1", "win-2"), destroyed)
+    }
+
+    @Test
+    fun `deferred creation lambda returning null when surface becomes invalid leaves SwapChain null`() {
+        var backendDrained = true
+        var surfaceStillValid = true
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = {},
+        )
+
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        backendDrained = false
+        assertNull(
+            coordinator.onSurfaceCreated {
+                if (surfaceStillValid) FakeSwapChain("win-2") else null
+            },
+        )
+
+        surfaceStillValid = false
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull("Invalidated surface must decline deferred SwapChain creation", coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+    }
+
+    @Test
     fun `headless SwapChain is created lazily only when window SwapChain is absent and retired safely`() {
         var backendDrained = true
         val destroyed = mutableListOf<FakeSwapChain>()
@@ -577,8 +967,8 @@ class SwapChainLifecycleTest {
             },
         )
 
-        val win = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
-        val ext = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        val win = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }!!
+        val ext = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }!!
         tracker.attachIfNeeded(win)
         assertSame(win, tracker.activeSwapChain)
         events.clear()
@@ -589,7 +979,7 @@ class SwapChainLifecycleTest {
         assertEquals(listOf("destroy:ext-1"), events)
 
         // Conversely, registering callback on external SwapChain and destroying primary window preserves external callback.
-        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }
+        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }!!
         tracker.attachIfNeeded(ext2)
         assertSame(ext2, tracker.activeSwapChain)
         events.clear()
@@ -617,7 +1007,7 @@ class SwapChainLifecycleTest {
         )
 
         // 1. Synchronous primary teardown (surfaceDestroyed / attach onReplaceSurface)
-        val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }!!
         tracker.attachIfNeeded(win1)
         events.clear()
         assertTrue(coordinator.onSurfaceDestroyed())
@@ -625,7 +1015,7 @@ class SwapChainLifecycleTest {
         assertEquals(listOf("cancel", "detach:win-1", "destroy:win-1"), events)
 
         // 2. Synchronous external teardown (detachExternalDisplay / externalSurfaceCallback.surfaceDestroyed)
-        val ext1 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }
+        val ext1 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }!!
         tracker.attachIfNeeded(ext1)
         events.clear()
         assertTrue(coordinator.onExternalSurfaceDestroyed())
@@ -633,10 +1023,10 @@ class SwapChainLifecycleTest {
         assertEquals(listOf("cancel", "detach:ext-1", "destroy:ext-1"), events)
 
         // 3. Replacement on external surfaceCreated / attachExternalDisplay
-        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }
+        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-2") }!!
         tracker.attachIfNeeded(ext2)
         events.clear()
-        val ext3 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-3") }
+        val ext3 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-3") }!!
         assertNull(tracker.activeSwapChain)
         assertEquals(listOf("cancel", "detach:ext-2", "destroy:ext-2"), events)
 
@@ -654,7 +1044,7 @@ class SwapChainLifecycleTest {
         assertEquals(listOf("cancel", "detach:ext-3", "destroy:ext-3"), events)
 
         // 5. Final teardown via destroyAll()
-        val win2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }
+        val win2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }!!
         tracker.attachIfNeeded(win2)
         events.clear()
         coordinator.destroyAll()
@@ -837,6 +1227,193 @@ class SwapChainLifecycleTest {
                 "flushAllTextures",
                 "destroyAllSwapChains",
                 "flushAfterSwapChainDestroy",
+                "releaseScratchBuffers",
+                "abandon:swapchain-flush-timeout",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded runs full synchronous teardown when backend flushes cleanly`() {
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs"
+                true
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertTrue("Healthy teardown must return true", completed)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertEquals(
+            listOf(
+                "flush:$timeout",
+                "destroySceneResources",
+                "flushAllTextures",
+                "destroySwapChain:win-1",
+                "flush:$timeout",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded skips post-swapchain flush when no SwapChain is active`() {
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+
+        val completed = destroyFilamentRendererBounded(
+            flushAndWait = {
+                events += "flush"
+                true
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertTrue(completed)
+        assertEquals(
+            listOf(
+                "flush",
+                "destroySceneResources",
+                "releaseScratchBuffers",
+                "destroyEngineAndCoreHandles",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded abandons SwapChains and skips native destroy on initial flush timeout`() {
+        val events = mutableListOf<String>()
+        var cancelCalls = 0
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { false },
+            destroySwapChain = { destroyedSwapChains += it },
+            cancelDeferredDrain = { cancelCalls++ },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-pending") }
+        assertFalse(coordinator.onSurfaceDestroyed())
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-active") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                events += "flush:$timeoutNs"
+                false
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = {
+                events += "destroyAllSwapChains"
+                coordinator.destroyAll()
+            },
+            abandonAllSwapChains = {
+                events += "abandonAllSwapChains"
+                coordinator.abandonAll()
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertFalse("Initial flush timeout must abandon teardown", completed)
+        assertEquals(1, cancelCalls)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertTrue("No SwapChain may be synchronously destroyed on initial flush timeout", destroyedSwapChains.isEmpty())
+        assertEquals(
+            listOf(
+                "flush:$timeout",
+                "initialTimeout:$timeout",
+                "abandonResourcesCpuOnly",
+                "abandonAllSwapChains",
+                "releaseScratchBuffers",
+                "abandon:initial-flush-timeout",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded skips engine destroy and logs stage on post-swapchain flush timeout`() {
+        val events = mutableListOf<String>()
+        var flushAttempt = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { events += "destroySwapChain:${it.id}" },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                flushAttempt++
+                events += "flush#$flushAttempt:$timeoutNs"
+                flushAttempt == 1
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout:$it" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
+            destroySceneResources = { events += "destroySceneResources" },
+            abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = { coordinator.destroyAll() },
+            abandonAllSwapChains = { coordinator.abandonAll() },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        val timeout = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+        assertFalse("Post-swapchain flush timeout must skip engine.destroy()", completed)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertEquals(
+            listOf(
+                "flush#1:$timeout",
+                "destroySceneResources",
+                "flushAllTextures",
+                "destroySwapChain:win-1",
+                "flush#2:$timeout",
+                "postTimeout:$timeout",
                 "releaseScratchBuffers",
                 "abandon:swapchain-flush-timeout",
             ),
