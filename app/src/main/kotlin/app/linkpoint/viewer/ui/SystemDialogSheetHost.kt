@@ -37,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
@@ -309,7 +309,7 @@ fun SystemDialogSheetHost(
     },
 ) {
     val session = host.session
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
@@ -317,17 +317,17 @@ fun SystemDialogSheetHost(
         if (isConnected) reconnectingNotice = null
     }
     val onDisconnected: (String) -> Unit = { reconnectingNotice = it }
-    val scriptPermissions by session.scriptPermissions.collectAsState()
-    val experiencePermissions by session.experiencePermissions.collectAsState()
-    val notifications by session.notifications.collectAsState()
-    val offers by session.offers.collectAsState()
-    val dialogs by session.dialogs.collectAsState()
-    val doNotDisturb by session.doNotDisturb.collectAsState()
-    val paymentTarget by host.paymentTarget.collectAsState()
-    val regionRestartState by session.regionRestartState.collectAsState()
-    val favoriteLandmarks by session.favoriteLandmarks.collectAsState()
-    val allLandmarks by session.allLandmarks.collectAsState()
-    val inventory by session.inventory.collectAsState()
+    val scriptPermissions by session.scriptPermissions.collectAsStateWithLifecycle()
+    val experiencePermissions by session.experiencePermissions.collectAsStateWithLifecycle()
+    val notifications by session.notifications.collectAsStateWithLifecycle()
+    val offers by session.offers.collectAsStateWithLifecycle()
+    val dialogs by session.dialogs.collectAsStateWithLifecycle()
+    val doNotDisturb by session.doNotDisturb.collectAsStateWithLifecycle()
+    val paymentTarget by host.paymentTarget.collectAsStateWithLifecycle()
+    val regionRestartState by session.regionRestartState.collectAsStateWithLifecycle()
+    val favoriteLandmarks by session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by session.allLandmarks.collectAsStateWithLifecycle()
+    val inventory by session.inventory.collectAsStateWithLifecycle()
 
     val queue = remember(
         scriptPermissions,
@@ -931,8 +931,8 @@ private fun OfferSheetContent(
     onDisconnected: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
@@ -1538,8 +1538,8 @@ private fun ScriptDialogSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val mutedIds by session.mutedIds.collectAsState()
-    val muteList by session.muteList.collectAsState()
+    val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val muteList by session.muteList.collectAsStateWithLifecycle()
 
     val objectMuted = dialog.objectId in mutedIds ||
         muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }

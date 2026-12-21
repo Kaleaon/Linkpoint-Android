@@ -1309,15 +1309,32 @@ def render_markdown(
     title: str = "JVM Benchmark Report",
     baseline_path: str = "",
     write_baseline_path: str = "",
+    step_outcome: str = "",
 ) -> str:
     rows = comparison["rows"]
     warnings = comparison["warnings"]
     failures = comparison["failures"]
     defaults = comparison["defaults"]
 
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
+    display_rows = (
+        [row for row in rows if row.get("status") != STATUS_MISSING]
+        if upstream_failed
+        else rows
+    )
+    display_failures = (
+        [item for item in failures if item.get("kind") != "missing"]
+        if upstream_failed
+        else failures
+    )
+
     lines = [f"## {title}", ""]
 
-    if parse_errors or failures:
+    if upstream_failed:
+        overall = f"SKIPPED (upstream benchmark step outcome: {normalized_outcome})"
+    elif parse_errors or failures:
         overall = f"FAILED ({len(failures)} regression/missing, {len(parse_errors)} parse error(s))"
     elif warnings:
         overall = f"WARN ({len(warnings)} soft regression(s))"
@@ -1335,19 +1352,19 @@ def render_markdown(
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
-    timing_modes = sorted({str(row["timingMode"]) for row in rows if row.get("timingMode")})
+    timing_modes = sorted({str(row["timingMode"]) for row in display_rows if row.get("timingMode")})
     if timing_modes:
         lines.append(f"**Frame Timing Mode:** {', '.join(f'`{m}`' for m in timing_modes)}")
-    if write_baseline_path:
+    if write_baseline_path and not upstream_failed:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
     cpu_fallback_cases = sorted({
         row["metric"].split(".", 1)[0]
-        for row in rows
+        for row in display_rows
         if row.get("timingSource") == "cpu_only_fallback"
     })
     sf_cases = sorted({
         row["metric"].split(".", 1)[0]
-        for row in rows
+        for row in display_rows
         if row.get("timingSource") == "surfaceflinger_frametimeline"
     })
     if cpu_fallback_cases:
@@ -1363,7 +1380,39 @@ def render_markdown(
         )
     lines.append("")
 
-    if file_count == 0:
+    if upstream_failed:
+        if file_count == 0 or not display_rows:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream benchmark step ended with outcome "
+                f"`{normalized_outcome}` and produced no benchmark results."
+            )
+            lines.append("")
+        else:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream benchmark step ended with outcome "
+                f"`{normalized_outcome}`. Partial benchmark results collected before failure are listed below "
+                f"(missing baseline cases omitted):"
+            )
+            lines.append("")
+            lines.extend([
+                "| Suite | Metric | Samples | Baseline | Median | Delta | Baseline p95 | p95 | p95 Delta | Status |",
+                "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+            ])
+            for row in display_rows:
+                unit = row["unit"]
+                base_str = _fmt_num(row["baselineMedian"], unit)
+                med_str = _fmt_num(row["actualMedian"], unit)
+                delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+                base_p95_str = _fmt_num(row.get("baselineP95"), unit)
+                p95_str = _fmt_num(row["actualP95"], unit)
+                p95_delta_str = f"{row['p95DeltaPct']:+.1f}%" if row.get("p95DeltaPct") is not None else "—"
+                lines.append(
+                    f"| `{row['suite']}` | `{row['metric']}` | {row['sampleCount']} "
+                    f"| {base_str} | {med_str} | {delta_str} "
+                    f"| {base_p95_str} | {p95_str} | {p95_delta_str} | **{row['status']}** |"
+                )
+            lines.append("")
+    elif file_count == 0:
         lines.append("No JSON benchmark reports were found in the configured report directories.")
         lines.append("")
     else:
@@ -1371,7 +1420,7 @@ def render_markdown(
             "| Suite | Metric | Samples | Baseline | Median | Delta | Baseline p95 | p95 | p95 Delta | Status |",
             "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
         ])
-        for row in rows:
+        for row in display_rows:
             unit = row["unit"]
             base_str = _fmt_num(row["baselineMedian"], unit)
             med_str = _fmt_num(row["actualMedian"], unit)
@@ -1393,10 +1442,10 @@ def render_markdown(
             lines.append(f"- `{err['file']}`: {err['message']}")
         lines.append("")
 
-    if failures:
+    if display_failures:
         lines.append("### Hard Regressions & Missing Benchmarks")
         lines.append("")
-        for item in failures:
+        for item in display_failures:
             lines.append(f"- **`{item['key']}`**: {item['message']}")
         lines.append("")
 
@@ -1508,6 +1557,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
     )
     ap.add_argument(
+        "--step-outcome",
+        default="",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -1557,7 +1611,10 @@ def main(argv: list[str] | None = None) -> int:
         suites=args.suites,
     )
 
-    if args.write_baseline and records:
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.write_baseline and records and not upstream_failed:
         out_doc = build_baseline_document(
             records,
             existing_baseline=baseline_data,
@@ -1576,7 +1633,8 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
-    emit_annotations(comparison["warnings"], comparison["failures"], parse_errors)
+    if not upstream_failed:
+        emit_annotations(comparison["warnings"], comparison["failures"], parse_errors)
 
     markdown = render_markdown(
         comparison,
@@ -1584,7 +1642,8 @@ def main(argv: list[str] | None = None) -> int:
         file_count,
         title=args.title,
         baseline_path=args.baseline,
-        write_baseline_path=args.write_baseline,
+        write_baseline_path="" if upstream_failed else args.write_baseline,
+        step_outcome=normalized_step_outcome,
     )
 
     if args.summary_file:
@@ -1596,6 +1655,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(markdown)
 
+    if upstream_failed:
+        return 0
     if file_count == 0 or parse_errors:
         return 1
     if comparison["failures"] and not args.no_fail_on_regression:
