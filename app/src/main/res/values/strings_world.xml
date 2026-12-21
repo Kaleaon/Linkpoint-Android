@@ -3155,6 +3155,7 @@
     <string name="world_video_error_save_replay_failed_movies">Could not save replay clip to Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
     <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
+    <string name="world_mouselook_click_to_recapture">Click viewport to recapture mouse</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
     <string name="world_world_action_beacon">Beacon</string>
     <string name="world_world_action_cancel">Cancel</string>

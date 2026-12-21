@@ -3061,6 +3061,7 @@
     <string name="world_video_error_save_replay_failed_movies">リプレイクリップを Movies/Linkpoint に保存できませんでした</string>
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
+    <string name="world_mouselook_click_to_recapture">ビューポートをクリックしてマウスを再捕捉</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
     <string name="world_world_action_beacon">ビーコン</string>
     <string name="world_world_action_cancel">キャンセル</string>

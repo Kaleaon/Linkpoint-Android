@@ -3147,6 +3147,7 @@
     <string name="world_video_error_save_replay_failed_movies">Replay-Clip konnte nicht in Movies/Linkpoint gespeichert werden</string>
     <string name="world_video_error_storage_record">Nicht genug freier Speicher zum Aufnehmen von Video (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_video_error_storage_save_replay">Nicht genug freier Speicher zum Speichern des Replays (mindestens %1$d MB frei erforderlich)</string>
+    <string name="world_mouselook_click_to_recapture">In die Ansicht klicken, um die Maus wieder einzufangen</string>
     <string name="world_viewport_3d_cd">3D-Weltansicht</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>
     <string name="world_world_action_cancel">Abbrechen</string>

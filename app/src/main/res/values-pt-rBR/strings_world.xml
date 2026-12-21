@@ -3233,6 +3233,7 @@
     <string name="world_video_error_save_replay_failed_movies">Não foi possível salvar o clipe de replay em Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">Armazenamento livre insuficiente para gravar vídeo (pelo menos %1$d MB livres necessários)</string>
     <string name="world_video_error_storage_save_replay">Armazenamento livre insuficiente para salvar o replay (pelo menos %1$d MB livres necessários)</string>
+    <string name="world_mouselook_click_to_recapture">Clique na visualização para recapturar o mouse</string>
     <string name="world_viewport_3d_cd">Visualização 3D do mundo</string>
     <string name="world_world_action_beacon">Sinalizador</string>
     <string name="world_world_action_cancel">Cancelar</string>

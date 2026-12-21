@@ -1036,9 +1036,13 @@ class WorldInputController(
         }
     }
 
+    /** Optional callback invoked synchronously whenever [setPointerCaptured] updates pointer capture state. */
+    var onPointerCaptureChangedListener: ((hasCapture: Boolean) -> Unit)? = null
+
     /** Synchronize Android pointer capture state from `Window.Callback.onPointerCaptureChanged` or `WorldSurfaceView`. */
     fun setPointerCaptured(captured: Boolean) {
         _pointerCaptured.value = captured
+        onPointerCaptureChangedListener?.invoke(captured)
     }
 
     fun refreshConnectedGamepads() {

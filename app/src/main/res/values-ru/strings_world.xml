@@ -3319,6 +3319,7 @@
     <string name="world_video_error_save_replay_failed_movies">Не удалось сохранить клип повтора в Movies/Linkpoint</string>
     <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
     <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
+    <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
     <string name="world_world_action_beacon">Маяк</string>
     <string name="world_world_action_cancel">Отмена</string>
