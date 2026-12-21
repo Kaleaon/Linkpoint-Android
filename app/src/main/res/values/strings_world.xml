@@ -1006,6 +1006,7 @@
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
+    <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_blue">Blue</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
@@ -1441,6 +1442,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Invalid Normal Texture UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Invalid Texture UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">Moved %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Multi-select off</string>
+    <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_status_removed_item">Removed %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Rezzed %1$s 2m ahead</string>

@@ -368,61 +368,44 @@ fun ObjectBuySheet(
                     .testTag("object_buy_balance_strip"),
                 warningCallout = if (unaffordable) {
                     {
-                        Surface(
-                            color = cs.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus()
-                                .testTag("object_buy_insufficient_balance"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.commerce_object_buy_insufficient_balance,
-                                        priceFormatted,
-                                        balanceFormatted,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onErrorContainer,
-                                )
-                                if (offerBuyLinden && buyCurrencyUrl != null) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                                        },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("object_buy_buy_l_button"),
-                                    ) {
-                                        Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        ObjectBuyInsufficientBalanceCallout(
+                            priceFormatted = priceFormatted,
+                            balanceFormatted = balanceFormatted,
+                            offerBuyLinden = offerBuyLinden,
+                            buyCurrencyUrl = buyCurrencyUrl,
+                        )
                     }
                 } else {
                     null
                 },
             )
 
-            ObjectBuyDailySpendSummaryRow(
-                todayOutflowLinden = guardrailEvaluation.todayOutflowLinden,
-                dailyCapLinden = spendGuardrails.dailyCapLinden,
-                exceedsDailyCap = guardrailEvaluation.exceedsDailyCap,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("object_buy_daily_spend_summary"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (spendGuardrails.dailyCapLinden > 0) {
+                        stringResource(
+                            R.string.commerce_spend_today_with_cap,
+                            guardrailEvaluation.todayOutflowLinden,
+                            spendGuardrails.dailyCapLinden,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.commerce_spend_today_summary,
+                            guardrailEvaluation.todayOutflowLinden,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (guardrailEvaluation.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                )
+            }
 
             // Middle Section: Contents preview
             Column(
@@ -829,36 +812,57 @@ fun ObjectBuySheet(
 }
 
 @Composable
-private fun ObjectBuyDailySpendSummaryRow(
-    todayOutflowLinden: Int,
-    dailyCapLinden: Int,
-    exceedsDailyCap: Boolean,
+private fun ObjectBuyInsufficientBalanceCallout(
+    priceFormatted: String,
+    balanceFormatted: String,
+    offerBuyLinden: Boolean,
+    buyCurrencyUrl: String?,
 ) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    Row(
+    val layout = LocalLinkpointLayout.current
+    Surface(
+        color = cs.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(layout.borderWidth, cs.error.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
-            .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .testTag("object_buy_daily_spend_summary"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .linkpointPoliteStatus()
+            .testTag("object_buy_insufficient_balance"),
     ) {
-        Text(
-            text = if (dailyCapLinden > 0) {
-                stringResource(
-                    R.string.commerce_spend_today_with_cap,
-                    todayOutflowLinden,
-                    dailyCapLinden,
-                )
-            } else {
-                stringResource(
-                    R.string.commerce_spend_today_summary,
-                    todayOutflowLinden,
-                )
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.commerce_object_buy_insufficient_balance,
+                    priceFormatted,
+                    balanceFormatted,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onErrorContainer,
+            )
+            if (offerBuyLinden && buyCurrencyUrl != null) {
+                ThemedButton(
+                    onClick = {
+                        val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("object_buy_buy_l_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
     }
 }

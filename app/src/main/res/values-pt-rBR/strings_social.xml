@@ -1045,6 +1045,7 @@
     <string name="social_profile_card_groups">Grupos</string>
     <string name="social_profile_card_rezzed">Criado em</string>
     <string name="social_profile_card_second_life">2ª vida</string>
+    <string name="social_profile_classified_ad_default_title">Anúncio classificado</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovação automática"</string>
     <string name="social_profile_classified_details">Detalhes do classificado</string>
     <string name="social_profile_classified_err_invalid_fee">Digite uma taxa de anúncio inteira de L$ 0 ou mais.</string>
@@ -1184,6 +1185,7 @@
     <string name="social_profile_request_tp_failed">Não foi possível enviar o pedido de teleporte.</string>
     <string name="social_profile_request_tp_sent">Pedido de teleporte enviado para %1$s.</string>
     <string name="social_profile_resident_profile">Perfil Residente</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID do residente</string>
     <string name="social_profile_save_pick">Salvar destaque</string>
     <string name="social_profile_share_profile">Compartilhar perfil</string>
     <string name="social_profile_status_blocked_resident">%1$s bloqueado.</string>

@@ -955,6 +955,7 @@
     <string name="social_profile_card_groups">グループ</string>
     <string name="social_profile_card_rezzed">登録日</string>
     <string name="social_profile_card_second_life">セカンドライフ</string>
+    <string name="social_profile_classified_ad_default_title">クラシファイド広告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
     <string name="social_profile_classified_err_invalid_fee">L$ 0 以上の整数の掲載料を入力してください。</string>
@@ -1090,6 +1091,7 @@
     <string name="social_profile_request_tp_failed">テレポート依頼を送信できませんでした。</string>
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
+    <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>

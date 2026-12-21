@@ -1045,6 +1045,7 @@
     <string name="social_profile_card_groups">Groupes</string>
     <string name="social_profile_card_rezzed">Création</string>
     <string name="social_profile_card_second_life">2e vie</string>
+    <string name="social_profile_classified_ad_default_title">Petite annonce</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renouvellement auto"</string>
     <string name="social_profile_classified_details">Détails de l\'annonce</string>
     <string name="social_profile_classified_err_invalid_fee">Saisissez un montant entier de L$ 0 ou plus.</string>
@@ -1184,6 +1185,7 @@
     <string name="social_profile_request_tp_failed">Impossible d\'envoyer la demande de téléportation.</string>
     <string name="social_profile_request_tp_sent">Demande de téléportation envoyée à %1$s.</string>
     <string name="social_profile_resident_profile">Profil des résidents</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID du résident</string>
     <string name="social_profile_save_pick">Enregistrer le favori</string>
     <string name="social_profile_share_profile">Partager le profil</string>
     <string name="social_profile_status_blocked_resident">%1$s bloqué.</string>
