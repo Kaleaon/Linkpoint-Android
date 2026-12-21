@@ -272,10 +272,10 @@ object MemorySoakEvaluator {
     /**
      * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
      * on software GLES (e.g., SwiftShader) where small reclaimed texture allocations (< 1 MiB) can
-     * be masked by normal multi-MiB allocator noise during `onLowMemory` / GC even though
-     * GPU/shared caches and total PSS dropped.
+     * be masked by allocator noise during `onLowMemory` / GC (observed up to +1,624 KiB on
+     * API 34 ATD SwiftShader) even though GPU/shared caches and total PSS dropped.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 4_096
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 2_048
 
     fun evaluatePlateau(
         samples: List<PssMemorySample>,
@@ -373,22 +373,28 @@ object MemorySoakEvaluator {
             val graphicsDropped = postTrimSample.graphicsPssKb < preTrimSample.graphicsPssKb
             val combinedDropped = nativeGraphicsDelta > 0
             val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
+            val hasEvictableCache = preTrimSample.totalTrackedCacheBytes > 0L
             val gpuTexturesReclaimed = preTrimSample.gpuTextureBytes <= 0L ||
                 postTrimSample.gpuTextureBytes < preTrimSample.gpuTextureBytes
+            val gpuGeometryNonGrowing = postTrimSample.gpuGeometryBytes <= preTrimSample.gpuGeometryBytes
             val sharedPoolReclaimed = preTrimSample.sharedPoolBytes <= 0L ||
                 postTrimSample.sharedPoolBytes < preTrimSample.sharedPoolBytes
+            val explicitCacheEvicted = hasEvictableCache &&
+                cacheDelta >= minCacheDropBytes.coerceAtLeast(1L) &&
+                gpuTexturesReclaimed &&
+                gpuGeometryNonGrowing &&
+                sharedPoolReclaimed
             val nativeJitterWithinTolerance = (postTrimSample.nativePssKb - preTrimSample.nativePssKb) <=
                 SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
             val softwareGlReclaimed = isSoftwareGl &&
-                cacheDelta >= minCacheDropBytes &&
-                gpuTexturesReclaimed &&
-                sharedPoolReclaimed &&
+                explicitCacheEvicted &&
                 totalDelta > 0 &&
                 nativeJitterWithinTolerance
             if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {
                 violations += "$stageName: graphics/native PSS did not decrease " +
                     "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB total=${preTrimSample.totalPssKb}KB, " +
-                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB total=${postTrimSample.totalPssKb}KB)"
+                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB total=${postTrimSample.totalPssKb}KB, " +
+                    "cacheDelta=${cacheDelta}B)"
             }
         }
 

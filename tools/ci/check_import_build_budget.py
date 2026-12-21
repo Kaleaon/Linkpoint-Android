@@ -39,6 +39,7 @@ from import_build_manifest import (  # noqa: E402
 
 DEFAULT_WARN_FILES = 900
 DEFAULT_MAX_FILES = 999
+DEFAULT_BLOCK_GROWTH_BELOW_HEADROOM = 25
 
 BUCKET_APP_KOTLIN = "app/src/main/kotlin"
 BUCKET_CORE_KOTLIN = "core/src/main/kotlin"
@@ -60,6 +61,9 @@ class BudgetReport:
     warn_files: int
     max_files: int
     breakdown: tuple[tuple[str, int], ...]
+    base_ref: str | None = None
+    base_total_files: int | None = None
+    block_growth_below_headroom: int = DEFAULT_BLOCK_GROWTH_BELOW_HEADROOM
 
     @property
     def headroom(self) -> int:
@@ -70,9 +74,26 @@ class BudgetReport:
         return max(0, self.total_files - self.max_files)
 
     @property
+    def delta(self) -> int | None:
+        if self.base_total_files is None:
+            return None
+        return self.total_files - self.base_total_files
+
+    @property
+    def delta_gate_failed(self) -> bool:
+        return (
+            self.base_total_files is not None
+            and self.delta is not None
+            and self.delta > 0
+            and self.headroom < self.block_growth_below_headroom
+        )
+
+    @property
     def status(self) -> str:
         if self.total_files > self.max_files:
             return "fail"
+        if self.delta_gate_failed:
+            return "fail_delta"
         if self.total_files >= self.warn_files:
             return "warn"
         return "ok"
@@ -113,8 +134,11 @@ def compute_budget_report(
     *,
     warn_files: int = DEFAULT_WARN_FILES,
     max_files: int = DEFAULT_MAX_FILES,
+    base_ref: str | None = None,
+    base_total_files: int | None = None,
+    block_growth_below_headroom: int = DEFAULT_BLOCK_GROWTH_BELOW_HEADROOM,
 ) -> BudgetReport:
-    """Compute total count, headroom, and sorted per-directory breakdown."""
+    """Compute total count, headroom, optional base-ref delta, and sorted per-directory breakdown."""
     counts: Counter[str] = Counter()
     for rel_path in import_build_files:
         counts[classify_bucket(rel_path)] += 1
@@ -127,6 +151,9 @@ def compute_budget_report(
         warn_files=warn_files,
         max_files=max_files,
         breakdown=sorted_breakdown,
+        base_ref=base_ref,
+        base_total_files=base_total_files,
+        block_growth_below_headroom=block_growth_below_headroom,
     )
 
 
@@ -140,9 +167,23 @@ def format_breakdown_lines(breakdown: tuple[tuple[str, int], ...]) -> list[str]:
     return lines
 
 
+def format_delta_line(report: BudgetReport) -> str | None:
+    """Format a concise delta summary line when comparing against a base commit."""
+    if report.base_total_files is None or report.delta is None:
+        return None
+    delta_str = f"+{report.delta}" if report.delta > 0 else str(report.delta)
+    ref_label = report.base_ref or "base"
+    return (
+        f"  delta vs {ref_label}: {delta_str} "
+        f"({report.base_total_files} -> {report.total_files}; "
+        f"growth blocked below {report.block_growth_below_headroom} files of headroom)"
+    )
+
+
 def emit_report(report: BudgetReport) -> int:
     """Print budget status/warning/error and return the process exit code."""
     breakdown_lines = format_breakdown_lines(report.breakdown)
+    delta_line = format_delta_line(report)
 
     if report.status == "fail":
         plural = "file" if report.excess == 1 else "files"
@@ -160,12 +201,47 @@ def emit_report(report: BudgetReport) -> int:
             f"(exceeded by {report.excess} {plural}; 0 files of headroom remaining).",
             file=sys.stderr,
         )
+        if delta_line is not None:
+            print(delta_line, file=sys.stderr)
         for line in breakdown_lines:
             print(line, file=sys.stderr)
         print(
             f"  remediation: Consolidate or remove at least {report.excess} {plural} "
             f"from the largest buckets above so the minimal import-build tree stays at "
             f"or below {report.max_files} files.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if report.status == "fail_delta":
+        assert report.delta is not None
+        plural = "file" if report.delta == 1 else "files"
+        ref_label = report.base_ref or "base"
+        safe_ceiling = max(0, report.max_files - report.block_growth_below_headroom)
+        print(
+            f"::error title=Import-build low-headroom file growth blocked::"
+            f"import-build file count grew by +{report.delta} {plural} vs {ref_label} "
+            f"({report.base_total_files} -> {report.total_files} / {report.max_files}; "
+            f"{report.headroom} files of headroom remaining < {report.block_growth_below_headroom}). "
+            f"Consolidate or remove at least {report.delta} {plural} before merging.",
+            file=sys.stderr,
+        )
+        print(
+            f"check_import_build_budget error: net-positive import-build file growth "
+            f"(+{report.delta} {plural} vs {ref_label}) is blocked when headroom "
+            f"({report.headroom}) is below {report.block_growth_below_headroom} files "
+            f"({report.total_files} / {report.max_files}).",
+            file=sys.stderr,
+        )
+        if delta_line is not None:
+            print(delta_line, file=sys.stderr)
+        for line in breakdown_lines:
+            print(line, file=sys.stderr)
+        print(
+            f"  remediation: Consolidate or remove at least {report.delta} {plural} "
+            f"from the largest buckets above so this change has zero or negative net "
+            f"import-build file growth (or brings total files to <= {safe_ceiling} for "
+            f">= {report.block_growth_below_headroom} files of headroom).",
             file=sys.stderr,
         )
         return 1
@@ -182,6 +258,8 @@ def emit_report(report: BudgetReport) -> int:
             f"{report.total_files} / {report.max_files} "
             f"({report.headroom} files of headroom remaining; warn >= {report.warn_files})."
         )
+        if delta_line is not None:
+            print(delta_line)
         for line in breakdown_lines:
             print(line)
         return 0
@@ -191,6 +269,8 @@ def emit_report(report: BudgetReport) -> int:
         f"{report.total_files} / {report.max_files} "
         f"({report.headroom} files of headroom remaining; warn >= {report.warn_files})."
     )
+    if delta_line is not None:
+        print(delta_line)
     for line in breakdown_lines:
         print(line)
     return 0
@@ -200,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Check minimal import-build file count against the 999-file budget "
-            "(warning at 900+)."
+            "(warning at 900+ and optionally blocking net-positive growth when headroom is low)."
         )
     )
     parser.add_argument(
@@ -213,6 +293,23 @@ def main(argv: list[str] | None = None) -> int:
         "--git-ref",
         default=None,
         help="Optional Git ref/commit to audit via git ls-tree instead of the working index.",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help=(
+            "Optional base Git ref/commit to compute net import-build file delta against "
+            "for low-headroom PR/merge-group gating."
+        ),
+    )
+    parser.add_argument(
+        "--block-growth-below-headroom",
+        type=int,
+        default=DEFAULT_BLOCK_GROWTH_BELOW_HEADROOM,
+        help=(
+            "When --base-ref is provided, fail if remaining headroom is below this many files "
+            f"and net file delta is positive (default: {DEFAULT_BLOCK_GROWTH_BELOW_HEADROOM})."
+        ),
     )
     parser.add_argument(
         "--warn-files",
@@ -241,9 +338,20 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.block_growth_below_headroom < 0:
+        print(
+            f"check_import_build_budget error: --block-growth-below-headroom "
+            f"({args.block_growth_below_headroom}) must be a non-negative integer.",
+            file=sys.stderr,
+        )
+        return 2
 
     try:
         files = enumerate_import_build_files(args.repo_root, git_ref=args.git_ref)
+        base_total_files: int | None = None
+        if args.base_ref is not None:
+            base_files = enumerate_import_build_files(args.repo_root, git_ref=args.base_ref)
+            base_total_files = len(base_files)
     except RuntimeError as exc:
         print(f"check_import_build_budget error: {exc}", file=sys.stderr)
         return 1
@@ -252,6 +360,9 @@ def main(argv: list[str] | None = None) -> int:
         files,
         warn_files=args.warn_files,
         max_files=args.max_files,
+        base_ref=args.base_ref,
+        base_total_files=base_total_files,
+        block_growth_below_headroom=args.block_growth_below_headroom,
     )
     return emit_report(report)
 
