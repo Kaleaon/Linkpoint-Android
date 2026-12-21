@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -205,7 +204,6 @@ internal fun formatInventoryClipboardCopiedNotice(
  * the session clipboard is non-empty. Modeled on [OutfitFolderActionBar] with
  * `>= 48.dp` touch targets and clear accessibility labels.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InventoryClipboardBar(
     clipboard: List<InventoryClipboardItem>,

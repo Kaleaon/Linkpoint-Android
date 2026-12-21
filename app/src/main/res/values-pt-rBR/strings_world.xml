@@ -558,6 +558,7 @@
         <item quantity="other">Nenhum item chegou em \"%1$s\" (0 de %2$d verificados). Verifique seu inventário ou tente abrir novamente.</item>
     </plurals>
     <string name="unpack_not_connected">Não conectado a uma região.</string>
+    <string name="unpack_not_owner">Você não tem permissão para desempacotar \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Verificado apenas %1$d de %2$d item em \"%3$s\" antes do tempo limite. O objeto permaneceu no mundo.</item>
         <item quantity="many">Verificados apenas %1$d de %2$d itens em \"%3$s\" antes do tempo limite. O objeto permaneceu no mundo.</item>
@@ -1099,6 +1100,7 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformação</string>
+    <string name="world_build_move_to_inventory_cd">Mover item para o inventário</string>
     <string name="world_build_redo_kind_applied">Edição de %1$s refeita</string>
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
@@ -1579,6 +1581,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de textura normal inválido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de textura inválido. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s movido</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s movido para o inventário</string>
     <string name="world_build_studio_status_multi_select_off">Seleção múltipla desativada</string>
     <string name="world_build_studio_status_multi_select_on">Seleção múltipla ativada: toque nos prims na viewport (o último tocado é a raiz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID do objeto indisponível</string>
@@ -2082,6 +2085,8 @@
     <string name="world_lag_meter_age_minutes">há %1$dm</string>
     <string name="world_lag_meter_age_seconds">há %1$ds</string>
     <string name="world_lag_meter_age_unknown">idade desconhecida</string>
+    <string name="world_lag_meter_bottleneck_badge">Gargalo</string>
+    <string name="world_lag_meter_bottleneck_state">Principal gargalo de lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag do cliente: uso alto de memória gráfica; reduza a qualidade ou complexidade de avatares.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag do cliente: carregando texturas e malhas; aguarde ou reduza a distância de visão.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag do cliente: baixa taxa de quadros; tente reduzir a distância de visão ou sombras.</string>
@@ -2120,6 +2125,10 @@
     <string name="world_lag_meter_section_network">Rede</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_severity_critical">Crítico</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Desconhecido</string>
+    <string name="world_lag_meter_severity_warning">Aviso</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Roteiros %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim qps %1$s · Dilatação %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos os sistemas normais.</string>
@@ -2623,6 +2632,7 @@
     <string name="world_phototools_quality_ssao_label">Oclusão Ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Impulsiona reflexões para fotos (exige Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Reflexões de Espaço de Tela (RSS)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa.</string>
     <string name="world_phototools_reset_cam">Redefinir câmera</string>
     <string name="world_phototools_reset_look">Reinicie o olhar</string>
     <string name="world_phototools_saturation_label">Saturação</string>
