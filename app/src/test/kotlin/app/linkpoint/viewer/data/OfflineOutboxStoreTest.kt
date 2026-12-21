@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.inventory.NotecardParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -480,5 +481,113 @@ class OfflineOutboxStoreTest {
         assertTrue(store.recordImPeer("agni_alice", "im_secret", UUID.randomUUID(), "Secret Peer"))
         assertFalse(store.flushPendingPeers())
         assertFalse(File(rootDir, "agni_alice/peers.enc").exists())
+    }
+
+    @Test
+    fun clearGridIsolatesCanonicalSiblingGridsSharingPrefix() {
+        val rootDir = File(tempFolder.root, "offline_outbox_canonical_sibling")
+        val key = newAesKey()
+        val scheduledTasks = CopyOnWriteArrayList<() -> Unit>()
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            keyProvider = { key },
+            peerFlushScheduler = { _, task ->
+                val _ = scheduledTasks.add(task)
+            },
+        )
+
+        val accountHashA = "a".repeat(64)
+        val accountHashB = "b".repeat(64)
+        val siblingGridKey = GridCacheKey.fromIdentity("osgrid_custom", "http://osgrid.org:8003/")
+        assertTrue(siblingGridKey.startsWith("osgrid_"))
+
+        val osgridDiskScope = "osgrid_$accountHashA"
+        val osgridPeerOnlyScope = "osgrid_$accountHashB"
+        val siblingDiskScope = "${siblingGridKey}_$accountHashA"
+        val siblingPeerOnlyScope = "${siblingGridKey}_$accountHashB"
+
+        assertTrue(store.enqueueNotecardDraft(osgridDiskScope, "OSGrid Note", bodyText = "osgrid") is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueNotecardDraft(siblingDiskScope, "Sibling Note", bodyText = "sibling") is OfflineOutboxResult.Ok)
+        assertTrue(store.recordImPeer(osgridPeerOnlyScope, "im_os", UUID.randomUUID(), "OS Peer"))
+        assertTrue(store.recordImPeer(siblingPeerOnlyScope, "im_sib", UUID.randomUUID(), "Sibling Peer"))
+
+        assertEquals(2, store.clearGrid("osgrid"))
+
+        assertTrue(store.loadItems(osgridDiskScope).isEmpty())
+        assertTrue(store.loadImPeers(osgridPeerOnlyScope).isEmpty())
+        assertEquals(1, store.loadItems(siblingDiskScope).size)
+        assertEquals(1, store.loadImPeers(siblingPeerOnlyScope).size)
+
+        // Flush remaining pending peers and verify disk state matches isolation.
+        while (scheduledTasks.isNotEmpty()) {
+            scheduledTasks.removeAt(0).invoke()
+        }
+        assertFalse(File(rootDir, osgridDiskScope).exists())
+        assertFalse(File(rootDir, osgridPeerOnlyScope).exists())
+        assertTrue(File(File(rootDir, siblingDiskScope), "outbox.enc").isFile)
+        assertTrue(File(File(rootDir, siblingPeerOnlyScope), "peers.enc").isFile)
+
+        val reloaded = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        assertTrue(reloaded.loadItems(osgridDiskScope).isEmpty())
+        assertTrue(reloaded.loadImPeers(osgridPeerOnlyScope).isEmpty())
+        assertEquals(1, reloaded.loadItems(siblingDiskScope).size)
+        assertEquals(1, reloaded.loadImPeers(siblingPeerOnlyScope).size)
+    }
+
+    @Test
+    fun clearGridIgnoresBlankKeysAndStillClearsExplicitDefault() {
+        val rootDir = File(tempFolder.root, "offline_outbox_blank_and_default")
+        val key = newAesKey()
+        val scheduledTasks = CopyOnWriteArrayList<() -> Unit>()
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            keyProvider = { key },
+            peerFlushScheduler = { _, task ->
+                val _ = scheduledTasks.add(task)
+            },
+        )
+
+        val accountHash = "c".repeat(64)
+        val defaultExactScope = "default"
+        val defaultCanonicalScope = "default_$accountHash"
+        val defaultLegacyScope = "default_alice"
+        val agniCanonicalScope = "agni_$accountHash"
+
+        assertTrue(store.enqueueNotecardDraft(defaultExactScope, "Default Exact", bodyText = "body") is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueNotecardDraft(defaultCanonicalScope, "Default Canonical", bodyText = "body") is OfflineOutboxResult.Ok)
+        assertTrue(store.recordImPeer(defaultLegacyScope, "im_def", UUID.randomUUID(), "Default Peer"))
+        assertTrue(store.enqueueNotecardDraft(agniCanonicalScope, "Agni Note", bodyText = "body") is OfflineOutboxResult.Ok)
+
+        val revisionBeforeBlank = store.revision.value
+        assertEquals(0, store.clearGrid(""))
+        assertEquals(0, store.clearGrid("   "))
+        assertEquals(revisionBeforeBlank, store.revision.value)
+        assertEquals(1, store.loadItems(defaultExactScope).size)
+        assertEquals(1, store.loadItems(defaultCanonicalScope).size)
+        assertEquals(1, store.loadImPeers(defaultLegacyScope).size)
+        assertEquals(1, store.loadItems(agniCanonicalScope).size)
+
+        assertEquals(3, store.clearGrid("default"))
+        assertTrue(store.revision.value > revisionBeforeBlank)
+        assertTrue(store.loadItems(defaultExactScope).isEmpty())
+        assertTrue(store.loadItems(defaultCanonicalScope).isEmpty())
+        assertTrue(store.loadImPeers(defaultLegacyScope).isEmpty())
+        assertEquals(1, store.loadItems(agniCanonicalScope).size)
+    }
+
+    @Test
+    fun clearGridClearsLegacyNonCanonicalScopesViaFallback() {
+        val rootDir = File(tempFolder.root, "offline_outbox_legacy_scopes")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+
+        assertTrue(store.enqueueNotecardDraft("agni", "Legacy Exact", bodyText = "body") is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueNotecardDraft("agni_bob", "Legacy Prefixed", bodyText = "body") is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueNotecardDraft("aditi_bob", "Other Grid", bodyText = "body") is OfflineOutboxResult.Ok)
+
+        assertEquals(2, store.clearGrid("agni"))
+        assertTrue(store.loadItems("agni").isEmpty())
+        assertTrue(store.loadItems("agni_bob").isEmpty())
+        assertEquals(1, store.loadItems("aditi_bob").size)
     }
 }
