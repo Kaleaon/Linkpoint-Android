@@ -3167,8 +3167,9 @@ private fun CurrentlyWornWearableRow(
     val slotLabel = stringResource(worn.wearableType.labelRes())
     val slotSubtitle =
         when {
-            isRequiredBodyPart -> "$slotLabel · Required body part"
-            slotLayers.size > 1 && layerIndex >= 0 -> "$slotLabel · Layer ${layerIndex + 1}"
+            isRequiredBodyPart -> stringResource(R.string.outfits_worn_required_body_part, slotLabel)
+            slotLayers.size > 1 && layerIndex >= 0 ->
+                stringResource(R.string.outfits_worn_layer, slotLabel, layerIndex + 1)
             else -> slotLabel
         }
     ThemedSurface(

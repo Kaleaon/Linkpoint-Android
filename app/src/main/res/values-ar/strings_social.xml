@@ -443,6 +443,8 @@
     <string name="outfits_worn_attachment_touch_desc">تشغيل نصوص الملحق أو قائمة تغيير الحجم</string>
     <string name="outfits_worn_attachment_touch_failed">تعذر لمس %1$s.</string>
     <string name="outfits_worn_attachment_touched">تم لمس %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · الطبقة %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · جزء جسم مطلوب</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
@@ -1172,6 +1174,7 @@
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
     <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
+    <string name="social_people_stopped_following">توقّف عن المتابعة</string>
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
     <string name="social_people_this_resident_fallback">هذا المقيم</string>

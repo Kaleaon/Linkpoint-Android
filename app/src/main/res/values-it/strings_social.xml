@@ -386,6 +386,8 @@
     <string name="outfits_worn_attachment_touch_desc">Attiva gli script dell\'accessorio o il menu di ridimensionamento</string>
     <string name="outfits_worn_attachment_touch_failed">Impossibile toccare %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
+    <string name="outfits_worn_layer">%1$s · Livello %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte del corpo richiesta</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
@@ -1025,6 +1027,7 @@
     <string name="social_people_see_online">Vedi stato online</string>
     <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
+    <string name="social_people_stopped_following">Hai smesso di seguire</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>
     <string name="social_people_this_resident_fallback">questo residente</string>

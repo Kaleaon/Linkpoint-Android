@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">부착물 스크립트 또는 크기 조절 메뉴를 실행합니다</string>
     <string name="outfits_worn_attachment_touch_failed">%1$s을(를) 터치할 수 없습니다.</string>
     <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
+    <string name="outfits_worn_layer">%1$s · 레이어 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 필수 신체 부위</string>
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
@@ -927,6 +929,7 @@
     <string name="social_people_see_online">사이트 맵</string>
     <string name="social_people_status_unknown">상태 알 수 없음</string>
     <string name="social_people_stop">중지</string>
+    <string name="social_people_stopped_following">팔로우를 중지했습니다</string>
     <string name="social_people_tap_radar_teleport">레이더 탭: 텔레포트</string>
     <string name="social_people_tap_radar_walk_to">레이더 탭: 걸어가기</string>
     <string name="social_people_this_resident_fallback">이 거주자</string>

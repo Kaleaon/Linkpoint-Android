@@ -591,6 +591,8 @@
         <item quantity="other">%1$s · %3$s 중 %2$s 사용 (%5$d개 그리드 총 %4$s)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">저장소, 캐시 (최대 100 GB) 및 자격 증명</string>
+    <string name="settings_cache_switch_root_target_external">앱 전용 외부 저장소</string>
+    <string name="settings_cache_switch_root_target_internal">앱 내부 캐시</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">활성</string>

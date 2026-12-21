@@ -833,7 +833,6 @@ if mq
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
     "merge_method" => "MERGE",
-    "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,
     "min_entries_to_merge" => 1,
@@ -847,8 +846,98 @@ if mq
   end
 end
 
+resolve_merge_group_timeout_minutes = lambda do |raw_timeout, job_label|
+  if raw_timeout.nil?
+    # GitHub Actions defaults omitted job timeout-minutes to 360 minutes.
+    next 360
+  elsif raw_timeout.is_a?(Integer)
+    if raw_timeout >= 1
+      next raw_timeout
+    end
+    errors << "#{job_label}: timeout-minutes must be a positive integer, got #{raw_timeout.inspect}"
+    next nil
+  elsif raw_timeout.is_a?(String)
+    stripped = raw_timeout.strip
+    if stripped.match?(/\A\d+\z/)
+      parsed = stripped.to_i
+      if parsed >= 1
+        next parsed
+      end
+      errors << "#{job_label}: timeout-minutes must be a positive integer, got #{raw_timeout.inspect}"
+      next nil
+    elsif (expr_match = stripped.match(/\A\$\{\{\s*(.+?)\s*\}\}\z/))
+      expr = expr_match[1]
+      if (ternary_match = expr.match(/\A(.+?)\s*&&\s*(\d+)\s*\|\|\s*(\d+)\z/))
+        cond = ternary_match[1]
+        true_val = ternary_match[2].to_i
+        false_val = ternary_match[3].to_i
+        if cond.include?("workflow_dispatch") && !cond.include?("merge_group")
+          next false_val
+        elsif cond.include?("merge_group") && !cond.include?("workflow_dispatch")
+          next true_val
+        end
+      end
+    end
+  end
+  errors << "#{job_label}: unable to resolve merge_group timeout-minutes from #{raw_timeout.inspect}"
+  nil
+end
+
+compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
+  memo = {}
+  visiting = {}
+
+  visit = lambda do |job_id|
+    return memo[job_id] if memo.key?(job_id)
+    if visiting[job_id]
+      errors << "#{wf_label}: cyclic job dependency involving #{job_id.inspect}"
+      return nil
+    end
+
+    job = jobs_map[job_id]
+    unless job.is_a?(Hash)
+      errors << "#{wf_label}: referenced job #{job_id.inspect} is missing"
+      return nil
+    end
+
+    visiting[job_id] = true
+    own_timeout = if job["uses"].is_a?(String)
+                    0
+                  else
+                    resolve_merge_group_timeout_minutes.call(job["timeout-minutes"], "#{wf_label}:#{job_id}")
+                  end
+
+    raw_needs = job["needs"]
+    dep_ids = case raw_needs
+              when Array then raw_needs.map(&:to_s)
+              when String, Symbol then [raw_needs.to_s]
+              else []
+              end
+
+    best_dep = nil
+    dep_ids.each do |dep_id|
+      dep_result = visit.call(dep_id)
+      next unless dep_result
+      if best_dep.nil? || dep_result[:minutes] > best_dep[:minutes]
+        best_dep = dep_result
+      end
+    end
+
+    visiting.delete(job_id)
+    return nil if own_timeout.nil?
+
+    total_minutes = own_timeout + (best_dep ? best_dep[:minutes] : 0)
+    chain = (best_dep ? best_dep[:chain] : []) + ["#{job_id}(#{own_timeout}m)"]
+    memo[job_id] = { minutes: total_minutes, chain: chain }
+  end
+
+  jobs_map.each_key { |job_id| visit.call(job_id.to_s) }
+  memo
+end
+
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
 required_status_check_contexts = []
+workflow_job_critical_paths = {}
 if rsc
   params = rsc["parameters"] || {}
   unless params["strict_required_status_checks_policy"] == true
@@ -858,22 +947,59 @@ if rsc
   workflow_job_names = []
   %w[ci.yml sensitive-path-gate.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
-    (wf["jobs"] || {}).each do |job_id, job|
+    wf_triggers = if wf.is_a?(Hash)
+                    wf.key?("on") ? wf["on"] : wf[true]
+                  end
+    wf_trigger_names = case wf_triggers
+                       when Hash then wf_triggers.keys.map(&:to_s)
+                       when Array then wf_triggers.map(&:to_s)
+                       when String, Symbol then [wf_triggers.to_s]
+                       else []
+                       end
+    unless wf_trigger_names.include?("merge_group")
+      errors << "#{wf_name}: required merge queue workflow must trigger on merge_group"
+    end
+
+    wf_jobs = wf["jobs"] || {}
+    wf_paths = compute_workflow_critical_paths.call(wf_jobs, wf_name)
+    wf_jobs.each do |job_id, job|
       next unless job.is_a?(Hash)
 
       if job["uses"].is_a?(String) && job["uses"].start_with?("./.github/workflows/")
         caller_label = job["name"] || job_id
-        callee_path = File.join(repo_root, job["uses"].delete_prefix("./"))
+        caller_prefix = wf_paths[job_id.to_s]
+        callee_rel = job["uses"].delete_prefix("./")
+        callee_path = File.join(repo_root, callee_rel)
         if File.exist?(callee_path)
           callee = YAML.safe_load(File.read(callee_path), permitted_classes: [Symbol], aliases: true)
-          (callee["jobs"] || {}).each_value do |callee_job|
-            workflow_job_names << "#{caller_label} / #{callee_job["name"]}" if callee_job.is_a?(Hash) && callee_job["name"]
+          callee_jobs = callee["jobs"] || {}
+          callee_paths = compute_workflow_critical_paths.call(callee_jobs, callee_rel)
+          callee_jobs.each do |callee_job_id, callee_job|
+            next unless callee_job.is_a?(Hash) && callee_job["name"]
+            full_name = "#{caller_label} / #{callee_job["name"]}"
+            workflow_job_names << full_name
+            callee_cp = callee_paths[callee_job_id.to_s]
+            if callee_cp
+              prefix_minutes = caller_prefix ? caller_prefix[:minutes] : 0
+              workflow_job_critical_paths[full_name] = {
+                minutes: prefix_minutes + callee_cp[:minutes],
+                chain: callee_cp[:chain],
+                workflow: callee_rel
+              }
+            end
           end
         else
           errors << "#{wf_name}: reusable workflow #{job["uses"].inspect} does not exist"
         end
       elsif job["name"]
         workflow_job_names << job["name"]
+        if wf_paths[job_id.to_s]
+          workflow_job_critical_paths[job["name"]] = {
+            minutes: wf_paths[job_id.to_s][:minutes],
+            chain: wf_paths[job_id.to_s][:chain],
+            workflow: ".github/workflows/#{wf_name}"
+          }
+        end
       end
     end
   end
@@ -891,6 +1017,29 @@ if rsc
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
       errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
+    end
+  end
+end
+
+if mq
+  mq_params = mq["parameters"] || {}
+  mq_timeout = mq_params["check_response_timeout_minutes"]
+  if !mq_timeout.is_a?(Integer) || mq_timeout < 1 || mq_timeout > 360
+    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 1 and 360, got #{mq_timeout.inspect}"
+  else
+    max_critical_ctx = nil
+    max_critical_info = nil
+    required_status_check_contexts.each do |ctx|
+      info = workflow_job_critical_paths[ctx]
+      next unless info
+      if max_critical_info.nil? || info[:minutes] > max_critical_info[:minutes]
+        max_critical_ctx = ctx
+        max_critical_info = info
+      end
+    end
+
+    if max_critical_info && mq_timeout < max_critical_info[:minutes]
+      errors << "main-protection.json: merge_queue.check_response_timeout_minutes (#{mq_timeout}) must be >= required merge_group critical-path timeout (#{max_critical_info[:minutes]}m for #{max_critical_ctx.inspect} via #{max_critical_info[:chain].join(" -> ")})"
     end
   end
 end

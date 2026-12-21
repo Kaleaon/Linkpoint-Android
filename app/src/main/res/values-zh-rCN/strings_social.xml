@@ -348,6 +348,8 @@
     <string name="outfits_worn_attachment_touch_desc">触发附件脚本或缩放菜单</string>
     <string name="outfits_worn_attachment_touch_failed">无法触摸 %1$s。</string>
     <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
+    <string name="outfits_worn_layer">%1$s · 图层 %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · 必需身体部位</string>
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
@@ -927,6 +929,7 @@
     <string name="social_people_see_online">见在线</string>
     <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
+    <string name="social_people_stopped_following">已停止跟随</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>
     <string name="social_people_this_resident_fallback">该居民</string>
