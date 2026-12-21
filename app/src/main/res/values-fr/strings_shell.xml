@@ -1046,6 +1046,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
     <string name="shell_grid_console_logs_clipboard_label">Journaux de la console de grille</string>
     <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
+    <string name="shell_grid_splash_checking">Vérification…</string>
     <string name="shell_grid_splash_endpoint_destinations">Guide des destinations</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI de connexion</string>
@@ -1053,6 +1054,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscription</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL de la page d\'accueil</string>
     <string name="shell_grid_splash_endpoints">Points de terminaison</string>
+    <string name="shell_grid_splash_error_info_http">Les infos de la grille ont renvoyé HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Impossible de joindre les infos de la grille</string>
+    <string name="shell_grid_splash_error_status_http">L'état de la grille a renvoyé HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Impossible de joindre l'état de la grille</string>
     <string name="shell_grid_splash_link_clipboard_label">Lien de grille</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossible de charger l\'état en direct de la grille.</string>
     <string name="shell_grid_splash_live_status_unavailable">Statut en direct indisponible</string>
@@ -1068,10 +1073,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_reload">Recharger</string>
     <string name="shell_grid_splash_start_destination_selected">Démarrer la destination sélectionnée</string>
     <string name="shell_grid_splash_status">État : %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Grille personnalisée / de développement local</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Infos de grille OpenSim joignables</string>
+    <string name="shell_grid_splash_status_received">État reçu</string>
     <string name="shell_grid_splash_subtitle">Accueil en direct de la grille et destinations</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Appuyez sur n\'importe quelle destination ou sur le lien SLurl ci-dessous pour définir votre région de connexion.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Appuyez sur \"Visiter cet emplacement\" ou sur n\'importe quel lien secondlife:// ou hop:// pour y démarrer à la connexion.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Cette grille ne publie pas de page de projection web. Cochez l\'onglet Info de grille pour les paramètres de grille en direct.</string>
+    <string name="shell_grid_splash_unavailable">Indisponible</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Appuyez sur n\'importe quel lien SLurl pour choisir votre lieu de départ</string>
     <string name="shell_grid_splash_webview_cd">Page d\'accueil de %1$s</string>
     <string name="shell_help_about_system_info_title">À propos et infos système</string>
