@@ -117,4 +117,69 @@ class J2kDecoderBenchmarkTest {
             unit = "ms",
         )
     }
+
+    @Test
+    fun benchmarkPureKotlinJ2kDecodeRealisticSizes() {
+        assertNull("Pure-JVM benchmark expects no native J2K backend", J2kDecoder.currentNativeDecoder())
+
+        for ((size, samples) in listOf(256 to 10, 512 to 7)) {
+            val srcPixels = buildDeterministicRgbaPixels(size, size)
+            val encoded = J2kEncoder.encode(
+                width = size,
+                height = size,
+                components = 4,
+                pixels = srcPixels,
+                options = J2kEncodeOptions(maxDimension = size, resizeToPowerOfTwo = false),
+            )
+            val codestream = encoded.bytes
+            assertTrue("Encoded ${size}x$size J2K codestream must be non-empty", codestream.isNotEmpty())
+            assertEquals(size to size, J2kDecoder.probeDimensions(codestream))
+
+            val fullCheck = J2kDecoder.decode(codestream, discardLevels = 0)
+            assertEquals(size, fullCheck.width)
+            assertEquals(size, fullCheck.height)
+            assertEquals(4, fullCheck.components)
+
+            val halfCheck = J2kDecoder.decode(codestream, discardLevels = 1)
+            assertEquals(size / 2, halfCheck.width)
+            assertEquals(size / 2, halfCheck.height)
+
+            // Warmup JIT
+            repeat(2) {
+                val _ = J2kDecoder.decode(codestream, discardLevels = 0)
+                val _ = J2kDecoder.decode(codestream, discardLevels = 1)
+            }
+
+            val fullSamplesNs = LongArray(samples)
+            val discard1SamplesNs = LongArray(samples)
+            var checksum = 0
+
+            for (s in 0 until samples) {
+                val t0 = System.nanoTime()
+                val imgFull = J2kDecoder.decode(codestream, discardLevels = 0)
+                fullSamplesNs[s] = System.nanoTime() - t0
+                checksum += imgFull.data[0].toInt() and 0xFF
+
+                val t1 = System.nanoTime()
+                val imgHalf = J2kDecoder.decode(codestream, discardLevels = 1)
+                discard1SamplesNs[s] = System.nanoTime() - t1
+                checksum += imgHalf.data[0].toInt() and 0xFF
+            }
+
+            assertTrue("Expected positive checksum for ${size}x$size", checksum > 0)
+
+            BenchmarkReporter.recordNanos(
+                suite = "J2kDecoderBenchmarkTest",
+                metric = "decode_${size}x${size}_rgba_full",
+                samplesNanos = fullSamplesNs,
+                unit = "ms",
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "J2kDecoderBenchmarkTest",
+                metric = "decode_${size}x${size}_rgba_discard1",
+                samplesNanos = discard1SamplesNs,
+                unit = "ms",
+            )
+        }
+    }
 }

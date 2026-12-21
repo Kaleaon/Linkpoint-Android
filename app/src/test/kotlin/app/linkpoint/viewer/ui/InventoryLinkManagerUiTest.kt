@@ -38,7 +38,6 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,11 +46,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h1200dp", application = TestLinkpointApp::class)
 class InventoryLinkManagerUiTest {
 
     @get:Rule
@@ -1161,5 +1158,329 @@ class InventoryLinkManagerUiTest {
         val _ = composeRule.onNodeWithTag("link_manager_result_summary")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
             .assertTextContains("Cancelled: 1 succeeded, 0 skipped, 0 failed.")
+    }
+
+    @Test
+    fun trashLinksAreExcludedFromTabsAndComputeRetryableLinks() {
+        val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000015")
+        val trashRootLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000301"),
+            parentId = trashId,
+            name = "Maitreya LaraX Body v5.3",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = bodyV53.id,
+        )
+        val trashSubfolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000302"),
+            parentId = trashSubfolderId,
+            name = "Maitreya LaraX Body v5.3",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = bodyV53.id,
+        )
+        val trashBrokenLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000303"),
+            parentId = trashSubfolderId,
+            name = "Trashed Broken Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000097"),
+        )
+
+        val base = sampleState()
+        val foldersWithTrashSubfolder = base.folders + (
+            trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Deleted Outfit", 47, 1)
+            )
+        val state = base.copy(
+            folders = foldersWithTrashSubfolder,
+            items = base.items + mapOf(
+                trashId to listOf(trashRootLink),
+                trashSubfolderId to listOf(trashSubfolderLink, trashBrokenLink),
+            ),
+            loaded = foldersWithTrashSubfolder.keys,
+        )
+
+        val (retryDeleteLinks, _) = computeRetryableLinks(
+            inv = state,
+            attempt = LinkBulkAttempt(
+                mode = LinkBulkAttemptMode.DELETE,
+                linkIds = listOf(summerLink.id, trashRootLink.id, trashSubfolderLink.id),
+            ),
+        )
+        assertEquals(listOf(summerLink.id), retryDeleteLinks.map { it.id })
+
+        val (retryReplaceLinks, retryTarget) = computeRetryableLinks(
+            inv = state,
+            attempt = LinkBulkAttempt(
+                mode = LinkBulkAttemptMode.REPLACE,
+                linkIds = listOf(summerLink.id, trashRootLink.id, trashSubfolderLink.id),
+                replacementTargetId = bodyV60.id,
+            ),
+        )
+        assertEquals(bodyV60.id, retryTarget?.id)
+        assertEquals(listOf(summerLink.id), retryReplaceLinks.map { it.id })
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Find Links excludes Trash root and Trash subfolder links.
+        val _ = composeRule.onNodeWithTag("link_manager_find_row_${summerLink.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_find_row_${trashRootLink.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("link_manager_find_row_${trashSubfolderLink.id}").assertDoesNotExist()
+
+        // Replace tab excludes Trash root and Trash subfolder links.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_replace_row_${trashRootLink.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("link_manager_replace_row_${trashSubfolderLink.id}").assertDoesNotExist()
+
+        // Broken Links tab under ALL_INVENTORY excludes Trash broken links.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_scope_all_inventory").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_row_${brokenClothingLink.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_broken_row_${trashBrokenLink.id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun uncheckingAllReplaceRowsStaysEmptyAcrossInventoryUpdateCrawlCompletionAndBrokenScopeToggle() {
+        val extraFolderId = UUID.fromString("00000000-0000-4000-8000-000000000055")
+        val base = sampleState()
+        val foldersWithExtra = base.folders + (
+            extraFolderId to InventoryFolder(extraFolderId, myOutfitsId, "Evening Outfit", 47, 1)
+            )
+        val initialInv = base.copy(
+            folders = foldersWithExtra,
+            loaded = base.folders.keys, // extraFolderId not yet loaded -> isCrawlComplete = false
+        )
+        val invState = mutableStateOf(initialInv)
+        val crawlProgressState = mutableStateOf(InventoryCrawlProgress(isCrawling = true))
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = invState.value,
+                    crawlProgress = crawlProgressState.value,
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(initialInv, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Enable Delete links only so CTA is solely gated by non-empty Replace selection.
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta")
+            .assertIsEnabled()
+            .assertTextContains("Delete 2 Links")
+
+        // Uncheck all mutable rows on Replace tab.
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+
+        // 1. Inventory update (new folder loads with another link to bodyV53) must NOT refill empty selection.
+        val eveningLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000310"),
+            parentId = extraFolderId,
+            name = "Maitreya LaraX Body v5.3",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = bodyV53.id,
+        )
+        composeRule.runOnIdle {
+            invState.value = invState.value.copy(
+                items = invState.value.items + (extraFolderId to listOf(eveningLink)),
+                loaded = foldersWithExtra.keys,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${eveningLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+
+        // 2. Flipping isCrawlComplete to true must NOT refill empty selection.
+        composeRule.runOnIdle {
+            crawlProgressState.value = InventoryCrawlProgress(isCrawling = false)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+
+        // 3. Toggling brokenScope on Broken Links tab must NOT refill empty Replace selection.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_scope_all_inventory").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_scope_my_outfits").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
+    }
+
+    @Test
+    fun stateRestorationPreservesEmptyReplaceSelectionAndSwitchingSourceInitializesNewSelection() {
+        val bodyV60Link = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000320"),
+            parentId = clubOutfitId,
+            name = "Maitreya LaraX Body v6.0",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = bodyV60.id,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + (clubOutfitId to (base.items[clubOutfitId].orEmpty() + bodyV60Link)),
+        )
+        val initialRequest = LinkManagerLaunchRequest(
+            initialTab = LinkManagerTab.REPLACE,
+            source = linkManagerSourceForItem(state, bodyV53),
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = initialRequest,
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Enable Delete links only and uncheck all rows for bodyV53.
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+
+        // Configuration change / saved instance state restore must keep selection empty.
+        restorationTester.emulateSavedInstanceStateRestore()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
+
+        // Switching to a new source item (bodyV60) initializes selection to its mutable links.
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_source_card")
+        val _ = composeRule.onNodeWithTag("link_manager_change_source").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta")
+            .assertIsEnabled()
+            .assertTextContains("Delete 1 Link")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${bodyV60Link.id}").assertIsOn()
+    }
+
+    @Test
+    fun replacementPickerExcludesLibraryItemsWhileSourcePickerIncludesThemAndReplaceTabRejectsLibraryTarget() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000200")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val libraryShirt = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000202"),
+            parentId = libClothingId,
+            name = "Library Starter Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000202"),
+            ownerId = libOwnerId,
+        )
+        val base = sampleState()
+        val initialInv = base.copy(
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+            ),
+            items = base.items + (libClothingId to listOf(libraryShirt)),
+            loaded = base.loaded + setOf(libRootId, libClothingId),
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+        )
+        var currentInv by mutableStateOf(initialInv)
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = currentInv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = linkManagerSourceForItem(currentInv, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // 1. Find tab Source picker keeps Library items selectable so residents can inspect existing links.
+        val _ = composeRule.onNodeWithTag("link_manager_find_change_source").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${libraryShirt.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_close").performClick()
+
+        // 2. Replace tab Replacement picker excludes all Library items while keeping personal items.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_target_card")
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_picker_item_${libraryShirt.id}").assertDoesNotExist()
+
+        // 3. Pick valid personal replacement -> primary CTA enables; if state resolves it as Library, validReplacement becomes null and CTA disables.
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsEnabled()
+
+        val movedToLibrary = bodyV60.copy(parentId = libClothingId, ownerId = libOwnerId)
+        currentInv = initialInv.copy(
+            items = initialInv.items +
+                (clothingId to listOf(bodyV53, brokenClothingLink)) +
+                (libClothingId to listOf(libraryShirt, movedToLibrary)),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
     }
 }

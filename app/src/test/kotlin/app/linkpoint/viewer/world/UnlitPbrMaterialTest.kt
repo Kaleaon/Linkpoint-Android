@@ -202,4 +202,76 @@ class UnlitPbrMaterialTest {
         assertTrue(emissiveSrgbKey.emissiveTextureRequiresShaderSrgbDecode)
         assertNotEquals(emissiveKhrKey, emissiveSrgbKey)
     }
+
+    @Test
+    fun waterWallsAndUnlitTerrainBindAllDeclaredPrimSamplersAndDefaultEmissiveUniforms() {
+        val primSamplers = MatFileParser.parse(expandedMat("prim.mat"))
+            .parameters
+            .filter { it.type == "sampler2d" }
+            .map { it.name }
+            .toSet()
+        val primBlendSamplers = MatFileParser.parse(expandedMat("prim_blend.mat"))
+            .parameters
+            .filter { it.type == "sampler2d" }
+            .map { it.name }
+            .toSet()
+
+        assertTrue(
+            "prim.mat must declare uTexture and uEmissiveMap",
+            primSamplers.containsAll(setOf("uTexture", "uEmissiveMap")),
+        )
+        assertTrue(
+            "prim_blend.mat must declare uTexture and uEmissiveMap",
+            primBlendSamplers.containsAll(setOf("uTexture", "uEmissiveMap")),
+        )
+
+        val terrainFloats = mutableMapOf<String, Float>()
+        val terrainFloat3s = mutableMapOf<String, List<Float>>()
+        val terrainFloat4s = mutableMapOf<String, List<Float>>()
+        val terrainSamplers = mutableSetOf<String>()
+        Materials.applyUnlitTerrainBaseParams(
+            colorR = 0.45f,
+            colorG = 0.52f,
+            colorB = 0.36f,
+            colorA = 1f,
+            outputLinear = false,
+            setFloat = { name, value -> terrainFloats[name] = value },
+            setFloat3 = { name, x, y, z -> terrainFloat3s[name] = listOf(x, y, z) },
+            setFloat4 = { name, x, y, z, w -> terrainFloat4s[name] = listOf(x, y, z, w) },
+            setFallbackSampler = { name -> terrainSamplers += name },
+        )
+        assertEquals(
+            "Materials.createUnlitTerrainInstance must bind every sampler2d declared in prim.mat",
+            primSamplers,
+            terrainSamplers,
+        )
+        assertEquals(listOf(0f, 0f, 0f), terrainFloat3s["uEmissive"])
+        assertEquals(0f, terrainFloats["uUseEmissiveMap"])
+        assertEquals(listOf(0f, 0f, 1f, 1f), terrainFloat4s["uKhrEmissiveXform"])
+        assertEquals(0f, terrainFloats["uKhrEmissiveRotation"])
+
+        val wallFloats = mutableMapOf<String, Float>()
+        val wallFloat3s = mutableMapOf<String, List<Float>>()
+        val wallFloat4s = mutableMapOf<String, List<Float>>()
+        val wallSamplers = mutableSetOf<String>()
+        WaterPrimRenderer.applyWallBaseParams(
+            colorR = 0.1f,
+            colorG = 0.3f,
+            colorB = 0.5f,
+            wallAlpha = 0.8f,
+            setFloat = { name, value -> wallFloats[name] = value },
+            setFloat3 = { name, x, y, z -> wallFloat3s[name] = listOf(x, y, z) },
+            setFloat4 = { name, x, y, z, w -> wallFloat4s[name] = listOf(x, y, z, w) },
+            setFallbackSampler = { name -> wallSamplers += name },
+        )
+        assertEquals(
+            "WaterPrimRenderer.createWall must bind every sampler2d declared in prim_blend.mat",
+            primBlendSamplers,
+            wallSamplers,
+        )
+        assertEquals(listOf(0f, 0f, 0f), wallFloat3s["uEmissive"])
+        assertEquals(0f, wallFloats["uUseEmissiveMap"])
+        assertEquals(listOf(0f, 0f, 1f, 1f), wallFloat4s["uKhrEmissiveXform"])
+        assertEquals(0f, wallFloats["uKhrEmissiveRotation"])
+    }
 }

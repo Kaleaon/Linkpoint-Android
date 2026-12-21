@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,10 +53,12 @@ jobs:
       - name: Prune merged and stale remote branches
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN || github.token }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PRUNE_STALE: ${{ inputs.prune_stale }}
           INPUT_MIN_COMMITS_BEHIND: ${{ inputs.min_commits_behind }}
+          MAX_POST_MERGE_RECOVERIES: '10'
         run: |
           set -euo pipefail
 
@@ -75,15 +77,18 @@ jobs:
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-500}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
+          RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
           STALE_LOG="${RUNNER_TEMP}/branch-hygiene-stale.log"
           MERGED_REPORT="${RUNNER_TEMP}/branch-hygiene-merged.json"
           STALE_REPORT="${RUNNER_TEMP}/branch-hygiene-stale.json"
           : > "${MERGED_LOG}"
+          : > "${RECOVERY_LOG}"
           : > "${STALE_LOG}"
           rm -f "${MERGED_REPORT}" "${STALE_REPORT}"
 
           MERGED_ARGS=(
             --fetch
+            --min-commits-behind "${MIN_COMMITS_BEHIND}"
             --prefix ""
             --repo "${GITHUB_REPOSITORY}"
             --protect import-build
@@ -96,6 +101,24 @@ jobs:
 
           MERGED_EXIT=0
           python3 tools/ci/prune_merged_branches.py "${MERGED_ARGS[@]}" 2>&1 | tee "${MERGED_LOG}" || MERGED_EXIT=$?
+
+          RECOVERY_EXIT=0
+          RECOVERY_RAN="false"
+          if [ "${MERGED_EXIT}" -eq 0 ] && [ -f "${MERGED_REPORT}" ]; then
+            RECOVERY_RAN="true"
+            RECOVERY_ARGS=(
+              --recover-from-report "${MERGED_REPORT}"
+              --max-recoveries "${MAX_POST_MERGE_RECOVERIES:-10}"
+              --repo "${GITHUB_REPOSITORY}"
+              --protect import-build
+              --protect tests-only
+              --summary-file "${GITHUB_STEP_SUMMARY}"
+            )
+            if [ "${DRY_RUN}" = "true" ]; then
+              RECOVERY_ARGS+=(--dry-run)
+            fi
+            python3 tools/ci/prune_merged_branches.py "${RECOVERY_ARGS[@]}" 2>&1 | tee "${RECOVERY_LOG}" || RECOVERY_EXIT=$?
+          fi
 
           STALE_EXIT=0
           STALE_RAN="false"
@@ -116,7 +139,7 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${STALE_ARGS[@]}" 2>&1 | tee "${STALE_LOG}" || STALE_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND MERGED_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT STALE_EXIT STALE_RAN
+          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND MERGED_LOG RECOVERY_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN
           python3 - <<'PY'
           import json
           import os
@@ -138,9 +161,12 @@ jobs:
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "500")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           merged_exit = int(os.environ.get("MERGED_EXIT", "0"))
+          recovery_exit = int(os.environ.get("RECOVERY_EXIT", "0"))
+          recovery_ran = os.environ.get("RECOVERY_RAN", "false") == "true"
           stale_exit = int(os.environ.get("STALE_EXIT", "0"))
 
           merged_text = Path(os.environ["MERGED_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
+          recovery_text = Path(os.environ["RECOVERY_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           stale_text = Path(os.environ["STALE_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
 
           def load_report(env_key: str):
@@ -180,6 +206,18 @@ jobs:
               ]
 
           merged_summary = parse_counts(merged_text) if merged_exit == 0 else f"failed (exit {merged_exit})"
+          if not recovery_ran:
+              recovery_summary = "skipped (merged pruning failed)"
+          elif recovery_exit != 0:
+              recovery_summary = f"failed (exit {recovery_exit})"
+          else:
+              m_rec = re.search(r"Processed\s+(\d+)/(\d+)\s+clean post-merge", recovery_text)
+              if m_rec:
+                  recovery_summary = f"{m_rec.group(1)}/{m_rec.group(2)} processed"
+              elif "No clean post-merge" in recovery_text:
+                  recovery_summary = "0 candidates"
+              else:
+                  recovery_summary = "completed"
           if not prune_stale:
               stale_summary = "skipped (`prune_stale: false`)"
           elif not stale_ran:
@@ -208,6 +246,7 @@ jobs:
               "- **Scope:** all non-protected remote branches (`--prefix \"\"`)",
               f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
+              f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",
               f"- **Preserved post-merge commit branches:** `{len(preserved_post_merge)}`",
               "",
@@ -255,6 +294,9 @@ jobs:
 
           if [ "${MERGED_EXIT}" -ne 0 ]; then
             exit "${MERGED_EXIT}"
+          fi
+          if [ "${RECOVERY_EXIT}" -ne 0 ]; then
+            exit "${RECOVERY_EXIT}"
           fi
           if [ "${STALE_EXIT}" -ne 0 ]; then
             exit "${STALE_EXIT}"
