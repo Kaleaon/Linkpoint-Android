@@ -450,7 +450,7 @@ class AnimConstraintsTest {
         // Concurrent: legacy evaluate + computePose path.
         val legacyPlayer = AnimationPlayer()
         legacyPlayer.syncActive(listOf(lowId, highId), 0f)
-        val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, 2f)
+        val procedural = proceduralRotationsMap(AvatarMotionPose.STAND, 2f)
         val blended = legacyPlayer.evaluate(2f, baseRotations = procedural) { anims[it] }
         val legacyPose = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
@@ -783,7 +783,7 @@ class AnimConstraintsTest {
         legacyPlayer.syncActiveSequenced(listOf(idLow to 1, idHigh to 2), 0f)
         flatPlayer.syncActiveSequenced(listOf(idLow to 1, idHigh to 2), 0f)
 
-        val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, nowSec)
+        val procedural = proceduralRotationsMap(AvatarMotionPose.STAND, nowSec)
         val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
 
         // Reference path: evaluate + AnimConstraints.apply directly.
@@ -1019,7 +1019,7 @@ class AnimConstraintsTest {
             legacyPlayer.syncActive(listOf(id), 0f)
             flatPlayer.syncActive(listOf(id), 0f)
 
-            val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, nowSec)
+            val procedural = proceduralRotationsMap(AvatarMotionPose.STAND, nowSec)
             val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
 
             // Unconstrained baseline pose to inspect pre-solve world orientation and distance to target.
@@ -1119,6 +1119,20 @@ class AnimConstraintsTest {
             // At full weight, end joint (mWristLeft) must preserve its pre-solve world orientation.
             if (nowSec >= 1f) {
                 assertQuatEquals(wristWorldRotBefore, hotPose.jointRotation("mWristLeft"), "t=$nowSec mWristLeft world rot")
+            }
+        }
+    }
+
+    private fun proceduralRotationsMap(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {
+        val ws = AvatarPoseWorkspace()
+        AvatarRig.writeProceduralLocalRotationsInto(ws, motion, phaseSeconds)
+        return HashMap<String, Quat>(AvatarRig.JOINTS.size).apply {
+            for (i in AvatarRig.JOINTS.indices) {
+                val i4 = i * 4
+                put(
+                    AvatarRig.JOINTS[i].name,
+                    Quat(ws.localRot[i4], ws.localRot[i4 + 1], ws.localRot[i4 + 2], ws.localRot[i4 + 3]),
+                )
             }
         }
     }

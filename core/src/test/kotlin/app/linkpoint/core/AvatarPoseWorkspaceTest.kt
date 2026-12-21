@@ -187,7 +187,6 @@ class AvatarPoseWorkspaceTest {
             jointPosOverrides = jointOverrides,
             poserOverrides = poserOverrides,
         )
-        val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.WALK, 1.35f)
         val actualComplex = AvatarRig.computePoseInto(
             workspace = workspace,
             avatarScaleZ = 1.95f,
@@ -197,7 +196,6 @@ class AvatarPoseWorkspaceTest {
             blendedPose = blendedWithAll,
             shapeMorph = morph,
             poserOverrides = poserOverrides,
-            proceduralRotations = procedural,
             indexedJointPosOverrides = indexedOverrides,
         )
         assertSame(workspace.pose, actualComplex)
@@ -222,22 +220,24 @@ class AvatarPoseWorkspaceTest {
             assertPoseEquals(expectedClean, actualClean, "reuse-clean-$motion")
         }
 
-        // Frame 3: Verify explicit proceduralRotations == null matches explicit proceduralRotations map.
-        val expectedWithMap = AvatarRig.computePoseInto(
-            workspace = AvatarPoseWorkspace(),
+        // Frame 3: Verify pre-populated writeProceduralLocalRotationsInto (useWorkspaceAnim = true)
+        // matches computePoseInto's internal procedural path (useWorkspaceAnim = false).
+        val prePopulatedWorkspace = AvatarPoseWorkspace()
+        AvatarRig.writeProceduralLocalRotationsInto(prePopulatedWorkspace, AvatarMotionPose.RUN, 2.4f)
+        val expectedPrePopulated = AvatarRig.computePoseInto(
+            workspace = prePopulatedWorkspace,
             avatarScaleZ = 1.85f,
             motion = AvatarMotionPose.RUN,
             phaseSeconds = 2.4f,
-            proceduralRotations = AvatarRig.proceduralLocalRotations(AvatarMotionPose.RUN, 2.4f),
+            useWorkspaceAnim = true,
         )
-        val actualWithoutMap = AvatarRig.computePoseInto(
+        val actualInternal = AvatarRig.computePoseInto(
             workspace = workspace,
             avatarScaleZ = 1.85f,
             motion = AvatarMotionPose.RUN,
             phaseSeconds = 2.4f,
-            proceduralRotations = null,
         )
-        assertPoseEquals(expectedWithMap, actualWithoutMap, "procedural-null-vs-map")
+        assertPoseEquals(expectedPrePopulated, actualInternal, "procedural-workspace-vs-internal")
     }
 
     @Test
@@ -306,7 +306,7 @@ class AvatarPoseWorkspaceTest {
 
         val motion = AvatarMotionPose.WALK
         val phase = 0.85f
-        val baseRotations = AvatarRig.proceduralLocalRotations(motion, phase)
+        val baseRotations = proceduralRotationsMap(motion, phase)
         val localOffsets = Array(AvatarRig.JOINTS.size) { AvatarRig.JOINTS[it].pos }
         val pelvisZ = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = motion, phaseSeconds = phase).pelvisZ
 
@@ -585,7 +585,7 @@ class AvatarPoseWorkspaceTest {
             flatPlayer.syncActive(activeIds, nowSec)
             assertEquals("$label: hasTracks", legacyPlayer.trackIds().isNotEmpty(), flatPlayer.hasTracks())
 
-            val procedural = AvatarRig.proceduralLocalRotations(motion, nowSec)
+            val procedural = proceduralRotationsMap(motion, nowSec)
             val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
             val expected = AvatarRig.computePose(
                 avatarScaleZ = 1.90f,
@@ -731,7 +731,7 @@ class AvatarPoseWorkspaceTest {
         flatPlayer.syncActive(activeIds, 0f)
 
         val nowSec = 0.35f // Partial ease-in so multiple tracks blend through the grown pools.
-        val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.WALK, nowSec)
+        val procedural = proceduralRotationsMap(AvatarMotionPose.WALK, nowSec)
         val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
         val expected = AvatarRig.computePose(
             avatarScaleZ = 1.82f,
@@ -995,7 +995,7 @@ class AvatarPoseWorkspaceTest {
             legacyPlayer.syncActive(activeIds, nowSec)
             flatPlayer.syncActive(activeIds, nowSec)
 
-            val procedural = AvatarRig.proceduralLocalRotations(motion, nowSec)
+            val procedural = proceduralRotationsMap(motion, nowSec)
             val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
             val expected = AvatarRig.computePose(
                 avatarScaleZ = AvatarRig.REST_HEIGHT,
@@ -1040,5 +1040,19 @@ class AvatarPoseWorkspaceTest {
         stepAndAssert("ease-out-start", emptyList(), nowSec = 1.80f, motion = AvatarMotionPose.SIT_GROUND)
         stepAndAssert("ease-out-mid", emptyList(), nowSec = 2.30f, motion = AvatarMotionPose.SIT_GROUND)
         stepAndAssert("ease-out-expired", emptyList(), nowSec = 2.90f, motion = AvatarMotionPose.SIT_GROUND)
+    }
+
+    private fun proceduralRotationsMap(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {
+        val ws = AvatarPoseWorkspace()
+        AvatarRig.writeProceduralLocalRotationsInto(ws, motion, phaseSeconds)
+        return HashMap<String, Quat>(AvatarRig.JOINTS.size).apply {
+            for (i in AvatarRig.JOINTS.indices) {
+                val i4 = i * 4
+                put(
+                    AvatarRig.JOINTS[i].name,
+                    Quat(ws.localRot[i4], ws.localRot[i4 + 1], ws.localRot[i4 + 2], ws.localRot[i4 + 3]),
+                )
+            }
+        }
     }
 }
