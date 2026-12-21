@@ -40,7 +40,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Offline Robolectric Compose & persistence tests for the interactive 2D HUD drag-to-snap
@@ -48,7 +47,6 @@ import org.robolectric.annotation.Config
  * and SharedPreferences + backup key registry roundtrips.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class Hud2dLayoutEditorComposeRobolectricTest {
 
     @get:Rule

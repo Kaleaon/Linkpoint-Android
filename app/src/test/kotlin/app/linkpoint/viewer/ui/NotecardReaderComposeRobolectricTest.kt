@@ -85,7 +85,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class NotecardReaderComposeRobolectricTest {
 
     @get:Rule
@@ -992,7 +991,7 @@ class NotecardReaderComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "es-w360dp-h891dp")
+    @Config(qualifiers = "+es")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapAttachmentActionsAcrossCopyStates() {
         val landmarkId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111111")
         val failedLandmarkId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")

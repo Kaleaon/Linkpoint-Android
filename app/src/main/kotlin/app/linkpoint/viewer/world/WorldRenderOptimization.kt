@@ -870,9 +870,64 @@ object WorldRenderOptimization {
     const val THERMAL_PROTECT_MIN_RES_SCALE = BATTERY_SAVER_MIN_RES_SCALE
     const val THERMAL_PROTECT_MAX_RES_SCALE = BATTERY_SAVER_MAX_RES_SCALE
     const val SHADOW_MAX_CASTER_DISTANCE = 96f
+    const val SHADOW_BALANCED_CASTER_DISTANCE = 64f
+    const val SHADOW_CONSTRAINED_CASTER_DISTANCE = 48f
+    const val SHADOW_CONSERVE_CASTER_DISTANCE = 32f
+    const val SHADOW_DRAW_DISTANCE_FACTOR = 0.65f
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
+    const val SHADOW_BALANCED_TINY_OBJECT_RADIUS = 0.35f
+    const val SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE = 20f
+    const val SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS = 0.45f
+    const val SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE = 16f
+    const val SHADOW_CONSERVE_TINY_OBJECT_RADIUS = 0.60f
+    const val SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE = 12f
     const val SHADOW_MIN_OPAQUE_ALPHA = 0.35f
+
+    /**
+     * Resolved Filament shadow-caster distance horizon and tiny-prop cutoff thresholds for a
+     * given [DeviceTier], [AdaptiveFrameGovernor.BudgetTier], and Battery Saver state.
+     */
+    data class ShadowCasterThresholds(
+        val maxDistanceMeters: Float,
+        val tinyObjectRadiusMeters: Float,
+        val tinyObjectMaxDistanceMeters: Float,
+    )
+
+    /**
+     * Resolve shadow-caster distance and tiny-object limits from [deviceTier], [budgetTier], and
+     * [batterySaverEnabled], matching [TerrainLodPolicy.resolveShadowRadiusMeters] horizons
+     * (`96m` default, `64m` BALANCED, `48m` CONSTRAINED, `32m` CONSERVE or Battery Saver).
+     */
+    fun resolveShadowCasterThresholds(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaverEnabled: Boolean = false,
+    ): ShadowCasterThresholds = when {
+        batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> ShadowCasterThresholds(
+            maxDistanceMeters = SHADOW_CONSERVE_CASTER_DISTANCE,
+            tinyObjectRadiusMeters = SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
+            tinyObjectMaxDistanceMeters = SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
+        )
+
+        deviceTier == DeviceTier.CONSTRAINED -> ShadowCasterThresholds(
+            maxDistanceMeters = SHADOW_CONSTRAINED_CASTER_DISTANCE,
+            tinyObjectRadiusMeters = SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
+            tinyObjectMaxDistanceMeters = SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
+        )
+
+        budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> ShadowCasterThresholds(
+            maxDistanceMeters = SHADOW_BALANCED_CASTER_DISTANCE,
+            tinyObjectRadiusMeters = SHADOW_BALANCED_TINY_OBJECT_RADIUS,
+            tinyObjectMaxDistanceMeters = SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
+        )
+
+        else -> ShadowCasterThresholds(
+            maxDistanceMeters = SHADOW_MAX_CASTER_DISTANCE,
+            tinyObjectRadiusMeters = SHADOW_TINY_OBJECT_RADIUS,
+            tinyObjectMaxDistanceMeters = SHADOW_TINY_OBJECT_MAX_DISTANCE,
+        )
+    }
     const val SCREEN_SIZE_CULL_MIN_PX_HIGH_END = 1.5f
     const val SCREEN_SIZE_CULL_MIN_PX_STANDARD = 2.0f
     const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f
@@ -1301,8 +1356,9 @@ object WorldRenderOptimization {
      *
      * Skips shadow casting for:
      * - HUD prims (no lights in the HUD scene)
-     * - Distant objects beyond the practical CSM shadow horizon
-     * - Tiny props (`radius < 0.28m`) beyond 28m that contribute sub-texel shadow noise
+     * - Distant objects and avatars beyond the tier/budget-scaled shadow horizon or
+     *   `drawDistanceMeters * 0.65f`
+     * - Tiny props beyond the tier/budget-scaled tiny-object distance that contribute sub-texel shadow noise
      * - Fully transparent / glass prims where all known faces use PBR [AlphaMode.BLEND] or
      *   legacy alpha < 0.35 (when PBR alpha mode is unknown/uncached, falls back to legacy alpha)
      */
@@ -1313,12 +1369,26 @@ object WorldRenderOptimization {
         boundingRadiusMeters: Float,
         drawDistanceMeters: Float,
         pbrAlphaModeForFace: ((Int) -> AlphaMode?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaverEnabled: Boolean = false,
     ): Boolean {
         if (hud) return false
-        if (obj.isAvatar) return distanceMeters <= SHADOW_MAX_CASTER_DISTANCE
-        val maxShadowDist = minOf(drawDistanceMeters * 0.65f, SHADOW_MAX_CASTER_DISTANCE)
+        if (!drawDistanceMeters.isFinite() || drawDistanceMeters <= 0f || !distanceMeters.isFinite()) {
+            return false
+        }
+        val thresholds = resolveShadowCasterThresholds(
+            deviceTier = deviceTier,
+            budgetTier = budgetTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val maxShadowDist = minOf(drawDistanceMeters * SHADOW_DRAW_DISTANCE_FACTOR, thresholds.maxDistanceMeters)
+        if (obj.isAvatar) return distanceMeters <= maxShadowDist
         if (distanceMeters > maxShadowDist) return false
-        if (boundingRadiusMeters < SHADOW_TINY_OBJECT_RADIUS && distanceMeters > SHADOW_TINY_OBJECT_MAX_DISTANCE) {
+        if (boundingRadiusMeters >= 0f &&
+            boundingRadiusMeters < thresholds.tinyObjectRadiusMeters &&
+            distanceMeters > thresholds.tinyObjectMaxDistanceMeters
+        ) {
             return false
         }
         val te = obj.textures
