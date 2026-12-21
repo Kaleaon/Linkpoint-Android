@@ -12251,7 +12251,13 @@ class ViewerSession(
         onProgress: (LinkBulkProgress) -> Unit = {},
     ): LinkBulkOperationResult {
         requireConnected()
-        require(!replacementTarget.isLink) { "Replacement target cannot be another link." }
+        val state = _inventory.value
+        val resolvedReplacement = state.findItem(replacementTarget.id) ?: replacementTarget
+        requireLinkTargetEligible(
+            state = state,
+            item = resolvedReplacement,
+            linkErrorMessage = "Replacement target cannot be another link.",
+        )
         val uniqueLinks = links.distinctBy { it.id }
         val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
         val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
@@ -12354,10 +12360,11 @@ class ViewerSession(
      * Creates an `AT_LINK` (assetType = 24) inventory link to [targetId] inside [targetFolderId]
      * using caller-supplied metadata when the target item is not yet loaded in memory.
      *
-     * When [targetId] is already present in [inventory], all local safety checks (not in Current
-     * Outfit, not in Trash, not already a link) are enforced and the loaded item's metadata is
-     * preferred. When [targetId] is not loaded in memory, connection state, target UUID, asset
-     * type, and destination folder are validated before sending the link creation request.
+     * When [targetId] is already present in [inventory], all local safety checks (not a Library
+     * item, not in Current Outfit, not in Trash, not already a link) are enforced and the loaded
+     * item's metadata is preferred. When [targetId] is not loaded in memory, connection state,
+     * target UUID, asset type, and destination folder are validated before sending the link
+     * creation request.
      */
     suspend fun createInventoryLinkWithMetadataAsync(
         targetId: UUID,
@@ -12390,6 +12397,39 @@ class ViewerSession(
         )
     }
 
+    private fun requireLinkTargetEligible(
+        state: InventoryState,
+        item: InventoryItem,
+        linkErrorMessage: String = "Cannot create a link to an existing link.",
+    ) {
+        if (state.canCreateLinkTo(item)) return
+        requireNotLibraryItem(
+            item,
+            "Cannot create a link to a Library item.",
+            SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.CREATE_LINK),
+        )
+        requireItemNotInCurrentOutfit(
+            item,
+            "Cannot create a link from an item inside Current Outfit.",
+            SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
+        )
+        if (state.isItemInTrash(item)) {
+            val msg = "Restore \"${item.name}\" from Trash before creating a link."
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                        item.name,
+                        TrashBlockedAction.CREATE_LINK,
+                    ),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        require(!item.isLink) { linkErrorMessage }
+        throw IllegalArgumentException("Cannot create a link to \"${item.name}\".")
+    }
+
     private suspend fun createInventoryLinkInternal(
         targetId: UUID,
         targetFolderId: UUID,
@@ -12400,25 +12440,7 @@ class ViewerSession(
     ): UUID {
         val state = _inventory.value
         if (source != null) {
-            requireItemNotInCurrentOutfit(
-                source,
-                "Cannot create a link from an item inside Current Outfit.",
-                SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
-            )
-            if (state.isItemInTrash(source)) {
-                val msg = "Restore \"${source.name}\" from Trash before creating a link."
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        msg,
-                        typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
-                            source.name,
-                            TrashBlockedAction.CREATE_LINK,
-                        ),
-                    ),
-                )
-                throw IllegalArgumentException(msg)
-            }
-            require(!source.isLink) { "Cannot create a link to an existing link." }
+            requireLinkTargetEligible(state, source)
         }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
         val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
