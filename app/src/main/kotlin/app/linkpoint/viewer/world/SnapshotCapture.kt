@@ -1355,14 +1355,16 @@ object SnapshotCapture {
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
     fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
 
-    /** Returns true when Ultra HDR gainmap capture and export are supported for the device tier and OS. */
+    /** Returns true when Ultra HDR gainmap capture and export are supported for the device tier, OS, and power/thermal state. */
     fun isUltraHdrSupported(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
+        thermalProtectionActive: Boolean = false,
     ): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
         deviceTier != DeviceTier.CONSTRAINED &&
-        !batterySaverEnabled
+        !batterySaverEnabled &&
+        !thermalProtectionActive
 
     /**
      * Returns true when Motion Photo and Animated WebP loop export are allowed.
@@ -1379,12 +1381,13 @@ object SnapshotCapture {
         !batterySaverEnabled &&
         !severeThermalActive
 
-    /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], and [sdkInt]. */
+    /** Returns the snapshot formats allowed for [deviceTier], [batterySaverEnabled], [sdkInt], and [thermalProtectionActive]. */
     fun allowedFormats(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): List<SnapshotFormat> = if (isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        thermalProtectionActive: Boolean = false,
+    ): List<SnapshotFormat> = if (isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt, thermalProtectionActive)) {
         SnapshotFormat.entries
     } else {
         SnapshotFormat.entries.filter { it != SnapshotFormat.ULTRA_HDR }
@@ -1396,7 +1399,11 @@ object SnapshotCapture {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaverEnabled: Boolean = false,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): SnapshotFormat = if (format == SnapshotFormat.ULTRA_HDR && !isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt)) {
+        thermalProtectionActive: Boolean = false,
+    ): SnapshotFormat = if (
+        format == SnapshotFormat.ULTRA_HDR &&
+        !isUltraHdrSupported(deviceTier, batterySaverEnabled, sdkInt, thermalProtectionActive)
+    ) {
         SnapshotFormat.JPEG
     } else {
         format

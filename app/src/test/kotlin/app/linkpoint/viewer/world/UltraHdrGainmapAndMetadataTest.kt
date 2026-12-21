@@ -344,9 +344,25 @@ class UltraHdrGainmapAndMetadataTest {
             )
         }
 
-        // Ineligible: CONSTRAINED tier or Battery Saver
+        // Ineligible: CONSTRAINED tier, Battery Saver, or thermal protection
         assertFalse(SnapshotCapture.isUltraHdrSupported(DeviceTier.CONSTRAINED, batterySaverEnabled = false, sdkInt = 35))
         assertFalse(SnapshotCapture.isUltraHdrSupported(DeviceTier.HIGH_END, batterySaverEnabled = true, sdkInt = 35))
+        assertFalse(
+            SnapshotCapture.isUltraHdrSupported(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                sdkInt = 35,
+                thermalProtectionActive = true,
+            ),
+        )
+        assertFalse(
+            SnapshotCapture.allowedFormats(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                sdkInt = 35,
+                thermalProtectionActive = true,
+            ).contains(SnapshotFormat.ULTRA_HDR),
+        )
         assertEquals(
             SnapshotFormat.JPEG,
             SnapshotCapture.clampFormatForDevice(SnapshotFormat.ULTRA_HDR, DeviceTier.CONSTRAINED, false, 35),
@@ -354,6 +370,16 @@ class UltraHdrGainmapAndMetadataTest {
         assertEquals(
             SnapshotFormat.JPEG,
             SnapshotCapture.clampFormatForDevice(SnapshotFormat.ULTRA_HDR, DeviceTier.STANDARD, true, 35),
+        )
+        assertEquals(
+            SnapshotFormat.JPEG,
+            SnapshotCapture.clampFormatForDevice(
+                format = SnapshotFormat.ULTRA_HDR,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                sdkInt = 35,
+                thermalProtectionActive = true,
+            ),
         )
     }
 
