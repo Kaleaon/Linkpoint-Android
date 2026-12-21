@@ -1774,6 +1774,34 @@ unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":ap
   errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
 end
 
+required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
+  :wear:assembleRelease
+  :macrobenchmark:assembleBenchmark
+]
+agents_unfolded = agents_md_text.gsub(/\\\r?\n/, " ")
+full_ci_section = agents_unfolded[/^[ \t]*-[ \t]+Full CI check suite\b.*?(?=^- |^#|\z)/m]
+full_ci_cmd_matches = if full_ci_section
+                        matches = full_ci_section.scan(/```[^\n]*\n(.*?\.\/gradlew\b.*?)```/m).flatten
+                        matches.concat(full_ci_section.scan(/`([^`]*\.\/gradlew\b[^`]*)`/).flatten)
+                        if matches.empty?
+                          matches = full_ci_section.lines.map(&:strip).select { |line| line.match?(/\.\/gradlew\b/) }
+                        end
+                        matches
+                      else
+                        []
+                      end
+if full_ci_cmd_matches.empty?
+  errors << "AGENTS.md: missing Full CI check suite ./gradlew command"
+else
+  full_ci_block = full_ci_cmd_matches.join(" ")
+  required_full_ci_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+    unless full_ci_block.match?(task_re)
+      errors << "AGENTS.md: Full CI check suite command must include #{task}"
+    end
+  end
+end
+
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
 pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
 if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
