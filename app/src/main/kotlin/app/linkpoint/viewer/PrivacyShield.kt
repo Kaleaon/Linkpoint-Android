@@ -44,6 +44,15 @@ data class PrivacyShieldState(
     ): Boolean = savedShowAvatarNameplates && rlvaAllowsNames && !isActive
 
     /**
+     * Effective visibility of projected 3D overhead chat bubbles without mutating the user's saved
+     * `showChatBubbles` preference, while strictly preserving RLVa `@recvchat` precedence.
+     */
+    fun effectiveShowChatBubbles(
+        savedShowChatBubbles: Boolean,
+        rlvaCanReceiveChat: Boolean,
+    ): Boolean = savedShowChatBubbles && rlvaCanReceiveChat && !isActive
+
+    /**
      * Effective location/SLURL hiding state, strictly preserving RLVa `@showloc` restrictions even
      * when Privacy Shield is turned off.
      */

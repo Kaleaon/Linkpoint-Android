@@ -2425,6 +2425,18 @@ class ViewerHost(
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
 
+    /** Projected in-world overhead chat bubbles toggle (default on, gated by RLVa and Privacy Shield). */
+    val showChatBubbles = MutableStateFlow(prefs.showChatBubbles)
+
+    /** Opacity (`0.40f..1.00f`) of translucent in-world overhead chat bubbles. */
+    val chatBubbleOpacity = MutableStateFlow(prefs.chatBubbleOpacity)
+
+    /** Fade duration in seconds (`5`, `12`, or `20`) for in-world overhead chat bubbles. */
+    val chatBubbleFadeSeconds = MutableStateFlow(prefs.chatBubbleFadeSeconds)
+
+    /** Whether speaking scripted in-world objects also display overhead chat bubbles. */
+    val showObjectChatBubbles = MutableStateFlow(prefs.showObjectChatBubbles)
+
     /** 3D and minimap parcel property lines overlay toggle (default off). */
     val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
 
@@ -9304,6 +9316,26 @@ class ViewerHost(
     fun setShowAvatarNameplates(enabled: Boolean) {
         prefs.showAvatarNameplates = enabled
         showAvatarNameplates.value = enabled
+    }
+
+    fun setShowChatBubbles(enabled: Boolean) {
+        prefs.showChatBubbles = enabled
+        showChatBubbles.value = enabled
+    }
+
+    fun setChatBubbleOpacity(opacity: Float) {
+        prefs.chatBubbleOpacity = opacity
+        chatBubbleOpacity.value = prefs.chatBubbleOpacity
+    }
+
+    fun setChatBubbleFadeSeconds(seconds: Int) {
+        prefs.chatBubbleFadeSeconds = seconds
+        chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
+    }
+
+    fun setShowObjectChatBubbles(enabled: Boolean) {
+        prefs.showObjectChatBubbles = enabled
+        showObjectChatBubbles.value = enabled
     }
 
     fun setShowPropertyLines(enabled: Boolean) {
