@@ -1127,6 +1127,10 @@
     <string name="settings_large_type_title">大号字体</string>
     <string name="settings_local_region_access_device_only">仅限此设备</string>
     <string name="settings_local_region_access_share_lan">在 Wi-Fi/局域网共享</string>
+    <string name="settings_local_region_announce_hosting_device">本地区域仅在此设备上运行</string>
+    <string name="settings_local_region_announce_hosting_lan">本地区域正在运行并通过 Wi-Fi 或 LAN 共享</string>
+    <string name="settings_local_region_announce_starting">正在启动本地区域模拟器</string>
+    <string name="settings_local_region_announce_stopped">本地区域模拟器已停止</string>
     <string name="settings_local_region_copied_invite_code">已将本地区域邀请码复制到剪贴板</string>
     <string name="settings_local_region_copied_login_url">已将本地区域登录 URL 复制到剪贴板</string>
     <string name="settings_local_region_copied_pairing_uri">已将本地区域配对 URI 复制到剪贴板</string>
@@ -1142,6 +1146,7 @@
     <string name="settings_local_region_status_idle">托管 Linkpoint 本地单区域沙盒</string>
     <string name="settings_local_region_status_starting">正在启动单区域模拟器</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
+    <string name="settings_lovense_connected_no_toys">已连接 — 未报告已配对的玩具</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>
     <string name="settings_lovense_consent_deny">拒绝</string>
     <string name="settings_lovense_consent_requested">要求:%1$s(强度上限为%2$d/20)</string>
@@ -1153,9 +1158,13 @@
     <string name="settings_lovense_discovered_toys_header">发现的玩具(%1$d)</string>
     <string name="settings_lovense_discovering">正在搜索设备…</string>
     <string name="settings_lovense_discovery_error">搜索错误：%1$s</string>
+    <string name="settings_lovense_discovery_failed">搜索失败：%1$s</string>
     <string name="settings_lovense_enable_summary_off">默认关闭——不需要本地网络流量和蓝牙权限</string>
     <string name="settings_lovense_enable_summary_on">转发已同意的所有者Say hoptic 命令到 Lovense 远程 / 在您的手机或局域网上连接</string>
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
+    <string name="settings_lovense_endpoint_host_invalid">主机必须是 127.0.0.1、localhost 或私有 LAN IP / .lovense.club 主机。</string>
+    <string name="settings_lovense_endpoint_saved">已保存端点：%1$s</string>
+    <string name="settings_lovense_found_toys">找到 %1$d 个玩具：%2$s</string>
     <string name="settings_lovense_hide_control_sheet">隐藏控件 Panic 停止( P)</string>
     <string name="settings_lovense_host_label">伴行主机(127.0.0.1或局域网IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 端口</string>
