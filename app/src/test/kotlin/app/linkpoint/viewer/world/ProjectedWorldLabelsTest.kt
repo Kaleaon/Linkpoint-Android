@@ -1794,4 +1794,149 @@ class ProjectedWorldLabelsTest {
         )
         assertEquals(expectedClampedY, projectNameplateY(), 0.5f)
     }
+
+    @Test
+    fun `labelsChanged respects custom positionChangeThresholdPx`() {
+        val base = listOf(
+            ProjectedWorldLabel(
+                localId = 10L,
+                kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                text = "Vendor",
+                textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
+                screenX = 500f,
+                screenY = 800f,
+                distanceMeters = 5f,
+            ),
+        )
+        val shiftedBy1_5Px = listOf(base[0].copy(screenX = 501.5f))
+        // Default threshold (0.75px) reports a change, while a 2.25px throttled threshold suppresses it.
+        assertTrue(WorldLabelProjector.labelsChanged(base, shiftedBy1_5Px))
+        assertFalse(WorldLabelProjector.labelsChanged(base, shiftedBy1_5Px, positionChangeThresholdPx = 2.25f))
+
+        val shiftedBy2_5Px = listOf(base[0].copy(screenX = 502.5f))
+        assertTrue(WorldLabelProjector.labelsChanged(base, shiftedBy2_5Px, positionChangeThresholdPx = 2.25f))
+    }
+
+    @Test
+    fun `coordinator honors custom update interval label cap distance cutoff and pixel threshold`() {
+        val store = SceneStore()
+        for (i in 1..12) {
+            store.putForTest(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID(8L, i.toLong()),
+                    pcode = PCode.PRIM,
+                    position = Vec3(4f + i * 2f, 0f, 2f),
+                    text = "Sign #$i",
+                    textColor = SimObject.DEFAULT_TEXT_COLOR,
+                ),
+            )
+        }
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(10f, 0f, 2f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        val customIntervalNs = 132_000_000L
+        val t0 = 5_000_000_000L
+
+        // Cap to 4 labels and 15m distance (objects at x=6, 8, 10, 12, 14 -> 5 within 15m, capped to 4).
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxLabels = 4,
+            maxDistanceMeters = 15f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L), coordinator.projectedWorldLabels.value.map { it.localId })
+
+        // Update after default 33ms but before custom 132ms interval: must be throttled even if cap increases.
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0 + WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxLabels = 10,
+            maxDistanceMeters = 15f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(4, coordinator.projectedWorldLabels.value.size)
+
+        // Once custom 132ms interval elapses, distance cutoff (15m -> 5 objects) is applied with the new cap.
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0 + customIntervalNs,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxLabels = 10,
+            maxDistanceMeters = 15f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), coordinator.projectedWorldLabels.value.map { it.localId })
+        val snapshotBeforeMicroShift = coordinator.projectedWorldLabels.value
+
+        // Slight camera lateral shift producing ~1-2px screen shift is suppressed under 10px threshold.
+        val microShiftedPose = CameraPose(
+            eye = Vec3(0f, 0.005f, 2f),
+            center = Vec3(10f, 0.005f, 2f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = microShiftedPose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0 + customIntervalNs * 2,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxLabels = 10,
+            maxDistanceMeters = 15f,
+            positionChangeThresholdPx = 10.0f,
+        )
+        assertEquals(snapshotBeforeMicroShift, coordinator.projectedWorldLabels.value)
+    }
 }

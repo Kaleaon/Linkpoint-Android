@@ -93,6 +93,11 @@ class SharedProjectedWorldLabelCoordinator {
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
+        minUpdateIntervalNanos: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+        maxLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
+        maxScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+        maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
+        positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
     ) {
         update(
             scene = session.scene,
@@ -116,6 +121,11 @@ class SharedProjectedWorldLabelCoordinator {
             hideSelfAttachments = hideSelfAttachments,
             hideSelfHeadOnly = hideSelfHeadOnly,
             scriptDebugGroups = session.scriptDebugState.value.groups,
+            minUpdateIntervalNanos = minUpdateIntervalNanos,
+            maxLabels = maxLabels,
+            maxScriptErrorBadges = maxScriptErrorBadges,
+            maxDistanceMeters = maxDistanceMeters,
+            positionChangeThresholdPx = positionChangeThresholdPx,
         )
     }
 
@@ -145,6 +155,11 @@ class SharedProjectedWorldLabelCoordinator {
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
         scriptDebugGroups: List<ScriptDebugObjectGroup> = emptyList(),
+        minUpdateIntervalNanos: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+        maxLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
+        maxScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
+        maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
+        positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
@@ -171,8 +186,9 @@ class SharedProjectedWorldLabelCoordinator {
                 return
             }
         }
+        val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)
         if (lastProjectedLabelsNanos != 0L &&
-            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+            nowNanos - lastProjectedLabelsNanos < effectiveUpdateIntervalNanos
         ) {
             return
         }
@@ -197,6 +213,8 @@ class SharedProjectedWorldLabelCoordinator {
                 allowAvatarNames = allowAvatarNames,
                 nowNanos = nowNanos,
                 derenderedIds = derenderedIds,
+                maxLabels = maxLabels,
+                maxDistanceMeters = maxDistanceMeters,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
@@ -218,7 +236,12 @@ class SharedProjectedWorldLabelCoordinator {
                     addAll(worldLabels)
                 }
             }
-            if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
+            if (WorldLabelProjector.labelsChanged(
+                    previous = _projectedWorldLabels.value,
+                    next = next,
+                    positionChangeThresholdPx = positionChangeThresholdPx,
+                )
+            ) {
                 _projectedWorldLabels.value = next
             }
         }
@@ -236,6 +259,8 @@ class SharedProjectedWorldLabelCoordinator {
                 height = viewportHeight,
                 nowNanos = nowNanos,
                 derenderedIds = derenderedIds,
+                maxBadges = maxScriptErrorBadges,
+                maxDistanceMeters = maxDistanceMeters,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
                 avatarPoseProvider = avatarPoseProvider,
@@ -245,7 +270,12 @@ class SharedProjectedWorldLabelCoordinator {
         } else {
             emptyList()
         }
-        if (WorldLabelProjector.scriptErrorBadgesChanged(_projectedScriptErrorBadges.value, nextBadges)) {
+        if (WorldLabelProjector.scriptErrorBadgesChanged(
+                previous = _projectedScriptErrorBadges.value,
+                next = nextBadges,
+                positionChangeThresholdPx = positionChangeThresholdPx,
+            )
+        ) {
             _projectedScriptErrorBadges.value = nextBadges
         }
     }
