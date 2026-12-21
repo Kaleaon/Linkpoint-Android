@@ -936,6 +936,10 @@
     <string name="settings_estate_admin_confirm_kick_action">Expulser</string>
     <string name="settings_estate_admin_confirm_kick_message">Expulser immédiatement %1$s de ce domaine ?</string>
     <string name="settings_estate_admin_confirm_kick_title">Expulser du domaine ?</string>
+    <string name="settings_estate_admin_confirm_return_action">Renvoyer les objets</string>
+    <string name="settings_estate_admin_confirm_return_estate_message">Renvoyer les objets correspondants appartenant à %1$s dans chaque région de ce domaine ? Cette action est irréversible.</string>
+    <string name="settings_estate_admin_confirm_return_region_message">Renvoyer les objets correspondants appartenant à %1$s dans cette région ? Cette action est irréversible.</string>
+    <string name="settings_estate_admin_confirm_return_title">Renvoyer les objets du résident ?</string>
     <string name="settings_estate_admin_confirm_tp_all_action">Téléporter tout le monde chez soi</string>
     <string name="settings_estate_admin_confirm_tp_all_message">Renvoyer chaque résident actuellement dans cette région vers son lieu de domicile ?</string>
     <string name="settings_estate_admin_confirm_tp_all_title">Téléporter tous les résidents chez eux ?</string>
@@ -943,6 +947,15 @@
     <string name="settings_estate_admin_debug_disable_collisions">Désactiver les collisions</string>
     <string name="settings_estate_admin_debug_disable_physics">Désactiver la physique</string>
     <string name="settings_estate_admin_debug_disable_scripts">Désactiver les scripts</string>
+    <string name="settings_estate_admin_debug_return_all_estate">Dans chaque région de ce domaine</string>
+    <string name="settings_estate_admin_debug_return_btn">Renvoyer les objets</string>
+    <string name="settings_estate_admin_debug_return_choose">Choisir</string>
+    <string name="settings_estate_admin_debug_return_others_land">Sur le terrain d\'un autre uniquement</string>
+    <string name="settings_estate_admin_debug_return_scripts_only">Avec scripts uniquement</string>
+    <string name="settings_estate_admin_debug_return_status_estate">Renvoi des objets sur tout le domaine demandé pour %1$s.</string>
+    <string name="settings_estate_admin_debug_return_status_region">Renvoi des objets sur toute la région demandé pour %1$s.</string>
+    <string name="settings_estate_admin_debug_return_target_label">Nom du résident ou UUID</string>
+    <string name="settings_estate_admin_debug_return_title">Renvoi d\'objets</string>
     <string name="settings_estate_admin_empty_list">Aucune entrée dans cette liste.</string>
     <string name="settings_estate_admin_estate_allow_voice">Autoriser le chat vocal</string>
     <string name="settings_estate_admin_estate_apply">Appliquer les paramètres du domaine</string>

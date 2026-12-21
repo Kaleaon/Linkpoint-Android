@@ -1239,6 +1239,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for s in save_steps:
             self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
 
+    def test_benchmarks_job_wires_targeted_p95_confirmation_rerun_and_stays_required(self) -> None:
+        raw = REUSABLE_VERIFY_YML.read_text(encoding="utf-8")
+        self.assertIn("--write-p95-rerun-suites", raw)
+        self.assertIn("needs_confirm == 'true'", raw)
+        self.assertIn("--tests \"*${suite}\"", raw)
+        self.assertIn("--rerun-tasks", raw)
+        self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
+        self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
+
 
 if __name__ == "__main__":
     unittest.main()
