@@ -132,7 +132,8 @@ object LiquidGlassShaderSources {
 
     /**
      * Frutiger Aero "wet glass" horizon gloss shader:
-     * crisp 48% upper specular curve + luminous aurora bottom reflection.
+     * crisp 48% upper specular curve + luminous aurora bottom reflection with luminance-clamped
+     * mix blending so dark surfaces cap specular contribution at 0.14 and light surfaces at 0.22.
      */
     const val FRUTIGER_AERO_GLOSS_AGSL: String = """
         uniform float2 uResolution;
@@ -140,13 +141,31 @@ object LiquidGlassShaderSources {
         uniform float4 uAccent;
         uniform float4 uHighlight;
 
+        float srgbToLinear(float c) {
+            float v = clamp(c, 0.0, 1.0);
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+        }
+
         half4 main(float2 fragCoord) {
             float2 res = max(uResolution, float2(1.0, 1.0));
             float2 uv = fragCoord / res;
+            float baseLum = 0.2126 * srgbToLinear(uBase.r)
+                + 0.7152 * srgbToLinear(uBase.g)
+                + 0.0722 * srgbToLinear(uBase.b);
+            float upperPeak = baseLum < 0.20
+                ? mix(0.14, 0.02, smoothstep(0.04, 0.14, baseLum))
+                : mix(0.02, 0.22, smoothstep(0.20, 0.50, baseLum));
+            float upperFloor = upperPeak * 0.35;
+            float bottomPeak = mix(0.12, 0.16, smoothstep(0.14, 0.50, baseLum));
+
             float horizon = 0.46 + 0.05 * cos((uv.x - 0.5) * 3.14159);
-            float upperGloss = (1.0 - smoothstep(horizon - 0.02, horizon + 0.015, uv.y)) * (0.34 - uv.y * 0.32);
-            float bottomGlow = smoothstep(0.62, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.1) * 0.22;
-            float3 rgb = uBase.rgb + uHighlight.rgb * max(upperGloss, 0.0) + uAccent.rgb * max(bottomGlow, 0.0);
+            float upperMask = 1.0 - smoothstep(horizon - 0.02, horizon + 0.015, uv.y);
+            float upperFalloff = clamp(uv.y / max(horizon, 0.001), 0.0, 1.0);
+            float upperGloss = upperMask * mix(upperPeak, upperFloor, upperFalloff);
+            float bottomGlow = smoothstep(0.62, 1.0, uv.y) * max(1.0 - abs(uv.x - 0.5) * 1.1, 0.0) * bottomPeak;
+
+            float3 rgb = mix(uBase.rgb, uHighlight.rgb, clamp(upperGloss, 0.0, upperPeak));
+            rgb = mix(rgb, uAccent.rgb, clamp(bottomGlow, 0.0, bottomPeak));
             return half4(clamp(rgb, 0.0, 1.0), uBase.a);
         }
     """
@@ -358,7 +377,11 @@ fun Modifier.frutigerAeroGloss(
     } else {
         null
     }
-    val upperGloss = frutigerAeroUpperGlossBrush(accent, highlight)
+    val upperGloss = frutigerAeroUpperGlossBrush(
+        baseLuminance = ColorContrast.relativeLuminance(base),
+        accent = accent,
+        highlight = highlight,
+    )
     onDrawBehind {
         drawFrutigerAeroGloss(
             agslShader = agslShader,
@@ -376,16 +399,22 @@ fun Modifier.frutigerAeroGloss(
 }
 
 private fun frutigerAeroUpperGlossBrush(
+    baseLuminance: Double,
     accent: Color,
     highlight: Color,
-): Brush = Brush.verticalGradient(
-    colorStops = arrayOf(
-        0.0f to highlight.copy(alpha = 0.34f),
-        0.47f to highlight.copy(alpha = 0.12f),
-        0.49f to Color.Transparent,
-        1.0f to accent.copy(alpha = 0.16f),
-    ),
-)
+): Brush {
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLuminance)
+    val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+    val bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLuminance)
+    return Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = upperPeak),
+            0.47f to highlight.copy(alpha = upperFloor),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = bottomPeak),
+        ),
+    )
+}
 
 private fun DrawScope.drawFrutigerAeroGloss(
     agslShader: RuntimeShader?,
@@ -504,6 +533,7 @@ private class ThemedFrutigerAeroGlossNode(
     private var cachedAgslShader: RuntimeShader? = null
     private var shaderInitialized: Boolean = false
     private var cachedUpperGloss: Brush? = null
+    private var cachedTint: Color = Color.Unspecified
     private var cachedAccent: Color = Color.Unspecified
     private var cachedHighlight: Color = Color.Unspecified
     private var cachedPathSize: Size = Size.Unspecified
@@ -580,9 +610,18 @@ private class ThemedFrutigerAeroGlossNode(
             null
         }
 
-        val upperGloss = if (cachedUpperGloss == null || cachedAccent != accent || cachedHighlight != highlight) {
-            frutigerAeroUpperGlossBrush(accent, highlight).also {
+        val upperGloss = if (cachedUpperGloss == null ||
+            cachedTint != tint ||
+            cachedAccent != accent ||
+            cachedHighlight != highlight
+        ) {
+            frutigerAeroUpperGlossBrush(
+                baseLuminance = ColorContrast.relativeLuminance(tint),
+                accent = accent,
+                highlight = highlight,
+            ).also {
                 cachedUpperGloss = it
+                cachedTint = tint
                 cachedAccent = accent
                 cachedHighlight = highlight
             }

@@ -259,7 +259,15 @@ fun ThemedButton(
                         )
                     }
 
-            SurfaceTreatment.GLOSS ->
+            SurfaceTreatment.GLOSS -> {
+                val glossBase = when (variant) {
+                    ThemedButtonVariant.PRIMARY -> look.primaryButtonContainer
+                    ThemedButtonVariant.TONAL -> look.tonalButtonContainer
+                    ThemedButtonVariant.OUTLINED, ThemedButtonVariant.TEXT -> cs.surfaceContainerHigh
+                }
+                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(glossBase))
+                val sheenPeak = if (glassEnabled) upperPeak else upperPeak * 0.75f
+                val sheenFloor = sheenPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
                 Modifier
                     .clip(resolvedShape)
                     .drawWithContent {
@@ -268,8 +276,8 @@ fun ThemedButton(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to highlightColor.copy(alpha = if (glassEnabled) 0.30f else 0.18f),
-                                    0.85f to highlightColor.copy(alpha = if (glassEnabled) 0.08f else 0.04f),
+                                    0.0f to highlightColor.copy(alpha = sheenPeak),
+                                    0.85f to highlightColor.copy(alpha = sheenFloor),
                                     1.0f to Color.Transparent,
                                 ),
                                 startY = 0f,
@@ -280,11 +288,12 @@ fun ThemedButton(
                         )
                         val edgePx = 1.dp.toPx()
                         drawRect(
-                            color = highlightColor.copy(alpha = if (glassEnabled) 0.50f else 0.28f),
+                            color = highlightColor.copy(alpha = if (glassEnabled) 0.42f else 0.24f),
                             topLeft = Offset.Zero,
                             size = Size(size.width, edgePx),
                         )
                     }
+            }
 
             SurfaceTreatment.FROSTED -> if (glassEnabled && variant == ThemedButtonVariant.OUTLINED) {
                 Modifier
@@ -403,34 +412,66 @@ internal fun resolveThemedButtonColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): ButtonColors = when (variant) {
-    ThemedButtonVariant.PRIMARY -> ButtonDefaults.buttonColors(
-        containerColor = look.primaryButtonContainer,
-        contentColor = look.primaryButtonContent,
-        disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
-        disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
-    )
+): ButtonColors {
+    val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val glossHighlight = if (isGloss) {
+        if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
+            colorScheme.surfaceContainerLowest
+        } else {
+            colorScheme.onSurface
+        }
+    } else {
+        Color.Transparent
+    }
+    return when (variant) {
+        ThemedButtonVariant.PRIMARY -> ButtonDefaults.buttonColors(
+            containerColor = look.primaryButtonContainer,
+            contentColor = if (isGloss) {
+                ColorContrast.bestOnGlossedColor(
+                    base = look.primaryButtonContainer,
+                    highlight = glossHighlight,
+                    preferred = look.primaryButtonContent,
+                    alternate = colorScheme.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                look.primaryButtonContent
+            },
+            disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
+        )
 
-    ThemedButtonVariant.TONAL -> ButtonDefaults.filledTonalButtonColors(
-        containerColor = look.tonalButtonContainer,
-        contentColor = look.tonalButtonContent,
-        disabledContainerColor = stateTokens.buttonTonalDisabledContainerColor,
-        disabledContentColor = stateTokens.buttonTonalDisabledContentColor,
-    )
+        ThemedButtonVariant.TONAL -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = look.tonalButtonContainer,
+            contentColor = if (isGloss) {
+                ColorContrast.bestOnGlossedColor(
+                    base = look.tonalButtonContainer,
+                    highlight = glossHighlight,
+                    preferred = look.tonalButtonContent,
+                    alternate = colorScheme.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                look.tonalButtonContent
+            },
+            disabledContainerColor = stateTokens.buttonTonalDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonTonalDisabledContentColor,
+        )
 
-    ThemedButtonVariant.OUTLINED -> ButtonDefaults.outlinedButtonColors(
-        containerColor = Color.Transparent,
-        contentColor = look.outlinedButtonContent,
-        disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-        disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-    )
+        ThemedButtonVariant.OUTLINED -> ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = look.outlinedButtonContent,
+            disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
+        )
 
-    ThemedButtonVariant.TEXT -> ButtonDefaults.textButtonColors(
-        containerColor = Color.Transparent,
-        contentColor = look.textButtonContent,
-        disabledContainerColor = stateTokens.buttonTextDisabledContainerColor,
-        disabledContentColor = stateTokens.buttonTextDisabledContentColor,
-    )
+        ThemedButtonVariant.TEXT -> ButtonDefaults.textButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = look.textButtonContent,
+            disabledContainerColor = stateTokens.buttonTextDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonTextDisabledContentColor,
+        )
+    }
 }
 
 internal fun resolveThemedOutlinedButtonBorder(
@@ -1598,7 +1639,25 @@ internal fun resolveThemedSurfaceStyle(
         resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
         else -> resolvedContainer
     }
-    val resolvedContent = contentColor ?: if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+    val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
+    val resolvedContent = contentColor ?: if (isGloss) {
+        val glossHighlight = if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
+            colorScheme.surfaceContainerLowest
+        } else {
+            colorScheme.onSurface
+        }
+        ColorContrast.bestOnGlossedColor(
+            base = contrastBg,
+            highlight = glossHighlight,
+            preferred = if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+                look.cardContentColor
+            } else {
+                colorScheme.onSurface
+            },
+            alternate = colorScheme.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else if (containerColor == null && role == ThemedSurfaceRole.CARD) {
         look.cardContentColor
     } else {
         ColorContrast.ensureMinContrast(
