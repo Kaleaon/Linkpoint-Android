@@ -2,13 +2,18 @@ package app.linkpoint.viewer.ui.components
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectStore
@@ -446,3 +451,78 @@ private data class JournalBuildObjectSnapshotDto(
     val sale: JournalSaleDto,
     val kind: String,
 )
+
+internal class BuildStudioExtendedFields(
+    initialFlags: BuildObjectFlagsSnapshot,
+    initialSaleType: Int,
+    initialSalePrice: Int,
+    initialTexture: BuildTextureSnapshot,
+    initialFeatures: BuildFeaturesSnapshot,
+    initialSnapshot: BuildObjectSnapshot?,
+) {
+    var historyRevision by mutableIntStateOf(0)
+    var physics by mutableStateOf(initialFlags.physics)
+    var phantom by mutableStateOf(initialFlags.phantom)
+    var temporary by mutableStateOf(initialFlags.temporary)
+    var castShadows by mutableStateOf(initialFlags.castShadows)
+    var saleType by mutableIntStateOf(initialSaleType)
+    var salePrice by mutableStateOf(initialSalePrice.toString())
+    var textureSnapshot by mutableStateOf(initialTexture)
+    var featuresSnapshot by mutableStateOf(initialFeatures)
+    var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
+
+    fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
+        physics = physics,
+        temporary = temporary,
+        phantom = phantom,
+        castShadows = castShadows,
+    )
+
+    fun applyExtended(snapshot: BuildObjectSnapshot) {
+        physics = snapshot.flags.physics
+        temporary = snapshot.flags.temporary
+        phantom = snapshot.flags.phantom
+        castShadows = snapshot.flags.castShadows
+        saleType = snapshot.sale.saleType
+        salePrice = snapshot.sale.salePrice.toString()
+        textureSnapshot = snapshot.texture
+        featuresSnapshot = snapshot.features
+        lastAppliedSnapshot = snapshot
+    }
+
+    fun recordTransition(
+        history: EditHistoryStack<BuildObjectSnapshot>?,
+        baselineObject: SimObject?,
+        initialEuler: Vec3,
+        shapeParams: PrimParams,
+        kind: BuildEditKind,
+        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
+        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
+        onRecorded: ((BuildObjectSnapshot, BuildObjectSnapshot) -> Unit)? = null,
+    ) {
+        val base = lastAppliedSnapshot ?: baselineObject?.let { obj ->
+            BuildObjectSnapshot(
+                position = obj.position,
+                rotationEulerDeg = initialEuler,
+                scale = obj.scale,
+                params = shapeParams,
+                texture = textureSnapshot,
+                features = featuresSnapshot,
+                flags = currentFlags(),
+                sale = BuildSaleSnapshot(
+                    saleType = saleType,
+                    salePrice = salePrice.toIntOrNull() ?: 0,
+                ),
+                kind = kind,
+            )
+        } ?: return
+        val preSnapshot = beforeTransform(base)
+        val afterState = afterTransform(preSnapshot)
+        if (afterState == preSnapshot) return
+        val postSnapshot = afterState.copy(kind = kind)
+        history?.recordTransition(preSnapshot, postSnapshot)
+        onRecorded?.invoke(preSnapshot, postSnapshot)
+        lastAppliedSnapshot = postSnapshot
+        historyRevision += 1
+    }
+}

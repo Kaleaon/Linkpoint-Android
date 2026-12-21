@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1492,6 +1493,81 @@ internal fun OfflineGridPfsProjectPanel(
                 modifier = Modifier
                     .linkpointPoliteStatus()
                     .testTag("offline_grid_pfs_notice"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OfflineGridOarPanel(
+    oarPreview: OfflineGridOarPreview,
+    statusLabel: String,
+    oarWorking: Boolean,
+    oarNotice: String?,
+    onImportOarClick: () -> Unit,
+    onExportOarClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedToolPanel(
+        title = stringResource(R.string.dest_offline_grid_oar_title),
+        subtitle = stringResource(R.string.dest_offline_grid_oar_subtitle),
+        accentColor = cs.primary,
+        modifier = modifier,
+    ) {
+        OfflineGridOarPreviewCard(preview = oarPreview)
+        Text(
+            text = stringResource(R.string.dest_offline_grid_oar_runtime_status, statusLabel),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = stringResource(R.string.dest_offline_grid_oar_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (oarWorking) {
+            SkeletonDetail(
+                contentDescription = stringResource(R.string.offline_grid_oar_working),
+                modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                enabled = !oarWorking,
+                onClick = onImportOarClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_oar_import_button"),
+            ) {
+                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_oar_import_btn))
+            }
+            ThemedButton(
+                enabled = !oarWorking,
+                onClick = onExportOarClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_grid_oar_export_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.listSpacing))
+                Text(stringResource(R.string.offline_grid_oar_export_btn))
+            }
+        }
+        oarNotice?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
             )
         }
     }
