@@ -799,6 +799,11 @@ internal class DressingRoomTextureCache<T : Any>(
         }
         entries.clear()
     }
+
+    /** Drops entries without destroying GPU textures (CPU-only abandon). */
+    fun clear() {
+        entries.clear()
+    }
 }
 
 /**
@@ -833,6 +838,9 @@ internal class OfflineDressingRoomRenderer(
 
     @Volatile
     private var destroyed = false
+
+    @Volatile
+    internal var teardownAbandoned: Boolean = false
 
     @Volatile
     private var cameraState: DressingRoomCameraState = DressingRoomCameraState.reset()
@@ -1593,33 +1601,90 @@ internal class OfflineDressingRoomRenderer(
         attachedHolder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
-        val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-        clearDrawnScene()
-        scene?.let { destroyLights(it) }
-        view?.colorGrading = null
-        colorGrading?.let { engine.destroyColorGrading(it) }
+        val _ = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { ns -> engine.flushAndWait(ns) },
+            hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room renderer destroy")
+            },
+            onPostSwapChainFlushTimeout = { waitedNanos ->
+                Log.w(TAG, "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room swapchain destroy")
+            },
+            destroySceneResources = {
+                clearDrawnScene()
+                avatarRenderer.clear()
+                decodedAssets = null
+                scene?.let { destroyLights(it) }
+                view?.colorGrading = null
+                colorGrading?.let { engine.destroyColorGrading(it) }
+                colorGrading = null
+                materials?.destroy()
+                materials = null
+                uploadedTextures.destroyAll { tex ->
+                    engine.destroyTexture(tex)
+                }
+            },
+            abandonResourcesCpuOnly = {
+                abandonDressingRoomResourcesCpuOnly()
+            },
+            destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
+            abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
+            releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
+            destroyEngineAndCoreHandles = {
+                view?.let {
+                    it.scene = null
+                    it.camera = null
+                    engine.destroyView(it)
+                }
+                view = null
+                scene?.let { engine.destroyScene(it) }
+                scene = null
+                renderer?.let { engine.destroyRenderer(it) }
+                renderer = null
+                if (cameraEntity != 0) {
+                    if (camera != null) {
+                        engine.destroyCameraComponent(cameraEntity)
+                        camera = null
+                    }
+                    EntityManager.get().destroy(cameraEntity)
+                    cameraEntity = 0
+                }
+                engine.destroy()
+            },
+            onAbandonStalledBackend = { stage ->
+                teardownAbandoned = true
+                clearCoreHandleReferences()
+                Log.e(
+                    TAG,
+                    "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
+                )
+            },
+        )
+    }
+
+    private fun abandonDressingRoomResourcesCpuOnly() {
+        drawnEntities.clear()
+        drawnFaces.clear()
+        uploadedTextures.clear()
+        decodedAssets = null
+        avatarRenderer.clear()
+        keyLightEntity = 0
+        fillLightEntity = 0
+        rimLightEntity = 0
+        indirectLight = null
+        skybox = null
         colorGrading = null
-        materials?.destroy()
         materials = null
-        uploadedTextures.destroyAll { tex ->
-            engine.destroyTexture(tex)
-        }
-        swapChainCoordinator.destroyAll()
-        view?.let { engine.destroyView(it) }
+        clearCoreHandleReferences()
+    }
+
+    private fun clearCoreHandleReferences() {
         view = null
-        scene?.let { engine.destroyScene(it) }
         scene = null
-        renderer?.let { engine.destroyRenderer(it) }
         renderer = null
-        if (cameraEntity != 0) {
-            if (camera != null) {
-                engine.destroyCameraComponent(cameraEntity)
-                camera = null
-            }
-            EntityManager.get().destroy(cameraEntity)
-            cameraEntity = 0
-        }
-        engine.destroy()
+        camera = null
+        cameraEntity = 0
     }
 
     companion object {
