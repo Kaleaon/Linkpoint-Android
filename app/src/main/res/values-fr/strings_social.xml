@@ -912,6 +912,7 @@
     <string name="social_people_detail_section_moderation">Modération</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilitaires</string>
+    <string name="social_people_follow">Suivre</string>
     <string name="social_people_friends_list_empty">La grille n\'a envoyé aucune liste d\'amis.</string>
     <string name="social_people_friends_offline_empty">Aucun ami hors ligne.</string>
     <string name="social_people_friends_online_empty">Aucun ami en ligne pour le moment.</string>
@@ -967,6 +968,7 @@
     <string name="social_people_save_contact">Enregistrer le contact</string>
     <string name="social_people_saved_contact">Enregistrer</string>
     <string name="social_people_see_online">Voir en ligne</string>
+    <string name="social_people_status_unknown">Statut inconnu</string>
     <string name="social_people_stop">Arrête.</string>
     <string name="social_people_tap_radar_teleport">Toucher radar : Téléporter</string>
     <string name="social_people_tap_radar_walk_to">Toucher radar : Marcher vers</string>

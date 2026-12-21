@@ -826,6 +826,7 @@
     <string name="social_people_detail_section_moderation">管理</string>
     <string name="social_people_detail_section_social">社交</string>
     <string name="social_people_detail_section_utilities">实用工具</string>
+    <string name="social_people_follow">跟随</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
@@ -877,6 +878,7 @@
     <string name="social_people_save_contact">保存联系人</string>
     <string name="social_people_saved_contact">已保存</string>
     <string name="social_people_see_online">见在线</string>
+    <string name="social_people_status_unknown">状态未知</string>
     <string name="social_people_stop">停下来</string>
     <string name="social_people_tap_radar_teleport">点按雷达：传送</string>
     <string name="social_people_tap_radar_walk_to">点按雷达：走过去</string>

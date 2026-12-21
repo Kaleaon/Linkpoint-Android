@@ -912,6 +912,7 @@
     <string name="social_people_detail_section_moderation">Moderação</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilitários</string>
+    <string name="social_people_follow">Seguir</string>
     <string name="social_people_friends_list_empty">A grade não enviou nenhuma lista de amigos.</string>
     <string name="social_people_friends_offline_empty">Nenhum amigo offline.</string>
     <string name="social_people_friends_online_empty">Nenhum amigo online no momento.</string>
@@ -967,6 +968,7 @@
     <string name="social_people_save_contact">Salvar contato</string>
     <string name="social_people_saved_contact">Salvo.</string>
     <string name="social_people_see_online">Veja Online</string>
+    <string name="social_people_status_unknown">Status desconhecido</string>
     <string name="social_people_stop">Pare.</string>
     <string name="social_people_tap_radar_teleport">Toque no radar: Teleportar</string>
     <string name="social_people_tap_radar_walk_to">Toque no radar: Caminhar até</string>
