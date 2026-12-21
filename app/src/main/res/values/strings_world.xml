@@ -313,12 +313,19 @@
     <string name="enum_weather_preset_northern_lights">Northern Lights</string>
     <string name="enum_weather_preset_thunderstorm">Thunderstorm</string>
     <string name="hud_layout_cluster_action_cluster">Action Cluster</string>
+    <string name="hud_layout_cluster_action_cluster_label">Action Cluster</string>
     <string name="hud_layout_cluster_chat_bar">Chat Bar</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat Bar</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (hidden)</string>
     <string name="hud_layout_cluster_minimap">Minimap</string>
+    <string name="hud_layout_cluster_minimap_label">Minimap</string>
     <string name="hud_layout_cluster_movement_pad">Movement Pad</string>
+    <string name="hud_layout_cluster_movement_pad_label">Movement Pad</string>
     <string name="hud_layout_cluster_perf_lag">Performance &amp; Lag</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Perf Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D HUD Cluster Scales</string>
     <string name="hud_layout_cluster_top_essentials">Top Essentials</string>
+    <string name="hud_layout_cluster_top_essentials_label">Top Essentials</string>
     <string name="hud_layout_edit_2d_banner_announce">Editing 2D HUD layout. Drag any cluster handle to snap onto the safe-area grid, or use accessibility actions to nudge.</string>
     <string name="hud_layout_edit_2d_banner_hint">Drag any handle to snap onto the grid</string>
     <string name="hud_layout_edit_2d_banner_title">Editing 2D HUD Layout</string>
@@ -1585,6 +1592,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Apply to Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor to inspect 3D scene</string>

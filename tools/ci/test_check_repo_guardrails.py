@@ -130,6 +130,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
+            collect_as_state_allowlist_path.write_text(
+                "# Stub collectAsState allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
         except Exception:

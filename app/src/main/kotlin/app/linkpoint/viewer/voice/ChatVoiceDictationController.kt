@@ -15,11 +15,11 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -239,10 +239,13 @@ private class AndroidPlatformSpeechRecognizerProvider(
  */
 class AndroidSpeechRecognizerClient internal constructor(
     private val provider: PlatformSpeechRecognizerProvider,
-    private val defaultLocaleTagProvider: () -> String = { Locale.getDefault().toLanguageTag() },
+    private val defaultLocaleTagProvider: () -> String = { "en-US" },
 ) : SpeechRecognizerClient {
     constructor(context: Context) : this(
-        provider = AndroidPlatformSpeechRecognizerProvider(context.applicationContext),
+        provider = AndroidPlatformSpeechRecognizerProvider(context.applicationContext ?: context),
+        defaultLocaleTagProvider = {
+            AppLocaleController.resolveEffectiveLanguageTag(context.applicationContext ?: context)
+        },
     )
 
     private var recognizer: PlatformSpeechRecognizer? = null

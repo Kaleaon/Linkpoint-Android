@@ -1492,6 +1492,7 @@
     <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
     <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_restriction_active_subtitle">قيد RLVa نشط</string>
+    <string name="social_script_caution_announcement">%1$s من %2$s، المالك %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">يسمح منح صلاحية السحب لهذا النص البرمجي بسحب L$ مباشرة من حسابك دون السؤال مجدداً. اسمح فقط للكائنات التابعة لمالكين تثق بهم تماماً.</string>
     <string name="social_script_caution_debit_title">هل تسمح للنص البرمجي بسحب L$؟</string>
     <string name="social_script_caution_elevated_body">يطلب هذا النص البرمجي صلاحيات متقدمة (%1$s). اسمح بذلك فقط إذا كنت تثق بهذا الكائن ومالكه.</string>

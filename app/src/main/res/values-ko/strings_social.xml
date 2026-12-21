@@ -1227,6 +1227,7 @@
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_caution_announcement">%2$s(소유자 %3$s)에서: %1$s. %4$s</string>
     <string name="social_script_caution_debit_body">출금 권한을 허용하면 이 스크립트가 다시 묻지 않고 계정에서 L$를 직접 출금할 수 있습니다. 완전히 신뢰하는 소유자의 오브젝트만 허용하세요.</string>
     <string name="social_script_caution_debit_title">스크립트가 L$를 출금하도록 허용할까요?</string>
     <string name="social_script_caution_elevated_body">이 스크립트가 상승된 권한(%1$s)을 요청하고 있습니다. 오브젝트와 소유자를 신뢰하는 경우에만 허용하세요.</string>

@@ -1242,6 +1242,8 @@
     <string name="shell_root_by">%1$s에 의하여</string>
     <string name="shell_root_collapse_bottom_cockpit">하단 콕핏 접기</string>
     <string name="shell_root_collapse_side_cockpit">측면 콕핏 접기</string>
+    <string name="shell_side_pane_hide">측면 패널 숨기기</string>
+    <string name="shell_side_pane_show">측면 패널 표시</string>
     <string name="shell_root_confirm_logout_message">현재 Second Life / OpenSim 세션에서 분리하고 로그인 화면으로 돌아?</string>
     <string name="shell_root_confirm_logout_title">로그 아웃?</string>
     <string name="shell_root_connecting">연결 …</string>

@@ -54,7 +54,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -78,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
@@ -386,7 +386,7 @@ internal fun rememberQuantizedAgentPosition(
     val quantizedFlow = remember(agentPositionFlow, defaultPosition) {
         agentPositionFlow.quantizedPosition1m(defaultPosition)
     }
-    return quantizedFlow.collectAsState(initial = initial)
+    return quantizedFlow.collectAsStateWithLifecycle(initialValue = initial)
 }
 
 /**
@@ -413,7 +413,7 @@ internal fun rememberRlvaReachAgentPosition(
     val quantizedFlow = remember(agentPositionFlow) {
         agentPositionFlow.map(::quantizePositionQuarterMeter).distinctUntilChanged()
     }
-    return quantizedFlow.collectAsState(initial = initial)
+    return quantizedFlow.collectAsStateWithLifecycle(initialValue = initial)
 }
 
 /**
@@ -456,19 +456,19 @@ fun AreaSearchPanel(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = context.resources
-    val activeBeacon by host.activeBeacon.collectAsState()
-    val sessionState by session.state.collectAsState()
+    val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = if (actionCallbacks != null) {
         resolvedActions.isConnected()
     } else {
         sessionState == ConnectionState.CONNECTED
     }
-    val knownNames by session.knownNames.collectAsState()
-    val knownGroupNames by session.knownGroupNames.collectAsState()
-    val objectPropertiesMap by session.objectProperties.collectAsState()
-    val groups by session.groups.collectAsState()
-    val isSeated by session.isSeated.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
+    val objectPropertiesMap by session.objectProperties.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
     val showInlineInspect = onClose == null && activeSubView == "inspect"
     var resolvingCount by remember { mutableIntStateOf(0) }
@@ -539,7 +539,7 @@ fun AreaSearchPanel(
     var listHasFocus by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
-    val structuralRevision by session.scene.structuralRevision.collectAsState()
+    val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
     val requestedCreatorLocalIds = remember { mutableSetOf<Long>() }
@@ -810,7 +810,7 @@ fun AreaSearchPanel(
                     }
                 }
             } else {
-                val propsMap by session.objectProperties.collectAsState()
+                val propsMap by session.objectProperties.collectAsStateWithLifecycle()
                 val obj = inspectHit.obj
                 val targetId = inspectHit.fullId ?: obj.fullId
                 val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj

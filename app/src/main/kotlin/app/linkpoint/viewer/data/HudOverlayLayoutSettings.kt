@@ -129,10 +129,11 @@ enum class HudOverlayPaddingPreset(
 }
 
 /**
- * Persisted global HUD overlay scaling, edge-padding, and custom 2D HUD cluster grid coordinates
+ * Persisted HUD overlay scaling, edge-padding, and custom 2D HUD cluster grid coordinates
  * applied consistently to:
- * - Worn Second Life 3D HUD attachments (Filament + OpenGL ES renderers, ray picking, and TalkBack bounds).
- * - 2D World cockpit HUD overlay insets and customizable drag-to-snap grid positions.
+ * - Worn Second Life 3D HUD attachments via [globalScale] (Filament + OpenGL ES renderers, ray picking, and TalkBack bounds).
+ * - 2D World cockpit HUD overlay insets and customizable drag-to-snap grid positions (bounded safely to protect touch targets and layout gutters).
+ * - Independent per-cluster 2D HUD scale factors (`0.75f..1.40f`) for all six 2D cockpit clusters.
  */
 data class HudOverlayLayoutSettings(
     val globalScale: Float = DEFAULT_GLOBAL_SCALE,
@@ -140,6 +141,12 @@ data class HudOverlayLayoutSettings(
     val topPadding: Float = DEFAULT_PADDING,
     val bottomPadding: Float = DEFAULT_PADDING,
     val clusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
+    val topEssentialsScale: Float = DEFAULT_CLUSTER_SCALE,
+    val movementPadScale: Float = DEFAULT_CLUSTER_SCALE,
+    val actionClusterScale: Float = DEFAULT_CLUSTER_SCALE,
+    val chatBarScale: Float = DEFAULT_CLUSTER_SCALE,
+    val minimapScale: Float = DEFAULT_CLUSTER_SCALE,
+    val perfOverlayScale: Float = DEFAULT_CLUSTER_SCALE,
 ) {
     /** Returns a copy with all fields validated and clamped within safe bounds. */
     fun normalized(): HudOverlayLayoutSettings = HudOverlayLayoutSettings(
@@ -152,6 +159,12 @@ data class HudOverlayLayoutSettings(
         topPadding = clampPadding(topPadding),
         bottomPadding = clampPadding(bottomPadding),
         clusterPositions = normalizeClusterPositions(clusterPositions),
+        topEssentialsScale = clampClusterScale(topEssentialsScale),
+        movementPadScale = clampClusterScale(movementPadScale),
+        actionClusterScale = clampClusterScale(actionClusterScale),
+        chatBarScale = clampClusterScale(chatBarScale),
+        minimapScale = clampClusterScale(minimapScale),
+        perfOverlayScale = clampClusterScale(perfOverlayScale),
     )
 
     val isDefault: Boolean
@@ -159,13 +172,37 @@ data class HudOverlayLayoutSettings(
             horizontalPadding < EPSILON &&
             topPadding < EPSILON &&
             bottomPadding < EPSILON &&
-            clusterPositions.isEmpty()
+            clusterPositions.isEmpty() &&
+            abs(topEssentialsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(movementPadScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(actionClusterScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(chatBarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(minimapScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(perfOverlayScale - DEFAULT_CLUSTER_SCALE) < EPSILON
 
     val hasCustomClusterPositions: Boolean
         get() = clusterPositions.isNotEmpty()
 
     val globalScalePercent: Int
         get() = (normalized().globalScale * 100f).roundToInt()
+
+    val topEssentialsScalePercent: Int
+        get() = (normalized().topEssentialsScale * 100f).roundToInt()
+
+    val movementPadScalePercent: Int
+        get() = (normalized().movementPadScale * 100f).roundToInt()
+
+    val actionClusterScalePercent: Int
+        get() = (normalized().actionClusterScale * 100f).roundToInt()
+
+    val chatBarScalePercent: Int
+        get() = (normalized().chatBarScale * 100f).roundToInt()
+
+    val minimapScalePercent: Int
+        get() = (normalized().minimapScale * 100f).roundToInt()
+
+    val perfOverlayScalePercent: Int
+        get() = (normalized().perfOverlayScale * 100f).roundToInt()
 
     val horizontalPaddingPercent: Int
         get() = (normalized().horizontalPadding * 100f).roundToInt()
@@ -231,6 +268,9 @@ data class HudOverlayLayoutSettings(
         const val DEFAULT_GLOBAL_SCALE = 1.0f
         const val MIN_GLOBAL_SCALE = 0.50f
         const val MAX_GLOBAL_SCALE = 1.75f
+        const val DEFAULT_CLUSTER_SCALE = 1.0f
+        const val MIN_CLUSTER_SCALE = 0.75f
+        const val MAX_CLUSTER_SCALE = 1.40f
         const val DEFAULT_PADDING = 0f
         const val MAX_PADDING = 0.30f
         const val DEFAULT_GRID_COLUMNS = 6
@@ -240,6 +280,12 @@ data class HudOverlayLayoutSettings(
         private const val PRESET_MATCH_TOLERANCE = 0.006f
 
         val DEFAULT = HudOverlayLayoutSettings()
+
+        fun clampClusterScale(value: Float): Float = if (value.isFinite()) {
+            value.coerceIn(MIN_CLUSTER_SCALE, MAX_CLUSTER_SCALE)
+        } else {
+            DEFAULT_CLUSTER_SCALE
+        }
 
         private fun clampPadding(value: Float): Float = if (value.isFinite()) {
             value.coerceIn(0f, minOf(MAX_PADDING, HudLayout.MAX_EDGE_PADDING))

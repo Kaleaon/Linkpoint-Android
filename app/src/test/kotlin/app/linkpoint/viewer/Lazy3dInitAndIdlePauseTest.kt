@@ -332,7 +332,7 @@ class Lazy3dInitAndIdlePauseTest {
 
         // Root updates host.setWorldTabActive and clears worldVisited when releaseParkedWorldSignal fires on a 2D tab.
         assertTrue(root.contains("host.setWorldTabActive(isWorld)"))
-        assertTrue(root.contains("host.releaseParkedWorldSignal.collectAsState()"))
+        assertTrue(root.contains("host.releaseParkedWorldSignal.collectAsStateWithLifecycle()"))
         assertTrue(root.contains("worldVisited = false"))
     }
 

@@ -1386,6 +1386,7 @@
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
+    <string name="social_script_caution_announcement">%1$s от %2$s, владелец %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Разрешение на списание позволит этому скрипту снимать L$ с вашего счёта без повторного запроса. Разрешайте только объектам владельцев, которым вы полностью доверяете.</string>
     <string name="social_script_caution_debit_title">Разрешить скрипту списывать ваши L$?</string>
     <string name="social_script_caution_elevated_body">Этот скрипт запрашивает расширенные права (%1$s). Разрешайте только если вы доверяете объекту и его владельцу.</string>

@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
@@ -1446,6 +1447,7 @@ fun WorldChatBar(
     onMessageSent: () -> Unit = {},
     onDismissed: () -> Unit = {},
     compactLayout: Boolean = false,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
     feedExpanded: Boolean? = null,
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
     onInputBarHeightChanged: ((Int) -> Unit)? = null,
@@ -1937,19 +1939,16 @@ fun WorldChatBar(
             else -> Modifier.fillMaxWidth()
         }
 
+        val surfaceModifier = chatBarModifier
+            .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+            .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         Surface(
             shape = shape,
             color = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 4.dp else 0.dp,
-            modifier = chatBarModifier.then(
-                if (onInputBarHeightChanged != null) {
-                    Modifier.onSizeChanged { onInputBarHeightChanged(it.height) }
-                } else {
-                    Modifier
-                },
-            ),
+            modifier = surfaceModifier,
         ) {
             Row(
                 modifier = Modifier

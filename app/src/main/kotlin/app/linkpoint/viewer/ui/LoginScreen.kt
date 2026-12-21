@@ -141,9 +141,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -930,7 +932,7 @@ private fun LoginStartupOverlay(
                     modifier = Modifier.linkpointHeading(),
                 )
             }
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             when (startupOverlay) {
                 StartupOverlay.SOUND -> SoundScreen(host)
 
@@ -1014,9 +1016,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
-            HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
-            Spacer(Modifier.height(2.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+            ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1072,7 +1072,7 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.secondary,
                     )
                 }
-                HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.72f))
+                ThemedHorizontalDivider()
             }
         }
 
@@ -1275,7 +1275,7 @@ private fun ColumnScope.LoginBrandHeader(
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
                 )
-                HorizontalDivider(thickness = 1.dp, color = look.headerDividerColor)
+                ThemedHorizontalDivider()
             }
         }
 
@@ -1403,7 +1403,7 @@ private fun ColumnScope.LoginBrandHeader(
                     .testTag("login_header_artdeco"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                ThemedHorizontalDivider(color = cs.primary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1421,7 +1421,7 @@ private fun ColumnScope.LoginBrandHeader(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = look.headerDividerColor)
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
         }
 
@@ -1928,7 +1928,7 @@ private fun ColumnScope.LoginGridSelectorField(
                 )
             }
             if (customGrids.isNotEmpty()) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 for (g in customGrids) {
                     ThemedDropdownMenuItem(
                         text = {
@@ -1965,7 +1965,7 @@ private fun ColumnScope.LoginGridSelectorField(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.shell_login_add_custom_grid)) },
@@ -2332,7 +2332,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     .testTag("login_start_option_home"),
             )
             if (favoriteOptions.isNotEmpty()) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 Text(
                     text = stringResource(R.string.shell_login_start_favorites).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
@@ -2394,7 +2394,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
             }
             if (recentOptions.isNotEmpty()) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 Text(
                     text = stringResource(R.string.shell_login_start_recent_locations).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
@@ -2455,7 +2455,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             ThemedDropdownMenuItem(
                 selected = customStartMode,
                 leadingIcon = {

@@ -122,6 +122,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.ChatUnreadState
@@ -205,6 +206,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -419,22 +421,22 @@ fun InventoryScreen(
     enableCrossPaneDrag: Boolean = LocalCockpitDragEnabled.current,
 ) {
     val ctx = LocalContext.current
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val isOutfitSwapBusy = isOutfitMutationBusy
-    val connectionState by host.session.state.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val reduceMotion by host.reduceMotionEnabled.collectAsState()
-    val pendingReveal by host.pendingInventoryReveal.collectAsState()
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val reduceMotion by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val pendingReveal by host.pendingInventoryReveal.collectAsStateWithLifecycle()
+    val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
@@ -447,12 +449,12 @@ fun InventoryScreen(
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
     val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     with(uiState) {
-        val pendingLinkManager by host.pendingOpenLinkManager.collectAsState()
+        val pendingLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
         LaunchedEffect(pendingLinkManager) {
             if (pendingLinkManager != null) {
                 val consumed = host.consumePendingOpenLinkManager()
@@ -2024,7 +2026,7 @@ private fun InventoryHeaderToolbarActions(
                             },
                             modifier = Modifier.testTag("inventory_upload_asset"),
                         )
-                        HorizontalDivider()
+                        ThemedHorizontalDivider()
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
                             leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
@@ -2479,7 +2481,7 @@ private fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+        val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val activeAgentId = host.session.selfId
         val scopedClipboard = inventoryClipboard.filter {
             InventoryClipboardPolicy.matchesSessionScope(
@@ -2538,8 +2540,7 @@ private fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        ThemedHorizontalDivider(
             modifier = Modifier.padding(top = 4.dp),
         )
         outfitNotice?.let { note ->
@@ -2840,7 +2841,7 @@ private fun ColumnScope.InventoryContentListSection(
             }
         }
         if (selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()) {
-            val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+            val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
                 busy = mutationBusy,
@@ -3406,7 +3407,7 @@ private fun InventoryOrganizeDialogsHost(
 ) {
     with(uiState) {
         confirmApplySettingsParcel?.let { settingsItem ->
-            val parcel by host.session.parcel.collectAsState()
+            val parcel by host.session.parcel.collectAsStateWithLifecycle()
             val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.world_current_parcel_fallback)
             ThemedDialog(
@@ -3473,8 +3474,8 @@ private fun InventoryOrganizeDialogsHost(
 
         // Share Item / Folder Resident Picker Dialog
         sharingTarget?.let { target ->
-            val rlvaEnabled by host.rlvaEnabled.collectAsState()
-            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -4261,8 +4262,8 @@ private fun InventoryBulkActionDialogsHost(
 
         // Bulk Share Resident Picker Dialog
         if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
-            val rlvaEnabled by host.rlvaEnabled.collectAsState()
-            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -4891,8 +4892,7 @@ internal fun InventoryCreateMenuBottomSheet(
                 )
             }
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ThemedHorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
 
@@ -5089,7 +5089,7 @@ private fun InventoryFilterSheet(
                     Text(stringResource(R.string.theme_studio_color_picker_done))
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5611,12 +5611,12 @@ internal fun InventoryLandmarkInspectorSheet(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val connectionState by host.session.state.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
-    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val mapBlocks by host.session.mapBlocks.collectAsState()
-    val currentRegion by host.session.region.collectAsState()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
 
     val resolvedItem = remember(inv, landmark) { inv.resolveItem(landmark) }
     val assetId = resolvedItem.assetId ?: landmark.assetId
@@ -5730,14 +5730,14 @@ internal fun InventoryLandmarkInspectorSheet(
                                 color = cs.onSurfaceVariant,
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider()
                     }
                     LandmarkSummaryRow(
                         label = stringResource(R.string.world_area_search_range_region),
                         value = effectiveResolved?.destination?.region ?: unknownPlaceholder,
                         valueTestTag = "inventory_landmark_inspector_region",
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    ThemedHorizontalDivider()
                     LandmarkSummaryRow(
                         label = stringResource(R.string.inventory_landmark_coordinates_label),
                         value = effectiveResolved?.destination?.let { "${it.x}, ${it.y}, ${it.z}" }
@@ -5745,7 +5745,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         valueTestTag = "inventory_landmark_inspector_coordinates",
                         tabularNumbers = true,
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    ThemedHorizontalDivider()
                     LandmarkSummaryRow(
                         label = stringResource(R.string.qr_summary_slurl),
                         value = effectiveResolved?.slurl ?: unknownPlaceholder,
@@ -6001,23 +6001,23 @@ internal fun InventoryActionBottomSheet(
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
-    val connectionState by host.session.state.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val activeGestures by host.session.activeGestures.collectAsState()
-    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val unpackProgress by host.unpackProgress.collectAsState()
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
     val outfitMutationAlpha = InventoryActionLogic.outfitActionAlpha(canMutateOutfit)
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -6112,8 +6112,7 @@ internal fun InventoryActionBottomSheet(
                 onDismiss = onDismiss,
             )
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ThemedHorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
 
@@ -6804,8 +6803,7 @@ internal fun InventoryActionBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    ThemedHorizontalDivider(
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
@@ -7213,8 +7211,8 @@ private fun InventoryClipboardActionSection(
     onPasteIntoFolder: (InventoryFolder) -> Unit,
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
 ) {
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val activeAgentId = host.session.selfId
 
     if (target is InventoryTarget.Item &&
@@ -7411,28 +7409,28 @@ private enum class GroupDetailTab {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
-    val groups by host.session.groups.collectAsState()
-    val activeSessions by host.session.activeGroupSessions.collectAsState()
-    val groupChat by host.session.groupChat.collectAsState()
-    val liveNotices by host.session.groupNotices.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
-    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
-    val activeGroupId by host.session.activeGroupId.collectAsState()
-    val profiles by host.session.groupProfiles.collectAsState()
-    val titlesMap by host.session.groupTitles.collectAsState()
-    val rolesMap by host.session.groupRoles.collectAsState()
-    val roleMembersMap by host.session.groupRoleMembers.collectAsState()
-    val membersMap by host.session.groupMembers.collectAsState()
-    val banListsMap by host.session.groupBanLists.collectAsState()
-    val parcelsMap by host.session.groupParcels.collectAsState()
-    val accountingMap by host.session.groupAccounting.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val connectionState by host.session.state.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
+    val liveNotices by host.session.groupNotices.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
+    val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
+    val profiles by host.session.groupProfiles.collectAsStateWithLifecycle()
+    val titlesMap by host.session.groupTitles.collectAsStateWithLifecycle()
+    val rolesMap by host.session.groupRoles.collectAsStateWithLifecycle()
+    val roleMembersMap by host.session.groupRoleMembers.collectAsStateWithLifecycle()
+    val membersMap by host.session.groupMembers.collectAsStateWithLifecycle()
+    val banListsMap by host.session.groupBanLists.collectAsStateWithLifecycle()
+    val parcelsMap by host.session.groupParcels.collectAsStateWithLifecycle()
+    val accountingMap by host.session.groupAccounting.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
-    val noticesMap by host.session.groupNoticeSummaries.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
@@ -8412,7 +8410,7 @@ private fun GroupDetailView(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -8553,7 +8551,7 @@ private fun LazyListScope.groupDetailOverviewItems(
                 },
                 modifier = Modifier.testTag("group_toggle_receive_notices"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider()
             GroupPreferenceToggleRow(
                 label = stringResource(R.string.group_pref_show_in_profile),
                 description = stringResource(R.string.group_pref_show_in_profile_desc),
@@ -8569,8 +8567,8 @@ private fun LazyListScope.groupDetailOverviewItems(
                 },
                 modifier = Modifier.testTag("group_toggle_show_in_profile"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-            val groupSilenceState by host.groupChatSilence.collectAsState()
+            ThemedHorizontalDivider()
+            val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
             var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(groupSilenceState, current.id) {
                 while (true) {
@@ -9833,7 +9831,7 @@ private fun GroupListCard(
                     Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider()
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -10510,9 +10508,8 @@ internal fun GroupMemberCard(
                         }
                     }
                     if (hasOfficerActions) {
-                        HorizontalDivider(
+                        ThemedHorizontalDivider(
                             modifier = Modifier.testTag("group_member_menu_divider_$agentId"),
-                            color = cs.outlineVariant.copy(alpha = 0.6f),
                         )
                     }
                     if (canAssignRoles) {
@@ -10557,8 +10554,8 @@ private fun PostGroupNoticeDialog(
     group: GroupInfo,
     onDismiss: () -> Unit,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val connectionState by host.session.state.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     PostGroupNoticeDialogContent(
@@ -10824,10 +10821,10 @@ private fun InviteGroupMemberDialog(
     roles: List<GroupRoleData>,
     onDismiss: () -> Unit,
 ) {
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
-    val connectionState by host.session.state.collectAsState()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     var searchQuery by remember { mutableStateOf("") }
     var selectedInvitee by remember { mutableStateOf<Pair<UUID, String>?>(null) }
@@ -11192,10 +11189,10 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
             val reminders by remember(ctx, activeGridScope) {
                 EventReminderStore.observe(ctx, gridScope = activeGridScope)
-            }.collectAsState()
+            }.collectAsStateWithLifecycle()
             var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
             var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
             var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }

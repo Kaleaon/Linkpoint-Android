@@ -203,7 +203,7 @@ class FlightStateUiAndMcpTest {
         )
         assertTrue(
             "WorldScreen must collect host.session.isFlying",
-            worldSrc.contains("host.session.isFlying.collectAsState()"),
+            worldSrc.contains("host.session.isFlying.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "WorldScreen must invoke host.session.setFlying on flight toggles",

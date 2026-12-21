@@ -1467,6 +1467,8 @@
     <string name="shell_root_by">بواسطة %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">طي اللوحة السفلية</string>
     <string name="shell_root_collapse_side_cockpit">طي اللوحة الجانبية</string>
+    <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
+    <string name="shell_side_pane_show">إظهار اللوحة الجانبية</string>
     <string name="shell_root_confirm_logout_message">انفصال عن دورة الحياة الثانية الحالية/الحياة المفتوحة والعودة إلى الشاشة الخشبية؟</string>
     <string name="shell_root_confirm_logout_title">-أخرجوا؟</string>
     <string name="shell_root_connecting">التواصل…</string>

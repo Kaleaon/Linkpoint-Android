@@ -1333,6 +1333,7 @@
     <string name="social_rlva_guard_touch_max">Tocco ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Oggetto</string>
     <string name="social_rlva_restriction_active_subtitle">Restrizione RLVa attiva</string>
+    <string name="social_script_caution_announcement">%1$s da %2$s, proprietario %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Concedere l\'addebito consente a questo script di prelevare L$ direttamente dal tuo conto senza chiedere di nuovo. Consenti solo oggetti di proprietari fidati.</string>
     <string name="social_script_caution_debit_title">Consentire allo script di prelevare i tuoi L$?</string>
     <string name="social_script_caution_elevated_body">Questo script richiede permessi elevati (%1$s). Consenti solo se ti fidi di questo oggetto e del suo proprietario.</string>

@@ -86,12 +86,60 @@ class HudOverlayLayoutSettingsTest {
             horizontalPadding = -0.5f,
             topPadding = Float.NaN,
             bottomPadding = 0.99f,
+            topEssentialsScale = 0.10f,
+            movementPadScale = 2.50f,
+            actionClusterScale = Float.NaN,
+            chatBarScale = Float.POSITIVE_INFINITY,
+            minimapScale = Float.NEGATIVE_INFINITY,
+            perfOverlayScale = 1.25f,
         ).normalized()
 
         assertEquals(HudOverlayLayoutSettings.MAX_GLOBAL_SCALE, raw.globalScale, 1e-5f)
         assertEquals(0f, raw.horizontalPadding, 1e-5f)
         assertEquals(0f, raw.topPadding, 1e-5f)
         assertEquals(HudOverlayLayoutSettings.MAX_PADDING, raw.bottomPadding, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE, raw.topEssentialsScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.MAX_CLUSTER_SCALE, raw.movementPadScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE, raw.actionClusterScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE, raw.chatBarScale, 1e-5f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE, raw.minimapScale, 1e-5f)
+        assertEquals(1.25f, raw.perfOverlayScale, 1e-5f)
+        assertEquals(75, raw.topEssentialsScalePercent)
+        assertEquals(140, raw.movementPadScalePercent)
+        assertEquals(125, raw.perfOverlayScalePercent)
+    }
+
+    @Test
+    fun isDefaultIsFalseWhenAnyClusterScaleDiffersFromOneAndPresetPreservesClusterScales() {
+        assertTrue(HudOverlayLayoutSettings.DEFAULT.isDefault)
+        val mutatedVariants = listOf(
+            HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = 0.85f),
+            HudOverlayLayoutSettings.DEFAULT.copy(movementPadScale = 1.20f),
+            HudOverlayLayoutSettings.DEFAULT.copy(actionClusterScale = 0.75f),
+            HudOverlayLayoutSettings.DEFAULT.copy(chatBarScale = 1.15f),
+            HudOverlayLayoutSettings.DEFAULT.copy(minimapScale = 1.40f),
+            HudOverlayLayoutSettings.DEFAULT.copy(perfOverlayScale = 0.90f),
+        )
+        for (variant in mutatedVariants) {
+            assertFalse("Expected isDefault == false for $variant", variant.isDefault)
+        }
+
+        val withScales = HudOverlayLayoutSettings(
+            topEssentialsScale = 0.80f,
+            movementPadScale = 1.30f,
+            actionClusterScale = 1.15f,
+            chatBarScale = 0.90f,
+            minimapScale = 1.25f,
+            perfOverlayScale = 0.75f,
+        )
+        val withPreset = withScales.withPreset(HudOverlayPaddingPreset.SAFE_INSET)
+        assertEquals(HudOverlayPaddingPreset.SAFE_INSET, withPreset.matchingPreset())
+        assertEquals(0.80f, withPreset.topEssentialsScale, 1e-5f)
+        assertEquals(1.30f, withPreset.movementPadScale, 1e-5f)
+        assertEquals(1.15f, withPreset.actionClusterScale, 1e-5f)
+        assertEquals(0.90f, withPreset.chatBarScale, 1e-5f)
+        assertEquals(1.25f, withPreset.minimapScale, 1e-5f)
+        assertEquals(0.75f, withPreset.perfOverlayScale, 1e-5f)
     }
 
     @Test
