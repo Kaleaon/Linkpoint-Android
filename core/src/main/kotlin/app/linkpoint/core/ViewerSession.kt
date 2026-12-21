@@ -16347,7 +16347,7 @@ class ViewerSession(
         val wearablesSnapshot = HashMap(wornWearables.value)
         val appearance = scene.avatarAppearance(selfId)
         val existingParams = appearance?.persistedVisualParams
-        val params = when {
+        var params = when {
             visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
             existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
             else -> VisualParams.defaultParams()
@@ -16360,6 +16360,70 @@ class ViewerSession(
         if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             sendAgentSetAppearance(params)
             return
+        }
+
+        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
+        if (visualParamsOverride == null || visualParamsOverride.isEmpty()) {
+            val paramOwningTypes = WearableType.entries.filter { wType ->
+                VisualParams.wireIndicesFor(wType).isNotEmpty() &&
+                    !wearablesSnapshot[wType].isNullOrEmpty()
+            }
+            if (paramOwningTypes.isNotEmpty()) {
+                coroutineScope {
+                    val fetchScope = this
+                    val pendingFetches = LinkedHashMap<UUID, Deferred<LLWearable?>>()
+                    for (wType in paramOwningTypes) {
+                        for (worn in wearablesSnapshot[wType].orEmpty()) {
+                            if (worn.assetId == Messages.NULL_UUID) continue
+                            if (!preResolvedWearables.containsKey(worn.assetId) &&
+                                !pendingFetches.containsKey(worn.assetId)
+                            ) {
+                                pendingFetches[worn.assetId] = async(Dispatchers.IO) {
+                                    currentCoroutineContext().ensureActive()
+                                    fetchWearableAsset(worn, viewerAssetCap, wearableFetchSemaphore, fetchScope)
+                                }
+                            }
+                        }
+                    }
+                    for ((assetId, deferred) in pendingFetches) {
+                        preResolvedWearables[assetId] = deferred.await()
+                    }
+                }
+
+                val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
+                if (!hasExistingParams) {
+                    val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
+                        worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
+                    }
+                    if (failedShape) {
+                        throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
+                    }
+                }
+
+                var appliedAnyWearable = false
+                for (wType in paramOwningTypes) {
+                    for (worn in wearablesSnapshot[wType].orEmpty()) {
+                        if (worn.assetId == Messages.NULL_UUID) continue
+                        val wearable = preResolvedWearables[worn.assetId] ?: continue
+                        params = wearable.applyToVisualParams(params)
+                        appliedAnyWearable = true
+                    }
+                }
+
+                if (appliedAnyWearable) {
+                    val myId = selfId
+                    if (myId != null) {
+                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
+                        scene.commitPersistedVisualParams(
+                            avatarId = myId,
+                            persistedVisualParams = params,
+                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                        )
+                    }
+                }
+            }
         }
 
         val hashes = LegacyBakeHasher.computeAllHashes(wearablesSnapshot, params)
@@ -16383,11 +16447,9 @@ class ViewerSession(
             }
         }
 
-        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
         val hasUniversal = universalWearables.isNotEmpty()
-        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val textureFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val cpuCompositeSemaphore = Semaphore(
             Runtime.getRuntime().availableProcessors().coerceIn(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY, 4),
@@ -16403,7 +16465,7 @@ class ViewerSession(
         val bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome> = coroutineScope {
             val bakeScope = this
             val wearableDeferreds = LinkedHashMap<UUID, Deferred<LLWearable?>>()
-            for ((assetId, wearable) in parsedWearablesSeed) {
+            for ((assetId, wearable) in preResolvedWearables) {
                 wearableDeferreds[assetId] = CompletableDeferred(wearable)
             }
             fun startWearableFetch(worn: WornWearable) {
