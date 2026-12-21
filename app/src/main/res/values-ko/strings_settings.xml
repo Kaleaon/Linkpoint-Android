@@ -766,6 +766,8 @@
     <string name="settings_controller_mapping_panel_title">시각적 컨트롤러 매핑</string>
     <string name="settings_controller_mapping_pressed_action">누름: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">누름: %1$s (할당 안 됨)</string>
+    <string name="settings_controller_mapping_state_pressed">눌림</string>
+    <string name="settings_controller_mapping_state_pulled">당김 %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">연결됨: %1$s · 버튼을 탭하여 할당</string>
     <string name="settings_controller_mapping_subtitle_disabled">위에서 컨트롤러 비활성화됨 · 버튼을 탭하여 SL 할당 미리 설정</string>
     <string name="settings_controller_mapping_subtitle_tap">아래 물리 버튼을 탭하여 점프, 카메라, 이동 할당</string>
@@ -773,6 +775,11 @@
     <string name="settings_controller_right_stick">오른쪽 스틱</string>
     <string name="settings_controller_right_stick_camera_rotate">카메라 회전</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">카메라 회전 (반전 %1$s)</string>
+    <string name="settings_controller_stick_centered">중앙</string>
+    <string name="settings_controller_stick_deflection_down">아래 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">왼쪽 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">오른쪽 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">위 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s 보조 키</string>
     <string name="settings_controls_binding_add_alt">+ 보조</string>
     <string name="settings_controls_binding_bound">할당됨</string>

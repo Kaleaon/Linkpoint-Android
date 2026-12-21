@@ -826,6 +826,8 @@
     <string name="settings_controller_mapping_panel_title">Визуальная настройка геймпада</string>
     <string name="settings_controller_mapping_pressed_action">Нажато: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Нажато: %1$s (Не назначено)</string>
+    <string name="settings_controller_mapping_state_pressed">Нажато</string>
+    <string name="settings_controller_mapping_state_pulled">Спуск %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Подключено: %1$s · Нажмите кнопку, чтобы назначить</string>
     <string name="settings_controller_mapping_subtitle_disabled">Контроллер отключён выше · Нажмите кнопку, чтобы заранее настроить назначения SL</string>
     <string name="settings_controller_mapping_subtitle_tap">Нажмите физическую кнопку ниже, чтобы назначить прыжок, камеру или движение</string>
@@ -833,6 +835,11 @@
     <string name="settings_controller_right_stick">Правый стик</string>
     <string name="settings_controller_right_stick_camera_rotate">Вращение камеры</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Вращение камеры (инв. %1$s)</string>
+    <string name="settings_controller_stick_centered">по центру</string>
+    <string name="settings_controller_stick_deflection_down">вниз %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">влево %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">вправо %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">вверх %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>
     <string name="settings_controls_binding_add_alt">+ Альт.</string>
     <string name="settings_controls_binding_bound">Назначено</string>

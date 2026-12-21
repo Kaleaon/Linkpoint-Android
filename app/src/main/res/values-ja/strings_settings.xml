@@ -766,6 +766,8 @@
     <string name="settings_controller_mapping_panel_title">コントローラーのビジュアル割り当て</string>
     <string name="settings_controller_mapping_pressed_action">押下: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">押下: %1$s（未割り当て）</string>
+    <string name="settings_controller_mapping_state_pressed">押下中</string>
+    <string name="settings_controller_mapping_state_pulled">引かれ %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">接続済み: %1$s · ボタンをタップして割り当て</string>
     <string name="settings_controller_mapping_subtitle_disabled">上のコントローラーは無効 · ボタンをタップしてSL割り当てを事前設定</string>
     <string name="settings_controller_mapping_subtitle_tap">下の物理ボタンをタップしてジャンプ、カメラ、移動を割り当て</string>
@@ -773,6 +775,11 @@
     <string name="settings_controller_right_stick">右スティック</string>
     <string name="settings_controller_right_stick_camera_rotate">カメラ回転</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">カメラ回転 (反転 %1$s)</string>
+    <string name="settings_controller_stick_centered">中央</string>
+    <string name="settings_controller_stick_deflection_down">下 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">左 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>

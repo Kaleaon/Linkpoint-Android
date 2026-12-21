@@ -766,6 +766,8 @@
     <string name="settings_controller_mapping_panel_title">可视化手柄按键映射</string>
     <string name="settings_controller_mapping_pressed_action">已按下：%1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">已按下：%1$s（未绑定）</string>
+    <string name="settings_controller_mapping_state_pressed">已按下</string>
+    <string name="settings_controller_mapping_state_pulled">拉动 %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">已连接：%1$s · 点按任意按钮进行绑定</string>
     <string name="settings_controller_mapping_subtitle_disabled">上方控制器已禁用 · 点按任意按钮预先配置 SL 绑定</string>
     <string name="settings_controller_mapping_subtitle_tap">点按下方任意实体按钮，分配跳跃、相机或移动</string>
@@ -773,6 +775,11 @@
     <string name="settings_controller_right_stick">右摇杆</string>
     <string name="settings_controller_right_stick_camera_rotate">旋转相机</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">旋转相机（反转 %1$s）</string>
+    <string name="settings_controller_stick_centered">居中</string>
+    <string name="settings_controller_stick_deflection_down">向下 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">向左 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>

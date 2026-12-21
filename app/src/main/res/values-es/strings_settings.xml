@@ -806,6 +806,8 @@
     <string name="settings_controller_mapping_panel_title">Asignación visual del mando</string>
     <string name="settings_controller_mapping_pressed_action">Pulsado: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Pulsado: %1$s (Sin asignar)</string>
+    <string name="settings_controller_mapping_state_pressed">Pulsado</string>
+    <string name="settings_controller_mapping_state_pulled">Tirado %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Conectado: %1$s · Toca un botón para asignarlo</string>
     <string name="settings_controller_mapping_subtitle_disabled">Mando desactivado arriba · Toca un botón para preconfigurar asignaciones de SL</string>
     <string name="settings_controller_mapping_subtitle_tap">Toca un botón físico abajo para asignar salto, cámara o movimiento</string>
@@ -813,6 +815,11 @@
     <string name="settings_controller_right_stick">Palanca derecha</string>
     <string name="settings_controller_right_stick_camera_rotate">Rotar cámara</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Rotar cámara (Inv %1$s)</string>
+    <string name="settings_controller_stick_centered">centrado</string>
+    <string name="settings_controller_stick_deflection_down">abajo %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">izquierda %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">derecha %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">arriba %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Asignado</string>

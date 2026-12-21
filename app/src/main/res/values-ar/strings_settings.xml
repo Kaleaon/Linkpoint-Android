@@ -866,6 +866,8 @@
     <string name="settings_controller_mapping_panel_title">التعيين المرئي لوحدة التحكم</string>
     <string name="settings_controller_mapping_pressed_action">تم الضغط: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">تم الضغط: %1$s (غير مرتبط)</string>
+    <string name="settings_controller_mapping_state_pressed">مضغوط</string>
+    <string name="settings_controller_mapping_state_pulled">مسحوب %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">متصل: %1$s · اضغط أي زر للربط</string>
     <string name="settings_controller_mapping_subtitle_disabled">وحدة التحكم معطّلة أعلاه · اضغط أي زر لإعداد روابط SL مسبقًا</string>
     <string name="settings_controller_mapping_subtitle_tap">اضغط أي زر فعلي بالأسفل لتعيين القفز أو الكاميرا أو الحركة</string>
@@ -873,6 +875,11 @@
     <string name="settings_controller_right_stick">العصا اليمنى</string>
     <string name="settings_controller_right_stick_camera_rotate">تدوير الكاميرا</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">تدوير الكاميرا (عكس %1$s)</string>
+    <string name="settings_controller_stick_centered">في المنتصف</string>
+    <string name="settings_controller_stick_deflection_down">أسفل %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">يسار %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>

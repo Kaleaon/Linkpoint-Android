@@ -806,6 +806,8 @@
     <string name="settings_controller_mapping_panel_title">Mappatura visiva controller</string>
     <string name="settings_controller_mapping_pressed_action">Premuto: %1$s %2$s %3$s</string>
     <string name="settings_controller_mapping_pressed_unbound">Premuto: %1$s (Non assegnato)</string>
+    <string name="settings_controller_mapping_state_pressed">Premuto</string>
+    <string name="settings_controller_mapping_state_pulled">Tirato %1$d%%</string>
     <string name="settings_controller_mapping_subtitle_connected">Connesso: %1$s · Tocca un pulsante per assegnarlo</string>
     <string name="settings_controller_mapping_subtitle_disabled">Controller disattivato sopra · Tocca un pulsante per preconfigurare le assegnazioni SL</string>
     <string name="settings_controller_mapping_subtitle_tap">Tocca un pulsante fisico sotto per assegnare salto, camera o movimento</string>
@@ -813,6 +815,11 @@
     <string name="settings_controller_right_stick">Levetta destra</string>
     <string name="settings_controller_right_stick_camera_rotate">Ruota fotocamera</string>
     <string name="settings_controller_right_stick_camera_rotate_inverted">Ruota fotocamera (Inv %1$s)</string>
+    <string name="settings_controller_stick_centered">centrato</string>
+    <string name="settings_controller_stick_deflection_down">giù %1$d%%</string>
+    <string name="settings_controller_stick_deflection_left">sinistra %1$d%%</string>
+    <string name="settings_controller_stick_deflection_right">destra %1$d%%</string>
+    <string name="settings_controller_stick_deflection_up">su %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tasto alternativo per %2$s</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assegnato</string>
