@@ -39,6 +39,7 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
+import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
@@ -18495,16 +18496,7 @@ class ViewerSession(
 
     private suspend fun syncStackableLayerOrders(
         stackableOrderBySlot: Map<WearableType, List<UUID>>,
-    ): Boolean {
-        var allSucceeded = true
-        for ((slot, orderedTargetIds) in stackableOrderBySlot) {
-            if (!slot.allowsMultipleLayers || orderedTargetIds.isEmpty()) continue
-            if (!cofCoordinator.syncWearableLayerOrder(slot, orderedTargetIds)) {
-                allSucceeded = false
-            }
-        }
-        return allSucceeded
-    }
+    ): Boolean = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
 
     private fun enqueueGuardedWearableLayerOrderMutation(
         stackableOrderBySlot: Map<WearableType, List<UUID>> = emptyMap(),
@@ -29474,23 +29466,33 @@ class ViewerSession(
         }
 
         if (diff.descriptionUpdates.isNotEmpty()) {
-            for (descUpdate in diff.descriptionUpdates) {
-                val updatedItem = descUpdate.existingItem.copy(description = descUpdate.newDescription)
-                val update = InventoryItemPropertiesUpdate(description = descUpdate.newDescription)
-                val patchResult =
-                    try {
-                        repo.updateItemPropertiesWithVersions(updatedItem, update)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                        val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update wearable layer order in outfit."
-                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(e.message?.takeIf { it.isNotBlank() })))
-                        return OutfitActionResult.Failed(msg)
+            val batchUpdates = diff.descriptionUpdates.map { descUpdate ->
+                descUpdate.existingItem.copy(description = descUpdate.newDescription) to
+                    InventoryItemPropertiesUpdate(description = descUpdate.newDescription)
+            }
+            val patchResult =
+                try {
+                    repo.updateItemsPropertiesWithVersions(batchUpdates)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: PartialBatchUpdateItemPropertiesException) {
+                    if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                        applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))
                     }
-                if (patchResult.updatedCategoryVersions.isNotEmpty()) {
-                    applyCategoryVersions(parseCategoryVersionUuids(patchResult.updatedCategoryVersions))
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.firstError.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not update wearable layer order in outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
+                } catch (e: Exception) {
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    val msg = detail ?: "Could not update wearable layer order in outfit."
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(detail)))
+                    return OutfitActionResult.Failed(msg)
                 }
+            if (patchResult.updatedCategoryVersions.isNotEmpty()) {
+                applyCategoryVersions(parseCategoryVersionUuids(patchResult.updatedCategoryVersions))
             }
         }
 
