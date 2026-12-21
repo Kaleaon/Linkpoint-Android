@@ -558,6 +558,7 @@
         <item quantity="other">Nessun elemento arrivato in \"%1$s\" (0 di %2$d verificati). Controlla l\'inventario o riprova a scompattare.</item>
     </plurals>
     <string name="unpack_not_connected">Non connesso a una regione.</string>
+    <string name="unpack_not_owner">Non hai il permesso di spacchettare \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Verificato solo %1$d di %2$d elemento in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
         <item quantity="many">Verificati solo %1$d di %2$d elementi in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
@@ -1099,6 +1100,7 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Trasformazione</string>
+    <string name="world_build_move_to_inventory_cd">Sposta elemento nell\'inventario</string>
     <string name="world_build_redo_kind_applied">Modifica %1$s ripristinata</string>
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
@@ -1579,6 +1581,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">UUID texture normale non valido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID texture non valido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Spostato %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Spostato %1$s nell\'inventario</string>
     <string name="world_build_studio_status_multi_select_off">Selezione multipla disattivata</string>
     <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l\'ultimo toccato è la radice)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
@@ -2082,6 +2085,8 @@
     <string name="world_lag_meter_age_minutes">%1$d min fa</string>
     <string name="world_lag_meter_age_seconds">%1$d s fa</string>
     <string name="world_lag_meter_age_unknown">età sconosciuta</string>
+    <string name="world_lag_meter_bottleneck_badge">Collo</string>
+    <string name="world_lag_meter_bottleneck_state">Principale collo di bottiglia del lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag client: uso elevato di memoria grafica; riduci qualità grafica o complessità avatar.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag client: caricamento texture e mesh; attendi o riduci la distanza visiva.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag client: frame rate basso; prova a ridurre la distanza visiva o le ombre.</string>
@@ -2120,6 +2125,10 @@
     <string name="world_lag_meter_section_network">Rete</string>
     <string name="world_lag_meter_section_simulator">Simulatore</string>
     <string name="world_lag_meter_server_chip">Regione %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critico</string>
+    <string name="world_lag_meter_severity_normal">Normale</string>
+    <string name="world_lag_meter_severity_unknown">Sconosciuto</string>
+    <string name="world_lag_meter_severity_warning">Avviso</string>
     <string name="world_lag_meter_sim_counts">Agenti %1$s · Script attivi %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim fot/s %1$s · Dilatazione %2$s · Fisica %3$s</string>
     <string name="world_lag_meter_status_healthy">Tutti i sistemi sono normali.</string>
@@ -2623,6 +2632,7 @@
     <string name="world_phototools_quality_ssao_label">Occlusione ambientale (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Potenzia i riflessi nelle istantanee (richiede Sky IBL dinamico)</string>
     <string name="world_phototools_quality_ssr_title">Riflessi screen-space (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR sono in pausa mentre la protezione termica è attiva.</string>
     <string name="world_phototools_reset_cam">Reimposta cam.</string>
     <string name="world_phototools_reset_look">Reimposta look</string>
     <string name="world_phototools_saturation_label">Saturazione</string>
