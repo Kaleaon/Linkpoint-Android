@@ -589,6 +589,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "needs.preflight.outputs.benchmarks == 'true'",
         )
 
+        bench_steps = benchmarks_job["steps"]
+        run_bench_steps = [s for s in bench_steps if isinstance(s, dict) and s.get("id") == "run-benchmarks"]
+        self.assertEqual(len(run_bench_steps), 1)
+        run_bench_cmd = str(run_bench_steps[0].get("run") or "")
+        for expected_flag in (
+            ":core:benchmarkTest",
+            ":app:benchmarkTest",
+            "--continue",
+            "--dependency-verification=strict",
+            "--max-workers=1",
+            "--build-cache",
+            "--no-daemon",
+            "--stacktrace",
+        ):
+            self.assertIn(expected_flag, run_bench_cmd)
+
         verify_gate_steps = self._jobs["verify-gate"]["steps"]
         gate_envs = [
             step.get("env", {})
