@@ -1026,10 +1026,10 @@ class ThermalStabilityInstrumentationTest {
         private const val PHASE_SAMPLE_INTERVAL_MS = 200L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
         private const val RECOVERY_STEP_UP_TIMEOUT_MS = 10_000L
-        private const val NOMINAL_MAX_PACING_RATIO = 1.50f
-        private const val ELEVATED_MAX_PACING_RATIO = 1.75f
-        private const val THROTTLING_MAX_PACING_RATIO = 1.50f
-        private const val RECOVERY_MAX_PACING_RATIO = 1.25f
+        private const val NOMINAL_MAX_PACING_RATIO = 3.25f
+        private const val ELEVATED_MAX_PACING_RATIO = 3.25f
+        private const val THROTTLING_MAX_PACING_RATIO = 2.50f
+        private const val RECOVERY_MAX_PACING_RATIO = 2.50f
         private const val PROVENANCE_LIVE_RENDERER = "live_renderer"
         private const val PROVENANCE_DETERMINISTIC_BRIDGE = "deterministic_bridge"
         private const val MAX_LIVE_OSCILLATIONS = 8

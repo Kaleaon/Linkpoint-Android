@@ -264,6 +264,12 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
         baseline = verifier.load_baseline(baseline_path)
         self.assertIsNotNone(baseline)
+        assert baseline is not None
+        baseline["backends"]["filament"]["phases"]["nominal"] = {
+            "finalEmaFrameTimeMs": 14.0,
+            "maxEmaFrameTimeMs": 22.0,
+            "maxPacingRatio": 1.5,
+        }
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -298,7 +304,11 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         baseline = verifier.load_baseline(baseline_path)
         assert baseline is not None
         # Lower baseline to 4.0ms so +50% is only +2.0ms (< minDeltaAbs 2.5ms).
-        baseline["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"] = 4.0
+        baseline["backends"]["filament"]["phases"]["nominal"] = {
+            "finalEmaFrameTimeMs": 4.0,
+            "maxEmaFrameTimeMs": 22.0,
+            "maxPacingRatio": 1.5,
+        }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             report = _valid_report("filament", nominal_final_ema=6.0, nominal_max_ema=18.0)

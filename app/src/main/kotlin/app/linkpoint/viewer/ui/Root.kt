@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
@@ -970,11 +971,9 @@ private fun Main(
                         },
                     )
                     if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
+                        RootAutoPilotChipOverlay(
                             autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
+                            onStop = session::stopAutoPilot,
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
@@ -5286,4 +5285,18 @@ internal fun shouldMountWorldViewport(
         return false
     }
     return isWorldDestination || (keepWorldInBackground && worldVisited)
+}
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    autoPilot: AutoPilotState,
+    onStop: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val autoPilotStoppedMessage = stringResource(R.string.world_chat_status_autopilot_stopped)
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { onStop(autoPilotStoppedMessage) },
+        modifier = modifier,
+    )
 }
