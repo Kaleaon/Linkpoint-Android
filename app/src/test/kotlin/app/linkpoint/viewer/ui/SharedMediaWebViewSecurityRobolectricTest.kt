@@ -81,6 +81,27 @@ class SharedMediaWebViewSecurityRobolectricTest {
     }
 
     @Test
+    fun configureSharedMediaWebViewSetsBoundRendererPriorityWaivedWhenNotVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var recordedPriority: Int? = null
+        var recordedWaived: Boolean? = null
+        val webView = object : WebView(app) {
+            override fun setRendererPriorityPolicy(
+                rendererRequestedPriority: Int,
+                waivedWhenNotVisible: Boolean,
+            ) {
+                recordedPriority = rendererRequestedPriority
+                recordedWaived = waivedWhenNotVisible
+                super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
+            }
+        }
+        configureSharedMediaWebView(webView)
+
+        assertEquals(WebView.RENDERER_PRIORITY_BOUND, recordedPriority)
+        assertEquals(true, recordedWaived)
+    }
+
+    @Test
     fun shouldOverrideUrlLoadingBlocksDataFileAndNonPublicNavigations() {
         val errors = mutableListOf<SharedMediaStatus>()
         val forwarded = mutableListOf<String>()

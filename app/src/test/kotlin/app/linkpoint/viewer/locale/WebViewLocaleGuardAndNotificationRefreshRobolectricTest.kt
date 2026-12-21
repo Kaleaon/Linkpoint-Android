@@ -259,6 +259,28 @@ class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
     }
 
     @Test
+    fun createWebViewSetsBoundRendererPriorityWaivedWhenNotVisible() {
+        var recordedPriority: Int? = null
+        var recordedWaived: Boolean? = null
+        val webView = WebViewLocaleGuard.createWebViewWithFactory(composeRule.activity) { ctx ->
+            object : WebView(ctx) {
+                override fun setRendererPriorityPolicy(
+                    rendererRequestedPriority: Int,
+                    waivedWhenNotVisible: Boolean,
+                ) {
+                    recordedPriority = rendererRequestedPriority
+                    recordedWaived = waivedWhenNotVisible
+                    super.setRendererPriorityPolicy(rendererRequestedPriority, waivedWhenNotVisible)
+                }
+            }
+        }
+
+        assertNotNull(webView)
+        assertEquals(WebView.RENDERER_PRIORITY_BOUND, recordedPriority)
+        assertEquals(true, recordedWaived)
+    }
+
+    @Test
     fun sharedMediaWebViewCanvasSendsAcceptLanguageAndReloadsWhenAppLanguageChanges() {
         var languageTag by mutableStateOf("ja")
         val targetUrl = "https://example.org/shared-media"
