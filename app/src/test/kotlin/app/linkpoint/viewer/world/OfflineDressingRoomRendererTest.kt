@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.J2kException
+import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.J2kNativeDecoder
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -13,9 +21,11 @@ import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
+import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -190,6 +200,379 @@ class OfflineDressingRoomRendererTest {
         assertEquals(0, agniAudit.cachedTextures)
     }
 
+    @Test
+    fun textureBudgetResolvesConstrainedLimitsAndPreservesStandardAndHighEndFidelity() {
+        val constrained = DressingRoomTextureBudget.forDeviceTier(DeviceTier.CONSTRAINED)
+        assertEquals(256, constrained.maxTextureDim)
+        assertEquals(TextureMemoryTier.CONSTRAINED.maxSourcePixels, constrained.maxSourcePixels)
+        assertEquals(TextureMemoryTier.CONSTRAINED.maxDecodedCacheBytes, constrained.maxDecodedBytes)
+
+        val standard = DressingRoomTextureBudget.forDeviceTier(DeviceTier.STANDARD)
+        assertEquals(512, standard.maxTextureDim)
+        assertEquals(TextureMemoryTier.STANDARD.maxSourcePixels, standard.maxSourcePixels)
+        assertEquals(TextureMemoryTier.STANDARD.maxDecodedCacheBytes, standard.maxDecodedBytes)
+
+        val highEnd = DressingRoomTextureBudget.forDeviceTier(DeviceTier.HIGH_END)
+        assertEquals(512, highEnd.maxTextureDim)
+        assertEquals(TextureMemoryTier.STANDARD.maxSourcePixels, highEnd.maxSourcePixels)
+        assertEquals(TextureMemoryTier.STANDARD.maxDecodedCacheBytes, highEnd.maxDecodedBytes)
+    }
+
+    @Test
+    fun constrainedAssetLoadUsesDiscardLevelsEnforcesMaxSourcePixelsAndCapsDecodedBytesWithPriority() {
+        val cache = AssetCacheManager(tempFolder.newFolder("constrained_cache"), initialGridKey = "agni")
+        val bomTexId = UUID.randomUUID()
+        val attachDiffuseId = UUID.randomUUID()
+        val pbrNormalId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+
+        // Create a real 512x512 J2K codestream so J2kHeader.discardLevelsFor(bytes, 256) returns 1.
+        val solid512 = ByteArray(512 * 512 * 4) { 0x40.toByte() }
+        val j2k512 = J2kEncoder.encode(width = 512, height = 512, components = 4, pixels = solid512).bytes
+        assertEquals(1, J2kHeader.discardLevelsFor(j2k512, 256))
+        assertEquals(0, J2kHeader.discardLevelsFor(j2k512, 512))
+
+        val gltfJson = """{"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]},"normalTexture":{"index":0}}],"textures":[{"source":0}],"images":[{"uri":"$pbrNormalId"}]}"""
+        val escapedGltfJson = gltfJson.replace("\\", "\\\\").replace("'", "\\'")
+        val matAssetBytes = "{'version':'1.1','type':'GLTF 2.0','data':'$escapedGltfJson'}".toByteArray(Charsets.UTF_8)
+
+        cache.textures.put("tex_$bomTexId", j2k512)
+        cache.textures.put("tex_$attachDiffuseId", j2k512)
+        cache.textures.put("tex_$pbrNormalId", j2k512)
+        cache.gltfAssets.put("mat_$matId", matAssetBytes)
+
+        val snapshot = OutfitAppearanceSnapshot(
+            folderId = UUID.randomUUID(),
+            gridKey = "agni",
+            capturedAtMs = 1_700_000_000_000L,
+            avatarId = UUID.randomUUID(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to bomTexId),
+            attachments = listOf(
+                SnapshotAttachment(
+                    localId = 200L,
+                    parentId = 0L,
+                    fullId = UUID.randomUUID(),
+                    attachmentPoint = 1,
+                    position = SnapshotVec3(0f, 0f, 0f),
+                    rotation = SnapshotQuat(0f, 0f, 0f, 1f),
+                    scale = SnapshotVec3(1f, 1f, 1f),
+                    sculptAssetId = null,
+                    sculptType = 0,
+                    textureEntryBytes = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = attachDiffuseId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ).serialize(),
+                    materialIds = listOf(matId),
+                    primParams = PrimParams(),
+                ),
+            ),
+        )
+
+        val recordedDiscards = ArrayList<Int>()
+        val recordedMaxPixels = ArrayList<Long>()
+        val prevNative = J2kDecoder.currentNativeDecoder()
+        try {
+            // Spy via pluggable native backend to observe exact discardLevels and maxSourcePixels
+            // passed to J2kDecoder.decode without mutating production code.
+            J2kDecoder.installNativeDecoder(
+                J2kNativeDecoder { bytes, discardLevels, maxSourcePixels ->
+                    val _ = recordedDiscards.add(discardLevels)
+                    val _ = recordedMaxPixels.add(maxSourcePixels)
+                    val (w, h) = J2kHeader.size(bytes) ?: error("Invalid J2K header")
+                    if (w.toLong() * h.toLong() > maxSourcePixels) {
+                        throw J2kException("Exceeds maxSourcePixels")
+                    }
+                    val outW = (w shr discardLevels).coerceAtLeast(1)
+                    val outH = (h shr discardLevels).coerceAtLeast(1)
+                    J2kImage(
+                        width = outW,
+                        height = outH,
+                        components = 4,
+                        data = ByteArray(outW * outH * 4) { 0x7F.toByte() },
+                    )
+                },
+            )
+
+            val budget = DressingRoomTextureBudget.forDeviceTier(DeviceTier.CONSTRAINED)
+            // Cap decoded bytes to fit exactly 2 textures at 256x256 RGBA8 (2 * 256 KiB = 512 KiB).
+            val twoTexturesBudget = 2L * 256L * 256L * 4L
+            val loaded = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+                snapshot = snapshot,
+                gridKey = "agni",
+                assetCacheManager = cache,
+                maxTextureDim = budget.maxTextureDim,
+                maxSourcePixels = budget.maxSourcePixels,
+                maxDecodedBytes = twoTexturesBudget,
+            )
+
+            assertEquals(2, loaded.textures.size)
+            assertTrue("BoM texture must be prioritized first", bomTexId in loaded.textures)
+            assertTrue("Attachment diffuse must be prioritized before PBR normal", attachDiffuseId in loaded.textures)
+            assertFalse("PBR normal map must be skipped once byte budget is reached", pbrNormalId in loaded.textures)
+            assertTrue("Non-essential PBR texture ID must be tracked", pbrNormalId in loaded.nonEssentialPbrTextureIds)
+            assertFalse("BoM texture must not be marked non-essential PBR", bomTexId in loaded.nonEssentialPbrTextureIds)
+            assertEquals(listOf(1, 1), recordedDiscards)
+            assertEquals(
+                listOf(TextureMemoryTier.CONSTRAINED.maxSourcePixels, TextureMemoryTier.CONSTRAINED.maxSourcePixels),
+                recordedMaxPixels,
+            )
+            val totalDecodedBytes = loaded.textures.values.sumOf { td -> td.levels.sumOf { it.size.toLong() } }
+            assertTrue(totalDecodedBytes <= twoTexturesBudget)
+            assertTrue(totalDecodedBytes <= TextureMemoryTier.CONSTRAINED.maxDecodedCacheBytes)
+            for (tex in loaded.textures.values) {
+                assertEquals(256, tex.width)
+                assertEquals(256, tex.height)
+            }
+
+            // Verify maxSourcePixels enforcement rejects oversized textures cleanly.
+            val rejected = OfflineDressingRoomAssetLoader.loadDecodedAssets(
+                snapshot = snapshot,
+                gridKey = "agni",
+                assetCacheManager = cache,
+                maxTextureDim = budget.maxTextureDim,
+                maxSourcePixels = 64L * 64L,
+                maxDecodedBytes = budget.maxDecodedBytes,
+            )
+            assertTrue("Oversized 512x512 textures must be rejected when exceeding maxSourcePixels", rejected.textures.isEmpty())
+        } finally {
+            J2kDecoder.installNativeDecoder(prevNative)
+        }
+    }
+
+    @Test
+    fun withoutTextureBuffersReleasesJvmRgbaBuffersWhileKeepingMetadata() {
+        val texId = UUID.randomUUID()
+        val pbrId = UUID.randomUUID()
+        val loaded = OfflineDecodedOutfitAssets(
+            audit = DressingRoomAssetAudit(totalTextures = 1, cachedTextures = 1),
+            meshes = emptyMap(),
+            materials = emptyMap(),
+            textures = mapOf(
+                texId to app.linkpoint.core.image.TextureData(
+                    width = 64,
+                    height = 64,
+                    hasAlpha = true,
+                    levels = listOf(ByteArray(64 * 64 * 4)),
+                    isTopDown = true,
+                ),
+            ),
+            nonEssentialPbrTextureIds = setOf(pbrId),
+        )
+        assertEquals(1, loaded.textures.size)
+
+        var retained: OfflineDecodedOutfitAssets? = loaded.withoutTextureBuffers()
+        assertNotNull(retained)
+        assertTrue("CPU RGBA8 texture buffers must be empty after GPU upload", retained!!.textures.isEmpty())
+        assertEquals(loaded.audit, retained.audit)
+        assertEquals(setOf(pbrId), retained.nonEssentialPbrTextureIds)
+
+        // Simulating destroy() clears retained decodedAssets completely.
+        retained = null
+        assertNull(retained)
+    }
+
+    @Test
+    fun framePacerIsIdleWhenCleanCapsConstrainedTo30FpsAndRendersBeforeCapture() {
+        var scheduledCount = 0
+        var cancelledCount = 0
+        var renderedFrames = 0
+        val pacer = DressingRoomFramePacer(
+            capTo30Fps = true,
+            scheduleFrame = { scheduledCount++ },
+            cancelFrame = { cancelledCount++ },
+        )
+
+        // Initial attach marks dirty and schedules exactly one frame.
+        pacer.markDirty(started = true, destroyed = false)
+        assertEquals(1, scheduledCount)
+        assertTrue(pacer.isFrameDirty)
+
+        // Duplicate dirty marks while already scheduled must not double-post Choreographer.
+        pacer.markDirty(started = true, destroyed = false)
+        assertEquals(1, scheduledCount)
+
+        // First doFrame renders the initial scene and does NOT re-post when clean.
+        val t0 = 1_000_000_000L
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = t0,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(1, renderedFrames)
+        assertFalse(pacer.isFrameDirty)
+        assertFalse(pacer.isFrameScheduled)
+        assertEquals(1, scheduledCount)
+
+        // Calling doFrame while clean submits 0 frames and schedules 0 callbacks.
+        assertFalse(
+            pacer.onDoFrame(
+                frameTimeNanos = t0 + 16_666_667L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(1, renderedFrames)
+        assertEquals(1, scheduledCount)
+
+        // Active camera gesture 16.6 ms later (60 Hz vsync) on CONSTRAINED must throttle to 30 FPS.
+        pacer.markDirty(started = true, destroyed = false)
+        assertEquals(2, scheduledCount)
+        assertFalse(
+            pacer.onDoFrame(
+                frameTimeNanos = t0 + 16_666_667L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(1, renderedFrames)
+        assertTrue("Throttled dirty frame must reschedule for next vsync", pacer.isFrameScheduled)
+        assertEquals(3, scheduledCount)
+
+        // At 33.3 ms (30 FPS interval), the throttled frame renders and then goes idle again.
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = t0 + 33_333_334L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(2, renderedFrames)
+        assertFalse(pacer.isFrameDirty)
+        assertFalse(pacer.isFrameScheduled)
+
+        // Portrait capture when frameDirty == false must force 1 frame before invoking capture.
+        var captureInvoked = false
+        var captureCancelled = false
+        pacer.requestPostRenderCapture(
+            started = true,
+            destroyed = false,
+            onRendered = { captureInvoked = true },
+            onCancelled = { captureCancelled = true },
+        )
+        assertTrue(pacer.isFrameDirty)
+        assertTrue(pacer.isFrameScheduled)
+        assertFalse(captureInvoked)
+
+        assertTrue(
+            pacer.onDoFrame(
+                frameTimeNanos = t0 + 70_000_000L,
+                started = true,
+                destroyed = false,
+                hasSurface = true,
+                renderFrame = {
+                    renderedFrames++
+                    true
+                },
+            ),
+        )
+        assertEquals(3, renderedFrames)
+        assertTrue("PixelCopy callback must fire immediately after rendered frame", captureInvoked)
+        assertFalse(captureCancelled)
+        assertFalse(pacer.isFrameScheduled)
+
+        // Pending capture cancelled on destroy invokes onCancelled so UI does not stall.
+        var destroyedCaptureCancelled = false
+        pacer.requestPostRenderCapture(
+            started = true,
+            destroyed = false,
+            onRendered = {},
+            onCancelled = { destroyedCaptureCancelled = true },
+        )
+        pacer.cancelAll()
+        assertTrue(destroyedCaptureCancelled)
+        assertEquals(1, cancelledCount)
+    }
+
+    @Test
+    fun renderProfileEnablesDynamicResolutionAnd30FpsCapOnlyOnConstrained() {
+        val constrainedHw = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        assertTrue(constrainedHw.capTo30Fps)
+        assertTrue(constrainedHw.resolutionProfile.enabled)
+        assertTrue(constrainedHw.resolutionProfile.minScale < 1.0f)
+
+        val constrainedSw = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = false,
+        )
+        assertTrue(constrainedSw.capTo30Fps)
+        assertFalse("Software OpenGL ES must keep dynamic resolution disabled", constrainedSw.resolutionProfile.enabled)
+
+        val standard = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertFalse(standard.capTo30Fps)
+        assertFalse(standard.resolutionProfile.enabled)
+
+        val highEnd = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+        )
+        assertFalse(highEnd.capTo30Fps)
+        assertFalse(highEnd.resolutionProfile.enabled)
+    }
+
+    @Test
+    fun trimEventHandlerDispatchesNormalTrimAndTriggers2DFallbackOnAggressiveTrim() {
+        val normalTiers = ArrayList<MemoryTrimTier>()
+        var destroyedCount = 0
+        var force2DFallback = false
+
+        handleDressingRoomTrimEvent(
+            tier = MemoryTrimTier.NORMAL,
+            onNormalTrim = { val _ = normalTiers.add(it) },
+            onAggressiveTrim = {
+                destroyedCount++
+                force2DFallback = true
+            },
+        )
+        assertEquals(listOf(MemoryTrimTier.NORMAL), normalTiers)
+        assertEquals(0, destroyedCount)
+        assertFalse(force2DFallback)
+
+        handleDressingRoomTrimEvent(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            onNormalTrim = { val _ = normalTiers.add(it) },
+            onAggressiveTrim = {
+                destroyedCount++
+                force2DFallback = true
+            },
+        )
+        assertEquals(1, normalTiers.size)
+        assertEquals(1, destroyedCount)
+        assertTrue("Aggressive trim must destroy 3D renderer and enable 2D fallback", force2DFallback)
+    }
     @Test
     fun assetLoaderCanonicalizesCustomOpenSimGridForCanonicalAndLegacyRawKeySnapshotsWithStrictIsolation() {
         val cache = AssetCacheManager(tempFolder.newFolder("custom_grid_cache"), initialGridKey = "agni")
@@ -417,4 +800,5 @@ class OfflineDressingRoomRendererTest {
         assertEquals(0, deletedRawAudit.cachedTextures)
         assertEquals("agni", cache.activeGridKey())
     }
+
 }

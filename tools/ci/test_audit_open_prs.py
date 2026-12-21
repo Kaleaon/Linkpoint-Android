@@ -3143,8 +3143,203 @@ class WorkflowConfigTest(unittest.TestCase):
             block_lines.append(line)
         return block_lines
 
+    @staticmethod
+    def _load_workflow_yaml(path: Path) -> dict[str, Any]:
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(ruby_extract.stdout)
+
+    @staticmethod
+    def _eval_gha_concurrency_group(expr_template: str, ctx: dict[str, Any]) -> str:
+        """Evaluate a GitHub Actions `${{ ... }}` expression for concurrency.group."""
+        text = expr_template.strip()
+        if not (text.startswith("${{") and text.endswith("}}")):
+            raise AssertionError(f"Expected single ${{{{ ... }}}} expression, got: {expr_template!r}")
+        src = text[3:-2].strip()
+
+        # Tokenize GitHub Actions expression subset: (), &&, ||, ==, !=, !, ,, 'str', identifiers/paths
+        tokens: list[tuple[str, str]] = []
+        i = 0
+        n = len(src)
+        while i < n:
+            ch = src[i]
+            if ch.isspace():
+                i += 1
+                continue
+            if src[i : i + 2] in ("&&", "||", "==", "!="):
+                tokens.append(("OP", src[i : i + 2]))
+                i += 2
+                continue
+            if ch in ("(", ")", ",", "!"):
+                tokens.append((ch, ch))
+                i += 1
+                continue
+            if ch == "'":
+                j = i + 1
+                chars: list[str] = []
+                while j < n:
+                    if src[j] == "'":
+                        if j + 1 < n and src[j + 1] == "'":
+                            chars.append("'")
+                            j += 2
+                            continue
+                        break
+                    chars.append(src[j])
+                    j += 1
+                if j >= n:
+                    raise AssertionError(f"Unterminated string literal in {src!r}")
+                tokens.append(("STR", "".join(chars)))
+                i = j + 1
+                continue
+            j = i
+            while j < n and (src[j].isalnum() or src[j] in "._-[]"):
+                j += 1
+            if j == i:
+                raise AssertionError(f"Unexpected character {ch!r} at {i} in {src!r}")
+            tokens.append(("IDENT", src[i:j]))
+            i = j
+
+        pos = 0
+
+        def peek() -> tuple[str, str] | None:
+            return tokens[pos] if pos < len(tokens) else None
+
+        def consume() -> tuple[str, str]:
+            nonlocal pos
+            tok = tokens[pos]
+            pos += 1
+            return tok
+
+        def is_truthy(val: Any) -> bool:
+            if val is None or val is False or val == "" or val == 0:
+                return False
+            return True
+
+        def gha_eq(left: Any, right: Any) -> bool:
+            # In GitHub Actions expressions, null coerces to '' when compared to strings.
+            if left is None and right == "":
+                return True
+            if right is None and left == "":
+                return True
+            return left == right
+
+        def lookup(path: str) -> Any:
+            cur: Any = ctx
+            for segment in path.split("."):
+                if "[" in segment:
+                    name, rest = segment.split("[", 1)
+                    idx = int(rest.rstrip("]"))
+                    if isinstance(cur, dict):
+                        cur = cur.get(name)
+                    else:
+                        return None
+                    if isinstance(cur, list) and 0 <= idx < len(cur):
+                        cur = cur[idx]
+                    else:
+                        return None
+                else:
+                    if isinstance(cur, dict):
+                        cur = cur.get(segment)
+                    else:
+                        return None
+            return cur
+
+        def parse_or() -> Any:
+            val = parse_and()
+            while peek() == ("OP", "||"):
+                consume()
+                rhs = parse_and()
+                val = val if is_truthy(val) else rhs
+            return val
+
+        def parse_and() -> Any:
+            val = parse_eq()
+            while peek() == ("OP", "&&"):
+                consume()
+                rhs = parse_eq()
+                val = rhs if is_truthy(val) else val
+            return val
+
+        def parse_eq() -> Any:
+            val = parse_unary()
+            while peek() in (("OP", "=="), ("OP", "!=")):
+                _, op = consume()
+                rhs = parse_unary()
+                eq = gha_eq(val, rhs)
+                val = eq if op == "==" else not eq
+            return val
+
+        def parse_unary() -> Any:
+            if peek() == ("!", "!"):
+                consume()
+                return not is_truthy(parse_unary())
+            return parse_primary()
+
+        def parse_primary() -> Any:
+            tok = peek()
+            if tok is None:
+                raise AssertionError("Unexpected end of expression")
+            if tok[0] == "(":
+                consume()
+                val = parse_or()
+                if consume()[0] != ")":
+                    raise AssertionError("Expected ')'")
+                return val
+            if tok[0] == "STR":
+                consume()
+                return tok[1]
+            if tok[0] == "IDENT":
+                _, ident = consume()
+                if peek() == ("(", "("):
+                    consume()
+                    args: list[Any] = []
+                    if peek() != (")", ")"):
+                        while True:
+                            args.append(parse_or())
+                            if peek() == (",", ","):
+                                consume()
+                                continue
+                            break
+                    if consume()[0] != ")":
+                        raise AssertionError(f"Expected ')' after {ident}(...)")
+                    if ident == "format":
+                        fmt = str(args[0])
+                        for idx, arg in enumerate(args[1:]):
+                            fmt = fmt.replace(f"{{{idx}}}", "" if arg is None else str(arg))
+                        return fmt
+                    raise AssertionError(f"Unsupported function in test evaluator: {ident}")
+                if ident == "true":
+                    return True
+                if ident == "false":
+                    return False
+                if ident == "null":
+                    return None
+                return lookup(ident)
+            raise AssertionError(f"Unexpected token: {tok!r}")
+
+        result = parse_or()
+        if pos != len(tokens):
+            raise AssertionError(f"Unconsumed tokens: {tokens[pos:]!r}")
+        return str(result)
+
     def test_pr_audit_workflow_uses_15_minute_schedule_and_non_canceling_concurrency(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
 
         # Header comment reflects 15-minute cadence.
         self.assertIn("every 15 minutes", workflow_text)
@@ -3168,18 +3363,214 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("- cron: '*/15 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
 
-        # Concurrency block defines a group and does not cancel in-progress runs.
+        # Concurrency block partitions by trigger scope/PR and does not cancel in-progress runs.
+        concurrency = workflow.get("concurrency")
+        self.assertIsInstance(concurrency, dict, "Expected top-level `concurrency:` mapping in pr-audit.yml")
+        group_expr = str(concurrency.get("group") or "").strip()
+        self.assertTrue(group_expr, f"Expected non-empty concurrency group in {concurrency!r}")
+        self.assertNotIn("pr-audit-${{ github.workflow }}", workflow_text)
+        self.assertIs(concurrency.get("cancel-in-progress"), False)
+
         concurrency_lines = [
             line.strip()
             for line in self._extract_top_level_block(workflow_text, "concurrency")
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        self.assertTrue(
-            any(line.startswith("group:") and len(line.split(":", 1)[1].strip()) > 0 for line in concurrency_lines),
-            f"Expected non-empty concurrency group in {concurrency_lines!r}",
-        )
         self.assertIn("cancel-in-progress: false", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+
+        # Verify partitioned routing across schedule, workflow_dispatch, pull_request_review,
+        # and workflow_run (including non-qualifying runs isolated into per-run noop groups).
+        base_repo = "Kaleaon/Linkpoint-Android"
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {"github": {"event_name": "schedule", "run_id": 1001, "repository": base_repo}, "inputs": {}},
+            ),
+            "pr-audit-sweep",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {"event_name": "workflow_dispatch", "run_id": 1002, "repository": base_repo},
+                    "inputs": {"pr_number": ""},
+                },
+            ),
+            "pr-audit-sweep",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {"event_name": "workflow_dispatch", "run_id": 1003, "repository": base_repo},
+                    "inputs": {"pr_number": "2394"},
+                },
+            ),
+            "pr-audit-pr-2394",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 1004,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "head": {"repo": {"full_name": base_repo}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-pr-42",
+        )
+        # Non-qualifying pull_request_review (draft or fork) must not contend with sweep or PR groups.
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 1005,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "draft": True,
+                                "head": {"repo": {"full_name": base_repo}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1005",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 1006,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "head": {"repo": {"full_name": "contributor/Linkpoint-Android"}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1006",
+        )
+        # Qualifying workflow_run routes by PR number, falling back to head_branch when empty.
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_run",
+                        "run_id": 1007,
+                        "repository": base_repo,
+                        "event": {
+                            "workflow_run": {
+                                "conclusion": "success",
+                                "event": "pull_request",
+                                "head_branch": "feature/foo",
+                                "pull_requests": [{"number": 77}],
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-pr-77",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_run",
+                        "run_id": 1008,
+                        "repository": base_repo,
+                        "event": {
+                            "workflow_run": {
+                                "conclusion": "success",
+                                "event": "pull_request",
+                                "head_branch": "feature/fork-branch",
+                                "pull_requests": [],
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-pr-feature/fork-branch",
+        )
+        # Non-qualifying workflow_run (failed or non-pull_request) routes to unique per-run noop group.
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_run",
+                        "run_id": 1009,
+                        "repository": base_repo,
+                        "event": {
+                            "workflow_run": {
+                                "conclusion": "failure",
+                                "event": "pull_request",
+                                "head_branch": "feature/foo",
+                                "pull_requests": [{"number": 77}],
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1009",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_run",
+                        "run_id": 1010,
+                        "repository": base_repo,
+                        "event": {
+                            "workflow_run": {
+                                "conclusion": "success",
+                                "event": "push",
+                                "head_branch": "main",
+                                "pull_requests": [],
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1010",
+        )
+
+        # Checkout uses shallow clone (fetch-depth: 1); audit_open_prs.py unshallows lazily on conflicts.
+        audit_steps = workflow["jobs"]["audit-open-prs"]["steps"]
+        checkout_steps = [
+            step for step in audit_steps if str(step.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in pr-audit.yml")
+        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 1)
 
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")

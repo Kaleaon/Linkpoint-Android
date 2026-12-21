@@ -57,6 +57,7 @@ class ViewerServiceLifecycleTest {
         var fakeHasMicPerm: Boolean = true,
         var fakeHasLiveHost: Boolean = false,
         var fakeHostEffectiveState: ConnectionState? = null,
+        var fakeHostSessionActiveOrReconnecting: Boolean = false,
     ) : ViewerService() {
         val events = mutableListOf<String>()
         val startedForegroundTypes = mutableListOf<Int>()
@@ -202,17 +203,21 @@ class ViewerServiceLifecycleTest {
         }
 
         override fun resolveHostEffectiveConnectionState(): ConnectionState? = fakeHostEffectiveState
+
+        override fun isHostSessionActiveOrReconnecting(): Boolean = fakeHostSessionActiveOrReconnecting
     }
 
     @Before
     fun setUp() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
     }
 
     @After
     fun tearDown() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
     }
 
@@ -2279,6 +2284,238 @@ class ViewerServiceLifecycleTest {
         )
     }
 
+    @Test
+    fun `WifiLockController stop unregisters listener and skips releaseLock when releaseLock is false`() {
+        var held = false
+        var acquireCount = 0
+        var releaseCount = 0
+        var registeredCount = 0
+        var unregisteredCount = 0
+        val fakeHandle = object : WifiLockHandle {
+            override val isHeld: Boolean
+                get() = held
+
+            override fun acquire() {
+                acquireCount++
+                held = true
+            }
+
+            override fun release() {
+                releaseCount++
+                held = false
+            }
+        }
+        val controller = WifiLockController(
+            isKeepWifiOn = { true },
+            registerListener = { registeredCount++ },
+            unregisterListener = { unregisteredCount++ },
+            acquireLock = { fakeHandle },
+        )
+
+        controller.start()
+        assertEquals(1, registeredCount)
+        assertEquals(1, acquireCount)
+        assertTrue(held)
+
+        controller.stop(releaseLock = false)
+        assertEquals("stop(releaseLock = false) must still unregister pref listener", 1, unregisteredCount)
+        assertEquals("stop(releaseLock = false) must not release shared Wi-Fi lock", 0, releaseCount)
+        assertTrue("Shared Wi-Fi lock must remain held", held)
+
+        controller.start()
+        controller.stop()
+        assertEquals(2, unregisteredCount)
+        assertEquals("Default stop() must release Wi-Fi lock", 1, releaseCount)
+        assertFalse(held)
+    }
+
+    @Test
+    fun `onDestroy after onTimeout preserves shared locks and presence while host session is active and releases fallbackLockManager`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostSessionActiveOrReconnecting = true,
+        )
+        var fallbackWakeHeld = false
+        var fallbackWakeReleaseCount = 0
+        val fallbackLocks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = {
+                object : WakeLockHandle {
+                    override val isHeld: Boolean
+                        get() = fallbackWakeHeld
+
+                    override fun acquire(timeoutMs: Long) {
+                        fallbackWakeHeld = true
+                    }
+
+                    override fun release() {
+                        fallbackWakeReleaseCount++
+                        fallbackWakeHeld = false
+                    }
+                }
+            },
+        )
+        fallbackLocks.acquireHandshakeWakeLock("fallback_test")
+        service.fallbackLockManager = fallbackLocks
+
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            71,
+        )
+        assertTrue(ViewerService.isRunning)
+
+        service.onTimeout(71, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+        assertFalse(ViewerService.isRunning)
+        assertNull(ViewerService.activeInstance)
+
+        service.onDestroy()
+
+        assertEquals("onDestroy must skip publishOfflinePresence when host session is active", 0, service.offlinePresenceCount)
+        assertEquals("onDestroy must skip releaseLocks when host session is active", 0, service.releaseLocksCount)
+        assertFalse("fallbackLockManager must still be released when present", fallbackWakeHeld)
+        assertEquals(1, fallbackWakeReleaseCount)
+        assertNull(service.fallbackLockManager)
+        assertFalse(ViewerService.isRunning)
+        assertFalse(ViewerService.stopPending)
+    }
+
+    @Test
+    fun `onDestroy publishes offline presence and releases locks when host session is disconnected`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostSessionActiveOrReconnecting = false,
+        )
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            72,
+        )
+        ViewerService.markStopPending()
+
+        service.onDestroy()
+
+        assertEquals(1, service.offlinePresenceCount)
+        assertEquals(1, service.releaseLocksCount)
+        assertFalse(ViewerService.isRunning)
+        assertFalse(ViewerService.stopPending)
+        assertNull(ViewerService.activeInstance)
+    }
+
+    @Test
+    fun `stale onDestroy does not clear isRunning, stopPending, or activeInstance of a newer active instance`() {
+        val staleService = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostSessionActiveOrReconnecting = true,
+        )
+        val newerService = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostSessionActiveOrReconnecting = true,
+        )
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+
+        staleService.onStartCommand(startIntent, 0, 80)
+        ViewerService.markStopPending()
+        assertTrue(ViewerService.stopPending)
+
+        newerService.onStartCommand(startIntent, 0, 81)
+        assertTrue(ViewerService.isRunning)
+        assertFalse("onStartCommand promoting active service must clear stopPending", ViewerService.stopPending)
+        assertSame(newerService, ViewerService.activeInstance)
+
+        ViewerService.markStopPending()
+        staleService.onDestroy()
+
+        assertTrue("Stale onDestroy must not clear newer instance isRunning", ViewerService.isRunning)
+        assertTrue("Stale onDestroy must not clear newer instance stopPending", ViewerService.stopPending)
+        assertSame("Stale onDestroy must not clear newer activeInstance", newerService, ViewerService.activeInstance)
+        assertEquals(0, staleService.offlinePresenceCount)
+        assertEquals(0, staleService.releaseLocksCount)
+    }
+
+    @Test
+    fun `PowerAndWifiLockManager isWakeLockReasonHeld and syncReconnectWakeLockForState re-acquire after releaseAll`() {
+        var held = false
+        var acquireCount = 0
+        var releaseCount = 0
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = {
+                object : WakeLockHandle {
+                    override val isHeld: Boolean
+                        get() = held
+
+                    override fun acquire(timeoutMs: Long) {
+                        acquireCount++
+                        held = true
+                    }
+
+                    override fun release() {
+                        releaseCount++
+                        held = false
+                    }
+                }
+            },
+        )
+
+        assertFalse(locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+        val first = syncReconnectWakeLockForState(
+            state = ConnectionState.RECONNECTING,
+            isOnline = true,
+            currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+            locks = locks,
+        )
+        assertTrue(first)
+        assertTrue(locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+        assertEquals(1, acquireCount)
+
+        locks.releaseAll()
+        assertFalse("releaseAll must clear isWakeLockReasonHeld", locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+        assertEquals(1, releaseCount)
+
+        val reacquired = syncReconnectWakeLockForState(
+            state = ConnectionState.RECONNECTING,
+            isOnline = true,
+            currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+            locks = locks,
+        )
+        assertTrue(reacquired)
+        assertTrue("syncReconnectWakeLockForState must re-acquire after releaseAll", locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+        assertEquals(2, acquireCount)
+
+        val released = syncReconnectWakeLockForState(
+            state = ConnectionState.CONNECTED,
+            isOnline = true,
+            currentlyHeld = locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON),
+            locks = locks,
+        )
+        assertFalse(released)
+        assertFalse(locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON))
+        assertEquals(2, releaseCount)
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
@@ -2287,7 +2524,7 @@ class ViewerServiceLifecycleTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "fr")
+@Config(qualifiers = "+fr")
 class ViewerServiceDisconnectingNotificationRobolectricTest {
 
     @Test
@@ -2357,7 +2594,6 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class ViewerServiceColdStartHostResolutionRobolectricTest {
 
     private lateinit var app: TestLinkpointApp
@@ -2365,6 +2601,7 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
     @Before
     fun setUp() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
         app = ApplicationProvider.getApplicationContext()
         Prefs(app).keepWifiOn = false
@@ -2373,6 +2610,7 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
     @After
     fun tearDown() {
         ViewerService.isRunning = false
+        ViewerService.clearStopPending()
         ViewerService.activeInstance = null
     }
 

@@ -332,6 +332,7 @@
     <string name="commerce_upload_error_empty_payload">Les données encodées sont vides ; sélectionnez à nouveau le fichier.</string>
     <string name="commerce_upload_error_invalid_material_json">JSON de matériau PBR glTF invalide.</string>
     <string name="commerce_upload_error_load_selected_asset">Échec du chargement de l\'asset sélectionné.</string>
+    <string name="commerce_upload_error_mesh_packaging_incomplete">Emballage du maillage incomplet</string>
     <string name="commerce_upload_error_open_image_file">Impossible d\'ouvrir le fichier image \"%1$s\".</string>
     <string name="commerce_upload_error_open_output_stream">Impossible d\'ouvrir le flux de sortie.</string>
     <string name="commerce_upload_error_parse_gltf">Échec de l\'analyse du modèle 3D glTF.</string>

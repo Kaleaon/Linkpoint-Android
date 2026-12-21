@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.StrictMode
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,14 +49,18 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -69,7 +74,6 @@ import java.io.IOException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class NotecardReaderComposeRobolectricTest {
 
     @get:Rule
@@ -953,7 +957,7 @@ class NotecardReaderComposeRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "es-w360dp-h891dp")
+    @Config(qualifiers = "+es")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapAttachmentActionsAcrossCopyStates() {
         val landmarkId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111111")
         val failedLandmarkId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
@@ -1141,5 +1145,189 @@ class NotecardReaderComposeRobolectricTest {
                 layout.didOverflowHeight ||
                 layout.getLineRight(lastLine) > layout.size.width.toFloat() + 0.5f,
         )
+    }
+
+    @Test
+    fun notecardEditorDisposeAndDiscardPerformNoMainThreadDiskIo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000991")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000991"),
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000991"),
+            name = "Async Draft Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+        var showDialog by mutableStateOf(true)
+
+        NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        NotecardEditorDialog(
+                            host = app.host,
+                            mode = NotecardEditMode.Edit(
+                                item = item,
+                                initialText = "Initial text",
+                            ),
+                            onSaved = {},
+                            onDismiss = { showDialog = false },
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Initial text edited")
+            composeRule.waitForIdle()
+
+            // Dismissing the dialog must not write to disk synchronously on the main thread.
+            val previousPolicy = StrictMode.getThreadPolicy()
+            try {
+                StrictMode.setThreadPolicy(
+                    StrictMode.ThreadPolicy.Builder()
+                        .detectDiskReads()
+                        .detectDiskWrites()
+                        .penaltyDeath()
+                        .build(),
+                )
+                showDialog = false
+                composeRule.waitForIdle()
+            } finally {
+                StrictMode.setThreadPolicy(previousPolicy)
+            }
+
+            assertNull(
+                "Dispose flush must be deferred to background I/O lane, not executed synchronously on main thread",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+
+            draftIoScheduler.advanceUntilIdle()
+            val flushed = app.host.notecardDraftStore.load(accountKey, draftKey)
+            assertNotNull("Expected background dispose flush to persist draft", flushed)
+            assertEquals("Initial text edited", flushed!!.bodyText)
+
+            // Reopen, confirm discard, and verify clear is also deferred off the main thread and not resurrected.
+            showDialog = true
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+                .assertTextContains("Initial text edited", substring = true)
+
+            val _ = composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+
+            try {
+                StrictMode.setThreadPolicy(
+                    StrictMode.ThreadPolicy.Builder()
+                        .detectDiskReads()
+                        .detectDiskWrites()
+                        .penaltyDeath()
+                        .build(),
+                )
+                val _ = composeRule.onNodeWithTag("notecard_discard_confirm").performClick()
+                composeRule.waitForIdle()
+            } finally {
+                StrictMode.setThreadPolicy(previousPolicy)
+            }
+
+            assertNotNull(
+                "Discard clear must be deferred to background I/O lane, not executed synchronously on main thread",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+
+            draftIoScheduler.advanceUntilIdle()
+            assertNull(
+                "Expected background discard clear to delete persisted draft without onDispose resurrecting it",
+                app.host.notecardDraftStore.load(accountKey, draftKey),
+            )
+        }
+    }
+
+    @Test
+    fun notecardEditorSerializesDebouncedSaveDisposeFlushAndImmediateReopen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000992")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000992"),
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000992"),
+            name = "Serialized Draft Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+        var showDialog by mutableStateOf(true)
+
+        NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        NotecardEditorDialog(
+                            host = app.host,
+                            mode = NotecardEditMode.Edit(
+                                item = item,
+                                initialText = "Base",
+                            ),
+                            onSaved = {},
+                            onDismiss = { showDialog = false },
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            // Trigger a debounced autosave and let it enqueue on the serialized I/O lane without running yet.
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Base v1")
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            composeRule.waitForIdle()
+
+            // Make a newer edit, dismiss (queuing dispose flush), and immediately reopen (queuing load).
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextClearance()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextInput("Base v1 v2")
+            composeRule.waitForIdle()
+            showDialog = false
+            composeRule.waitForIdle()
+            showDialog = true
+            composeRule.waitForIdle()
+
+            // Drain the single-lane I/O scheduler: debounced v1 -> dispose flush v1 v2 -> reopen load.
+            draftIoScheduler.advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            val persisted = app.host.notecardDraftStore.load(accountKey, draftKey)
+            assertNotNull("Expected serialized flush to persist latest draft", persisted)
+            assertEquals("Base v1 v2", persisted!!.bodyText)
+            val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+                .assertTextContains("Base v1 v2", substring = true)
+
+            val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        }
     }
 }
