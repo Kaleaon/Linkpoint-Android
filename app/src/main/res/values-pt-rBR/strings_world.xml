@@ -2698,7 +2698,9 @@
     <string name="world_poser_section_body_group_joint">Grupo corporal e articulação</string>
     <string name="world_poser_section_publish_capture">Publicar, exportar e capturar</string>
     <string name="world_poser_section_quick_presets">Predefinições rápidas de pose</string>
+    <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">Correr sempre</string>
     <string name="world_quick_prefs_audio_camera">Câmera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI e grupos</string>

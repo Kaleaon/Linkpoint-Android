@@ -4857,9 +4857,11 @@ class ViewerHost(
                             }
                         }
                         uiSoundPolicy.resetCooldowns()
-                        silencedIncomingCallId.value = null
-                        incomingCallRingtone.stop()
-                        VoiceCallNotifications.dismissIncomingCall(app)
+                        if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
+                            silencedIncomingCallId.value = null
+                            incomingCallRingtone.stop()
+                            VoiceCallNotifications.dismissIncomingCall(app)
+                        }
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()

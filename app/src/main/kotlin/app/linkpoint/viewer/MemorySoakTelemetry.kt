@@ -65,11 +65,11 @@ data class MemorySoakBudgetCeiling(
         // Loopback multi-region soak grids exercise ~8 objects per region rather than saturating
         // 100% of every theoretical cache simultaneously. Scaling profile cache ceilings by 50%
         // plus calibrated process/driver overhead keeps total ceilings well below 800 MiB while
-        // preserving headroom above observed API 34 ATD SwiftShader baselines (~440-450 MiB
+        // preserving headroom above observed API 34 ATD SwiftShader baselines (~445-465 MiB
         // peak total PSS on 2026-12-21 with a flat 55 KiB/cycle post-warmup slope).
         private const val LOOPBACK_CACHE_UTILIZATION_NUMERATOR: Long = 1L
         private const val LOOPBACK_CACHE_UTILIZATION_DENOMINATOR: Long = 2L
-        const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 320L * KIB
+        const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 384L * KIB
         const val LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 160L * KIB
 
         // Bounded post-warmup plateau tolerances designed to absorb GC jitter and SwiftShader

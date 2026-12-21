@@ -2777,7 +2777,9 @@
     <string name="world_poser_section_body_group_joint">Группа тела и сустав</string>
     <string name="world_poser_section_publish_capture">Публикация, экспорт и захват</string>
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
+    <string name="world_posture_controls_cd">Управление позой</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · масштаб %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">Всегда бежать</string>
     <string name="world_quick_prefs_audio_camera">Камера</string>
     <string name="world_quick_prefs_audio_chat">Чат</string>
     <string name="world_quick_prefs_audio_im_groups">ЛС и группы</string>
