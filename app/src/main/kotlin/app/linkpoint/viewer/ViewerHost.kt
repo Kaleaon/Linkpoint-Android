@@ -6791,7 +6791,10 @@ class ViewerHost(
         scope.launch {
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
-            if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
+            if (
+                networkMonitor.isOnline.value &&
+                (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED)
+            ) {
                 session.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
             }
         }
