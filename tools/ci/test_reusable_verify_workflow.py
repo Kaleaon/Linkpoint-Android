@@ -718,6 +718,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(expected_flag, run_bench_cmd)
 
+        compare_bench_steps = [
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("name") == "Compare benchmark results against baseline"
+        ]
+        self.assertEqual(len(compare_bench_steps), 1)
+        compare_bench_step = compare_bench_steps[0]
+        self.assertEqual(
+            compare_bench_step.get("if"),
+            "${{ !cancelled() && steps.run-benchmarks.outcome != 'skipped' }}",
+        )
+        self.assertEqual(
+            (compare_bench_step.get("env") or {}).get("STEP_OUTCOME"),
+            "${{ steps.run-benchmarks.outcome }}",
+        )
+        compare_bench_run = str(compare_bench_step.get("run") or "")
+        self.assertIn("tools/ci/report_benchmarks.py", compare_bench_run)
+        self.assertIn('--step-outcome "$STEP_OUTCOME"', compare_bench_run)
+
         verify_gate_steps = self._jobs["verify-gate"]["steps"]
         gate_envs = [
             step.get("env", {})
@@ -774,6 +792,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         report_run = str(report_step.get("run") or "")
         self.assertIn("tools/ci/report_benchmarks.py", report_run)
         self.assertIn("tools/ci/macrobenchmark_baseline.json", report_run)
+        self.assertEqual(
+            report_step.get("if"),
+            "${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}",
+        )
+        self.assertEqual(
+            (report_step.get("env") or {}).get("STEP_OUTCOME"),
+            "${{ steps.app-macrobenchmark-tests.outcome }}",
+        )
+        self.assertIn('--step-outcome "$STEP_OUTCOME"', report_run)
         self.assertEqual(
             report_step.get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",

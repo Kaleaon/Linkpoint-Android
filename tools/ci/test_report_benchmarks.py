@@ -1514,6 +1514,174 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertIs(report_benchmarks.validate_baseline_document(good_doc, require_commit=True), good_doc)
         self.assertEqual(report_benchmarks.compare_against_baseline(records, good_doc, in_ci=True)["warnings"], [])
 
+    def test_step_outcome_failure_with_zero_files_writes_informational_summary_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = os.path.join(tmp, "empty")
+            os.makedirs(empty_dir)
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            out_baseline = os.path.join(tmp, "candidate.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.1},
+                    "benchmarks": {
+                        "SuiteA::metric_a": {
+                            "suite": "SuiteA",
+                            "metric": "metric_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                    },
+                },
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "JVM Benchmarks",
+                    "--results-dir", empty_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--step-outcome", " FAILURE ",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            self.assertFalse(os.path.exists(out_baseline), "must not write baseline when upstream step failed")
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("**Status:** `SKIPPED (upstream step outcome: failure)`", summary)
+            self.assertIn("no JSON benchmark reports were produced", summary)
+            self.assertNotIn("MISSING", summary)
+            self.assertNotIn("### Hard Regressions & Missing Benchmarks", summary)
+            self.assertNotIn("Refreshed baseline candidate written to", summary)
+
+    def test_step_outcome_failure_with_partial_files_lists_partial_results_without_missing_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            out_baseline = os.path.join(tmp, "candidate.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.1},
+                    "benchmarks": {
+                        "SuiteA::metric_present": {
+                            "suite": "SuiteA",
+                            "metric": "metric_present",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                        "SuiteA::metric_missing": {
+                            "suite": "SuiteA",
+                            "metric": "metric_missing",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 20.0,
+                            "p95": 24.0,
+                        },
+                    },
+                },
+            )
+            _write_json(
+                os.path.join(report_dir, "suite_a.json"),
+                {
+                    "schemaVersion": 1,
+                    "suite": "SuiteA",
+                    "cases": [
+                        {
+                            "metric": "metric_present",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 10.2,
+                            "p95": 12.1,
+                        },
+                    ],
+                },
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "JVM Benchmarks",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            self.assertFalse(os.path.exists(out_baseline), "must not write baseline from partial failed run")
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("**Status:** `SKIPPED (upstream step outcome: failure)`", summary)
+            self.assertIn("`metric_present`", summary)
+            self.assertNotIn("`metric_missing`", summary)
+            self.assertNotIn("**MISSING**", summary)
+            self.assertNotIn("### Hard Regressions & Missing Benchmarks", summary)
+
+    def test_step_outcome_success_and_omitted_keep_strict_missing_case_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = os.path.join(tmp, "empty")
+            os.makedirs(empty_dir)
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.1},
+                    "benchmarks": {
+                        "SuiteA::metric_a": {
+                            "suite": "SuiteA",
+                            "metric": "metric_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                    },
+                },
+            )
+
+            for label, extra_args in (
+                ("omitted", []),
+                ("success", ["--step-outcome", "success"]),
+                ("success_upper_ws", ["--step-outcome", " SUCCESS "]),
+            ):
+                with self.subTest(case=label):
+                    summary_path = os.path.join(tmp, f"summary_{label}.md")
+                    stdout_buf = io.StringIO()
+                    with mock.patch.object(sys, "stdout", stdout_buf):
+                        rc = report_benchmarks.main([
+                            "--title", "JVM Benchmarks",
+                            "--results-dir", empty_dir,
+                            "--baseline", baseline_path,
+                            "--summary-file", summary_path,
+                            *extra_args,
+                        ])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("::error title=SuiteA%3A%3Ametric_a::", stdout_buf.getvalue())
+                    with open(summary_path, encoding="utf-8") as fh:
+                        summary = fh.read()
+                    self.assertIn("**Status:** `FAILED", summary)
+                    self.assertIn("### Hard Regressions & Missing Benchmarks", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
