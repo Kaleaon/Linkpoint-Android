@@ -21,6 +21,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -105,25 +108,36 @@ class MeshFetcher(
     /** Decoded meshes, one job per (id, preferred LOD); a null LOD means highest available. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
     private val triangleCounts = ConcurrentHashMap<UUID, Int>()
+    private val faceCounts = ConcurrentHashMap<UUID, Int>()
     private val headRiggedFlags = ConcurrentHashMap<UUID, Boolean>()
     private val decodedLruLock = Any()
     private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Long>(64, 0.75f, true)
     private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
     private val decodeCompletionCounter = AtomicLong(0L)
+    private val _decodeCompletionRevision = MutableStateFlow(0L)
     private val decodeTelemetry = AssetTelemetryCounters()
 
     /** Snapshot of mesh cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = downloads.telemetrySnapshotWithDecode(decodeTelemetry)
 
-    /** Monotonic version incremented whenever a mesh asset's cached triangle count or head-rigged metadata is populated, updated, or cleared. */
+    /** Monotonic version incremented whenever a mesh asset's cached triangle count, face count, or head-rigged metadata is populated, updated, or cleared. */
     val decodeCompletionVersion: Long get() = decodeCompletionCounter.get()
+
+    /** Observable revision incremented alongside [decodeCompletionVersion] for Compose UI consumers. */
+    val decodeCompletionRevision: StateFlow<Long> = _decodeCompletionRevision.asStateFlow()
 
     /**
      * Non-blocking, allocation-free lookup of the cached decoded triangle count for mesh asset [id],
      * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
      */
     fun peekTriangleCount(id: UUID): Int? = triangleCounts[id]
+
+    /**
+     * Non-blocking, allocation-free lookup of the cached decoded face count for mesh asset [id],
+     * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
+     */
+    fun peekFaceCount(id: UUID): Int? = faceCounts[id]
 
     /**
      * Non-blocking, allocation-free lookup of whether decoded mesh asset [id] is a rigged
@@ -500,6 +514,32 @@ class MeshFetcher(
                 break
             }
         }
+        val faceCount = faces.size
+        while (true) {
+            if (generation.get() != reqGen) return
+            val prevFaces = faceCounts[id]
+            if (prevFaces == null) {
+                if (faceCounts.putIfAbsent(id, faceCount) == null) {
+                    if (generation.get() != reqGen) {
+                        val _ = faceCounts.remove(id, faceCount)
+                        return
+                    }
+                    updated = true
+                    break
+                }
+            } else if (faceCount > prevFaces) {
+                if (faceCounts.replace(id, prevFaces, faceCount)) {
+                    if (generation.get() != reqGen) {
+                        val _ = faceCounts.remove(id, faceCount)
+                        return
+                    }
+                    updated = true
+                    break
+                }
+            } else {
+                break
+            }
+        }
         val isHeadRigged = mesh.isRiggedHeadRegion
         while (true) {
             if (generation.get() != reqGen) return
@@ -527,7 +567,7 @@ class MeshFetcher(
             }
         }
         if (updated && generation.get() == reqGen) {
-            val _ = decodeCompletionCounter.incrementAndGet()
+            _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
         }
     }
 
@@ -541,8 +581,9 @@ class MeshFetcher(
         val snapshot = ArrayList(decoded.values)
         decoded.clear()
         triangleCounts.clear()
+        faceCounts.clear()
         headRiggedFlags.clear()
-        val _ = decodeCompletionCounter.incrementAndGet()
+        _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
         }
