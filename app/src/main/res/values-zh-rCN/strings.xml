@@ -8780,6 +8780,14 @@
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">除以零</string>
+    <string name="world_chat_error_calc_expected_number">应为数字</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">表达式嵌套过深</string>
+    <string name="world_chat_error_calc_invalid_number">无效数字</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">缺少右括号</string>
+    <string name="world_chat_error_calc_result_not_finite">结果不是有限值</string>
+    <string name="world_chat_error_calc_unexpected_character">意外字符 \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">表达式意外结束</string>
     <string name="world_chat_error_camera_position_unavailable">3D 相机位置不可用</string>
     <string name="world_chat_error_command_failed">命令执行失败</string>
     <string name="world_chat_error_invalid_expression">无效表达式：%1$s</string>

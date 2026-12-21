@@ -9326,6 +9326,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_cam_state_orbit">Orbite libre active</string>
     <string name="world_cam_state_pan">Panoramique actif</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Division par zéro</string>
+    <string name="world_chat_error_calc_expected_number">Un nombre était attendu</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">L\'expression est trop profondément imbriquée</string>
+    <string name="world_chat_error_calc_invalid_number">Nombre non valide</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Parenthèse fermante manquante</string>
+    <string name="world_chat_error_calc_result_not_finite">Le résultat n\'est pas fini</string>
+    <string name="world_chat_error_calc_unexpected_character">Caractère inattendu \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Fin inattendue de l\'expression</string>
     <string name="world_chat_error_camera_position_unavailable">La position de la caméra 3D est indisponible</string>
     <string name="world_chat_error_command_failed">Échec de la commande</string>
     <string name="world_chat_error_invalid_expression">Expression invalide : %1$s</string>

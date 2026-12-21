@@ -9599,6 +9599,14 @@
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
     <string name="world_chat_channel_label">Канал %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Деление на ноль</string>
+    <string name="world_chat_error_calc_expected_number">Ожидалось число</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">Выражение слишком глубоко вложено</string>
+    <string name="world_chat_error_calc_invalid_number">Недопустимое число</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Отсутствует закрывающая скобка</string>
+    <string name="world_chat_error_calc_result_not_finite">Результат не является конечным</string>
+    <string name="world_chat_error_calc_unexpected_character">Неожиданный символ \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Неожиданный конец выражения</string>
     <string name="world_chat_error_camera_position_unavailable">Позиция 3D-камеры недоступна</string>
     <string name="world_chat_error_command_failed">Ошибка выполнения команды</string>
     <string name="world_chat_error_invalid_expression">Недопустимое выражение: %1$s</string>
