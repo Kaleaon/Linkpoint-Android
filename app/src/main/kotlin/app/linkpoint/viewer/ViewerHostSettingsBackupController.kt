@@ -163,7 +163,14 @@ internal class ViewerHostSettingsBackupController(
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
-        host.hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
+        val reloadedHudLayout = prefs.hudOverlayLayoutSettings
+        host.hudOverlayLayoutSettings.value = reloadedHudLayout
+        val _ = host.multiHudState.setGlobalLayout(
+            globalScale = reloadedHudLayout.globalScale,
+            paddingH = reloadedHudLayout.horizontalPadding,
+            paddingTop = reloadedHudLayout.topPadding,
+            paddingBottom = reloadedHudLayout.bottomPadding,
+        )
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled

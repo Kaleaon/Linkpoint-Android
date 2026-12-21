@@ -235,15 +235,15 @@ class WorldScreenOverlayScopingTest {
 
         assertFalse(
             "WorldScreen root must not collect host.session.nearby",
-            rootBody.contains("host.session.nearby.collectAsState()"),
+            rootBody.contains("host.session.nearby.collectAsStateWithLifecycle()"),
         )
         assertFalse(
             "WorldScreen root must not collect host.predictivePreloadTelemetry",
-            rootBody.contains("host.predictivePreloadTelemetry.collectAsState()"),
+            rootBody.contains("host.predictivePreloadTelemetry.collectAsStateWithLifecycle()"),
         )
         assertFalse(
             "WorldScreen root must not collect host.latestWorldStats",
-            rootBody.contains("host.latestWorldStats.collectAsState()"),
+            rootBody.contains("host.latestWorldStats.collectAsStateWithLifecycle()"),
         )
         assertFalse(
             "WorldScreen root must not keep renderer.stats in a root MutableState",
@@ -265,7 +265,7 @@ class WorldScreenOverlayScopingTest {
         assertTrue("WorldMinimapHud must precede WorldAutopilotTopBanner", hudStart in 0 until hudEnd)
         val hudBody = src.substring(hudStart, hudEnd)
         val guardIdx = hudBody.indexOf("if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return")
-        val nearbyIdx = hudBody.indexOf("val nearbyAvatars by host.session.nearby.collectAsState()")
+        val nearbyIdx = hudBody.indexOf("val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()")
         assertTrue("WorldMinimapHud must keep visibility guard", guardIdx >= 0)
         assertTrue(
             "WorldMinimapHud must collect host.session.nearby strictly after the visibility guard",
@@ -276,7 +276,7 @@ class WorldScreenOverlayScopingTest {
         assertTrue("WorldScopedPerformanceMonitorOverlay must exist in WorldScreen.kt", statsOverlayEnd > overlayHelpersStart)
         val statsOverlayBody = src.substring(overlayHelpersStart, statsOverlayEnd)
         val statsGuardIdx = statsOverlayBody.indexOf("if (!perfMonitorEnabled && !showRenderStats) return")
-        val statsCollectIdx = statsOverlayBody.indexOf("val stats by latestWorldStatsFlow.collectAsState()")
+        val statsCollectIdx = statsOverlayBody.indexOf("val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()")
         assertTrue(
             "WorldStatsAndPerformanceOverlay must collect latestWorldStatsFlow strictly after visibility guard",
             statsGuardIdx >= 0 && statsCollectIdx > statsGuardIdx,
@@ -285,7 +285,7 @@ class WorldScreenOverlayScopingTest {
         val perfOverlayBody = src.substring(statsOverlayEnd, hudStart)
         assertTrue(
             "WorldScopedPerformanceMonitorOverlay must collect preloadTelemetryFlow inside the scoped child",
-            perfOverlayBody.contains("val preloadTelemetry by preloadTelemetryFlow.collectAsState()"),
+            perfOverlayBody.contains("val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()"),
         )
     }
 }

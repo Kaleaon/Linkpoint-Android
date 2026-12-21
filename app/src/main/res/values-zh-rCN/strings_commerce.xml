@@ -292,6 +292,7 @@
     <string name="commerce_object_buy_loading_contents">正在装入对象内容…</string>
     <string name="commerce_object_buy_no_contained_items">未为此天体报告任何项目。</string>
     <string name="commerce_object_buy_no_extra_items">内部没有额外项目; 购买对象本身 。</string>
+    <string name="commerce_object_buy_perm_no_transfer">不可转让</string>
     <string name="commerce_object_buy_processing">正在处理…</string>
     <string name="commerce_object_buy_purchased">购买的%1$s(%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">购买的内容</string>

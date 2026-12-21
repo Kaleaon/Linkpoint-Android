@@ -16,6 +16,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReport
@@ -97,6 +98,7 @@ class AutoBugReporter(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    deferStartupActivation: Boolean = false,
 ) {
     @Volatile
     private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
@@ -114,7 +116,7 @@ class AutoBugReporter(
         chain.proceed(chain.request())
     }
 
-    private val uploadHttpClient: OkHttpClient by lazy {
+    private val uploadHttpClientDelegate: Lazy<OkHttpClient> = lazy {
         OkHttpClient.Builder()
             .connectTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -126,9 +128,15 @@ class AutoBugReporter(
             .build()
     }
 
+    private val uploadHttpClient: OkHttpClient by uploadHttpClientDelegate
+
+    internal val isUploadHttpClientInitialized: Boolean
+        get() = uploadHttpClientDelegate.isInitialized()
+
     constructor(
         context: Context,
         prefs: Prefs,
+        deferStartupActivation: Boolean = true,
     ) : this(
         context = context,
         prefs = prefs,
@@ -140,6 +148,7 @@ class AutoBugReporter(
         reportUploader = null,
         maxReportsDirBytes = prefs.deviceTierDefaults.bugReportsMaxBytes,
         endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        deferStartupActivation = deferStartupActivation,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -195,8 +204,12 @@ class AutoBugReporter(
 
     private val diskLoaded = AtomicBoolean(false)
     private val previousExitInspected = AtomicBoolean(false)
+    private val interactiveActivated = AtomicBoolean(false)
+    private val sessionContextPersistEnabled = AtomicBoolean(false)
+    private val diskWorkerStarted = AtomicBoolean(false)
     internal val diskLoadCount = AtomicInteger(0)
     internal val startupFlushThreadJoinCount = AtomicInteger(0)
+    internal val trimMemoryCallCount = AtomicInteger(0)
 
     private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
@@ -323,10 +336,36 @@ class AutoBugReporter(
             "lifecycle",
             "AutoBugReporter initialized (v${appVersion.versionName})",
         )
-        scope.launch {
-            // Constructor disk work (report load, previous-context load, exit
-            // inspection) runs here on ioDispatcher before any queued diskQueue
-            // writes so the current run's first breadcrumb cannot overwrite
+        if (!deferStartupActivation) {
+            activateInteractiveSession()
+        }
+    }
+
+    private fun ensureDiskWorkerStarted() {
+        if (!diskWorkerStarted.compareAndSet(false, true)) return
+        val _ = scope.launch {
+            for (task in diskQueue) {
+                try {
+                    task()
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Serialized bug report disk operation failed", t)
+                }
+            }
+        }
+    }
+
+    /**
+     * Idempotently activates the interactive startup sequence on [ioDispatcher]:
+     * hydrates persisted reports, loads previous session context, inspects historical
+     * process exit reasons, triggers launch auto-upload when enabled, and auto-saves
+     * any pending crash to Downloads if configured.
+     */
+    fun activateInteractiveSession() {
+        if (!interactiveActivated.compareAndSet(false, true)) return
+        enqueueDiskWork {
+            // Startup disk work (report load, previous-context load, exit
+            // inspection) runs here on ioDispatcher before any queued session-context
+            // writes so the current run's breadcrumbs cannot overwrite
             // .session_context before exit ingestion reads it.
             ensureLoadedFromDisk()
             loadPreviousRunContextIfNeeded()
@@ -340,21 +379,60 @@ class AutoBugReporter(
                     autoSaveReportToDownloadsAsync(pendingCrash)
                 }
             }
-            for (task in diskQueue) {
-                try {
-                    task()
-                } catch (t: Throwable) {
-                    Log.e(TAG, "Serialized bug report disk operation failed", t)
+        }
+        sessionContextPersistEnabled.set(true)
+        scheduleSessionContextPersist()
+    }
+
+    /**
+     * Triggers lazy background hydration of persisted reports from disk if they have not
+     * yet been loaded or were released by [trimMemory]. Fast no-op when already hydrated.
+     */
+    fun ensureReportsHydratedAsync() {
+        if (diskLoaded.get()) return
+        enqueueDiskWork {
+            ensureLoadedFromDisk()
+        }
+    }
+
+    /**
+     * Releases evictable in-memory diagnostic payloads and idle upload sockets under memory pressure.
+     *
+     * - Evicts idle sockets from [uploadHttpClient] only when already initialized (never forcing lazy init).
+     * - Clears cached [previousRunContext] once exit-reason ingestion has completed (or on API < 30).
+     * - On [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE], releases hydrated [_reports]
+     *   from RAM and resets [diskLoaded] so reports reload cleanly from disk on next access.
+     * - Preserves [_pendingCrashPrompt] and all persisted files on disk.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val _ = trimMemoryCallCount.incrementAndGet()
+        if (uploadHttpClientDelegate.isInitialized()) {
+            val _ = runCatching {
+                uploadHttpClientDelegate.value.connectionPool.evictAll()
+            }
+        }
+        synchronized(sessionContextLock) {
+            if (previousExitInspected.get() || (context != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.R)) {
+                previousRunContext = null
+            }
+        }
+        if (tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE) {
+            synchronized(diskLoadLock) {
+                synchronized(storeLock) {
+                    _reports.value = emptyList()
+                    diskLoaded.set(false)
                 }
             }
         }
     }
 
     private fun enqueueDiskWork(block: suspend () -> Unit) {
+        ensureDiskWorkerStarted()
         val _ = diskQueue.trySend(block)
     }
 
     private suspend fun <T> runSerializedDiskWork(block: () -> T): T {
+        ensureDiskWorkerStarted()
         val result = CompletableDeferred<T>()
         diskQueue.send {
             try {
@@ -474,6 +552,7 @@ class AutoBugReporter(
      * `.session_context.tmp`.
      */
     private fun scheduleSessionContextPersist() {
+        if (!sessionContextPersistEnabled.get()) return
         pendingSessionContext.set(captureSessionContextSnapshot())
         if (sessionContextWriteScheduled.compareAndSet(false, true)) {
             enqueueDiskWork {
@@ -661,6 +740,7 @@ class AutoBugReporter(
         reportId: String,
         notes: String,
     ) {
+        ensureLoadedFromDisk()
         val sanitized = BugReportSanitizer.sanitize(notes).take(2000)
         val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
@@ -688,6 +768,7 @@ class AutoBugReporter(
         reportId: String,
         dismiss: Boolean = false,
     ) {
+        ensureLoadedFromDisk()
         val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
@@ -724,6 +805,7 @@ class AutoBugReporter(
      * serialized on [ioDispatcher] so UI clicks never block the main thread.
      */
     fun dismissCrashPrompt(reportId: String? = _pendingCrashPrompt.value?.id) {
+        ensureLoadedFromDisk()
         val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
@@ -755,6 +837,7 @@ class AutoBugReporter(
 
     /** Re-opens the crash report popup dialog on the login screen for [reportId] (or the most recent crash). */
     fun reopenCrashPrompt(reportId: String? = null) {
+        ensureLoadedFromDisk()
         val reopened: BugReport =
             synchronized(storeLock) {
                 val target =
@@ -963,20 +1046,23 @@ class AutoBugReporter(
         val fileContents: Map<String, ByteArray>,
     )
 
-    fun snapshotReports(): ReportsSnapshot = synchronized(storeLock) {
-        val files = LinkedHashMap<String, ByteArray>()
-        reportsDir.listFiles()?.forEach { file ->
-            if (file.isFile) {
-                runCatching { file.readBytes() }.getOrNull()?.let { bytes ->
-                    files[file.name] = bytes
+    fun snapshotReports(): ReportsSnapshot {
+        ensureLoadedFromDisk()
+        return synchronized(storeLock) {
+            val files = LinkedHashMap<String, ByteArray>()
+            reportsDir.listFiles()?.forEach { file ->
+                if (file.isFile) {
+                    runCatching { file.readBytes() }.getOrNull()?.let { bytes ->
+                        files[file.name] = bytes
+                    }
                 }
             }
+            ReportsSnapshot(
+                reports = _reports.value.toList(),
+                pendingCrashId = prefs.unacknowledgedCrashId,
+                fileContents = files,
+            )
         }
-        ReportsSnapshot(
-            reports = _reports.value.toList(),
-            pendingCrashId = prefs.unacknowledgedCrashId,
-            fileContents = files,
-        )
     }
 
     /** Reads the pre-clear snapshot off the main thread on the serialized [ioDispatcher] queue. */
@@ -1206,6 +1292,7 @@ class AutoBugReporter(
                     )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
+            ensureLoadedFromDisk()
             val currentVersion = currentAppVersionLabel()
             val pending =
                 _reports.value.filter { r ->
@@ -1323,6 +1410,7 @@ class AutoBugReporter(
                 _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
                 return@withLock SingleUploadResult(uploaded = false, message = TEST_UPLOAD_BLOCKED_MESSAGE)
             }
+            ensureLoadedFromDisk()
             val report = _reports.value.firstOrNull { it.id == reportId }
             if (report == null) {
                 val msg =
@@ -1653,6 +1741,7 @@ class AutoBugReporter(
 
     /** Exports every captured sanitized bug report into a single Markdown file in Downloads. */
     fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult {
+        ensureLoadedFromDisk()
         val snapshot = synchronized(storeLock) { _reports.value.toList() }
         if (snapshot.isEmpty()) {
             return BugReportSaveResult.Failed(
@@ -1687,6 +1776,7 @@ class AutoBugReporter(
     ): BugReportSaveResult {
         val ctxSnapshot = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
         val recentCrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() }
+        ensureLoadedFromDisk()
         val reportCount = synchronized(storeLock) { _reports.value.size }
         val nowMs = System.currentTimeMillis()
         val fileName = BugReportExporter.sanitizeFileName("linkpoint-session-log-$nowMs.md", "md")
@@ -2024,6 +2114,10 @@ class AutoBugReporter(
             ingestHistoricalExitRecords(records)
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to inspect historical process exit reasons", t)
+        } finally {
+            synchronized(sessionContextLock) {
+                previousRunContext = null
+            }
         }
     }
 

@@ -511,10 +511,24 @@ fun MoreScreen(
         host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
     }
     val s = screen
+    var collapsedSectionNames by rememberSaveable(
+        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+    ) {
+        mutableStateOf(
+            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+        )
+    }
     val navigateBack: () -> Unit = {
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredDestination?.let(onReturnToDestination)
+    }
+    var collapsedSectionNames by rememberSaveable(
+        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+    ) {
+        mutableStateOf(
+            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+        )
     }
     if (s == null) {
         val cs = MaterialTheme.colorScheme
@@ -525,13 +539,6 @@ fun MoreScreen(
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
         val pendingOutbox by host.pendingOutboxItems.collectAsState()
-        var collapsedSectionNames by rememberSaveable(
-            stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-        ) {
-            mutableStateOf(
-                MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-            )
-        }
         val collapsedSections = collapsedSectionNames.mapNotNull { name ->
             MoreSection.entries.firstOrNull { it.name == name }
         }.toSet()
@@ -914,7 +921,7 @@ fun MoreScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MoreSectionHeaderRow(
+                        MoreSectionToggleHeader(
                             section = section,
                             expanded = sectionExpanded,
                             onToggle = {
@@ -935,60 +942,13 @@ fun MoreScreen(
                                 }
                                 if (sectionExpanded) {
                                     sectionItems.forEachIndexed { idx, m ->
-                                        Row(
-                                            modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 56.dp)
-                                                .audioClickable(role = Role.Button) { openItem(m) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                                .testTag("more_item_${m.name.lowercase()}"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = m.icon,
-                                                contentDescription = null,
-                                                tint = cs.primary,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(m.labelRes),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val sub = stringResource(m.subtitleRes)
-                                                if (sub.isNotBlank()) {
-                                                    Text(
-                                                        text = sub,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = cs.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                            if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
-                                                MoreCountBadge(unreadNotifications, "more_item_notices_badge")
-                                            }
-                                            if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-                                                MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
-                                            }
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        if (idx < sectionItems.lastIndex) {
-                                            HorizontalDivider(
-                                                color = cs.outlineVariant.copy(alpha = 0.55f),
-                                                modifier = Modifier.padding(start = 48.dp),
-                                            )
-                                        }
+                                        MoreSectionItemRow(
+                                            item = m,
+                                            unreadNotifications = unreadNotifications,
+                                            unreadGroupNotices = unreadGroupNotices,
+                                            showDivider = idx < sectionItems.lastIndex,
+                                            onClick = { openItem(m) },
+                                        )
                                     }
                                 }
                             }
@@ -1031,101 +991,116 @@ fun MoreScreen(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            when (s) {
-                MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
+            MoreSubscreenContent(
+                host = host,
+                screen = s,
+                navigateBack = navigateBack,
+                openRoute = { target, pushCurrent -> openRoute(target, pushCurrent) },
+            )
+        }
+    }
+}
 
-                MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
+@Composable
+private fun MoreSubscreenContent(
+    host: ViewerHost,
+    screen: MoreScreen,
+    navigateBack: () -> Unit,
+    openRoute: (MoreScreen, Boolean) -> Unit,
+) {
+    when (screen) {
+        MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
 
-                MoreScreen.INVENTORY -> InventoryScreen(host)
+        MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
 
-                MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+        MoreScreen.INVENTORY -> InventoryScreen(host)
 
-                MoreScreen.GESTURES -> GesturesScreen(host)
+        MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
 
-                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
+        MoreScreen.GESTURES -> GesturesScreen(host)
 
-                MoreScreen.GROUPS -> GroupsScreen(host)
+        MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
 
-                MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+        MoreScreen.GROUPS -> GroupsScreen(host)
 
-                MoreScreen.PROFILE -> ProfileScreen(host)
+        MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
-                MoreScreen.NOTICES -> {
-                    LaunchedEffect(Unit) {
-                        host.openNotificationDrawer()
-                        navigateBack()
-                    }
-                }
+        MoreScreen.PROFILE -> ProfileScreen(host)
 
-                MoreScreen.PARCEL -> ParcelAdminScreen(host)
-
-                MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
-
-                MoreScreen.PLACES -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.FAVORITES)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.TELEPORT -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.DESTINATIONS -> {
-                    LaunchedEffect(Unit) {
-                        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
-                        navigateBack()
-                    }
-                }
-
-                MoreScreen.SOUND -> SoundScreen(host)
-
-                MoreScreen.BLOCKED -> BlockedListScreen(host)
-
-                MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
-
-                MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
-
-                MoreScreen.CALENDAR -> CalendarScreen(host = host)
-
-                MoreScreen.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
-                    onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
-                )
-
-                MoreScreen.CACHE -> CacheScreen(host)
-
-                MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
-                    onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
-                    onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
-                )
-
-                MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
-
-                MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
-
-                MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
-                    host = host,
-                    onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                )
-
-                MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
-
-                MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
-
-                MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+        MoreScreen.NOTICES -> {
+            LaunchedEffect(Unit) {
+                host.openNotificationDrawer()
+                navigateBack()
             }
         }
+
+        MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
+        MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
+
+        MoreScreen.PLACES -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.FAVORITES)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.TELEPORT -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.LANDMARKS)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.DESTINATIONS -> {
+            LaunchedEffect(Unit) {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                navigateBack()
+            }
+        }
+
+        MoreScreen.SOUND -> SoundScreen(host)
+
+        MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+        MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
+
+        MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
+
+        MoreScreen.CALENDAR -> CalendarScreen(host = host)
+
+        MoreScreen.SETTINGS -> SettingsScreen(
+            host = host,
+            onOpenControls = { openRoute(MoreScreen.CONTROLS, true) },
+            onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+            onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
+            onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+        )
+
+        MoreScreen.CACHE -> CacheScreen(host)
+
+        MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+            host = host,
+            onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+            onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, true) },
+            onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, true) },
+            onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, true) },
+        )
+
+        MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
+        MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+        MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
+            host = host,
+            onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, true) },
+        )
+
+        MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
+
+        MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+
+        MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
     }
 }
 
@@ -1212,7 +1187,72 @@ private fun PendingOutboxMoreRow(
 }
 
 @Composable
-private fun MoreSectionHeaderRow(
+private fun MoreSectionItemRow(
+    item: MoreScreen,
+    unreadNotifications: Int,
+    unreadGroupNotices: Int,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("more_item_${item.name.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(item.labelRes),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = stringResource(item.subtitleRes)
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (item == MoreScreen.NOTICES && unreadNotifications > 0) {
+            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+        }
+        if (item == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    if (showDivider) {
+        HorizontalDivider(
+            color = cs.outlineVariant.copy(alpha = 0.55f),
+            modifier = Modifier.padding(start = 48.dp),
+        )
+    }
+}
+
+@Composable
+private fun MoreSectionToggleHeader(
     section: MoreSection,
     expanded: Boolean,
     onToggle: () -> Unit,

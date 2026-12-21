@@ -71,6 +71,7 @@ fun QuickPrefsDrawer(
     hasGyroSensor: Boolean = true,
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -160,11 +161,25 @@ fun QuickPrefsDrawer(
             HudOverlayLayoutControls(
                 settings = hudOverlayLayout,
                 onGlobalScaleChange = host::setGlobalHudScale,
+                onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+                onMovementPadScaleChange = host::setHudMovementPadScale,
+                onActionClusterScaleChange = host::setHudActionClusterScale,
+                onChatBarScaleChange = host::setHudChatBarScale,
+                onMinimapScaleChange = host::setHudMinimapScale,
+                onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
                 onHorizontalPaddingChange = host::setHudHorizontalPadding,
                 onTopPaddingChange = host::setHudTopPadding,
                 onBottomPaddingChange = host::setHudBottomPadding,
                 onSelectPreset = host::applyHudPaddingPreset,
                 onReset = host::resetHudOverlayLayoutSettings,
+                onEdit2dLayout = {
+                    onClose()
+                    if (onEdit2dHudLayout != null) {
+                        onEdit2dHudLayout()
+                    } else {
+                        host.requestHud2dEditLayoutMode()
+                    }
+                },
                 tagPrefix = "quick_prefs_hud_layout",
             )
 

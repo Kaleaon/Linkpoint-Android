@@ -45,6 +45,7 @@ FIXTURE_FILES = (
     "docs/android-kotlin-README.md",
     "gradle.properties",
     "gradle/libs.versions.toml",
+    "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
@@ -127,6 +128,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             composable_allowlist_path = root / "tools/ci/composable_size_allowlist.txt"
             composable_allowlist_path.write_text(
                 "# Stub composable size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
+            collect_as_state_allowlist_path.write_text(
+                "# Stub collectAsState allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -1366,7 +1373,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
 
     def test_fails_when_unprotected_gradle_script_is_added(self) -> None:
-        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle"):
+        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle", "extra/build.gradle"):
             with self.subTest(fixture_type="working_tree", script=rel_script):
                 fixture = self._create_repo_fixture()
                 script_path = fixture / rel_script
@@ -1380,14 +1387,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
-        # Also verify git-tracked unprotected Gradle scripts fail in a git repository checkout.
+        # Also verify the git ls-files code path inside a git-initialized fixture:
+        # an untracked *.gradle.kts file is ignored, while a tracked unprotected file fails.
         fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+        subprocess.run(["git", "init", "-q"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+
         unprotected = fixture_git / "subproject/build.gradle.kts"
         unprotected.parent.mkdir(parents=True, exist_ok=True)
         unprotected.write_text("// new module build script\n", encoding="utf-8")
-        subprocess.run(["git", "init"], cwd=fixture_git, check=True, capture_output=True, text=True)
-        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        untracked_result = self._run_guardrails(fixture_git)
+        self.assertEqual(
+            untracked_result.returncode,
+            0,
+            msg=f"Expected untracked Gradle script to be ignored in git repo.\nstdout:\n{untracked_result.stdout}\nstderr:\n{untracked_result.stderr}",
+        )
 
+        subprocess.run(["git", "add", "subproject/build.gradle.kts"], cwd=fixture_git, check=True, capture_output=True, text=True)
         result_git = self._run_guardrails(fixture_git)
         self.assertNotEqual(result_git.returncode, 0)
         self.assertIn(

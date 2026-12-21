@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -581,8 +582,8 @@ private class MapUiState(
 @Composable
 fun MapScreen(host: ViewerHost) {
     val context = LocalContext.current
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val worldMapLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenWorldMap()
     }
@@ -601,22 +602,22 @@ fun MapScreen(host: ViewerHost) {
         )
         return
     }
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val region by host.session.region.collectAsState()
-    val teleportHistory by host.session.teleportHistory.collectAsState()
-    val mapServerUrl by host.session.mapServerUrl.collectAsState()
-    val mapBlocks by host.session.mapBlocks.collectAsState()
-    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
-    val mapBlocksLoading by host.session.mapBlocksLoading.collectAsState()
-    val mapItems by host.session.mapItems.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val inventoryState by host.session.inventory.collectAsState()
-    val activeBeacon by host.activeBeacon.collectAsState()
-    val trackedFriend by host.session.trackedFriendLocation.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
+    val mapBlocksLoading by host.session.mapBlocksLoading.collectAsStateWithLifecycle()
+    val mapItems by host.session.mapItems.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
+    val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+    val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
@@ -648,10 +649,10 @@ fun MapScreen(host: ViewerHost) {
     val density = LocalDensity.current
     val minTileSizePx = remember(density) { WorldMapViewport.minTileSizePxForDensity(density.density) }
     val defaultTileSizePx = maxOf(WorldMapViewport.DEFAULT_TILE_SIZE_PX, minTileSizePx)
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val tierDefaults = remember(host.deviceTier) { DeviceTierDefaults.forTier(host.deviceTier) }
     val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
         MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
@@ -845,7 +846,7 @@ fun MapScreen(host: ViewerHost) {
             }
         }
 
-        val pendingMapDest by host.pendingMapDestination.collectAsState()
+        val pendingMapDest by host.pendingMapDestination.collectAsStateWithLifecycle()
         LaunchedEffect(pendingMapDest) {
             val target = pendingMapDest ?: return@LaunchedEffect
             destination = target.toCoordinatePath()
@@ -856,7 +857,7 @@ fun MapScreen(host: ViewerHost) {
             }
         }
 
-        val pendingMapQuery by host.pendingMapRegionQuery.collectAsState()
+        val pendingMapQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
         LaunchedEffect(pendingMapQuery) {
             val pending = host.consumePendingMapRegionQuery()
             if (!pending.isNullOrBlank()) {
@@ -912,7 +913,7 @@ fun MapScreen(host: ViewerHost) {
             }
         }
         val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
-            host.terrainTileBitmap.collectAsState().value
+            host.terrainTileBitmap.collectAsStateWithLifecycle().value
         } else {
             null
         }
@@ -1415,7 +1416,7 @@ private fun WorldMapCanvasPanel(
         val latestTileSpan by rememberUpdatedState(tileSpan)
         val latestApplyWorldZoom by rememberUpdatedState(applyWorldZoom)
         val activeAccountScope = remember(host.prefs.gridKey, host.session.selfName) { host.activeAccountKey() }
-        val journalRevision by host.snapshotJournalStore.revision.collectAsState()
+        val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
         val photoMemoryPins by produceState<List<WorldMapPhotoMemoryPin>>(
             initialValue = emptyList(),
             key1 = activeAccountScope,
@@ -3704,8 +3705,8 @@ internal fun WorldMapLiveOverlay(
     },
 ) {
     onComposed?.invoke()
-    val agentPosState = agentPositionFlow.collectAsState()
-    val nearbyState = nearbyFlow.collectAsState()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
     overlayContent(agentPosState, nearbyState)
 }
 
@@ -3990,7 +3991,7 @@ internal fun MapInspectorSubtitle(
     },
 ) {
     onComposed?.invoke()
-    val agentPosState = agentPositionFlow.collectAsState()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
     val integerCoords by remember(agentPosState) {
         derivedStateOf {
             agentPosState.value?.let { Triple(it.x.toInt(), it.y.toInt(), it.z.toInt()) }
@@ -4162,7 +4163,7 @@ internal fun MiniMapCoordsPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val agentPosState = agentPositionFlow.collectAsState()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
     val roundedCoords by remember(agentPosState) {
         derivedStateOf {
             val pos = agentPosState.value
@@ -4193,8 +4194,8 @@ internal fun MiniMapRadarCanvas(
     val okColor = LocalLinkpoint.current.ok
     val reticleHalo = cs.surface
     val reticleInk = cs.primary
-    val agentPosState = agentPositionFlow.collectAsState()
-    val nearbyState = nearbyFlow.collectAsState()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
     Canvas(modifier = modifier) {
         val cw = size.width
         val ch = size.height
@@ -4237,7 +4238,7 @@ internal fun MiniMapNearbyCountBadge(
     },
 ) {
     onComposed?.invoke()
-    val nearbyState = nearbyFlow.collectAsState()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
     val nearbyCount by remember(nearbyState) {
         derivedStateOf { nearbyState.value.size }
     }
@@ -4261,8 +4262,8 @@ private fun WorldMapSimInfoSection(
     onRefreshInfo: (WorldMapSimInfoSnapshot) -> Unit,
     onSelectMapItem: (WorldMapSimInfoSnapshot, MapItemInfo) -> Unit,
 ) {
-    val agentPosState = agentPositionFlow.collectAsState()
-    val nearbyState = nearbyFlow.collectAsState()
+    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
     val integerAgentCoords by remember(agentPosState) {
         derivedStateOf {
             val pos = agentPosState.value
@@ -4326,7 +4327,7 @@ private fun MapSlurlQrSheet(
     onDismiss: () -> Unit,
     onScanQrClick: () -> Unit,
 ) {
-    val agentPos by agentPositionFlow.collectAsState()
+    val agentPos by agentPositionFlow.collectAsStateWithLifecycle()
     val qrZ = parsedZ ?: (agentPos?.z?.toInt() ?: fallbackZ)
     val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
         regionName = qrRegion,
