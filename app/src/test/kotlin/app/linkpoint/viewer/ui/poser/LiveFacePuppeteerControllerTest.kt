@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.poser
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.viewer.PrivacyShieldState
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,6 +93,7 @@ class LiveFacePuppeteerControllerTest {
             LiveFaceGuardrailConditions(powerState = DevicePowerState(isSevereThermal = true)) to LiveFacePauseReason.SEVERE_THERMAL,
             LiveFaceGuardrailConditions(powerState = DevicePowerState(appBatterySaver = true)) to LiveFacePauseReason.BATTERY_SAVER,
             LiveFaceGuardrailConditions(powerState = DevicePowerState(osPowerSaveMode = true)) to LiveFacePauseReason.BATTERY_SAVER,
+            LiveFaceGuardrailConditions(powerState = DevicePowerState(gameMode = AndroidGameMode.BATTERY)) to LiveFacePauseReason.BATTERY_SAVER,
             LiveFaceGuardrailConditions(privacyShield = PrivacyShieldState(manualEnabled = true)) to LiveFacePauseReason.PRIVACY_SHIELD,
             LiveFaceGuardrailConditions(privacyShield = PrivacyShieldState(screenRecordingActive = true)) to LiveFacePauseReason.PRIVACY_SHIELD,
         )
@@ -174,5 +176,13 @@ class LiveFacePuppeteerControllerTest {
         assertEquals(0, factory.activeSessions)
         assertFalse(controller.state.value.isStreaming)
         assertEquals(LiveFacePauseReason.DISCONNECTED, controller.state.value.pauseReason)
+    }
+
+    @Test
+    fun standardAndPerformanceGameModesKeepLiveFaceStreamingActive() {
+        for (mode in listOf(AndroidGameMode.STANDARD, AndroidGameMode.PERFORMANCE)) {
+            val conditions = LiveFaceGuardrailConditions(powerState = DevicePowerState(gameMode = mode))
+            assertEquals(LiveFacePauseReason.NONE, conditions.hardStopReason())
+        }
     }
 }

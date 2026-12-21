@@ -963,4 +963,102 @@ class PlanetRendererTest {
             PlanetRendererConfig.resolveViewTaaPlan(constrainedPost, antiAliasingEnabled = true),
         )
     }
+
+    @Test
+    fun `PlanetRendererConfig and GlesSurfaceScaleState honor Game Mode Battery while keeping Standard and Performance unthrottled`() {
+        val highSettings = PlanetRenderSettings(
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.HIGH.maxDrawnObjects,
+            lodFactor = GraphicsPreset.HIGH.lodFactor,
+            antiAliasingMode = AntiAliasingMode.TAA,
+            batterySaverEnabled = false,
+            dynamicResolutionEnabled = true,
+        )
+        val batteryPower = DevicePowerState(gameMode = AndroidGameMode.BATTERY)
+        val batteryEffective = batteryPower.isEffectiveBatterySaver(highSettings.batterySaverEnabled)
+        assertTrue(batteryEffective)
+
+        val batteryProfile = PlanetRendererConfig.resolveRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = batteryEffective,
+            thermalTier = batteryPower.thermalTier,
+        )
+        assertTrue("Game Mode Battery must cap PlanetRenderer to 30 FPS", batteryProfile.capTo30Fps)
+
+        val batteryRes = PlanetRendererConfig.resolveDynamicResolutionProfile(
+            settings = highSettings,
+            thermalTier = batteryPower.thermalTier,
+            osPowerSaveMode = batteryPower.osPowerSaveMode,
+            effectiveBatterySaver = batteryEffective,
+        )
+        assertTrue(batteryRes.enabled)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE, batteryRes.minScale, 1e-4f)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, batteryRes.maxScale, 1e-4f)
+
+        val batteryPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = highSettings,
+            thermalThrottling = batteryPower.isThermalProtectionActive,
+            osPowerSaveMode = batteryPower.osPowerSaveMode,
+            deviceTier = DeviceTier.HIGH_END,
+            effectiveBatterySaver = batteryEffective,
+        )
+        assertFalse("Game Mode Battery must disable TAA on PlanetRenderer", batteryPost.taaEnabled)
+
+        val batteryColor = PlanetRendererConfig.resolveColorGradingOutputProfile(
+            settings = highSettings,
+            osPowerSaveMode = batteryPower.osPowerSaveMode,
+            thermalThrottling = batteryPower.thermalThrottling,
+            thermalTier = batteryPower.thermalTier,
+            effectiveBatterySaver = batteryEffective,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, batteryColor.lutQuality)
+        assertFalse(batteryColor.temporalDitheringEnabled)
+
+        val glesScaleBattery = GlesSurfaceScaleState().apply { onSurfaceChanged(1920, 1080) }
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            glesScaleBattery.resolveAction(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = batteryEffective,
+                pictureInPictureMode = false,
+                thermalTier = batteryPower.thermalTier,
+            ),
+        )
+        assertTrue(glesScaleBattery.appliedFixedWidth < 1920)
+        assertTrue(glesScaleBattery.appliedFixedHeight < 1080)
+
+        for (mode in listOf(AndroidGameMode.STANDARD, AndroidGameMode.PERFORMANCE)) {
+            val normalPower = DevicePowerState(gameMode = mode)
+            val normalEffective = normalPower.isEffectiveBatterySaver(highSettings.batterySaverEnabled)
+            assertFalse(normalEffective)
+
+            val normalProfile = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = normalEffective,
+                thermalTier = normalPower.thermalTier,
+            )
+            assertFalse("Game Mode $mode must not cap PlanetRenderer to 30 FPS", normalProfile.capTo30Fps)
+
+            val normalColor = PlanetRendererConfig.resolveColorGradingOutputProfile(
+                settings = highSettings,
+                osPowerSaveMode = normalPower.osPowerSaveMode,
+                thermalThrottling = normalPower.thermalThrottling,
+                thermalTier = normalPower.thermalTier,
+                effectiveBatterySaver = normalEffective,
+            )
+            assertEquals(ColorGradingLutQuality.HIGH, normalColor.lutQuality)
+            assertTrue(normalColor.temporalDitheringEnabled)
+
+            val glesScaleNormal = GlesSurfaceScaleState().apply { onSurfaceChanged(1920, 1080) }
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                glesScaleNormal.resolveAction(
+                    deviceTier = DeviceTier.HIGH_END,
+                    batterySaverEnabled = normalEffective,
+                    pictureInPictureMode = false,
+                    thermalTier = normalPower.thermalTier,
+                ),
+            )
+        }
+    }
 }
