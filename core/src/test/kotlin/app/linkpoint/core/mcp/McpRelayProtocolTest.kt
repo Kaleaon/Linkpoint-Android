@@ -280,6 +280,17 @@ class McpRelayProtocolTest {
                 )
             }
 
+            // Frames carrying a bearerToken must still be authenticated/rejected, not silently ignored.
+            val badTokenOutcome = McpRelayProtocol.handleIncomingRelayFrame(
+                rawText = """{"type":"relay_peer","bearerToken":"invalid-token"}""",
+                server = server,
+                allowUnenvelopedOnAuthenticatedSocket = true,
+            )
+            assertTrue(
+                "Expected Rejected for control-like frame with invalid bearerToken",
+                badTokenOutcome is McpRelayFrameOutcome.Rejected,
+            )
+
             assertEquals(0, bridge.executedTools.size)
         }
     }
