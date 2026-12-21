@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -705,7 +706,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_play"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_loop),
                 checked = autoLoop,
@@ -716,7 +717,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_loop"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_scale),
                 checked = autoScale,
@@ -727,7 +728,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_scale"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_zoom),
                 checked = autoZoom,
@@ -738,7 +739,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_zoom"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_first_click_interact),
                 checked = firstClickInteract,
@@ -810,7 +811,7 @@ private fun BuildStudioMediaPermissionsAccordion(
             }
 
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -916,7 +917,7 @@ private fun BuildStudioMediaWhitelistAccordion(
             }
 
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

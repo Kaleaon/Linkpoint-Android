@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +63,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -352,7 +353,7 @@ internal fun ExperiencesScreen(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
 
             when {
                 expState.loading && !expState.loaded -> {
@@ -690,7 +691,7 @@ internal fun ExperienceDetailSheetContent(
             color = cs.onSurface,
             modifier = Modifier.testTag("experience_detail_description"),
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Text(
             text = stringResource(R.string.experiences_detail_maturity_label, maturityText),
             style = MaterialTheme.typography.bodySmall,
