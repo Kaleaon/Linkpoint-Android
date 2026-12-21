@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">ضباب خفيف</string>
     <string name="enum_weather_preset_northern_lights">الشفق القطبي</string>
     <string name="enum_weather_preset_thunderstorm">عاصفة رعدية</string>
+    <string name="hud_layout_cluster_action_cluster_label">مجموعة الإجراءات</string>
+    <string name="hud_layout_cluster_chat_bar_label">شريط الدردشة</string>
+    <string name="hud_layout_cluster_minimap_label">الخريطة المصغّرة</string>
+    <string name="hud_layout_cluster_movement_pad_label">لوحة الحركة</string>
+    <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
+    <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>

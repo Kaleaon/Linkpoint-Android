@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Brouillard brumeux</string>
     <string name="enum_weather_preset_northern_lights">Aurores boréales</string>
     <string name="enum_weather_preset_thunderstorm">Orage</string>
+    <string name="hud_layout_cluster_action_cluster_label">Groupe d\'actions</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barre de discussion</string>
+    <string name="hud_layout_cluster_minimap_label">Minicarte</string>
+    <string name="hud_layout_cluster_movement_pad_label">Pavé de déplacement</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
+    <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
