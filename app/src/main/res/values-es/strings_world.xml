@@ -2136,6 +2136,7 @@
     <string name="world_map_bookmark_save">Guardar</string>
     <string name="world_map_canvas_cd">Mapa del mundo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">TÚ</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2152,6 +2153,7 @@
     <string name="world_map_fwd">Adel.</string>
     <string name="world_map_go">Vamos.</string>
     <string name="world_map_grid_coords_fallback">Cuadrícula %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mapa de regiones de 5 por 5 centrado en la región actual %1$s</string>
     <string name="world_map_ground_default_hint">Suelo predeterminado (%1$d m)</string>
     <string name="world_map_home_set_failed">No se pudo fijar la ubicación de inicio</string>
     <string name="world_map_home_set_success">Ubicación de inicio fijada en la posición actual</string>
@@ -2287,6 +2289,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Telepuerto a región o SLurl</string>
     <string name="world_map_teleporting_to">Teletransportando a %1$s</string>
     <string name="world_map_teleporting_to_friend">Teletransportando hacia %1$s en %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, región actual</string>
+    <string name="world_map_tile_named">%1$s, cuadrícula %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Casilla de agua sin conexión en %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Región en la cuadrícula %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Esperando datos de la región.</string>
     <string name="world_minimap_about_land">Acerca del terreno</string>
     <string name="world_minimap_action_inspect_target">Inspeccionar a %1$s</string>
