@@ -937,6 +937,8 @@
     <string name="inventory_share_empty_search">Gib mindestens 2 Zeichen für die Verzeichnissuche ein oder trage unten eine Bewohner-UUID ein.</string>
     <string name="inventory_share_empty_search_no_matches">Keine Bewohner für deine Suche gefunden.</string>
     <string name="inventory_share_failed">Item konnte nicht geteilt werden.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" ist keine Kopie. Wenn Sie es %2$s geben, wird es dauerhaft aus Ihrem Inventar entfernt.</string>
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_nocopy_title">No-Copy Items angeben?</string>
