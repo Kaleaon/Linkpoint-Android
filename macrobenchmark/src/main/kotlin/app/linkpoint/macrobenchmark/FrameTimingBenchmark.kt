@@ -96,9 +96,27 @@ class FrameTimingBenchmark {
     }
 
     @Test
+    fun viewportGlesSparseBaselineFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.SPARSE_BASELINE,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
     fun viewportFilamentCrowdedAvatarsFrameTiming() {
         measureViewportWorkload(
             backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.CROWDED_AVATARS,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportGlesCrowdedAvatarsFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
             workload = BenchmarkWorkload.CROWDED_AVATARS,
             tier = BenchmarkSuiteTier.FULL,
         )

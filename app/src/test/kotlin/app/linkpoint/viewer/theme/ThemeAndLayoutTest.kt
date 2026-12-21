@@ -36,7 +36,7 @@ import kotlin.math.abs
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
  * 64 canonical Ktheme palettes × 21 canonical layout packs = 1,344 combinations,
- * all build-time generated from `canonical-tokens.json` (schema v4).
+ * all build-time generated from `canonical-tokens.json` (schema v5).
  */
 class ThemeAndLayoutTest {
 

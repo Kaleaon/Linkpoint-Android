@@ -20,6 +20,10 @@ class McpUiAutomationTest {
         visible: Boolean = true,
         password: Boolean = false,
         editable: Boolean = false,
+        windowIndex: Int = 0,
+        windowOffsetX: Int = 0,
+        windowOffsetY: Int = 0,
+        occluded: Boolean = false,
     ): McpUiNodeSnapshot = McpUiNodeSnapshot(
         id = id,
         depth = depth,
@@ -32,6 +36,10 @@ class McpUiAutomationTest {
         visible = visible,
         password = password,
         editable = editable,
+        windowIndex = windowIndex,
+        windowOffsetX = windowOffsetX,
+        windowOffsetY = windowOffsetY,
+        occluded = occluded,
     )
 
     @Test
@@ -213,5 +221,177 @@ class McpUiAutomationTest {
         }
         assertTrue(caught)
         assertFalse(McpUiAutomation.isSyntheticInputActive)
+
+    fun `resolveMcpActiveWindowRoots filters ineligible windows and preserves bottom-to-top order`() {
+        val windows = listOf(
+            McpUiWindowDescriptor("activity", attachedToWindow = true, visible = true, widthPx = 1080, heightPx = 2400),
+            McpUiWindowDescriptor("detached", attachedToWindow = false, visible = true, widthPx = 500, heightPx = 500),
+            McpUiWindowDescriptor("hidden", attachedToWindow = true, visible = false, widthPx = 500, heightPx = 500),
+            McpUiWindowDescriptor("zero_size", attachedToWindow = true, visible = true, widthPx = 0, heightPx = 500),
+            McpUiWindowDescriptor("dialog", attachedToWindow = true, visible = true, widthPx = 800, heightPx = 600),
+            McpUiWindowDescriptor("popup", attachedToWindow = true, visible = true, widthPx = 300, heightPx = 200),
+        )
+        val resolved = resolveMcpActiveWindowRoots(windows, fallback = "fallback_decor")
+        assertEquals(listOf("activity", "dialog", "popup"), resolved)
+    }
+
+    @Test
+    fun `resolveMcpActiveWindowRoots falls back to activity decorView when no windows are eligible`() {
+        assertEquals(
+            listOf("activity_decor"),
+            resolveMcpActiveWindowRoots(emptyList(), fallback = "activity_decor"),
+        )
+        val allIneligible = listOf(
+            McpUiWindowDescriptor("hidden", attachedToWindow = true, visible = false, widthPx = 1080, heightPx = 2400),
+            McpUiWindowDescriptor("detached", attachedToWindow = false, visible = true, widthPx = 1080, heightPx = 2400),
+        )
+        assertEquals(
+            listOf("activity_decor"),
+            resolveMcpActiveWindowRoots(allIneligible, fallback = "activity_decor"),
+        )
+    }
+
+    @Test
+    fun `touch target resolution and coordinate translation handle offset modal dialogs and popups`() {
+        val activityFrame = McpUiWindowFrame("activity", McpUiBounds(0, 0, 1080, 2400), isModal = false)
+        val dialogFrame = McpUiWindowFrame("dialog", McpUiBounds(140, 600, 940, 1400), isModal = true)
+        val popupFrame = McpUiWindowFrame("popup", McpUiBounds(200, 700, 600, 900), isModal = false)
+
+        // Tap inside popup hits popup and translates into popup-local coordinates.
+        val hitPopup = resolveMcpTouchTargetWindow(listOf(activityFrame, dialogFrame, popupFrame), x = 350f, y = 800f)
+        assertEquals("popup", hitPopup?.root)
+        assertEquals(150f to 100f, translateToWindowLocal(350f, 800f, hitPopup!!.bounds.left, hitPopup.bounds.top))
+
+        // Tap outside non-modal popup but inside modal dialog hits dialog and translates into dialog-local coordinates.
+        val hitDialog = resolveMcpTouchTargetWindow(listOf(activityFrame, dialogFrame, popupFrame), x = 700f, y = 1100f)
+        assertEquals("dialog", hitDialog?.root)
+        assertEquals(560f to 500f, translateToWindowLocal(700f, 1100f, hitDialog!!.bounds.left, hitDialog.bounds.top))
+
+        // Tap outside modal dialog still routes to modal dialog (never leaks to occluded activity).
+        val outsideModal = resolveMcpTouchTargetWindow(listOf(activityFrame, dialogFrame), x = 50f, y = 50f)
+        assertEquals("dialog", outsideModal?.root)
+
+        // Tap outside a non-modal popup without a modal dialog falls through to activity with zero offset.
+        val outsidePopup = resolveMcpTouchTargetWindow(listOf(activityFrame, popupFrame), x = 900f, y = 2000f)
+        assertEquals("activity", outsidePopup?.root)
+        assertEquals(900f to 2000f, translateToWindowLocal(900f, 2000f, outsidePopup!!.bounds.left, outsidePopup.bounds.top))
+    }
+
+    @Test
+    fun `matching prefers topmost non-occluded dialog node over occluded activity node`() {
+        val nodes = listOf(
+            node(
+                id = "w1/0",
+                text = "Save",
+                bounds = McpUiBounds(200, 700, 500, 800),
+                clickable = true,
+                windowIndex = 1,
+                windowOffsetX = 140,
+                windowOffsetY = 600,
+                occluded = false,
+            ),
+            node(
+                id = "w0/0",
+                text = "Save",
+                bounds = McpUiBounds(100, 100, 300, 200),
+                clickable = true,
+                windowIndex = 0,
+                occluded = true,
+            ),
+        )
+        val match = findMcpUiNode(nodes, McpUiSelector(text = "Save"))
+        assertEquals("w1/0", match?.id)
+        assertEquals(1, match?.windowIndex)
+        assertEquals(140, match?.windowOffsetX)
+        assertEquals(600, match?.windowOffsetY)
+    }
+
+    @Test
+    fun `diagnostics ignore occluded background nodes and cross-window overlaps`() {
+        val nodes = listOf(
+            // Non-modal popup button over an activity button at identical screen bounds.
+            node("w1/0", bounds = McpUiBounds(100, 100, 300, 200), clickable = true, windowIndex = 1),
+            node("w0/0", bounds = McpUiBounds(100, 100, 300, 200), clickable = true, windowIndex = 0),
+            // Occluded background node behind a modal dialog is excluded from active diagnostics.
+            node("w0/1", bounds = McpUiBounds(950, 950, 1100, 1100), clickable = true, windowIndex = 0, occluded = true),
+        )
+        val diag = computeMcpUiDiagnostics(nodes, windowWidthPx = 1000, windowHeightPx = 1000, density = 1f)
+        assertEquals(0, diag.overlappingPairCount)
+        assertEquals(0, diag.clippedCount)
+        assertEquals(2, diag.visibleCount)
+    }
+
+    @Test
+    fun `redaction applies across both activity and offset dialog windows`() {
+        val nodes = listOf(
+            node(
+                id = "w1/0",
+                password = true,
+                editable = true,
+                bounds = McpUiBounds(200, 650, 800, 720),
+                windowIndex = 1,
+                windowOffsetX = 140,
+                windowOffsetY = 600,
+            ),
+            node(
+                id = "w0/0",
+                text = "Bearer token",
+                bounds = McpUiBounds(40, 120, 400, 180),
+                windowIndex = 0,
+                occluded = true,
+            ),
+        )
+        val redactions = mcpUiRedactionBounds(nodes, redactSensitive = true, redactChat = false)
+        assertEquals(listOf("w1/0", "w0/0"), redactions.map { it.nodeId })
+        assertEquals(McpUiBounds(200, 650, 800, 720), redactions[0].bounds)
+    }
+
+    @Test
+    fun `protected MCP governance overlays are blocked across activity and dialog windows`() {
+        val nodes = listOf(
+            node(
+                id = "w1/0",
+                testTag = "mcp_approval_card",
+                bounds = McpUiBounds(100, 200, 900, 600),
+                windowIndex = 1,
+                windowOffsetX = 100,
+                windowOffsetY = 200,
+            ),
+            node(
+                id = "w1/0/1",
+                text = "Approve once",
+                bounds = McpUiBounds(120, 480, 420, 560),
+                clickable = true,
+                windowIndex = 1,
+                windowOffsetX = 100,
+                windowOffsetY = 200,
+            ),
+            node(
+                id = "w0/2",
+                testTag = "world_mcp_kill_switch_chip",
+                bounds = McpUiBounds(20, 20, 220, 90),
+                clickable = true,
+                windowIndex = 0,
+            ),
+            node(
+                id = "w1/1",
+                text = "Rename",
+                testTag = "ao_rename_confirm",
+                bounds = McpUiBounds(100, 700, 300, 800),
+                clickable = true,
+                windowIndex = 1,
+            ),
+        )
+        // Direct governance node and untagged descendant inside mcp_approval_card are both blocked.
+        assertTrue(isProtectedMcpGovernanceTarget(nodes[0], nodes))
+        assertTrue(isProtectedMcpGovernanceTarget(nodes[1], nodes))
+        assertTrue(isProtectedMcpGovernanceTarget(nodes[2], nodes))
+        // Normal dialog button is allowed.
+        assertFalse(isProtectedMcpGovernanceTarget(nodes[3], nodes))
+
+        // Synthetic touch coordinates inside mcp_approval_card or kill-switch chip are blocked.
+        assertEquals("w1/0", findProtectedMcpGovernanceAtPoint(nodes, 300f, 520f)?.id)
+        assertEquals("w0/2", findProtectedMcpGovernanceAtPoint(nodes, 100f, 50f)?.id)
+        assertNull(findProtectedMcpGovernanceAtPoint(nodes, 200f, 750f))
     }
 }
