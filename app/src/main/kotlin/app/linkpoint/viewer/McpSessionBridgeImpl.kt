@@ -1532,13 +1532,14 @@ class McpSessionBridgeImpl(
                     "Navigate away first (navigate_app / back).",
             )
         }
+        val selectorContentDescription = arguments.argNonBlank("contentDescription")
         val result = try {
             McpUiAutomation.interact(
                 McpUiInteractRequest(
                     action = action,
                     selector = McpUiSelector(
                         text = arguments.argNonBlank("text"),
-                        contentDescription = arguments.argNonBlank("contentDescription"),
+                        contentDescription = selectorContentDescription,
                         testTag = arguments.argNonBlank("testTag"),
                     ),
                     x = arguments.argFloat("x"),

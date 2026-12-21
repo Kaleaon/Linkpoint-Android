@@ -2644,6 +2644,7 @@ internal class GlesHudPass(
     sculpts: SculptFetcher,
     private val textures: GlesTextureCache,
     private val isEs3: Boolean,
+    private val supportsUintIndices: Boolean = isEs3,
     private val sharedPool: SharedRenderResourcePool? = null,
     lodFactorProvider: () -> Float = { 2f },
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
@@ -2660,7 +2661,13 @@ internal class GlesHudPass(
         GlesGeometryBuilder.uploadPacked(packed, dynamicUsage = dynamicUsage, isEs3 = es3)
     },
     private val uploadStaticFace: (MeshFace, Boolean, NativeBufferPool?) -> GlesMeshBuffer? = { face, es3, scratchPool ->
-        GlesGeometryBuilder.uploadStatic(face, dynamicUsage = false, isEs3 = es3, scratchPool = scratchPool)
+        GlesGeometryBuilder.uploadStatic(
+            face,
+            dynamicUsage = false,
+            isEs3 = es3,
+            scratchPool = scratchPool,
+            supportsUintIndices = supportsUintIndices,
+        )
     },
 ) {
     private class HudMember(
@@ -3310,18 +3317,29 @@ internal class GlesHudPass(
             val entry = pool.getGeometry(sharedKey)
             if (entry != null) {
                 val packed = entry.currentGlesPacked()
-                if (packed != null && packed.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }) {
+                if (packed != null &&
+                    packed.all {
+                        (it.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES && !it.useUintIndices) ||
+                            (it.useUintIndices && supportsUintIndices)
+                    }
+                ) {
                     pool.recordPackedHit()
                     val uploaded = packed.mapNotNull { uploadPackedFace(it, false, isEs3) }
                     pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                     return uploaded
                 }
                 if (pool.isBackendSwapPinned) {
-                    val rebuiltPacked = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+                    val rebuiltPacked =
+                        entry.faces.flatMap {
+                            GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
+                        }
                     pool.attachGlesPacked(sharedKey, entry.faces, rebuiltPacked)
                     return rebuiltPacked.mapNotNull { uploadPackedFace(it, false, isEs3) }
                 }
-                val uploaded = entry.faces.mapNotNull { uploadStaticFace(it, isEs3, pool.geometryScratchPool) }
+                val uploaded =
+                    entry.faces
+                        .flatMap { GlesGeometryBuilder.prepareFacesForUpload(it, supportsUintIndices) }
+                        .mapNotNull { uploadStaticFace(it, isEs3, pool.geometryScratchPool) }
                 pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
@@ -3335,11 +3353,16 @@ internal class GlesHudPass(
                 if (mask != 0) rawFaces.map { Geometry.mirrorFace(it, mask) } else rawFaces
             }
         if (pool != null && sharedKey != null && pool.isBackendSwapPinned) {
-            val packed = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+            val packed =
+                faces.flatMap {
+                    GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
+                }
             pool.putGeometry(sharedKey, faces, glesPacked = packed)
             return packed.mapNotNull { uploadPackedFace(it, false, isEs3) }
         }
-        return faces.mapNotNull { uploadStaticFace(it, isEs3, pool?.geometryScratchPool) }
+        return faces
+            .flatMap { GlesGeometryBuilder.prepareFacesForUpload(it, supportsUintIndices) }
+            .mapNotNull { uploadStaticFace(it, isEs3, pool?.geometryScratchPool) }
     }
 
     fun clearMembers() {

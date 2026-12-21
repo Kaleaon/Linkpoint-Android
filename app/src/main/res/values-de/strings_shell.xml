@@ -326,9 +326,17 @@
     <string name="offline_dressing_room_light_soft_studio">Weiches Studio</string>
     <string name="offline_dressing_room_light_warm_portrait">Warmes Porträt</string>
     <string name="offline_dressing_room_lighting_label">Studiobeleuchtung</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d Netz</item>
+        <item quantity="other">%1$d Netze</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d Textur/Material</item>
+        <item quantity="other">%1$d Texturen/Materialien</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Für dieses Outfit ist noch kein 3D-Erscheinungs-Schnappschuss zwischengespeichert. Trage oder speichere es online, um die Offline-3D-Ansicht zu aktivieren.</string>
     <string name="offline_dressing_room_open_preview_cd">3D-Vorschau für %1$s öffnen</string>
-    <string name="offline_dressing_room_partial_assets_banner">Einige zwischengespeicherte Assets fehlen (%1$d Meshes, %2$d Texturen/Materialien). Verfügbare Teile werden angezeigt.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Einige zwischengespeicherte Assets fehlen (%1$s, %2$s). Verfügbare Teile werden angezeigt.</string>
     <string name="offline_dressing_room_portrait_failed">Neues Porträt-Vorschaubild konnte nicht aufgenommen werden.</string>
     <string name="offline_dressing_room_portrait_saved">Neues Lookbook-Porträt gespeichert.</string>
     <string name="offline_dressing_room_pose_editorial">Laufsteg</string>
@@ -631,12 +639,12 @@
     <string name="service_action_evacuate">Evakuieren</string>
     <string name="service_action_mute_audio">Weltaudio stummschalten</string>
     <string name="service_action_unmute_audio">Weltaudio aktivieren</string>
-    <string name="service_live_update_chip_event">Event</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_event">Termin</string>
+    <string name="service_live_update_chip_region_restart_mins">Reg %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Reg &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
     <string name="service_live_update_chip_unpack">Entpack</string>
-    <string name="service_live_update_chip_upload">Upload</string>
+    <string name="service_live_update_chip_upload">Senden</string>
     <string name="service_live_update_chip_voice">Sprache</string>
     <string name="service_live_update_chip_voice_connecting">Sprach…</string>
     <string name="service_live_update_chip_voice_listen_only">Zuhören</string>

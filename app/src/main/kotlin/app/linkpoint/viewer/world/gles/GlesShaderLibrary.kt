@@ -2787,6 +2787,7 @@ object GlesShaderCatalog {
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     vec3 n = normalize(vNormal);
+                    if (!gl_FrontFacing) n = -n;
                     vec3 lDir = normalize(uLightDir);
                     ${d.highp} vec3 toCam = uCameraPos - vWorldPos;
                     ${d.highp} float dist = length(toCam);

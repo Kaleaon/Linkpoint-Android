@@ -358,9 +358,25 @@
     <string name="offline_dressing_room_light_soft_studio">استوديو ناعم</string>
     <string name="offline_dressing_room_light_warm_portrait">بورتريه دافئ</string>
     <string name="offline_dressing_room_lighting_label">إضاءة الاستوديو</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="zero">%1$d مجسمات</item>
+        <item quantity="one">مجسم واحد (%1$d)</item>
+        <item quantity="two">مجسمان (%1$d)</item>
+        <item quantity="few">%1$d مجسمات</item>
+        <item quantity="many">%1$d مجسمًا</item>
+        <item quantity="other">%1$d مجسم</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="zero">%1$d خامات/مواد</item>
+        <item quantity="one">خامة/مادة واحدة (%1$d)</item>
+        <item quantity="two">خامتان/مادتان (%1$d)</item>
+        <item quantity="few">%1$d خامات/مواد</item>
+        <item quantity="many">%1$d خامة/مادة</item>
+        <item quantity="other">%1$d خامة/مادة</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$d مجسمات، %2$d خامات/مواد). يتم عرض الأجزاء المتاحة.</string>
+    <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_pose_editorial">تحريري</string>

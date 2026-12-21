@@ -80,6 +80,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -454,6 +455,15 @@ private fun syncMoreSubscreenState(
 }
 
 @Composable
+private fun rememberCollapsedMoreSectionNames(): MutableState<List<String>> = rememberSaveable(
+    stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
+) {
+    mutableStateOf(
+        MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
+    )
+}
+
+@Composable
 fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
@@ -462,15 +472,9 @@ fun MoreScreen(
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
     ) { mutableStateOf(emptyList()) }
-    var collapsedSectionNames by rememberSaveable(
-        stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
-    ) {
-        mutableStateOf(
-            MoreSection.entries.filter { !defaultMoreSectionExpanded(it) }.map { it.name },
-        )
-    }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
+    var collapsedSectionNames by rememberCollapsedMoreSectionNames()
 
     fun openRoute(
         target: MoreScreen,

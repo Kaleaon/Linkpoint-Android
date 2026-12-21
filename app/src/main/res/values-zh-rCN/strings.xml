@@ -1214,7 +1214,9 @@
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
     <string name="outfits_tag_editor_add_cd">添加标签</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d 个标签</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">%1$d / %2$d 个标签</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">暂无标签。请在上方选择分类并添加标签。</string>
     <string name="outfits_tag_editor_placeholder">例如：Maitreya、EvoX、Addams、休闲</string>
     <string name="outfits_tag_editor_remove_cd">移除标签 %1$s</string>

@@ -1191,7 +1191,10 @@
     <string name="settings_lovense_enable_title">Aktivieren Sie Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Host muss 127.0.0.1, localhost oder eine private LAN-IP / ein .lovense.club-Host sein.</string>
     <string name="settings_lovense_endpoint_saved">Endpunkt gespeichert: %1$s</string>
-    <string name="settings_lovense_found_toys">%1$d Toy(s) gefunden: %2$s</string>
+    <plurals name="settings_lovense_found_toys">
+        <item quantity="one">%1$d Spielzeug gefunden: %2$s</item>
+        <item quantity="other">%1$d Spielzeuge gefunden: %2$s</item>
+    </plurals>
     <string name="settings_lovense_hide_control_sheet">Hide Control und Panic Stop</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 oder LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP-Port</string>
@@ -1339,13 +1342,24 @@
     <string name="settings_mcp_control_center_wss_relay_url_updated_notice">WSS-Relay-URL aktualisiert</string>
     <string name="settings_mcp_hud_agent_action_request">Agent-Aktionsanfrage</string>
     <string name="settings_mcp_hud_allow_for_session">Erlauben Sie die Sitzung</string>
-    <string name="settings_mcp_hud_announce_approval_extended">Timer für %1$s verlängert. Noch %2$d Sekunden.</string>
-    <string name="settings_mcp_hud_announce_approval_request">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunden ab.</string>
-    <string name="settings_mcp_hud_announce_expiry_warning">Noch %1$d Sekunden, um %2$s zu genehmigen oder abzulehnen.</string>
+    <plurals name="settings_mcp_hud_announce_approval_extended">
+        <item quantity="one">Timer für %1$s verlängert. Noch %2$d Sekunde.</item>
+        <item quantity="other">Timer für %1$s verlängert. Noch %2$d Sekunden.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_approval_request">
+        <item quantity="one">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunde ab.</item>
+        <item quantity="other">Agentenaktionsanfrage: %1$s möchte %2$s ausführen (%3$s). Läuft in %4$d Sekunden ab.</item>
+    </plurals>
+    <plurals name="settings_mcp_hud_announce_expiry_warning">
+        <item quantity="one">Noch %1$d Sekunde, um %2$s zu genehmigen oder abzulehnen.</item>
+        <item quantity="other">Noch %1$d Sekunden, um %2$s zu genehmigen oder abzulehnen.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_kill_switch">MCP-Notabschaltung aktiviert. Alle Agentenaktionen angehalten.</string>
-    <string name="settings_mcp_hud_announce_pending_many">%1$d ausstehende MCP-Genehmigungen.</string>
+    <plurals name="settings_mcp_hud_announce_pending">
+        <item quantity="one">%1$d ausstehende MCP-Genehmigung.</item>
+        <item quantity="other">%1$d ausstehende MCP-Genehmigungen.</item>
+    </plurals>
     <string name="settings_mcp_hud_announce_pending_none">Keine ausstehenden MCP-Genehmigungen.</string>
-    <string name="settings_mcp_hud_announce_pending_one">1 ausstehende MCP-Genehmigung.</string>
     <string name="settings_mcp_hud_approve">Genehmigen</string>
     <string name="settings_mcp_hud_chip_halted">MCP angehalten</string>
     <string name="settings_mcp_hud_chip_kill">MCP stoppen</string>
