@@ -91,6 +91,9 @@ class RecordingClient:
     def update_comment(self, comment_id: int, body: str) -> None:
         self.calls.append(("update_comment", comment_id, body))
 
+    def update_branch(self, pr_number: int, expected_head_sha: str) -> None:
+        self.calls.append(("update_branch", pr_number, expected_head_sha))
+
     def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
         self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
 
@@ -3397,6 +3400,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     merge_method="MERGE",
                     sensitive_policy={},
                     now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                    dependabot_rebase_client=client,
                 )
                 self.assertTrue(results[0]["dependabot_rebase"])
                 rebase_calls = [
@@ -3577,6 +3581,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             sensitive_policy={},
             max_dependabot_rebases=2,
             now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+            dependabot_rebase_client=client,
         )
         self.assertEqual([r["dependabot_rebase"] for r in results], [True, True, False])
         rebase_calls = [
@@ -3605,6 +3610,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             sensitive_policy={},
             max_dependabot_rebases=2,
             now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+            dependabot_rebase_client=client,
         )
         self.assertEqual(client.calls, [])
         self.assertEqual([r["dependabot_rebase"] for r in results], [True, True, False])
@@ -3648,6 +3654,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                         sensitive_policy={},
                         max_dependabot_rebases=1,
                         now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                        dependabot_rebase_client=client,
                     )
                 self.assertIsNone(results[0]["error"])
                 self.assertFalse(results[0]["dependabot_rebase"])
@@ -3661,6 +3668,389 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     c for c in client.calls if c[0] == "create_comment" and "@dependabot rebase" in c[2]
                 ]
                 self.assertEqual([c[1] for c in rebase_calls], [1921])
+
+    def test_github_client_update_branch_sends_put_request_with_expected_head_sha(self) -> None:
+        captured: list[tuple[str, str, dict[str, Any] | None]] = []
+
+        class FakeRestClient(audit.GitHubClient):
+            def _request_json(
+                self,
+                method: str,
+                url: str,
+                payload: dict[str, Any] | None = None,
+            ) -> Any:
+                captured.append((method, url, payload))
+                return {"message": "Updating pull request branch."}
+
+        client = FakeRestClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        head_sha = "180be98728638a3779d1a8604fa151934fd3b924"
+        client.update_branch(2136, head_sha)
+        self.assertEqual(
+            captured,
+            [
+                (
+                    "PUT",
+                    "https://api.github.com/repos/Kaleaon/Linkpoint-Android/pulls/2136/update-branch",
+                    {"expected_head_sha": head_sha},
+                )
+            ],
+        )
+
+    def test_default_token_uses_update_branch_api_for_non_conflicting_stale_dependabot_pr(self) -> None:
+        head_sha = "deadbeef" * 5
+        pr = make_pr(
+            number=2136,
+            author_login="dependabot[bot]",
+            behind_by=180,
+            head_ref_oid=head_sha,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            check_contexts=self._failing_checks(),
+        )
+        client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr,),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+        )
+        self.assertTrue(results[0]["dependabot_rebase"])
+        update_calls = [c for c in client.calls if c[0] == "update_branch"]
+        self.assertEqual(update_calls, [("update_branch", 2136, head_sha)])
+        rebase_comment_calls = [
+            c for c in client.calls if c[0] == "create_comment" and "@dependabot rebase" in c[2]
+        ]
+        self.assertEqual(rebase_comment_calls, [])
+        self.assertTrue(
+            any("update Dependabot branch via update-branch API" in a for a in results[0]["actions"])
+        )
+
+    def test_update_branch_skipped_for_conflicting_dependabot_prs_but_dedicated_token_can_comment(self) -> None:
+        for field, value in (("mergeable", "CONFLICTING"), ("merge_state_status", "DIRTY")):
+            with self.subTest(conflict_field=field, conflict_value=value):
+                pr = make_pr(
+                    number=2137,
+                    author_login="dependabot[bot]",
+                    behind_by=30,
+                    head_ref_oid="c" * 40,
+                    check_contexts=self._failing_checks(),
+                    **{field: value},
+                )
+                default_client = RecordingClient()
+                results_default = audit.audit_pull_requests(
+                    client=default_client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                )
+                self.assertFalse(results_default[0]["dependabot_rebase"])
+                self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
+                self.assertEqual(
+                    [
+                        c
+                        for c in default_client.calls
+                        if c[0] == "create_comment"
+                        and audit.DEPENDABOT_REBASE_MARKER_PREFIX in c[2]
+                    ],
+                    [],
+                )
+                triage_comments = [
+                    c[2]
+                    for c in default_client.calls
+                    if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
+                ]
+                self.assertEqual(len(triage_comments), 1)
+                self.assertIn("Automatic `update-branch` cannot update this Dependabot PR while merge conflicts exist.", triage_comments[0])
+
+                # With a dedicated rebase token client, @dependabot rebase is still allowed.
+                rebase_client = RecordingClient()
+                results_dedicated = audit.audit_pull_requests(
+                    client=RecordingClient(),
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                    dependabot_rebase_client=rebase_client,
+                )
+                self.assertTrue(results_dedicated[0]["dependabot_rebase"])
+                self.assertEqual(len(rebase_client.calls), 1)
+                self.assertEqual(rebase_client.calls[0][0], "create_comment")
+                self.assertIn("@dependabot rebase", rebase_client.calls[0][2])
+
+    def test_update_branch_http_403_409_422_warns_skips_and_continues_remaining_prs(self) -> None:
+        for code in (403, 409, 422):
+            with self.subTest(http_code=code):
+                class FlakyUpdateBranchClient(RecordingClient):
+                    def update_branch(self, pr_number: int, expected_head_sha: str) -> None:
+                        if pr_number == 2140:
+                            raise RuntimeError(
+                                f"GitHub API PUT /pulls/2140/update-branch failed ({code}): cannot update"
+                            )
+                        super().update_branch(pr_number, expected_head_sha)
+
+                pr1 = make_pr(
+                    number=2140,
+                    author_login="dependabot",
+                    behind_by=25,
+                    head_ref_oid="a" * 40,
+                    check_contexts=self._failing_checks(),
+                )
+                pr2 = make_pr(
+                    number=2141,
+                    author_login="dependabot",
+                    behind_by=25,
+                    head_ref_oid="b" * 40,
+                    check_contexts=self._failing_checks(),
+                )
+                client = FlakyUpdateBranchClient()
+                stderr_buf = io.StringIO()
+                with redirect_stderr(stderr_buf):
+                    results = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=(pr1, pr2),
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="MERGE",
+                        sensitive_policy={},
+                        max_dependabot_rebases=1,
+                        now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                    )
+                self.assertIsNone(results[0]["error"])
+                self.assertFalse(results[0]["dependabot_rebase"])
+                self.assertIn(f"HTTP {code}", stderr_buf.getvalue())
+                self.assertTrue(
+                    any(
+                        f"warning: failed to update Dependabot branch (HTTP {code})" in a
+                        for a in results[0]["actions"]
+                    )
+                )
+                # Failed PR does not abort or consume cap, so PR #2141 still gets updated.
+                self.assertTrue(results[1]["dependabot_rebase"])
+                self.assertEqual(
+                    [c for c in client.calls if c[0] == "update_branch"],
+                    [("update_branch", 2141, "b" * 40)],
+                )
+
+    def test_dedicated_rebase_client_routes_only_dependabot_rebase_comments(self) -> None:
+        head_sha = "d" * 40
+        pr = make_pr(
+            number=2150,
+            author_login="dependabot[bot]",
+            behind_by=40,
+            head_ref_oid=head_sha,
+            check_contexts=self._failing_checks(),
+        )
+        default_client = RecordingClient()
+        rebase_client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=default_client,
+            pull_requests=(pr,),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            dependabot_rebase_client=rebase_client,
+        )
+        self.assertTrue(results[0]["dependabot_rebase"])
+        # Default client handles labels and triage comment, never update_branch or @dependabot rebase.
+        self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
+        self.assertEqual(
+            [c for c in default_client.calls if c[0] == "create_comment" and "@dependabot rebase" in c[2]],
+            [],
+        )
+        self.assertTrue(
+            any(c[0] == "create_comment" and audit.COMMENT_MARKER in c[2] for c in default_client.calls)
+        )
+        # Dedicated rebase client posts only @dependabot rebase.
+        self.assertEqual(len(rebase_client.calls), 1)
+        self.assertEqual(rebase_client.calls[0][0], "create_comment")
+        self.assertEqual(rebase_client.calls[0][1], 2150)
+        self.assertIn("@dependabot rebase", rebase_client.calls[0][2])
+        self.assertIn(audit.format_dependabot_rebase_marker(head_sha), rebase_client.calls[0][2])
+
+    def test_main_wires_optional_dependabot_rebase_token_env_var(self) -> None:
+        created_clients: list[tuple[str, str]] = []
+        captured_rebase_clients: list[Any] = []
+
+        class StubGitHubClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+                created_clients.append((repo, token))
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return []
+
+        def fake_audit_pull_requests(**kwargs: Any) -> list[dict[str, Any]]:
+            captured_rebase_clients.append(kwargs.get("dependabot_rebase_client"))
+            return []
+
+        base_argv = [
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--ruleset",
+            str(RULESET_PATH),
+            "--sensitive-paths",
+            str(SENSITIVE_PATHS_FILE),
+        ]
+
+        # Empty / unset DEPENDABOT_REBASE_TOKEN -> dependabot_rebase_client is None.
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh-token", "DEPENDABOT_REBASE_TOKEN": "   "},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubGitHubClient),
+            mock.patch.object(audit, "audit_pull_requests", side_effect=fake_audit_pull_requests),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc = audit.main(base_argv)
+        self.assertEqual(rc, 0)
+        self.assertEqual(created_clients, [("Kaleaon/Linkpoint-Android", "default-gh-token")])
+        self.assertIsNone(captured_rebase_clients[-1])
+
+        # Non-empty DEPENDABOT_REBASE_TOKEN -> dedicated GitHubClient created.
+        created_clients.clear()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh-token", "DEPENDABOT_REBASE_TOKEN": "dedicated-rebase-token"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubGitHubClient),
+            mock.patch.object(audit, "audit_pull_requests", side_effect=fake_audit_pull_requests),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc = audit.main(base_argv)
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            created_clients,
+            [
+                ("Kaleaon/Linkpoint-Android", "default-gh-token"),
+                ("Kaleaon/Linkpoint-Android", "dedicated-rebase-token"),
+            ],
+        )
+        self.assertIsNotNone(captured_rebase_clients[-1])
+        self.assertEqual(captured_rebase_clients[-1].token, "dedicated-rebase-token")
+
+    def test_detect_dependabot_rebase_rejection_and_triage_guidance(self) -> None:
+        head_sha = "180be98728638a3779d1a8604fa151934fd3b924"
+        for dep_login in ("dependabot", "dependabot[bot]"):
+            with self.subTest(dependabot_login=dep_login):
+                pr = make_pr(
+                    number=2136,
+                    author_login=dep_login,
+                    behind_by=180,
+                    head_ref_oid=head_sha,
+                    changed_files=("gradle/libs.versions.toml",),
+                    check_contexts=self._failing_checks(),
+                    comments=(
+                        audit.ExistingComment(
+                            database_id=7878812711,
+                            author_login="github-actions[bot]",
+                            created_at="2026-12-20T02:12:40Z",
+                            body=audit.render_dependabot_rebase_comment(head_sha),
+                        ),
+                        audit.ExistingComment(
+                            database_id=7878813121,
+                            author_login=dep_login,
+                            created_at="2026-12-20T02:12:42Z",
+                            body="Sorry, only users with push access can use that command.",
+                        ),
+                    ),
+                )
+                self.assertEqual(audit.detect_dependabot_rebase_rejection(pr), head_sha)
+
+                client = RecordingClient()
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    now=datetime(2026, 12, 20, 3, 0, tzinfo=timezone.utc),
+                )
+                self.assertFalse(results[0]["dependabot_rebase"])
+                self.assertTrue(
+                    any(
+                        "warning: Dependabot rejected @dependabot rebase" in a
+                        and "only users with push access" in a
+                        for a in results[0]["actions"]
+                    )
+                )
+                triage_comments = [
+                    c[2]
+                    for c in client.calls
+                    if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
+                ]
+                self.assertEqual(len(triage_comments), 1)
+                self.assertIn("#### Dependabot Update Guidance", triage_comments[0])
+                self.assertIn("only users with push access", triage_comments[0])
+                self.assertIn("@dependabot rebase", triage_comments[0])
+                self.assertIn("refresh-verification-metadata.yml", triage_comments[0])
+
+        # Non-Dependabot reply or a newer unrejected rebase marker clears rejection.
+        pr_non_dependabot_reply = make_pr(
+            number=2138,
+            author_login="dependabot[bot]",
+            head_ref_oid=head_sha,
+            comments=(
+                audit.ExistingComment(
+                    database_id=1,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-20T02:12:40Z",
+                    body=audit.render_dependabot_rebase_comment(head_sha),
+                ),
+                audit.ExistingComment(
+                    database_id=2,
+                    author_login="random-user",
+                    created_at="2026-12-20T02:12:42Z",
+                    body="Sorry, only users with push access can use that command.",
+                ),
+            ),
+        )
+        self.assertIsNone(audit.detect_dependabot_rebase_rejection(pr_non_dependabot_reply))
+
+        new_sha = "44bfa6c9" * 5
+        pr_newer_unrejected = make_pr(
+            number=2139,
+            author_login="dependabot[bot]",
+            head_ref_oid=new_sha,
+            comments=(
+                audit.ExistingComment(
+                    database_id=1,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-20T02:12:40Z",
+                    body=audit.render_dependabot_rebase_comment(head_sha),
+                ),
+                audit.ExistingComment(
+                    database_id=2,
+                    author_login="dependabot[bot]",
+                    created_at="2026-12-20T02:12:42Z",
+                    body="Sorry, only users with push access can use that command.",
+                ),
+                audit.ExistingComment(
+                    database_id=3,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-20T21:00:00Z",
+                    body=audit.render_dependabot_rebase_comment(new_sha),
+                ),
+            ),
+        )
+        self.assertIsNone(audit.detect_dependabot_rebase_rejection(pr_newer_unrejected))
+
+    def test_pr_audit_workflow_wires_optional_dependabot_rebase_token(self) -> None:
+        workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            "DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}",
+            workflow_text,
+        )
+        self.assertIn("update-branch", workflow_text)
 
 
 if __name__ == "__main__":
