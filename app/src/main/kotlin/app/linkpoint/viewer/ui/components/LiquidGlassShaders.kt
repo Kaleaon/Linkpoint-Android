@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -1519,5 +1521,97 @@ private class ThemedLiquidGlassNode(
             specularCapBrush = specularCapBrush,
         )
         drawContent()
+    }
+}
+
+internal fun Modifier.themedSurfaceTreatment(
+    surfaceTreatment: SurfaceTreatment,
+    resolvedContainer: Color,
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    cornerRadius: Dp,
+    bevelThickness: Dp,
+    glassEnabled: Boolean,
+    useShaderBackdrop: Boolean,
+    frostedRimBorderColor: Color = colorScheme.outlineVariant,
+): Modifier {
+    val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
+    val shadowColor = colorScheme.scrim
+    return when {
+        resolvedContainer == Color.Transparent -> this
+
+        surfaceTreatment == SurfaceTreatment.BEVEL ->
+            drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
+                            0.5f to Color.Transparent,
+                            1.0f to shadowColor.copy(alpha = 0.09f),
+                        ),
+                    ),
+                )
+            }
+                .bevel3DFrame(
+                    raised = true,
+                    thickness = bevelThickness,
+                )
+
+        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
+            base = resolvedContainer,
+            accent = colorScheme.primary,
+            highlight = highlightColor,
+            cornerRadius = cornerRadius,
+            glassEnabled = true,
+        )
+
+        surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
+            val sheenHeight = size.height * 0.48f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlightColor.copy(alpha = if (isLight) 0.20f else 0.11f),
+                        0.85f to highlightColor.copy(alpha = if (isLight) 0.05f else 0.02f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = sheenHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = if (isLight) 0.42f else 0.22f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> macAquaPorcelainSurface(
+            cornerRadius = cornerRadius,
+        )
+
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
+            tint = resolvedContainer.copy(alpha = 0.82f),
+            accent = colorScheme.primary,
+            highlight = highlightColor,
+            cornerRadius = cornerRadius,
+            isLight = isLight,
+            refractionStrength = 0.85f,
+            glassEnabled = true,
+            borderColor = frostedRimBorderColor,
+        )
+
+        surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
+            val edgePx = 1.dp.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = 0.16f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        else -> this
     }
 }
