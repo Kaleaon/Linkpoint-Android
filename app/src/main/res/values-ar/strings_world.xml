@@ -2057,6 +2057,7 @@
     <string name="world_gestures_loading_asset">جارٍ تحميل الأصل…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
     <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق \"%1$s\".</string>
+    <string name="world_gestures_open_manager">فتح مدير الإيماءات</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gestures_play_cd">تشغيل %1$s</string>
     <string name="world_gestures_search_placeholder">ابحث في الإيماءات أو المشغلات</string>
@@ -3287,7 +3288,6 @@
     <string name="world_tools_more_area_search">البحث في المنطقة</string>
     <string name="world_tools_more_asset_blacklist">الأصول البلاستيكية</string>
     <string name="world_tools_more_diagnostics">التشخيص</string>
-    <string name="world_tools_more_gestures">الإيداعات</string>
     <string name="world_tools_more_mcp_agent">وكيل MCP</string>
     <string name="world_tools_panic_stop">توقف عن العمل</string>
     <string name="world_tools_photo">الصورة</string>

@@ -1821,6 +1821,7 @@
     <string name="world_gestures_loading_asset">Asset wird geladen…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Noch keine aktiven Gesten. Aktivieren Sie eine Geste aus Ihrem Inventar unten.</string>
     <string name="world_gestures_no_search_matches">Keine Gesten für \"%1$s\" gefunden.</string>
+    <string name="world_gestures_open_manager">Gesten-Manager öffnen</string>
     <string name="world_gestures_open_your_gestures_folder_in">Öffnen Sie Ihren Gestenordner im Inventar, wenn Ihre Gesten noch nicht geladen sind.</string>
     <string name="world_gestures_play_cd">%1$s abspielen</string>
     <string name="world_gestures_search_placeholder">Gesten oder Auslöser suchen</string>
@@ -2951,7 +2952,6 @@
     <string name="world_tools_more_area_search">Flächensuche</string>
     <string name="world_tools_more_asset_blacklist">Asset-Sperrliste</string>
     <string name="world_tools_more_diagnostics">Diagnose</string>
-    <string name="world_tools_more_gestures">Gesten</string>
     <string name="world_tools_more_mcp_agent">MCP-Agent</string>
     <string name="world_tools_panic_stop">Panikstopp</string>
     <string name="world_tools_photo">Foto</string>

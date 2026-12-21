@@ -1880,6 +1880,7 @@
     <string name="world_gestures_loading_asset">cargando recurso…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Aún no hay gestos activos. Activar un gesto de tu inventario a continuación.</string>
     <string name="world_gestures_no_search_matches">Ningún gesto coincide con \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Abrir el gestor de gestos</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra su carpeta Gestures en Inventory si sus gestos no han cargado todavía.</string>
     <string name="world_gestures_play_cd">Reproducir %1$s</string>
     <string name="world_gestures_search_placeholder">Buscar gestos o disparadores</string>
@@ -3035,7 +3036,6 @@
     <string name="world_tools_more_area_search">Búsqueda de área</string>
     <string name="world_tools_more_asset_blacklist">Lista negra de activos</string>
     <string name="world_tools_more_diagnostics">Diagnósticos</string>
-    <string name="world_tools_more_gestures">Gestos</string>
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Parada de emergencia</string>
     <string name="world_tools_photo">Foto</string>
