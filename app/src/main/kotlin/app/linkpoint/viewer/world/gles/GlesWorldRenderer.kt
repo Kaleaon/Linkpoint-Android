@@ -4224,7 +4224,13 @@ class GlesWorldRenderer(
             val _ = pendingTextureIndex.collectAffectedObjects(preUploaded, scratchAffectedObjectIds)
         }
         if (scratchAffectedObjectIds.isNotEmpty() && !retainedDrawCache.isDirty) {
-            patchAffectedObjectsInCache(tex, scratchAffectedObjectIds)
+            rebuildAffectedObjects(
+                tex = tex,
+                affectedIds = scratchAffectedObjectIds,
+                abortWhenCacheDirty = true,
+            ) { id, items ->
+                val _ = retainedDrawCache.replaceObjectItems(id, items)
+            }
             hasPendingDrawTextures =
                 pendingTextureIndex.isNotEmpty || hasPendingMaterialsInBuild || tex.uploadsDeferredThisFrame
         }
@@ -4247,7 +4253,13 @@ class GlesWorldRenderer(
                     if (postUploaded.isNotEmpty()) {
                         scratchAffectedObjectIds.clear()
                         if (pendingTextureIndex.collectAffectedObjects(postUploaded, scratchAffectedObjectIds)) {
-                            spliceAffectedObjectsInScratch(tex, scratchAffectedObjectIds)
+                            rebuildAffectedObjects(
+                                tex = tex,
+                                affectedIds = scratchAffectedObjectIds,
+                                abortWhenCacheDirty = false,
+                            ) { id, items ->
+                                spliceObjectItemsInScratch(scratchDrawItems, id, items)
+                            }
                         }
                     }
                 }
@@ -5158,9 +5170,11 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun patchAffectedObjectsInCache(
+    private inline fun rebuildAffectedObjects(
         tex: GlesTextureCache,
         affectedIds: Set<Long>,
+        abortWhenCacheDirty: Boolean,
+        commit: (Long, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
     ) {
         val fogEye = lastCameraPose.eye
         val budget = currentBudget
@@ -5175,7 +5189,7 @@ class GlesWorldRenderer(
             val o = session.scene.get(localId)
             if (d == null || o == null) {
                 pendingTextureIndex.clearObject(localId)
-                val _ = retainedDrawCache.replaceObjectItems(localId, emptyList())
+                commit(localId, emptyList())
                 continue
             }
             val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
@@ -5193,8 +5207,8 @@ class GlesWorldRenderer(
                 highlightTransparent = highlightTransparent,
                 outItems = scratchObjectDrawItems,
             )
-            if (retainedDrawCache.isDirty) return
-            val _ = retainedDrawCache.replaceObjectItems(localId, scratchObjectDrawItems)
+            if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+            commit(localId, scratchObjectDrawItems)
             if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
                 avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
             ) {
@@ -5222,76 +5236,8 @@ class GlesWorldRenderer(
                     highlightTransparent = highlightTransparent,
                     outItems = scratchObjectDrawItems,
                 )
-                if (retainedDrawCache.isDirty) return
-                val _ = retainedDrawCache.replaceObjectItems(attId, scratchObjectDrawItems)
-            }
-        }
-    }
-
-    private fun spliceAffectedObjectsInScratch(
-        tex: GlesTextureCache,
-        affectedIds: Set<Long>,
-    ) {
-        val fogEye = lastCameraPose.eye
-        val budget = currentBudget
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val discardBoost = budget.distantDiscardBoost
-        val maxDim = textureFetcher.maxDimension
-        val highlightTransparent = renderDebugFilter.highlightTransparent
-
-        var extraAttachments: ArrayList<Long>? = null
-        for (localId in affectedIds) {
-            val d = drawn[localId]
-            val o = session.scene.get(localId)
-            if (d == null || o == null) {
-                pendingTextureIndex.clearObject(localId)
-                spliceObjectItemsInScratch(scratchDrawItems, localId, emptyList())
-                continue
-            }
-            val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
-            scratchObjectDrawItems.clear()
-            val _ = buildDrawItemsForObject(
-                tex = tex,
-                localId = localId,
-                d = d,
-                o = o,
-                fogEye = fogEye,
-                budget = budget,
-                tierPolicy = tierPolicy,
-                discardBoost = discardBoost,
-                maxDim = maxDim,
-                highlightTransparent = highlightTransparent,
-                outItems = scratchObjectDrawItems,
-            )
-            spliceObjectItemsInScratch(scratchDrawItems, localId, scratchObjectDrawItems)
-            if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
-                avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
-            ) {
-                val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
-                collectOwnedRiggedAttachments(localId, list)
-            }
-        }
-        extraAttachments?.let { attachments ->
-            for (i in attachments.indices) {
-                val attId = attachments[i]
-                if (attId in affectedIds) continue
-                val d = drawn[attId] ?: continue
-                val o = session.scene.get(attId) ?: continue
-                scratchObjectDrawItems.clear()
-                val _ = buildDrawItemsForObject(
-                    tex = tex,
-                    localId = attId,
-                    d = d,
-                    o = o,
-                    fogEye = fogEye,
-                    budget = budget,
-                    tierPolicy = tierPolicy,
-                    discardBoost = discardBoost,
-                    maxDim = maxDim,
-                    highlightTransparent = highlightTransparent,
-                    outItems = scratchObjectDrawItems,
-                )
-                spliceObjectItemsInScratch(scratchDrawItems, attId, scratchObjectDrawItems)
+                if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+                commit(attId, scratchObjectDrawItems)
             }
         }
     }
