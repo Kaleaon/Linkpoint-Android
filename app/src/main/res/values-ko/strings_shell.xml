@@ -1299,6 +1299,7 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_saf_open_destination_failed">대상 파일을 열 수 없습니다</string>
     <string name="shell_script_debug_clipboard_label">스크립트 디버그</string>
     <string name="shell_side_pane_hide">측면 패널 숨기기</string>
     <string name="shell_side_pane_show">측면 패널 표시</string>

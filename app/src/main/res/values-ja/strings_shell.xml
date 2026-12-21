@@ -1299,6 +1299,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_saf_open_destination_failed">宛先ファイルを開けません</string>
     <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
     <string name="shell_side_pane_hide">サイドパネルを隠す</string>
     <string name="shell_side_pane_show">サイドパネルを表示</string>
