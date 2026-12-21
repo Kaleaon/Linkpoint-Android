@@ -2092,6 +2092,17 @@
     <string name="world_map_home_set_success">Zuhause auf aktuelle Position gesetzt</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Ungültige Zahl</string>
+    <string name="world_map_item_type_adult_event">Adult-Event</string>
+    <string name="world_map_item_type_adult_land_for_sale">Adult-Land zu verkaufen</string>
+    <string name="world_map_item_type_classified">Kleinanzeige</string>
+    <string name="world_map_item_type_general_event">Allgemeines Event</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Land zu verkaufen</string>
+    <string name="world_map_item_type_moderate_event">Moderate Veranstaltung</string>
+    <string name="world_map_item_type_popular_place">Beliebter Ort</string>
+    <string name="world_map_item_type_residents">Bewohner</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Kartenelement</string>
     <string name="world_map_jump_dialog_title">Zu Grid-Koordinaten springen</string>
     <string name="world_map_jump_go">Springen</string>
     <string name="world_map_jump_grid_x">Grid-X (0–65535)</string>
