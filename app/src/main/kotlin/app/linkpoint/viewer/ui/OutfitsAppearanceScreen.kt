@@ -59,7 +59,6 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -138,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -4861,7 +4861,7 @@ internal fun AppearanceEditorTab(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             textureSlots.forEachIndexed { index, slotSpec ->
                                 if (index > 0) {
-                                    HorizontalDivider(color = cs.outlineVariant)
+                                    ThemedHorizontalDivider()
                                 }
                                 val currentTexId = activeWearable?.textures?.get(slotSpec.teIndex)
                                 val hasTex = currentTexId != null && currentTexId != FaceAppearance.NULL_ID

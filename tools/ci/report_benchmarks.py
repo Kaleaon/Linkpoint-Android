@@ -339,7 +339,25 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         )
 
         metrics_map = entry.get("metrics")
+        timing_source: str | None = None
         if isinstance(metrics_map, dict):
+            raw_fallback = metrics_map.get("frameTimingCpuFallback")
+            if isinstance(raw_fallback, dict):
+                fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
+                fallback_val = (
+                    float(raw_fallback["maximum"])
+                    if isinstance(raw_fallback.get("maximum"), (int, float))
+                    and not isinstance(raw_fallback.get("maximum"), bool)
+                    else (
+                        float(raw_fallback["median"])
+                        if isinstance(raw_fallback.get("median"), (int, float))
+                        and not isinstance(raw_fallback.get("median"), bool)
+                        else (max(fallback_runs) if fallback_runs else 0.0)
+                    )
+                )
+                timing_source = (
+                    "cpu_only_fallback" if fallback_val > 0.0 else "surfaceflinger_frametimeline"
+                )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -410,7 +428,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
-                    records.append({
+                    record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
                         "metric": full_metric,
@@ -422,7 +440,10 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
-                    })
+                    }
+                    if timing_source is not None:
+                        record["timingSource"] = timing_source
+                    records.append(record)
 
     if not records:
         raise ValueError("Macrobenchmark JSON contained no supported startup or frame-timing metrics")
@@ -974,7 +995,7 @@ def compare_against_baseline(
                 ),
             })
 
-        rows.append({
+        row: dict[str, Any] = {
             "key": key,
             "suite": rec["suite"],
             "metric": rec["metric"],
@@ -995,7 +1016,10 @@ def compare_against_baseline(
             "hardThresholdPct": hard_pct,
             "p95SoftThresholdPct": p95_soft_pct,
             "p95HardThresholdPct": p95_hard_pct,
-        })
+        }
+        if "timingSource" in rec:
+            row["timingSource"] = rec["timingSource"]
+        rows.append(row)
 
     return {
         "rows": rows,
@@ -1100,12 +1124,17 @@ def build_baseline_document(
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
 
-    return {
+    out_doc: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "defaults": defaults,
-        "commit": commit_meta,
-        "benchmarks": benchmarks,
     }
+    if isinstance(existing_baseline, dict):
+        for meta_key in ("environment", "notes"):
+            if isinstance(existing_baseline.get(meta_key), str):
+                out_doc[meta_key] = existing_baseline[meta_key]
+    out_doc["defaults"] = defaults
+    out_doc["commit"] = commit_meta
+    out_doc["benchmarks"] = benchmarks
+    return out_doc
 
 
 def emit_annotations(
@@ -1175,6 +1204,27 @@ def render_markdown(
         lines.append(f"**Baseline:** `{baseline_path}`")
     if write_baseline_path:
         lines.append(f"**Refreshed baseline candidate written to:** `{write_baseline_path}`")
+    cpu_fallback_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "cpu_only_fallback"
+    })
+    sf_cases = sorted({
+        row["metric"].split(".", 1)[0]
+        for row in rows
+        if row.get("timingSource") == "surfaceflinger_frametimeline"
+    })
+    if cpu_fallback_cases:
+        lines.append(
+            f"**Frame Timing Source:** `cpu_only_fallback` (SurfaceFlinger FrameTimeline unavailable; "
+            f"GPU/presentation latency excluded) for {len(cpu_fallback_cases)} case(s): "
+            f"{', '.join(f'`{c}`' for c in cpu_fallback_cases)}"
+        )
+    elif sf_cases:
+        lines.append(
+            f"**Frame Timing Source:** `surfaceflinger_frametimeline` "
+            f"(GPU and presentation latency included) for {len(sf_cases)} case(s)."
+        )
     lines.append("")
 
     if file_count == 0:
