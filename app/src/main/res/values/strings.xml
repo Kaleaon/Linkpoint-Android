@@ -1791,6 +1791,10 @@
     <string name="system_dialog_unblock_object">Unblock object</string>
     <string name="system_dialog_unblock_owner">Unblock owner</string>
     <string name="system_dialog_unknown_fallback">Unknown</string>
+    <string name="teleport_milestone_state_completed">Completed</string>
+    <string name="teleport_milestone_state_failed">Failed</string>
+    <string name="teleport_milestone_state_in_progress">In progress</string>
+    <string name="teleport_milestone_state_pending">Pending</string>
     <string name="thumbnail_clear_confirm_action">Clear Thumbnail</string>
     <string name="thumbnail_clear_confirm_body">Remove the current thumbnail for %1$s? This cannot be undone.</string>
     <string name="thumbnail_clear_confirm_title">Clear Thumbnail?</string>
@@ -1877,6 +1881,9 @@
     <string name="upload_kind_text_hint">Import plain-text notecards (.txt) or LSL scripts (.lsl)</string>
     <string name="upload_kind_text_short">Text / LSL</string>
     <string name="upload_kind_text_title">Notecard / Script Upload</string>
+    <string name="upload_pipeline_state_completed">Completed</string>
+    <string name="upload_pipeline_state_in_progress">In progress</string>
+    <string name="upload_pipeline_state_pending">Pending</string>
     <string name="upload_quote_badge_confirming">Confirming…</string>
     <string name="upload_quote_badge_expired">Quote Expired</string>
     <string name="upload_quote_badge_failed">Quote Failed</string>

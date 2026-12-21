@@ -2013,6 +2013,10 @@
     <string name="system_dialog_unblock_object">إلغاء حظر الكائن</string>
     <string name="system_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="system_dialog_unknown_fallback">غير معروف</string>
+    <string name="teleport_milestone_state_completed">اكتمل</string>
+    <string name="teleport_milestone_state_failed">فشل</string>
+    <string name="teleport_milestone_state_in_progress">قيد التقدم</string>
+    <string name="teleport_milestone_state_pending">قيد الانتظار</string>
     <string name="thumbnail_clear_confirm_action">مسح الصورة المصغّرة</string>
     <string name="thumbnail_clear_confirm_body">هل تريد إزالة الصورة المصغّرة الحالية لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="thumbnail_clear_confirm_title">مسح الصورة المصغّرة؟</string>
@@ -2099,6 +2103,9 @@
     <string name="upload_kind_text_hint">استيراد بطاقات نصية (.txt) أو نصوص LSL البرمجية (.lsl)</string>
     <string name="upload_kind_text_short">نص / LSL</string>
     <string name="upload_kind_text_title">رفع بطاقة نصية / نص برمجي</string>
+    <string name="upload_pipeline_state_completed">اكتمل</string>
+    <string name="upload_pipeline_state_in_progress">قيد التقدم</string>
+    <string name="upload_pipeline_state_pending">قيد الانتظار</string>
     <string name="upload_quote_badge_confirming">جارٍ التأكيد…</string>
     <string name="upload_quote_badge_expired">انتهت صلاحية التسعيرة</string>
     <string name="upload_quote_badge_failed">فشلت التسعيرة</string>
