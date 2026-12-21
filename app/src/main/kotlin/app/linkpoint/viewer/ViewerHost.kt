@@ -4938,6 +4938,17 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.appearanceDraftSlotInvalidations.collect { invalidation ->
+                val sid = session.selfId
+                appearanceDraft.invalidateSlots(
+                    slots = invalidation.slots,
+                    selfId = sid,
+                    appearance = session.scene.avatarAppearance(sid),
+                    itemIds = invalidation.itemIds,
+                )
+            }
+        }
+        scope.launch {
             var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->
                 val wasActive = previousSyncState.isActive
