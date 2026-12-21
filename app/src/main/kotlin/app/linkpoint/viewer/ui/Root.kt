@@ -927,6 +927,7 @@ private fun Main(
                                         posture = currentPosture,
                                         containerOriginInWindow = containerOriginInWindow,
                                         containerWidthPx = constraints.maxWidth.toFloat(),
+                                        containerHeightPx = constraints.maxHeight.toFloat(),
                                         paneMode = persistentSidePaneMode,
                                         onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
                                         onSelectPaneMode = { persistentSidePaneMode = it },
