@@ -1115,6 +1115,8 @@ class InventoryPushAndFetchRefreshTest {
             assertTrue(sourceFullId in session.taskInventories.value)
             assertTrue(sourceFullId in session.taskInventoryStates.value)
 
+            val taskInventoryRequestsBefore =
+                sim.received.count { it == Msg.RequestTaskInventory }
             session.copyTaskInventoryToFolder(
                 localId = sourceLocalId,
                 folderId = notecardsId,
@@ -1132,6 +1134,23 @@ class InventoryPushAndFetchRefreshTest {
             assertFalse(
                 "copyTaskInventoryToFolder must still mark destination folder stale",
                 notecardsId in session.inventory.value.loaded,
+            )
+
+            // The invalidated contents list must be refilled by a delayed
+            // RequestTaskInventory refresh (not left blank, and not requested
+            // immediately enough to race MoveTaskInventory processing).
+            val refreshDeadlineMs = System.currentTimeMillis() + 5_000L
+            while (
+                sim.received.count { it == Msg.RequestTaskInventory } <=
+                taskInventoryRequestsBefore &&
+                System.currentTimeMillis() < refreshDeadlineMs
+            ) {
+                delay(25L)
+            }
+            assertTrue(
+                "copyTaskInventoryToFolder must schedule a delayed RequestTaskInventory refresh",
+                sim.received.count { it == Msg.RequestTaskInventory } >
+                    taskInventoryRequestsBefore,
             )
         } finally {
             session.logout()
