@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
@@ -15,8 +16,10 @@ import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.world.Geometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -442,5 +445,136 @@ class BackgroundGeometryWorkerTest {
             worker.shutdown()
             val _ = executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `buildCpuFaces projects planar UVs for Mesh and Sculpt after mirroring and preserves non-planar faces`() {
+        val rawFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.5f, -0.5f, -0.5f,
+                0.5f, 0.5f, -0.5f,
+                0.5f, 0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+                1f, 0f, 0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val rawFaces = listOf(rawFace)
+        val defaultTe = TextureEntry(
+            FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            ),
+            emptyMap(),
+        )
+        val planarTe = TextureEntry(
+            FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            ),
+            emptyMap(),
+        )
+
+        // Non-planar mesh with no mirroring returns original list with zero extra allocations.
+        val nonPlanarMesh = BackgroundGeometryWorker.buildCpuFaces(
+            GeometryBuildSpec.Mesh(
+                rawFaces = rawFaces,
+                mirrorMask = 0,
+                scale = Vec3(2f, 1.5f, 1f),
+                textures = defaultTe,
+            ),
+        )
+        assertSame(rawFaces, nonPlanarMesh)
+
+        // Mirrored planar mesh applies mirroring before planar UV projection.
+        val negScale = Vec3(-2f, 1.5f, 1f)
+        val mask = Geometry.mirrorMask(negScale.x, negScale.y, negScale.z)
+        assertNotEquals(0, mask)
+        val mirroredPlanarMesh = BackgroundGeometryWorker.buildCpuFaces(
+            GeometryBuildSpec.Mesh(
+                rawFaces = rawFaces,
+                mirrorMask = mask,
+                scale = negScale,
+                textures = planarTe,
+            ),
+        )!!
+        val expectedMesh = PlanarUvProjector.applyIfNeeded(
+            listOf(Geometry.mirrorFace(rawFace, mask)),
+            negScale,
+            planarTe,
+        )
+        val wrongOrderMesh = Geometry.mirrorFace(
+            PlanarUvProjector.applyIfNeeded(rawFaces, negScale, planarTe).single(),
+            mask,
+        )
+        assertEquals(expectedMesh.single().uvs.size, mirroredPlanarMesh.single().uvs.size)
+        for (i in expectedMesh.single().uvs.indices) {
+            assertEquals(expectedMesh.single().uvs[i], mirroredPlanarMesh.single().uvs[i], 1e-5f)
+        }
+        assertNotEquals(wrongOrderMesh.uvs[0], mirroredPlanarMesh.single().uvs[0], 1e-3f)
+
+        // Sculpt: non-planar preserves default UVs, while mirrored planar mirrors before projecting.
+        val sculptPixels = ByteArray(16 * 16 * 3) { i -> ((i * 29) and 0xFF).toByte() }
+        val sculptImg = J2kImage(width = 16, height = 16, components = 3, data = sculptPixels)
+        val nonPlanarSculpt = BackgroundGeometryWorker.buildCpuFaces(
+            GeometryBuildSpec.Sculpt(
+                image = sculptImg,
+                sculptType = 1,
+                mirrorMask = 0,
+                gridSize = 8,
+                scale = Vec3(2f, 1.5f, 1f),
+                textures = defaultTe,
+            ),
+        )!!
+        val rawSculpt = Sculpt.build(sculptImg, 1, maxGrid = 8)
+        for (i in rawSculpt.uvs.indices) {
+            assertEquals(rawSculpt.uvs[i], nonPlanarSculpt.single().uvs[i], 1e-5f)
+        }
+
+        val mirroredPlanarSculpt = BackgroundGeometryWorker.buildCpuFaces(
+            GeometryBuildSpec.Sculpt(
+                image = sculptImg,
+                sculptType = 1,
+                mirrorMask = mask,
+                gridSize = 8,
+                scale = negScale,
+                textures = planarTe,
+            ),
+        )!!
+        val expectedSculpt = PlanarUvProjector.applyIfNeeded(
+            listOf(Geometry.mirrorFace(rawSculpt, mask)),
+            negScale,
+            planarTe,
+        ).single()
+        val wrongOrderSculpt = Geometry.mirrorFace(
+            PlanarUvProjector.applyIfNeeded(listOf(rawSculpt), negScale, planarTe).single(),
+            mask,
+        )
+        var anySculptDiffFromWrongOrder = false
+        for (i in expectedSculpt.uvs.indices) {
+            assertEquals(expectedSculpt.uvs[i], mirroredPlanarSculpt.single().uvs[i], 1e-5f)
+            if (kotlin.math.abs(expectedSculpt.uvs[i] - wrongOrderSculpt.uvs[i]) > 1e-3f) {
+                anySculptDiffFromWrongOrder = true
+            }
+        }
+        assertTrue(
+            "Mirrored planar sculpt UVs must differ from project-before-mirror order",
+            anySculptDiffFromWrongOrder,
+        )
     }
 }
