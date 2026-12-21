@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.R
@@ -785,7 +784,7 @@ internal fun ComponentActivity.enableTransparentEdgeToEdge() {
  */
 internal fun ComponentActivity.refreshWindowBackgroundForConfigChange() {
     window.setBackgroundDrawable(
-        ContextCompat.getColor(this, R.color.window_background).toDrawable(),
+        getColor(R.color.window_background).toDrawable(),
     )
 }
 

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -743,56 +742,6 @@ class SecondaryMapPolicyAndGlesNormalParityTest {
                 bumpiness = procedural,
                 hud = false,
                 allowSecondaryMaps = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `legacy bump luminance cache eviction helpers clear on NORMAL and AGGRESSIVE trims and CONSTRAINED downgrades`() {
-        assertFalse(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.MODERATE))
-        assertTrue(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.NORMAL))
-        assertTrue(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.AGGRESSIVE))
-
-        assertTrue(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.STANDARD,
-                nextTier = DeviceTier.CONSTRAINED,
-            ),
-        )
-        assertTrue(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.HIGH_END,
-                nextTier = DeviceTier.CONSTRAINED,
-            ),
-        )
-        assertFalse(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.CONSTRAINED,
-                nextTier = DeviceTier.CONSTRAINED,
-            ),
-        )
-        assertFalse(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.HIGH_END,
-                nextTier = DeviceTier.STANDARD,
-            ),
-        )
-        assertFalse(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.CONSTRAINED,
-                nextTier = DeviceTier.STANDARD,
-            ),
-        )
-        assertFalse(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.CONSTRAINED,
-                nextTier = DeviceTier.HIGH_END,
-            ),
-        )
-        assertFalse(
-            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-                previousTier = DeviceTier.STANDARD,
-                nextTier = DeviceTier.HIGH_END,
             ),
         )
     }

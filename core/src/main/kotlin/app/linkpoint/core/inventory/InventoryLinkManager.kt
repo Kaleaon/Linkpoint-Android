@@ -31,10 +31,11 @@ data class LinkMatch(
     val isInLibrary: Boolean,
     val isInMyOutfits: Boolean,
     val preservesWearableLayerOrder: Boolean,
+    val isInTrash: Boolean = false,
 ) {
     /** True when this link can be safely replaced or deleted in bulk operations. */
     val isMutableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
 }
 
 /** A confirmed dangling `AT_LINK` or `AT_LINK_FOLDER` entry. */
@@ -49,10 +50,11 @@ data class BrokenLinkEntry(
     val isInLibrary: Boolean,
     val isInMyOutfits: Boolean,
     val reason: BrokenLinkReason,
+    val isInTrash: Boolean = false,
 ) {
     /** True when this broken link can be safely deleted in bulk operations. */
     val isDeletableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
 }
 
 /** Incremental progress snapshot emitted between folder batch chunks. */
@@ -143,6 +145,7 @@ object InventoryLinkScanner {
         for ((folderId, folderItems) in state.items) {
             for (item in folderItems) {
                 if (!item.isLink) continue
+                if (state.isItemInTrash(item)) continue
                 val pointsToTarget = when (item.assetType) {
                     ASSET_LINK_FOLDER -> item.assetId == targetId || item.id == targetId
 
@@ -211,6 +214,7 @@ object InventoryLinkScanner {
             if (state.isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (!item.isLink) continue
+                if (state.isItemInTrash(item)) continue
                 val parentId = item.parentId
                 if (state.isLibraryItem(item) || state.isLibraryFolder(parentId)) continue
 
@@ -383,7 +387,8 @@ object InventoryLinkScanner {
  * [InventoryRepository.createLinksWithVersions] and [InventoryRepository.deleteItemsWithVersions].
  *
  * Safety rules (matching Firestorm `LLFloaterLinkReplace`):
- * 1. Always skips links inside Current Outfit Folder (`state.isItemInCurrentOutfit`) and Library.
+ * 1. Always skips links inside Current Outfit Folder (`state.isItemInCurrentOutfit`), Trash
+ *    (`state.isItemInTrash`), and Library.
  * 2. Creates replacement links in a folder BEFORE deleting the old links in that folder so a
  *    network failure never leaves an outfit empty.
  * 3. Checks coroutine cancellation between folder batch chunks and reports exact succeeded,
@@ -416,84 +421,97 @@ class InventoryLinkManagerCoordinator(
         links: List<InventoryItem>,
         replacementTarget: InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit = {},
-    ): LinkBulkOperationResult = runBulkByFolder(
-        state = state,
-        links = links,
-        onProgress = onProgress,
-        shouldSkip = ::shouldSkipInReplace,
-    ) { folderId, folderName, folderLinks ->
-        val requests = folderLinks.map { existingLink ->
-            InventoryLinkScanner.buildReplacementLinkRequest(existingLink, replacementTarget)
-        }
-
-        // Step 1: Create replacement links BEFORE deleting old links in this folder.
-        val createdMask = BooleanArray(folderLinks.size)
-        try {
-            val createResult = repository.createLinksWithVersions(folderId.toString(), requests)
-            if (createResult.updatedCategoryVersions.isNotEmpty()) {
-                onApplyCategoryVersions(createResult.updatedCategoryVersions)
+    ): LinkBulkOperationResult {
+        val resolvedTarget = state.findItem(replacementTarget.id) ?: replacementTarget
+        require(state.canCreateLinkTo(resolvedTarget)) {
+            when {
+                state.isLibraryItem(resolvedTarget) -> "Cannot create links to Library items."
+                state.isItemInCurrentOutfit(resolvedTarget) -> "Cannot create a link from an item inside Current Outfit."
+                state.isItemInTrash(resolvedTarget) -> "Restore \"${resolvedTarget.name}\" from Trash before creating a link."
+                resolvedTarget.isLink -> "Replacement target cannot be another link."
+                else -> "Replacement target \"${resolvedTarget.name}\" cannot be linked."
             }
+        }
+        return runBulkByFolder(
+            state = state,
+            links = links,
+            onProgress = onProgress,
+            shouldSkip = ::shouldSkipInReplace,
+        ) { folderId, folderName, folderLinks ->
+            val requests = folderLinks.map { existingLink ->
+                InventoryLinkScanner.buildReplacementLinkRequest(existingLink, replacementTarget)
+            }
+
+            // Step 1: Create replacement links BEFORE deleting old links in this folder.
+            val createdMask = BooleanArray(folderLinks.size)
+            try {
+                val createResult = repository.createLinksWithVersions(folderId.toString(), requests)
+                if (createResult.updatedCategoryVersions.isNotEmpty()) {
+                    onApplyCategoryVersions(createResult.updatedCategoryVersions)
+                }
+                for (i in folderLinks.indices) {
+                    val createdId = createResult.value.getOrNull(i)
+                    // Over AIS, a non-blank ID confirms creation; over UDP fallback, a non-throwing
+                    // chunk succeeded even if the server didn't echo the ID synchronously.
+                    createdMask[i] = !createdId.isNullOrBlank() || !createResult.usedAis
+                }
+            } catch (_: CancellationException) {
+                return@runBulkByFolder FolderStepOutcome.CANCELLED
+            } catch (e: PartialBatchCreateLinksException) {
+                val partial = e.partialResult
+                if (partial.updatedCategoryVersions.isNotEmpty()) {
+                    onApplyCategoryVersions(partial.updatedCategoryVersions)
+                }
+                val limit = minOf(folderLinks.size, partial.value.size)
+                for (i in 0 until limit) {
+                    val createdId = partial.value[i]
+                    createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
+                }
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.PARTIAL_CREATE,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.firstError.message?.takeIf { it.isNotBlank() },
+                )
+            } catch (e: Exception) {
+                failedCount += folderLinks.size
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.CREATE_FAILED,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
+                return@runBulkByFolder FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS
+            }
+
+            val oldLinksToDelete = ArrayList<InventoryItem>(folderLinks.size)
             for (i in folderLinks.indices) {
-                val createdId = createResult.value.getOrNull(i)
-                // Over AIS, a non-blank ID confirms creation; over UDP fallback, a non-throwing
-                // chunk succeeded even if the server didn't echo the ID synchronously.
-                createdMask[i] = !createdId.isNullOrBlank() || !createResult.usedAis
+                if (createdMask[i]) {
+                    oldLinksToDelete += folderLinks[i]
+                } else {
+                    failedCount++
+                }
             }
-        } catch (_: CancellationException) {
-            return@runBulkByFolder FolderStepOutcome.CANCELLED
-        } catch (e: PartialBatchCreateLinksException) {
-            val partial = e.partialResult
-            if (partial.updatedCategoryVersions.isNotEmpty()) {
-                onApplyCategoryVersions(partial.updatedCategoryVersions)
+
+            if (oldLinksToDelete.isEmpty()) {
+                return@runBulkByFolder FolderStepOutcome.COMPLETED
             }
-            val limit = minOf(folderLinks.size, partial.value.size)
-            for (i in 0 until limit) {
-                val createdId = partial.value[i]
-                createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
-            }
-            errors += LinkBulkOperationError(
-                kind = LinkBulkFailureKind.PARTIAL_CREATE,
+
+            val _ = affectedFolderIds.add(folderId)
+            // Step 2: Delete only old links whose replacement link was created.
+            deleteFolderBatch(
                 folderId = folderId,
                 folderName = folderName,
-                detail = e.firstError.message?.takeIf { it.isNotBlank() },
+                linksToDelete = oldLinksToDelete,
+                failureKind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
+                markFolderAffectedOnDelete = false,
             )
-        } catch (e: Exception) {
-            failedCount += folderLinks.size
-            errors += LinkBulkOperationError(
-                kind = LinkBulkFailureKind.CREATE_FAILED,
-                folderId = folderId,
-                folderName = folderName,
-                detail = e.message?.takeIf { it.isNotBlank() },
-            )
-            return@runBulkByFolder FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS
         }
-
-        val oldLinksToDelete = ArrayList<InventoryItem>(folderLinks.size)
-        for (i in folderLinks.indices) {
-            if (createdMask[i]) {
-                oldLinksToDelete += folderLinks[i]
-            } else {
-                failedCount++
-            }
-        }
-
-        if (oldLinksToDelete.isEmpty()) {
-            return@runBulkByFolder FolderStepOutcome.COMPLETED
-        }
-
-        val _ = affectedFolderIds.add(folderId)
-        // Step 2: Delete only old links whose replacement link was created.
-        deleteFolderBatch(
-            folderId = folderId,
-            folderName = folderName,
-            linksToDelete = oldLinksToDelete,
-            failureKind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
-            markFolderAffectedOnDelete = false,
-        )
     }
 
     /**
-     * Delete [links] in batches grouped by parent folder, skipping Current Outfit Folder and Library.
+     * Delete [links] in batches grouped by parent folder, skipping Current Outfit Folder, Trash,
+     * and Library.
      */
     suspend fun deleteLinks(
         state: InventoryState,
@@ -673,6 +691,7 @@ class InventoryLinkManagerCoordinator(
     private fun shouldSkipInReplace(state: InventoryState, link: InventoryItem): Boolean = link.assetType != InventoryLinkScanner.ASSET_LINK || shouldSkipInBulk(state, link)
 
     private fun shouldSkipInBulk(state: InventoryState, link: InventoryItem): Boolean = state.isItemInCurrentOutfit(link) ||
+        state.isItemInTrash(link) ||
         state.isLibraryItem(link) ||
         state.isLibraryFolder(link.parentId)
 }

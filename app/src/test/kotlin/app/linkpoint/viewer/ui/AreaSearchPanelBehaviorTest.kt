@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,14 +30,19 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -43,11 +51,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AreaSearchPanelBehaviorTest {
 
     @get:Rule
@@ -169,12 +175,17 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_row_103"))
         val _ = composeRule.onNodeWithText("(64, 193, 2500)", substring = true).assertExists()
 
-        // Filter to 256 m: excludes Midair Platform (370 m) and High Skybox (2471 m)
+        // Filter to 256 m via Filter Sheet: excludes Midair Platform (370 m) and High Skybox (2471 m)
         val expectedWithin256 = if (selfId != null) 3 else 2
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_256M.testTag))
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val chip256 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_256M.testTag)
-        val _ = chip256.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chip256.performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_apply")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedWithin256 matches within 256 m", substring = true).assertExists()
@@ -187,12 +198,17 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_row_101"))
         val _ = composeRule.onNodeWithTag("area_search_row_101").assertExists()
 
-        // Filter to 512 m: includes Midair Platform, excludes High Skybox
+        // Filter to 512 m via Filter Sheet: includes Midair Platform, excludes High Skybox
         val expectedWithin512 = if (selfId != null) 4 else 3
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_512M.testTag))
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val chip512 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_512M.testTag)
-        val _ = chip512.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chip512.performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_apply")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedWithin512 matches within 512 m", substring = true).assertExists()
@@ -203,11 +219,16 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_row_102"))
         composeRule.onNodeWithTag("area_search_row_103").assertDoesNotExist()
 
-        // Restore Region range: skybox returns
+        // Restore Region range via Filter Sheet: skybox returns
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag(AreaSearchRange.REGION.testTag))
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val chipRegion = composeRule.onNodeWithTag(AreaSearchRange.REGION.testTag)
-        val _ = chipRegion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chipRegion.performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_apply")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedTotal matches in region", substring = true).assertExists()
@@ -510,7 +531,7 @@ class AreaSearchPanelBehaviorTest {
         }
 
         // Enter Select mode; avatar has no checkbox; Select All selects only the 2 non-avatar objects
-        val _ = composeRule.onNodeWithTag("area_search_select_toggle").assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("area_search_select_checkbox_403").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("area_search_select_all").assertHeightIsAtLeast(48.dp).performClick()
@@ -639,7 +660,7 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("area_search_buy_501").assertIsNotEnabled()
 
         // Disconnected: bulk action buttons must be disabled
-        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
         composeRule.waitForIdle()
@@ -685,7 +706,7 @@ class AreaSearchPanelBehaviorTest {
             }.getOrDefault(false)
         }
 
-        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
         composeRule.waitForIdle()
@@ -718,7 +739,7 @@ class AreaSearchPanelBehaviorTest {
             }.getOrDefault(false)
         }
 
-        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("area_search_select_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
         composeRule.waitForIdle()
@@ -920,7 +941,7 @@ class AreaSearchPanelBehaviorTest {
         }
 
         // Open filter sheet
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Toggling Exclude Physical clears conflicting Include Physical
@@ -958,8 +979,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Reopen, reset, and apply -> all 3 objects return and badge clears
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag("area_search_filter_button"))
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_reset").performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
@@ -970,5 +991,240 @@ class AreaSearchPanelBehaviorTest {
                 true
             }.getOrDefault(false)
         }
+    }
+
+    @Test
+    fun nearbyHeaderShowsPrimCountInlineFiltersSyncWithSheetAndOwnerGatedActionsConfirmDerez() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val selfId = session.selfId ?: UUID(88L, 1L)
+        val otherOwnerId = UUID(88L, 2L)
+        val ownedId = UUID(88L, 101L)
+        val otherId = UUID(88L, 102L)
+
+        // Owned scripted + temp + phantom + physical linkset (root + 1 child = 2 prims)
+        session.scene.putForTest(
+            SimObject(
+                localId = 901L,
+                fullId = ownedId,
+                pcode = PCode.PRIM,
+                position = Vec3(138f, 128f, 35f),
+                updateFlags = 0x00000001L or 0x00000010L or 0x00000400L or 0x00000004L,
+                ownerId = selfId,
+                text = "Owned Gadget",
+                costData = ObjectCostData(downloadWeight = 3.0, physicsWeight = 1.0, serverWeight = 1.0, resourceCost = 3.0),
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = 9011L,
+                fullId = UUID(88L, 1011L),
+                parentId = 901L,
+                pcode = PCode.PRIM,
+                position = Vec3(138f, 128f, 35f),
+                ownerId = selfId,
+            ),
+        )
+        // Other owner's non-scripted object (1 prim)
+        session.scene.putForTest(
+            SimObject(
+                localId = 902L,
+                fullId = otherId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 148f, 30f),
+                ownerId = otherOwnerId,
+                text = "Visitor Bench",
+            ),
+        )
+
+        var takenLocalId: Long? = null
+        var derezzedLocalId: Long? = null
+        val hooks = AreaSearchActionCallbacks.forHost(app.host).copy(
+            isConnected = { true },
+            onTakeObject = { localId -> takenLocalId = localId },
+            onDeleteObject = { localId -> derezzedLocalId = localId },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AreaSearchPanel(host = app.host, actionCallbacks = hooks)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithText("2 matches in region", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("3 prims", substring = true).assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Owned row displays badges + spatial pill + owner-gated Take and Derez
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_row_901"))
+        val _ = composeRule.onNodeWithTag("area_search_distance_901").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_spatial_901").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_scripted_badge_901").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_temp_badge_901").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_phantom_badge_901").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_physical_badge_901").assertExists()
+
+        // Other owner's row omits owner-gated Take/Derez
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_row_902"))
+        composeRule.onNodeWithTag("area_search_take_902").assertDoesNotExist()
+        composeRule.onNodeWithTag("area_search_derez_902").assertDoesNotExist()
+
+        // Single-row inline Temp filter immediately hides non-temp object
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_filter_temp").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithText("1 matches in region", substring = true).assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("area_search_row_902").assertDoesNotExist()
+
+        // Tapping All clears quick filters and restores both objects
+        val _ = composeRule.onNodeWithTag("area_filter_all").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithText("2 matches in region", substring = true).assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Owner-gated Take and Derez (with confirmation) work when selfId matches ownerId
+        if (session.selfId != null) {
+            val _ = composeRule.onNodeWithTag("area_search_results_list")
+                .performScrollToNode(hasTestTag("area_search_row_901"))
+            val _ = composeRule.onNodeWithTag("area_search_take_901").assertHeightIsAtLeast(48.dp).performClick()
+            composeRule.waitForIdle()
+            assertEquals(901L, takenLocalId)
+
+            val _ = composeRule.onNodeWithTag("area_search_derez_901").assertHeightIsAtLeast(48.dp).performClick()
+            composeRule.waitForIdle()
+            assertNull("Derez must wait for confirmation dialog", derezzedLocalId)
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
+            composeRule.waitForIdle()
+            assertEquals(901L, derezzedLocalId)
+        }
+    }
+
+    @Test
+    fun inlineInspectRendersBackBarHeroCardAndFourCategorizedCards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val objId = UUID(91L, 501L)
+        session.scene.putForTest(
+            SimObject(
+                localId = 951L,
+                fullId = objId,
+                pcode = PCode.PRIM,
+                position = Vec3(130f, 128f, 30f),
+                updateFlags = 0x00000004L,
+                text = "Crystal Terminal",
+                costData = ObjectCostData(downloadWeight = 2.5, physicsWeight = 1.0, serverWeight = 1.0, resourceCost = 2.5),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AreaSearchPanel(host = app.host)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_row_951").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Tap Inspect on the card -> switches to inline INSPECT view
+        val _ = composeRule.onNodeWithTag("area_search_inspect_951").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_inspect_hero").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_inspect_back").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("area_search_inspect_uuid").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_inspect_touch").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("area_search_inspect_pay").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("area_search_inspect_reset_scripts").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("area_search_inspect_derender").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("object_inspector_card_ownership").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_card_geometry").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_card_permissions").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_card_scripts").assertExists()
+
+        // Tap Back to Nearby -> returns to NEARBY subview
+        val _ = composeRule.onNodeWithTag("area_search_inspect_back").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("area_search_results_list").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun objectInspectorCategorizedGridAdaptsBetweenTwoColumnsAndCompactSingleColumn() {
+        val objFullId = UUID(92L, 601L)
+        val obj = SimObject(
+            localId = 961L,
+            fullId = objFullId,
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 30f),
+            updateFlags = 0x00000004L,
+            costData = ObjectCostData(downloadWeight = 4.0, physicsWeight = 1.0, serverWeight = 1.0, resourceCost = 4.0),
+        )
+        val hit = PickHit(
+            obj = obj,
+            distance = 4.2f,
+            worldPoint = Vec3(128f, 128f, 30f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = objFullId,
+        )
+        val props = ObjectPropertiesInfo(
+            objectId = objFullId,
+            creatorId = UUID(92L, 1L),
+            ownerId = UUID(92L, 2L),
+            ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_COPY,
+            nextOwnerMask = InventoryPermissions.PERM_TRANSFER,
+            name = "Test Table",
+            description = "Oak table",
+        )
+
+        val compact = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.requiredWidth(700.dp)) {
+                    ObjectDetailsSummary(
+                        hit = hit,
+                        props = props,
+                        ownerName = "Alice",
+                        creatorName = "Bob",
+                        compactSingleColumn = compact.value,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_two_column").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_perms_owner_mod").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_perms_owner_copy").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_perms_owner_trans").assertExists()
+
+        compact.value = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
     }
 }

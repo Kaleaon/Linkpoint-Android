@@ -24,14 +24,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.io.encoding.Base64
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SnapshotCaptureLoadUriTest {
 
@@ -112,7 +110,7 @@ class SnapshotCaptureLoadUriTest {
             assertEquals(320, result.width)
             assertEquals(180, result.height)
             assertEquals("image/jpeg", result.mimeType)
-            assertEquals("Attached Image", result.sourceLabel)
+            assertEquals(SnapshotSource.ATTACHED_IMAGE, result.source)
             assertTrue("JPEG payload must be non-empty", result.jpegBytes.isNotEmpty())
             assertTrue(
                 "Thumbnail data URI must be a JPEG data URI",
@@ -155,7 +153,7 @@ class SnapshotCaptureLoadUriTest {
             val result = snapshot!!
             assertEquals(640, result.width)
             assertEquals(320, result.height)
-            assertEquals("Attached Image", result.sourceLabel)
+            assertEquals(SnapshotSource.ATTACHED_IMAGE, result.source)
             assertTrue(result.jpegBytes.isNotEmpty())
             assertEquals(2, provider.openCalls)
         } finally {
