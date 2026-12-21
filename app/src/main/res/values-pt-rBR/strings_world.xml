@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Editar rotina</string>
     <string name="automation_builder_new_title">Nova rotina</string>
     <string name="automation_builtin_routines_heading">Rotinas integradas</string>
+    <string name="automation_camera_preset_reset">Redefinir</string>
     <string name="automation_cancel_button">Cancelar</string>
     <string name="automation_cancel_edit_button">Cancelar edição</string>
     <string name="automation_cooldown_section_title">Intervalo de espera</string>
@@ -2891,6 +2892,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto enquanto o Escudo de privacidade está ativo (preferência salva mantida)</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suprimir todos os pacotes LookAt enviados</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Não enviar alvos LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Transmitir foco neutro à frente da câmera</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Ocultar LookAt dos outros</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Excluir sua própria mira de câmera</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Ocultar própria mira</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Projetar marcadores de foco de avatares próximos</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Mostrar miras LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Desenhar linhas tracejadas dos avatares próximos</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Mostrar linhas de alvo</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Exibir nomes de residentes nas miras</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Mostrar nomes de avatares</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexidade máxima do avatar</string>
     <string name="world_quick_prefs_panel_title">Preferências rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
@@ -2902,6 +2915,7 @@
     <string name="world_quick_prefs_property_lines">Linhas de propriedade</string>
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_quick_prefs_sky_lighting">Céu e iluminação</string>
+    <string name="world_quick_prefs_sky_preset_custom">Personalizado</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Hora dourada</string>
     <string name="world_quick_prefs_sky_preset_midday">Meio-dia</string>
     <string name="world_quick_prefs_sky_preset_midnight">Meia-noite</string>

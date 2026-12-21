@@ -502,11 +502,6 @@ fun MoreScreen(
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.NOTICES -> {
-                        backStack = emptyList()
-                        host.openNotificationDrawer()
-                    }
-
                     MoreScreen.PLACES -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.FAVORITES)
@@ -555,7 +550,6 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
-                MoreScreen.NOTICES -> host.openNotificationDrawer()
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
                 MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -1083,12 +1077,7 @@ private fun MoreSubscreenContent(
 
         MoreScreen.PROFILE -> ProfileScreen(host)
 
-        MoreScreen.NOTICES -> {
-            LaunchedEffect(Unit) {
-                host.openNotificationDrawer()
-                navigateBack()
-            }
-        }
+        MoreScreen.NOTICES -> NoticesScreen(host)
 
         MoreScreen.PARCEL -> ParcelAdminScreen(host)
 

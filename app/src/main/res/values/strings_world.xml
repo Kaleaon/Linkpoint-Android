@@ -5,6 +5,7 @@
     <string name="automation_builder_edit_title">Edit Routine</string>
     <string name="automation_builder_new_title">New Routine</string>
     <string name="automation_builtin_routines_heading">Built-in Routines</string>
+    <string name="automation_camera_preset_reset">Reset</string>
     <string name="automation_cancel_button">Cancel</string>
     <string name="automation_cancel_edit_button">Cancel edit</string>
     <string name="automation_cooldown_section_title">Cooldown window</string>
@@ -2477,9 +2478,11 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
+    <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
@@ -2808,6 +2811,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Hidden while Privacy Shield is active (saved preference kept)</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_land_owners">Land Owners</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suppress all outgoing LookAt packets</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Don\'t send any LookAt targets</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Broadcast neutral forward camera focus</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Hide LookAt from others</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Exclude your own camera reticle</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Hide own crosshair</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Project nearby avatar focus markers</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Show LookAt crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Draw dashed sightlines from nearby avatars</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Show target lines</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Display resident names on crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Show avatar names</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max Avatar Complexity</string>
     <string name="world_quick_prefs_panel_title">Quick-Prefs</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
@@ -2819,6 +2834,7 @@
     <string name="world_quick_prefs_property_lines">Property Lines</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">Sky &amp; Lighting</string>
+    <string name="world_quick_prefs_sky_preset_custom">Custom</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Golden Hour</string>
     <string name="world_quick_prefs_sky_preset_midday">Midday</string>
     <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>

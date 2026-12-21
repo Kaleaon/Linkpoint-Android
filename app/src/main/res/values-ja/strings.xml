@@ -1728,6 +1728,10 @@
     <string name="system_dialog_unblock_object">オブジェクトのブロックを解除</string>
     <string name="system_dialog_unblock_owner">所有者のブロックを解除</string>
     <string name="system_dialog_unknown_fallback">不明</string>
+    <string name="teleport_milestone_state_completed">完了</string>
+    <string name="teleport_milestone_state_failed">失敗</string>
+    <string name="teleport_milestone_state_in_progress">進行中</string>
+    <string name="teleport_milestone_state_pending">保留中</string>
     <string name="thumbnail_clear_confirm_action">サムネイルをクリア</string>
     <string name="thumbnail_clear_confirm_body">%1$s の現在のサムネイルを削除しますか？この操作は元に戻せません。</string>
     <string name="thumbnail_clear_confirm_title">サムネイルをクリアしますか？</string>
@@ -1814,6 +1818,9 @@
     <string name="upload_kind_text_hint">テキスト形式のノートカード (.txt) または LSL スクリプト (.lsl) を読み込みます</string>
     <string name="upload_kind_text_short">テキスト / LSL</string>
     <string name="upload_kind_text_title">ノートカード / スクリプトのアップロード</string>
+    <string name="upload_pipeline_state_completed">完了</string>
+    <string name="upload_pipeline_state_in_progress">進行中</string>
+    <string name="upload_pipeline_state_pending">保留中</string>
     <string name="upload_quote_badge_confirming">確認中…</string>
     <string name="upload_quote_badge_expired">見積もり期限切れ</string>
     <string name="upload_quote_badge_failed">見積もり失敗</string>

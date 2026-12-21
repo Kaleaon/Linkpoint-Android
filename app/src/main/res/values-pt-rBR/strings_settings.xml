@@ -15,6 +15,7 @@
     <string name="app_functions_error_routine_not_found">Nenhuma rotina rápida salva corresponde a id=\'%1$s\' name=\'%2$s\'. Rotinas disponíveis: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner não foi inicializado.</string>
     <string name="app_functions_error_runtime_unavailable">O runtime Linkpoint MCP não está disponível.</string>
+    <string name="app_functions_error_tool_disabled">Permissão negada: a ferramenta \'%1$s\' está desativada (Desativado) pelo usuário.</string>
     <string name="app_functions_error_unexpected">Erro inesperado ao executar AppFunction.</string>
     <string name="app_functions_error_unknown_function">AppFunction desconhecida ou não permitida: \'%1$s\'.</string>
     <string name="automation_routine_copy_name">Cópia de %1$s</string>
@@ -1939,6 +1940,7 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">As informações de scripts do terreno não estão disponíveis nesta grade ou desconectado.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformação</string>
+    <string name="settings_privacy_lookat_section_title">Privacidade LookAt e miras</string>
     <string name="settings_privacy_system_search_summary_off">Desativado. Todos os marcos, amigos e roupas indexados são removidos da busca do Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa marcos salvos, amigos e roupas na busca do Android. Mensagens de chat e credenciais nunca são indexadas.</string>
     <string name="settings_privacy_system_search_title">Indexação na busca do sistema</string>

@@ -31,10 +31,11 @@ data class LinkMatch(
     val isInLibrary: Boolean,
     val isInMyOutfits: Boolean,
     val preservesWearableLayerOrder: Boolean,
+    val isInTrash: Boolean = false,
 ) {
     /** True when this link can be safely replaced or deleted in bulk operations. */
     val isMutableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
 }
 
 /** A confirmed dangling `AT_LINK` or `AT_LINK_FOLDER` entry. */
@@ -49,10 +50,11 @@ data class BrokenLinkEntry(
     val isInLibrary: Boolean,
     val isInMyOutfits: Boolean,
     val reason: BrokenLinkReason,
+    val isInTrash: Boolean = false,
 ) {
     /** True when this broken link can be safely deleted in bulk operations. */
     val isDeletableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
 }
 
 /** Incremental progress snapshot emitted between folder batch chunks. */
@@ -143,6 +145,7 @@ object InventoryLinkScanner {
         for ((folderId, folderItems) in state.items) {
             for (item in folderItems) {
                 if (!item.isLink) continue
+                if (state.isItemInTrash(item)) continue
                 val pointsToTarget = when (item.assetType) {
                     ASSET_LINK_FOLDER -> item.assetId == targetId || item.id == targetId
 
@@ -211,6 +214,7 @@ object InventoryLinkScanner {
             if (state.isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (!item.isLink) continue
+                if (state.isItemInTrash(item)) continue
                 val parentId = item.parentId
                 if (state.isLibraryItem(item) || state.isLibraryFolder(parentId)) continue
 
@@ -383,7 +387,8 @@ object InventoryLinkScanner {
  * [InventoryRepository.createLinksWithVersions] and [InventoryRepository.deleteItemsWithVersions].
  *
  * Safety rules (matching Firestorm `LLFloaterLinkReplace`):
- * 1. Always skips links inside Current Outfit Folder (`state.isItemInCurrentOutfit`) and Library.
+ * 1. Always skips links inside Current Outfit Folder (`state.isItemInCurrentOutfit`), Trash
+ *    (`state.isItemInTrash`), and Library.
  * 2. Creates replacement links in a folder BEFORE deleting the old links in that folder so a
  *    network failure never leaves an outfit empty.
  * 3. Checks coroutine cancellation between folder batch chunks and reports exact succeeded,
@@ -505,7 +510,8 @@ class InventoryLinkManagerCoordinator(
     }
 
     /**
-     * Delete [links] in batches grouped by parent folder, skipping Current Outfit Folder and Library.
+     * Delete [links] in batches grouped by parent folder, skipping Current Outfit Folder, Trash,
+     * and Library.
      */
     suspend fun deleteLinks(
         state: InventoryState,
@@ -685,6 +691,7 @@ class InventoryLinkManagerCoordinator(
     private fun shouldSkipInReplace(state: InventoryState, link: InventoryItem): Boolean = link.assetType != InventoryLinkScanner.ASSET_LINK || shouldSkipInBulk(state, link)
 
     private fun shouldSkipInBulk(state: InventoryState, link: InventoryItem): Boolean = state.isItemInCurrentOutfit(link) ||
+        state.isItemInTrash(link) ||
         state.isLibraryItem(link) ||
         state.isLibraryFolder(link.parentId)
 }

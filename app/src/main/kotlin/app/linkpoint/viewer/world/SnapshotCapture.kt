@@ -112,13 +112,26 @@ data class SnapshotJ2kPayload(
     val wasResizedForPot: Boolean,
 )
 
+enum class SnapshotSource {
+    VIEWPORT_SNAPSHOT,
+    LIVE_VIEWPORT,
+    ATTACHED_IMAGE,
+}
+
+@StringRes
+fun SnapshotSource.labelRes(): Int = when (this) {
+    SnapshotSource.VIEWPORT_SNAPSHOT -> R.string.shell_bug_report_snapshot_source_viewport
+    SnapshotSource.LIVE_VIEWPORT -> R.string.shell_bug_report_snapshot_source_live_viewport
+    SnapshotSource.ATTACHED_IMAGE -> R.string.shell_bug_report_snapshot_source_attached_image
+}
+
 data class CapturedSnapshot(
     val jpegBytes: ByteArray,
     val width: Int,
     val height: Int,
     val thumbnailDataUri: String,
     val mimeType: String = "image/jpeg",
-    val sourceLabel: String = "3D Viewport Snapshot",
+    val source: SnapshotSource = SnapshotSource.VIEWPORT_SNAPSHOT,
 )
 
 /** Result of persisting a rendered snapshot into `Pictures/Linkpoint` via MediaStore. */
@@ -2403,7 +2416,7 @@ object SnapshotCapture {
             quality = quality,
             thumbnailMaxEdgePx = thumbnailMaxEdgePx,
             thumbnailQuality = thumbnailQuality,
-            sourceLabel = "Live 3D Viewport",
+            source = SnapshotSource.LIVE_VIEWPORT,
         )
     }
 
@@ -2461,7 +2474,7 @@ object SnapshotCapture {
             recycleSource = true,
             maxEdgePx = maxEdgePx,
             quality = quality,
-            sourceLabel = "Attached Image",
+            source = SnapshotSource.ATTACHED_IMAGE,
         )
     }
 
@@ -2472,7 +2485,7 @@ object SnapshotCapture {
         quality: Int = 82,
         thumbnailMaxEdgePx: Int = 320,
         thumbnailQuality: Int = 58,
-        sourceLabel: String = "3D Viewport Snapshot",
+        source: SnapshotSource = SnapshotSource.VIEWPORT_SNAPSHOT,
     ): CapturedSnapshot? = withContext(Dispatchers.Default) {
         var displayBmp: Bitmap? = null
         var thumbBmp: Bitmap? = null
@@ -2509,7 +2522,7 @@ object SnapshotCapture {
                 height = displayBmp.height,
                 thumbnailDataUri = thumbDataUri,
                 mimeType = "image/jpeg",
-                sourceLabel = sourceLabel,
+                source = source,
             )
         } finally {
             if (thumbBmp != null && thumbBmp !== displayBmp && thumbBmp !== bitmap && !thumbBmp.isRecycled) {

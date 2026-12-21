@@ -14,6 +14,7 @@
     <string name="app_functions_error_routine_not_found">Keine gespeicherte Schnellroutine passt zu id=\'%1$s\' name=\'%2$s\'. Verfügbare Routinen: %3$s</string>
     <string name="app_functions_error_runner_uninitialized">QuickRoutineRunner ist nicht initialisiert.</string>
     <string name="app_functions_error_runtime_unavailable">Die Linkpoint-MCP-Laufzeit ist nicht verfügbar.</string>
+    <string name="app_functions_error_tool_disabled">Berechtigung verweigert: Das Werkzeug ‚%1$s‘ ist vom Benutzer deaktiviert (Aus).</string>
     <string name="app_functions_error_unexpected">Unerwarteter Fehler beim Ausführen von AppFunction.</string>
     <string name="app_functions_error_unknown_function">Unbekannte oder nicht zulässige AppFunction: ‚%1$s‘.</string>
     <string name="automation_routine_copy_name">%1$s (Kopie)</string>
@@ -1896,6 +1897,7 @@
     <string name="settings_parcel_script_info_toggle_show">Skriptinfos</string>
     <string name="settings_parcel_script_info_unavailable">Parzellen-Skriptinfos sind in diesem Grid oder offline nicht verfügbar.</string>
     <string name="settings_parcel_terraform_mode_tab">Terraform-Pinsel</string>
+    <string name="settings_privacy_lookat_section_title">LookAt-Datenschutz &amp; Fadenkreuze</string>
     <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
     <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
     <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>

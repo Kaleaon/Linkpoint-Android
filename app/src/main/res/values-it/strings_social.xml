@@ -1106,6 +1106,7 @@
     <string name="social_presence_status_chip_action">Stato presenza %1$s. Tocca per cambiare.</string>
     <string name="social_presence_status_chip_action_auto_response">Stato di presenza %1$s, risposta automatica attiva. Tocca per cambiare.</string>
     <string name="social_presence_status_section">Stato presenza</string>
+    <string name="social_profile_action_im">Messaggio</string>
     <string name="social_profile_add_pick_here">Aggiungi luogo preferito qui</string>
     <string name="social_profile_born_on">Nato il: %1$s</string>
     <string name="social_profile_card_groups">Gruppi</string>

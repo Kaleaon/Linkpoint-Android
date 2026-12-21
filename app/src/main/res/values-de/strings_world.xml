@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Routine bearbeiten</string>
     <string name="automation_builder_new_title">Neue Routine</string>
     <string name="automation_builtin_routines_heading">Integrierte Routinen</string>
+    <string name="automation_camera_preset_reset">Zurücksetzen</string>
     <string name="automation_cancel_button">Abbrechen</string>
     <string name="automation_cancel_edit_button">Bearbeitung abbrechen</string>
     <string name="automation_cooldown_section_title">Abklingzeit</string>
@@ -2802,6 +2803,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Bei aktivem Datenschutzschild ausgeblendet (gespeicherte Einstellung bleibt erhalten)</string>
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
     <string name="world_quick_prefs_land_owners">Landeigentümer</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Alle ausgehenden LookAt-Pakete unterdrücken</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Keine LookAt-Ziele senden</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Neutralen Vorwärts-Kamerafokus senden</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">LookAt vor anderen verbergen</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Eigenes Kamera-Fadenkreuz ausblenden</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Eigenes Fadenkreuz ausblenden</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Fokusmarkierungen naher Avatare projizieren</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAt-Fadenkreuze anzeigen</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Gestrichelte Sichtlinien von nahen Avataren zeichnen</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Ziellinien anzeigen</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Namen auf Fadenkreuzen einblenden</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Avatarnamen anzeigen</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max. Avatar-Komplexität</string>
     <string name="world_quick_prefs_panel_title">Schnelleinstellungen</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>
@@ -2813,6 +2826,7 @@
     <string name="world_quick_prefs_property_lines">Grundstücksgrenzen</string>
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Himmel &amp; Beleuchtung</string>
+    <string name="world_quick_prefs_sky_preset_custom">Benutzerdefiniert</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Goldene Stunde</string>
     <string name="world_quick_prefs_sky_preset_midday">Mittag</string>
     <string name="world_quick_prefs_sky_preset_midnight">Mitternacht</string>
