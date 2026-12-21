@@ -219,6 +219,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_map_sim_flag_sandbox
+string:world_map_sim_rating_general
 string:world_object_kind_prim
 string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
@@ -248,6 +250,8 @@ string:enum_thumbstick_placement_auto_hide_short_label
 string:enum_tone_mapper_curve_linear
 string:frame_rate_cap_auto
 string:group_land_area_sqm
+string:inventory_asset_type_item_with_code
+string:inventory_asset_type_link
 string:inventory_properties_sale_original
 string:login_disconnect_chat_tab_local
 string:notecard_asset_type_item
@@ -285,6 +289,7 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_map_sim_flag_sandbox
 string:world_object_kind_prim
 string:world_object_trait_animesh
 string:world_phototools_dof_mode_auto
@@ -479,6 +484,7 @@ string:enum_tone_mapper_curve_pbr_neutral
 string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown
+string:inventory_asset_type_link
 string:inventory_properties_sale_original
 string:inventory_share_friend_status_offline
 string:inventory_share_friend_status_online
@@ -558,6 +564,7 @@ string:world_gesture_editor_add_animation
 string:world_gesture_editor_step_chat
 string:world_map_canvas_state
 string:world_map_hud_coords
+string:world_map_sim_flag_sandbox
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
@@ -661,6 +668,7 @@ string:world_gesture_editor_step_chat
 string:world_map_hud_coords
 string:world_map_jump_grid_x
 string:world_map_jump_grid_y
+string:world_map_sim_flag_sandbox
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
