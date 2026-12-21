@@ -1064,6 +1064,9 @@ class ViewerHost(
     private var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
+    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
+    private var lindenLedgerStoreRef: LindenLedgerStore? = null
+    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
@@ -1200,10 +1203,41 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL,
                 purgePriority = 7,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
+                purgePriority = 8,
+                bytesUsedProvider = { lindenLedgerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { lindenLedgerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    lindenLedgerStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX,
+                purgePriority = 9,
+                perGridBytesProvider = { offlineOutboxStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    offlineOutboxStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                purgePriority = 10,
                 bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    notecardDraftStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2214,10 +2248,14 @@ class ViewerHost(
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
     val notecardDraftStore = NotecardDraftStore(
         rootDir = File(app.filesDir, "notecard_drafts"),
+        maxDraftsPerAccount = prefs.deviceTierDefaults.notecardDraftMaxDraftsPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
-    )
+        maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.lindenLedgerMaxBytes,
+    ).also { lindenLedgerStoreRef = it }
     val lindenLedger = LindenLedgerController(
         store = lindenLedgerStore,
         prefs = prefs,
@@ -2231,11 +2269,18 @@ class ViewerHost(
     ).also { outfitLookbookStoreRef = it }
     val snapshotJournalStore = SnapshotJournalStore(
         rootDir = File(app.filesDir, "snapshot_journal"),
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.snapshotJournalMaxBytes,
+        maxEntriesPerAccount = prefs.deviceTierDefaults.snapshotJournalMaxEntriesPerAccount,
+    ).also { snapshotJournalStoreRef = it }
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
-    )
-        internal set
+        maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+    ).also { offlineOutboxStoreRef = it }
+        internal set(value) {
+            field = value
+            offlineOutboxStoreRef = value
+        }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -11130,6 +11175,22 @@ class ViewerHost(
         outfitLookbookStore.updateLimits(
             maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
             maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
+        )
+        snapshotJournalStore.updateLimits(
+            maxTotalBytes = nextDefaults.snapshotJournalMaxBytes,
+            maxEntriesPerAccount = nextDefaults.snapshotJournalMaxEntriesPerAccount,
+        )
+        lindenLedgerStore.updateLimits(
+            maxRecords = nextDefaults.lindenLedgerMaxRecordsPerAccount,
+            maxTotalBytes = nextDefaults.lindenLedgerMaxBytes,
+        )
+        notecardDraftStore.updateLimits(
+            maxDraftsPerAccount = nextDefaults.notecardDraftMaxDraftsPerAccount,
+            maxTotalBytes = nextDefaults.notecardDraftMaxBytes,
+        )
+        offlineOutboxStore.updateLimits(
+            maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
+            maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
         )
         bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
