@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -108,6 +107,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1467,7 +1468,7 @@ fun WorldActionSheet(
 
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Surface(
                     color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.small,
@@ -1536,7 +1537,7 @@ fun WorldActionSheet(
 
             // Inline Object Name & Description edit section
             if (showEdit && !hit.isAvatar) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_action_section_name_description))
                 ThemedTextField(
                     value = editName,

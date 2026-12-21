@@ -32,7 +32,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Android-compatible loopback multi-region mock grid server for on-device instrumentation tests.
@@ -45,8 +48,9 @@ import kotlin.math.roundToInt
  */
 internal class AndroidLoopbackMultiRegionGrid(
     regionCount: Int = 12,
-    private val textureDimension: Int = 64,
+    private val textureSizePx: Int = 64,
     private val advertisedHost: String = "127.0.0.1",
+    private val extraPrimCount: Int = 0,
 ) : AutoCloseable {
 
     data class SoakRegion(
@@ -513,6 +517,36 @@ internal class AndroidLoopbackMultiRegionGrid(
             ),
             target,
         )
+
+        // Optional populated ring of textured prims surrounding the avatar for sustained camera-orbit workloads.
+        if (extraPrimCount > 0) {
+            for (idx in 0 until extraPrimCount) {
+                if (generation != scenarioGeneration.get()) return
+                val angle = (2.0 * PI * idx) / extraPrimCount.toDouble()
+                val radius = if (idx % 2 == 0) 8f else 13f
+                val x = 122f + (cos(angle) * radius).toFloat()
+                val y = 122f + (sin(angle) * radius).toFloat()
+                val z = 24.5f + (idx % 3) * 0.75f
+                send(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullObjectUpdate(
+                            localId = 1000L + region.index * 100L + idx,
+                            fullId = regionUuid(0x12340002L, region.index, idx + 1),
+                            pcode = PCode.PRIM,
+                            position = Vec3(x, y, z),
+                            scale = Vec3(1.8f, 1.8f, 2.2f + (idx % 3) * 0.5f),
+                            textureEntry = encodeSingleTextureEntry(region.primTextureIds[idx % region.primTextureIds.size]),
+                            meshAssetId = null,
+                        ),
+                        false,
+                    ),
+                    target,
+                )
+            }
+        }
+
+        if (generation != scenarioGeneration.get()) return
         send(
             Outgoing(
                 Msg.ObjectUpdate,
@@ -532,8 +566,8 @@ internal class AndroidLoopbackMultiRegionGrid(
     }
 
     private fun encodeSyntheticJ2k(seed: Int): ByteArray {
-        val w = textureDimension
-        val h = textureDimension
+        val w = textureSizePx
+        val h = textureSizePx
         val pixels = ByteArray(w * h * 4) { index ->
             val px = index / 4
             val x = px % w

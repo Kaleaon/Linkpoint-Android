@@ -68,6 +68,9 @@ jobs:
             --merge-group-base-sha "${MERGE_GROUP_BASE_SHA}"
 
       - name: Verify repository guardrails
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -1306,6 +1309,7 @@ jobs:
           ./gradlew
           :core:benchmarkTest
           :app:benchmarkTest
+          --continue
           --dependency-verification=strict
           --max-workers=1
           --build-cache

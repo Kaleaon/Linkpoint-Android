@@ -26,7 +26,6 @@ DEFAULT_HARD_THRESHOLD_PCT = 50.0
 SCHEMA_VERSION = 1
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
-    "teleport_pss_soak_*.json",
 )
 # Preserved alias for callers referencing the original single glob constant.
 REPORT_GLOB_PATTERN = REPORT_GLOB_PATTERNS[0]
@@ -36,6 +35,7 @@ STATUS_IMPROVED = "IMPROVED"
 STATUS_NEW = "NEW"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
+STATUS_MISSING = "MISSING"
 
 # Ordered metric definitions: (metric_key, unit, direction, default_min_delta_abs)
 METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
@@ -176,11 +176,16 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
         if metric_key is not None:
             metrics[metric_key] = cache_delta
 
+    for required_stage in sorted(REQUIRED_TRIM_STAGES):
+        if required_stage not in trim_stages:
+            failure_reasons.append(
+                f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
+            )
+
     suite_name = str(payload.get("suiteName") or "MultiTeleportPssSoakInstrumentationTest")
     overall_passed = plateau_passed and all(
-        trim_stages[stage]["passed"]
+        stage in trim_stages and trim_stages[stage]["passed"]
         for stage in REQUIRED_TRIM_STAGES
-        if stage in trim_stages
     )
 
     return {
@@ -189,72 +194,6 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
         "suiteName": suite_name,
         "backend": backend,
         "regionCount": int(payload.get("regionCount") or 0),
-        "passed": overall_passed,
-        "plateauPassed": plateau_passed,
-        "plateauViolations": plateau_violations,
-        "trimStages": trim_stages,
-        "failureReasons": failure_reasons,
-        "metrics": metrics,
-    }
-
-
-def _normalize_teleport_soak_summary(payload: dict[str, Any], path: str, backend: str) -> dict[str, Any]:
-    plateau = payload.get("plateau")
-    if not isinstance(plateau, dict):
-        raise ValueError(f"Soak summary for backend {backend!r} missing 'plateau' object")
-
-    top_passed = _require_bool(payload, "passed", f"{backend}")
-    plateau_passed = _require_bool(plateau, "passed", f"{backend}.plateau")
-    plateau_violations = [str(v) for v in (plateau.get("failureReasons") or [])]
-
-    metrics: dict[str, float] = {
-        "peakTotalPssKb": _require_finite_number(plateau, "peakTotalPssKb", f"{backend}.plateau"),
-        "slopeKbPerCycle": _require_finite_number(plateau, "postWarmupSlopeKbPerTeleport", f"{backend}.plateau"),
-        "medianGrowthKb": _require_finite_number(plateau, "windowMedianGrowthKb", f"{backend}.plateau"),
-    }
-
-    failure_reasons: list[str] = []
-    if not plateau_passed:
-        if plateau_violations:
-            failure_reasons.extend(plateau_violations)
-        else:
-            failure_reasons.append(f"{backend}: plateau.passed is false")
-
-    trim_stages: dict[str, dict[str, Any]] = {}
-    trim_raw = payload.get("trim")
-    trim_passed = True
-    if trim_raw is not None:
-        if not isinstance(trim_raw, dict):
-            raise ValueError(f"Soak summary for backend {backend!r} has non-object 'trim' field")
-        trim_passed = _require_bool(trim_raw, "passed", f"{backend}.trim")
-        cache_delta_raw = _require_finite_number(trim_raw, "cacheBytesDelta", f"{backend}.trim")
-        # TeleportPssSoakSummary records cacheBytesDelta = after - before (negative on drop);
-        # invert sign to match higher_is_better reclamation bytes.
-        reclaimed_bytes = -cache_delta_raw
-        trim_violations = [str(v) for v in (trim_raw.get("failureReasons") or [])]
-        trim_stages["onLowMemory"] = {
-            "passed": trim_passed,
-            "cacheResidencyDeltaBytes": reclaimed_bytes,
-            "violations": trim_violations,
-        }
-        metrics["lowMemoryTrimCacheResidencyDeltaBytes"] = reclaimed_bytes
-        if not trim_passed:
-            if trim_violations:
-                failure_reasons.extend(trim_violations)
-            else:
-                failure_reasons.append(f"{backend}: trim.passed is false")
-
-    overall_passed = top_passed and plateau_passed and trim_passed
-    if not overall_passed and not failure_reasons:
-        failure_reasons.append(f"{backend}: soak summary passed=false")
-
-    suite_name = "TeleportPssSoakInstrumentationTest"
-    return {
-        "reportKey": f"{suite_name}::{backend}",
-        "file": path,
-        "suiteName": suite_name,
-        "backend": backend,
-        "regionCount": int(payload.get("totalTeleports") or 0),
         "passed": overall_passed,
         "plateauPassed": plateau_passed,
         "plateauViolations": plateau_violations,
@@ -274,10 +213,8 @@ def _normalize_report(payload: Any, path: str) -> dict[str, Any]:
 
     if "plateauEvaluation" in payload:
         return _normalize_memory_soak_report(payload, path, backend)
-    if "plateau" in payload:
-        return _normalize_teleport_soak_summary(payload, path, backend)
     raise ValueError(
-        f"Soak report for backend {backend!r} missing 'plateauEvaluation' or 'plateau' object"
+        f"Soak report for backend {backend!r} missing required 'plateauEvaluation' object"
     )
 
 
@@ -417,6 +354,46 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
+    present_backends = {report["backend"] for report in reports.values()}
+
+    if isinstance(baseline_backends, dict):
+        for expected_backend in sorted(baseline_backends.keys()):
+            if expected_backend in present_backends:
+                continue
+            base_backend = baseline_backends.get(expected_backend)
+            if not isinstance(base_backend, dict):
+                base_backend = {}
+            failures.append({
+                "key": expected_backend,
+                "kind": "missing",
+                "message": (
+                    f"Expected PSS soak backend {expected_backend!r} from baseline was missing from this run."
+                ),
+            })
+            for metric_key, unit, direction, _ in METRIC_SPECS:
+                base_val_raw = base_backend.get(metric_key)
+                if (
+                    base_val_raw is None
+                    or isinstance(base_val_raw, bool)
+                    or not isinstance(base_val_raw, (int, float))
+                ):
+                    continue
+                base_val = float(base_val_raw)
+                rows.append({
+                    "key": f"{expected_backend}::{metric_key}",
+                    "backend": expected_backend,
+                    "metric": metric_key,
+                    "unit": unit,
+                    "direction": direction,
+                    "baseline": base_val,
+                    "actual": None,
+                    "deltaPct": None,
+                    "regressionPct": None,
+                    "status": STATUS_MISSING,
+                    "softThresholdPct": default_soft,
+                    "hardThresholdPct": default_hard,
+                })
+
     for report_id in sorted(reports.keys()):
         report = reports[report_id]
         backend = report["backend"]
@@ -433,13 +410,44 @@ def compare_against_baseline(
             base_backend = {}
 
         for metric_key, unit, direction, spec_min_abs in METRIC_SPECS:
-            if metric_key not in report["metrics"]:
-                continue
-            actual = float(report["metrics"][metric_key])
             base_val_raw = base_backend.get(metric_key)
+            has_base_val = (
+                base_val_raw is not None
+                and not isinstance(base_val_raw, bool)
+                and isinstance(base_val_raw, (int, float))
+            )
             key = f"{report_id}::{metric_key}"
 
-            if base_val_raw is None or isinstance(base_val_raw, bool) or not isinstance(base_val_raw, (int, float)):
+            if metric_key not in report["metrics"]:
+                if has_base_val:
+                    base_val = float(base_val_raw)
+                    rows.append({
+                        "key": key,
+                        "backend": report_id,
+                        "metric": metric_key,
+                        "unit": unit,
+                        "direction": direction,
+                        "baseline": base_val,
+                        "actual": None,
+                        "deltaPct": None,
+                        "regressionPct": None,
+                        "status": STATUS_MISSING,
+                        "softThresholdPct": default_soft,
+                        "hardThresholdPct": default_hard,
+                    })
+                    failures.append({
+                        "key": key,
+                        "kind": "missing",
+                        "message": (
+                            f"Expected PSS soak metric {key} "
+                            f"(baseline={_fmt_num(base_val, unit)}) was missing from this run."
+                        ),
+                    })
+                continue
+
+            actual = float(report["metrics"][metric_key])
+
+            if not has_base_val:
                 rows.append({
                     "key": key,
                     "backend": report_id,

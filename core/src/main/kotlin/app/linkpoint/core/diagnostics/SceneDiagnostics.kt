@@ -375,7 +375,7 @@ data class FramePerformanceTelemetry(
     val sampleCount: Int = 0,
     val jankPercent: Float = if (sampleCount > 0) (jankFrames * 100f) / sampleCount else 0f,
     val uiToSwapMs: Float = 0f,
-    val source: String = SOURCE_RENDER_LOOP_FALLBACK,
+    val source: String = SOURCE_RENDER_LOOP,
     val syncPhaseMs: Float = 0f,
     val avatarSkinPhaseMs: Float = 0f,
     val uiPhaseMs: Float = 0f,
@@ -406,12 +406,41 @@ data class FramePerformanceTelemetry(
 ) {
     companion object {
         const val UNMEASURED_PSS_MB: Int = -1
+        const val SOURCE_RENDER_LOOP: String = "render_loop"
         const val SOURCE_FRAME_METRICS: String = "frame_metrics"
         const val SOURCE_RENDER_LOOP_FALLBACK: String = "render_loop_fallback"
         const val GPU_SOURCE_WINDOW_FRAME_METRICS: String = "activity_window_frame_metrics"
         const val GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP: String = "surface_view_render_loop_gpu_wait"
     }
 }
+
+/**
+ * Optional Compose/Activity HWUI window frame telemetry sourced from Android
+ * `Window.OnFrameMetricsAvailableListener`, reported separately from 3D `SurfaceView`
+ * render-loop [FramePerformanceTelemetry].
+ */
+data class UiFramePerformanceTelemetry(
+    val cpuFrameMs: Float = 0f,
+    val gpuFrameMs: Float = 0f,
+    val p50FrameMs: Float = 0f,
+    val p95FrameMs: Float = 0f,
+    val p99FrameMs: Float = 0f,
+    val uiToSwapMs: Float = 0f,
+    val jankFrames: Int = 0,
+    val sampleCount: Int = 0,
+    val jankPercent: Float = if (sampleCount > 0) (jankFrames * 100f) / sampleCount else 0f,
+    val source: String = FramePerformanceTelemetry.SOURCE_FRAME_METRICS,
+    /** Rolling mean HWUI GPU duration in milliseconds (`null` when unmeasured, e.g. API < 31). */
+    val gpuDurationMeanMs: Float? = null,
+    /** Rolling median (p50) HWUI GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP50Ms: Float? = null,
+    /** Rolling 95th-percentile (p95) HWUI GPU duration in milliseconds (`null` when unmeasured). */
+    val gpuDurationP95Ms: Float? = null,
+    /** Number of HWUI GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
+    /** Measurement source for HWUI GPU duration (`null` when unmeasured). */
+    val gpuDurationSource: String? = null,
+)
 
 /**
  * Second Life simulator, UDP circuit, and EventQueueGet telemetry for reproducible performance
@@ -606,6 +635,7 @@ data class SceneDiagnosticsSnapshot(
     val missingNameRequests: List<Pair<Long, UUID?>> = emptyList(),
     val pipelineTelemetry: RenderPipelineTelemetry? = null,
     val frameTelemetry: FramePerformanceTelemetry? = null,
+    val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
     val assetTelemetry: AssetPipelineTelemetry? = null,
     val networkTelemetry: NetworkTelemetry? = null,
     val networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry? = null,
@@ -1117,6 +1147,29 @@ object SceneDiagnosticsFormatter {
                     ),
                 )
             },
+            uiFrameTelemetry = snapshot.uiFrameTelemetry?.let { ui ->
+                JsonUiFramePerformanceTelemetry(
+                    cpuFrameMs = cleanFloat(ui.cpuFrameMs),
+                    gpuFrameMs = cleanFloat(ui.gpuFrameMs),
+                    percentiles = JsonFramePercentiles(
+                        p50Ms = cleanFloat(ui.p50FrameMs),
+                        p95Ms = cleanFloat(ui.p95FrameMs),
+                        p99Ms = cleanFloat(ui.p99FrameMs),
+                    ),
+                    uiToSwapMs = cleanFloat(ui.uiToSwapMs),
+                    jankFrames = ui.jankFrames,
+                    sampleCount = ui.sampleCount,
+                    jankPercent = cleanFloat(ui.jankPercent),
+                    source = cleanStr(ui.source),
+                    gpu = JsonGpuDurationTelemetry(
+                        meanMs = cleanNullableFloat(ui.gpuDurationMeanMs),
+                        p50Ms = cleanNullableFloat(ui.gpuDurationP50Ms),
+                        p95Ms = cleanNullableFloat(ui.gpuDurationP95Ms),
+                        sampleCount = ui.gpuDurationSampleCount,
+                        source = cleanNullableStr(ui.gpuDurationSource),
+                    ),
+                )
+            },
             networkDiagnosticsTelemetry = snapshot.networkDiagnosticsTelemetry?.let { nt ->
                 JsonNetworkDiagnosticsTelemetry(
                     simFps = cleanNullableFloat(nt.simFps),
@@ -1318,37 +1371,53 @@ object SceneDiagnosticsFormatter {
                 appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`${pt.auroraSkyActive}`, godRays=`${pt.godRaysActive}` (strength=`${f3(pt.godRaysStrength)}`), refractionPass=`${pt.refractionPassActive}`")
                 appendLine("- **Shader Variant Warmup:** warmed=`${pt.shaderVariantsWarmed}/${pt.shaderVariantsScheduled}`")
             }
-            snapshot.frameTelemetry?.let { ft ->
+            if (snapshot.frameTelemetry != null || snapshot.uiFrameTelemetry != null) {
                 appendLine()
                 appendLine("## Frame Pacing, Phase Splits & Memory Telemetry")
-                appendLine(
-                    "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(cleanFloat(ft.meanFrameMs))} ms`, " +
-                        "cpu=`${f2(cleanFloat(ft.cpuFrameMs))} ms`, gpu=`${f2(cleanFloat(ft.gpuFrameMs))} ms`, " +
-                        "p50=`${f2(cleanFloat(ft.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ft.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ft.p99FrameMs))} ms`, " +
-                        "jank=`${ft.jankFrames}/${ft.sampleCount}` (`${f2(cleanFloat(ft.jankPercent))}%`), " +
-                        "uiToSwap=`${f2(cleanFloat(ft.uiToSwapMs))} ms`, source=`${ft.source}`",
-                )
-                appendLine(
-                    "- **Phase Splits:** sync=`${f2(ft.syncPhaseMs)} ms`, avatarSkin=`${f2(ft.avatarSkinPhaseMs)} ms`, " +
-                        "ui=`${f2(ft.uiPhaseMs)} ms`, swap=`${f2(ft.swapPhaseMs)} ms`",
-                )
-                appendLine("- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(ft.kTris)} KTris`)")
-                val nativePss = if (ft.nativePssMb >= 0) "${ft.nativePssMb} MB" else "—"
-                val gfxPss = if (ft.graphicsPssMb >= 0) "${ft.graphicsPssMb} MB" else "—"
-                val totalPss = if (ft.totalPssMb >= 0) "${ft.totalPssMb} MB" else "—"
-                appendLine(
-                    "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
-                        "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
-                        "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
-                )
-                val gpuMean = ft.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
-                val gpuP50 = ft.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
-                val gpuP95 = ft.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
-                val gpuSrc = ft.gpuDurationSource ?: "—"
-                appendLine(
-                    "- **GPU Duration:** mean=`$gpuMean`, p50=`$gpuP50`, p95=`$gpuP95`, " +
-                        "samples=`${ft.gpuDurationSampleCount}`, source=`$gpuSrc`",
-                )
+                snapshot.frameTelemetry?.let { ft ->
+                    appendLine(
+                        "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(cleanFloat(ft.meanFrameMs))} ms`, " +
+                            "cpu=`${f2(cleanFloat(ft.cpuFrameMs))} ms`, gpu=`${f2(cleanFloat(ft.gpuFrameMs))} ms`, " +
+                            "p50=`${f2(cleanFloat(ft.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ft.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ft.p99FrameMs))} ms`, " +
+                            "jank=`${ft.jankFrames}/${ft.sampleCount}` (`${f2(cleanFloat(ft.jankPercent))}%`), " +
+                            "uiToSwap=`${f2(cleanFloat(ft.uiToSwapMs))} ms`, source=`${ft.source}`",
+                    )
+                    appendLine(
+                        "- **Phase Splits:** sync=`${f2(ft.syncPhaseMs)} ms`, avatarSkin=`${f2(ft.avatarSkinPhaseMs)} ms`, " +
+                            "ui=`${f2(ft.uiPhaseMs)} ms`, swap=`${f2(ft.swapPhaseMs)} ms`",
+                    )
+                    appendLine("- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(ft.kTris)} KTris`)")
+                    val nativePss = if (ft.nativePssMb >= 0) "${ft.nativePssMb} MB" else "—"
+                    val gfxPss = if (ft.graphicsPssMb >= 0) "${ft.graphicsPssMb} MB" else "—"
+                    val totalPss = if (ft.totalPssMb >= 0) "${ft.totalPssMb} MB" else "—"
+                    appendLine(
+                        "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
+                            "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
+                            "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
+                    )
+                    val gpuMean = ft.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
+                    val gpuP50 = ft.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
+                    val gpuP95 = ft.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
+                    val gpuSrc = ft.gpuDurationSource ?: "—"
+                    appendLine(
+                        "- **GPU Duration:** mean=`$gpuMean`, p50=`$gpuP50`, p95=`$gpuP95`, " +
+                            "samples=`${ft.gpuDurationSampleCount}`, source=`$gpuSrc`",
+                    )
+                }
+                snapshot.uiFrameTelemetry?.let { ui ->
+                    val uiGpuMean = ui.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
+                    val uiGpuP95 = ui.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
+                    val uiGpuSrc = ui.gpuDurationSource ?: "—"
+                    appendLine(
+                        "- **Compose UI Frame Pacing:** cpu=`${f2(cleanFloat(ui.cpuFrameMs))} ms`, " +
+                            "gpu=`${f2(cleanFloat(ui.gpuFrameMs))} ms`, " +
+                            "p50=`${f2(cleanFloat(ui.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ui.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ui.p99FrameMs))} ms`, " +
+                            "jank=`${ui.jankFrames}/${ui.sampleCount}` (`${f2(cleanFloat(ui.jankPercent))}%`), " +
+                            "uiToSwap=`${f2(cleanFloat(ui.uiToSwapMs))} ms`, " +
+                            "gpuDuration=`mean $uiGpuMean / p95 $uiGpuP95` (samples=`${ui.gpuDurationSampleCount}`, source=`$uiGpuSrc`), " +
+                            "source=`${ui.source}`",
+                    )
+                }
             }
             snapshot.networkDiagnosticsTelemetry?.let { nt ->
                 appendLine()
@@ -1782,6 +1851,19 @@ object SceneDiagnosticsFormatter {
     )
 
     @Serializable
+    private data class JsonUiFramePerformanceTelemetry(
+        val cpuFrameMs: Float,
+        val gpuFrameMs: Float,
+        val percentiles: JsonFramePercentiles,
+        val uiToSwapMs: Float,
+        val jankFrames: Int,
+        val sampleCount: Int,
+        val jankPercent: Float,
+        val source: String,
+        val gpu: JsonGpuDurationTelemetry,
+    )
+
+    @Serializable
     private data class JsonMaterialStatus(
         val name: String,
         val source: String,
@@ -1917,6 +1999,7 @@ object SceneDiagnosticsFormatter {
         val environment: JsonEnvironmentLayers,
         val pipeline: JsonRenderPipelineTelemetry?,
         val frameTelemetry: JsonFramePerformanceTelemetry?,
+        val uiFrameTelemetry: JsonUiFramePerformanceTelemetry? = null,
         val assetTelemetry: JsonAssetPipelineTelemetry? = null,
         val networkTelemetry: JsonNetworkTelemetry? = null,
         val networkDiagnosticsTelemetry: JsonNetworkDiagnosticsTelemetry? = null,

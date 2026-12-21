@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,6 +77,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -419,7 +419,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     )
                 }
                 if (showCache && showPrefs) {
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                 }
                 if (showPrefs) {
                     CacheBudgetAndLocationControls(
@@ -841,7 +841,7 @@ private fun CacheBudgetAndLocationControls(
             )
         }
     }
-    HorizontalDivider(color = cs.outlineVariant)
+    ThemedHorizontalDivider()
     ThemedSwitchRow(
         title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
         summary =
@@ -938,7 +938,7 @@ private fun CacheCachedGridsPanel(
     ) {
         overview.gridEntries.forEachIndexed { idx, entry ->
             if (idx > 0) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
             }
             val gridLabel = remember(entry.gridKey, customGrids) {
                 host.resolveGridDisplayLabel(entry.gridKey)
@@ -1055,7 +1055,7 @@ private fun CacheSharedAppStoragePanel(
     ) {
         sharedRows.forEachIndexed { idx, (contributorId, label, bytes) ->
             if (idx > 0) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
             }
             Row(
                 modifier = Modifier
@@ -1118,7 +1118,7 @@ private fun CacheBackgroundMaintenancePanel(
             onCheckedChange = { next -> host.setCacheAutoPurgeEnabled(next) },
             modifier = Modifier.testTag("settings_cache_autopurge_switch"),
         )
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         Text(
             stringResource(
                 R.string.settings_cache_settings_minimum_free_disk_space_headroom,
@@ -1241,7 +1241,7 @@ private fun CachePerBucketStoragePanel(
         accentColor = cs.secondary,
     ) {
         for ((idx, bucketStat) in overview.buckets.withIndex()) {
-            if (idx > 0) HorizontalDivider(color = cs.outlineVariant)
+            if (idx > 0) ThemedHorizontalDivider()
             val bucket = bucketStat.bucket
             val bucketColor = bucketAccentColor(bucket, cs)
             val bucketRatio =
