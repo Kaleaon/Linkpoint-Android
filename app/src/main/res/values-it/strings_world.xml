@@ -13,6 +13,7 @@
     <string name="automation_custom_cooldown_label">Attesa personalizzata (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Ritardo personalizzato (%1$d–%2$d s)</string>
     <string name="automation_custom_range_error">Inserisci un numero intero tra %1$d e %2$d secondi.</string>
+    <string name="automation_custom_routine_default_name">Routine personalizzata</string>
     <string name="automation_custom_routines_heading">Routine personalizzate</string>
     <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>
     <string name="automation_debounce_section_title">Ritardo prima dell’esecuzione</string>
@@ -404,6 +405,16 @@
     <string name="planet_viewport_content_description_named">Vista pianeta 3D: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Messaggio nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_chat_sender">Chat privata</string>
+    <string name="quick_routine_status_blocked_tool">Bloccato: le routine rapide non possono eseguire lo strumento di costruzione o limitato \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s completata (%2$d passo)</item>
+        <item quantity="many">%1$s completata (%2$d passi)</item>
+        <item quantity="other">%1$s completata (%2$d passi)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Interrotto dall\'interruttore di emergenza</string>
+    <string name="quick_routine_status_stopped_by_user">Interrotto dall\'utente</string>
+    <string name="quick_routine_trigger_source_nfc">Etichetta NFC</string>
+    <string name="quick_routine_trigger_source_uri">Collegamento URI</string>
     <string name="quick_routines_cancelled_banner">%1$s fermata (%2$s)</string>
     <string name="quick_routines_dismiss_button">Chiudi</string>
     <string name="quick_routines_failed_banner">%1$s non riuscita al passo %2$d (%3$s): %4$s</string>
@@ -769,6 +780,7 @@
     <string name="world_ao_sit_mode_smart_summary">Usa la seduta AO su sedie senza script; cede ai mobili scriptati</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflitto HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">In pausa in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Attivo · %1$s (nessuna sostituzione assegnata)</string>
     <string name="world_ao_subtitle_off">Spento · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">In pausa sulla seduta del mobile</string>
     <string name="world_ao_subtitle_yielded">Ceduto a %1$s</string>
@@ -1598,6 +1610,14 @@
     <string name="world_cam_state_orbit">Orbita libera attiva</string>
     <string name="world_cam_state_pan">Panoramica attiva</string>
     <string name="world_chat_channel_label">Canale %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Divisione per zero</string>
+    <string name="world_chat_error_calc_expected_number">Era atteso un numero</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">L\'espressione è troppo nidificata</string>
+    <string name="world_chat_error_calc_invalid_number">Numero non valido</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Parentesi di chiusura mancante</string>
+    <string name="world_chat_error_calc_result_not_finite">Il risultato non è finito</string>
+    <string name="world_chat_error_calc_unexpected_character">Carattere imprevisto \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Fine imprevista dell\'espressione</string>
     <string name="world_chat_error_camera_position_unavailable">La posizione della fotocamera 3D non è disponibile</string>
     <string name="world_chat_error_command_failed">Comando non riuscito</string>
     <string name="world_chat_error_invalid_expression">Espressione non valida: %1$s</string>
@@ -1923,6 +1943,32 @@
     <string name="world_grief_guard_action_restore">Ripristina</string>
     <string name="world_grief_guard_action_turn_off">Disattiva</string>
     <string name="world_grief_guard_action_undo">Annulla</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s allegato</item>
+        <item quantity="many">%1$s allegati</item>
+        <item quantity="other">%1$s allegati</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s allegato)</item>
+        <item quantity="many">ARC %1$s (%2$s allegati)</item>
+        <item quantity="other">ARC %1$s (%2$s allegati)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s particella</item>
+        <item quantity="many">%1$s particelle</item>
+        <item quantity="other">%1$s particelle</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s particella (%2$s%% del budget)</item>
+        <item quantity="many">%1$s particelle (%2$s%% del budget)</item>
+        <item quantity="other">%1$s particelle (%2$s%% del budget)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s attivazione/%2$s</item>
+        <item quantity="many">%1$s attivazioni/%2$s</item>
+        <item quantity="other">%1$s attivazioni/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nessuna fonte in quarantena automatica in questa sessione.</string>
     <string name="world_grief_guard_incidents_header">Incidenti rilevati (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Particelle disattivate, audio 3D muto, avatar vicini semplificati</string>
@@ -2136,6 +2182,7 @@
     <string name="world_map_bookmark_save">Salva</string>
     <string name="world_map_canvas_cd">Mappa del mondo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">TU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2152,11 +2199,23 @@
     <string name="world_map_fwd">Avanti</string>
     <string name="world_map_go">Vai</string>
     <string name="world_map_grid_coords_fallback">Griglia %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mappa di regioni 5 per 5 centrata sulla regione attuale %1$s</string>
     <string name="world_map_ground_default_hint">Quota suolo predefinita (%1$d m)</string>
     <string name="world_map_home_set_failed">Impossibile impostare la posizione casa</string>
     <string name="world_map_home_set_success">Posizione casa impostata sulla posizione attuale</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Numero non valido</string>
+    <string name="world_map_item_type_adult_event">Evento per adulti</string>
+    <string name="world_map_item_type_adult_land_for_sale">Terreno per adulti in vendita</string>
+    <string name="world_map_item_type_classified">Annuncio classificato</string>
+    <string name="world_map_item_type_general_event">Evento generale</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Terreno in vendita</string>
+    <string name="world_map_item_type_moderate_event">Evento moderato</string>
+    <string name="world_map_item_type_popular_place">Luogo popolare</string>
+    <string name="world_map_item_type_residents">Residenti</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Elemento mappa</string>
     <string name="world_map_jump_dialog_title">Vai alle coordinate grid</string>
     <string name="world_map_jump_go">Vai</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
@@ -2276,6 +2335,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teletrasportati alla regione o SLurl</string>
     <string name="world_map_teleporting_to">Teletrasporto verso %1$s</string>
     <string name="world_map_teleporting_to_friend">Teletrasporto da %1$s a %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, regione attuale</string>
+    <string name="world_map_tile_named">%1$s, griglia %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Tessera d\'acqua offline a %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Regione alla griglia %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">In attesa dei dati della regione.</string>
     <string name="world_minimap_about_land">Informazioni sul terreno</string>
     <string name="world_minimap_action_inspect_target">Ispeziona %1$s</string>
@@ -2448,15 +2511,18 @@
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Err %4$s (%5$s att)</string>
     <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s coda · %2$s att · %3$s GPU (%4$sMB) · %5$s err</string>
     <string name="world_perf_overlay_hide_cd">Nascondi sovrapposizione monitor prestazioni</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (med %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Fis %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_times">Tempi: frame %1$s · rete %2$s · fis %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Perd. %3$s · R:%4$s P:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Pipeline risorse</string>
     <string name="world_perf_overlay_section_collapsed">Compresso</string>
     <string name="world_perf_overlay_section_expanded">Espanso</string>
     <string name="world_perf_overlay_section_network_sim">Rete e simulatore</string>
+    <string name="world_perf_overlay_thermal">Termico: %1$s · %2$s (margine %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Apertura (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosfera e aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Meteo dinamico Aurora</string>
@@ -2798,6 +2864,7 @@
     <string name="world_quick_prefs_sky_preset_midnight">Mezzanotte</string>
     <string name="world_quick_prefs_sky_preset_portrait">Ritratto</string>
     <string name="world_quick_prefs_sky_preset_region">Regione</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Alba</string>
     <string name="world_quick_prefs_sky_preset_sunset">Tramonto</string>
     <string name="world_quick_prefs_subtitle">Routine · Presenza · Illuminazione · Grafica</string>
     <string name="world_quick_prefs_thumbstick_section">Posizione levetta</string>
@@ -2875,6 +2942,7 @@
     <string name="world_shared_media_detail_state">Stato media</string>
     <string name="world_shared_media_details_heading">Dettagli oggetto e media</string>
     <string name="world_shared_media_dismiss_banner_cd">Chiudi avviso di stato</string>
+    <string name="world_shared_media_error_https_downgrade">La navigazione da una pagina HTTPS sicura a un indirizzo HTTP non crittografato è stata bloccata.</string>
     <string name="world_shared_media_error_navigation_blocked">La navigazione è stata bloccata dai permessi multimediali o dalla lista consentita di questo oggetto.</string>
     <string name="world_shared_media_error_navigation_disabled">La navigazione è disattivata dai permessi multimediali di questo oggetto.</string>
     <string name="world_shared_media_error_no_browser">Nessuna app browser disponibile per aprire questo link.</string>
@@ -2884,6 +2952,7 @@
     <string name="world_shared_media_error_touch_rlva">Il tocco è bloccato da RLVa oltre %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Il tocco è bloccato da RLVa a questa distanza.</string>
     <string name="world_shared_media_error_unsupported_scheme">Questo link utilizza un tipo di indirizzo non supportato ed è stato bloccato.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Questo flusso multimediale utilizza HTTP non crittografato ed è bloccato dai criteri di sicurezza.</string>
     <string name="world_shared_media_error_video_generic">Impossibile riprodurre questo flusso multimediale. Tocca Riprova.</string>
     <string name="world_shared_media_error_video_http_auth">Questo flusso multimediale richiede autorizzazione o l’accesso è stato negato (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Impossibile trovare questo flusso multimediale (HTTP %1$d).</string>
@@ -3286,7 +3355,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tocca: Cammina · Tieni premuto: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s ogg.%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatar: %1$s · Acc.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Disegno: %1$s chiamate · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
@@ -3294,8 +3363,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Fasi: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Coda: %1$sm/%2$st (%3$s err.) · Part.: %4$s · Precar.: %5$s/%6$s · HUD 3D=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scena: %1$s/%2$s dis. (%3$s escl.) · %4$s luci · %5$s acqua</string>
-    <string name="world_world_performance_source_fallback">Riserva</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Ciclo di rendering</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Siediti</string>
     <string name="world_world_tap_any_3d_object_or">Tocca qualsiasi oggetto 3D o accessorio per ispezionarlo</string>

@@ -60,6 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -301,17 +303,16 @@ fun TeleportModalSheetContent(
     ) {
         val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
         val progressPaneTitle = stringResource(R.string.teleport_progress_cd)
-        Surface(
+        ThemedSurface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
-            color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+            containerColor = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp,
             border = BorderStroke(
                 width = 1.dp,
                 color = if (isFailed) errColor else cs.primary.copy(alpha = 0.55f),

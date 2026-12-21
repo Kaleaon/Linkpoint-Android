@@ -119,11 +119,17 @@ class ShaderExposureContractTest {
             )
         }
 
-        val litBlendFragment = stripComments(materials.getValue("prim_lit_blend.mat").fragmentCode)
-        assertTrue(
-            "prim_lit_blend.mat must scale postAdd + waterFogAdd by getExposure() with alpha 0.0",
-            litBlendFragment.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"),
-        )
+        for (fileName in listOf("prim_lit_blend.mat", "prim_lit_blend_2pass.mat")) {
+            val litBlendFragment = stripComments(materials.getValue(fileName).fragmentCode)
+            assertTrue(
+                "$fileName must attenuate postAdd by underwater fog transmittance D before exposure",
+                litBlendFragment.contains("postAdd *= D;"),
+            )
+            assertTrue(
+                "$fileName must scale postAdd + waterFogAdd by getExposure() with alpha 0.0",
+                litBlendFragment.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"),
+            )
+        }
     }
 
     @Test

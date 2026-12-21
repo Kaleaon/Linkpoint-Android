@@ -67,7 +67,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -172,8 +171,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -670,7 +671,13 @@ internal fun settingsPanelSearchText(
 ): Pair<Map<String, String>, Map<String, String>> {
     val subtitles = mapOf(
         SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
-        SETTINGS_APPEARANCE_PANEL_KEY to "$brandSubtitle Light Dark CRT On Off",
+        SETTINGS_APPEARANCE_PANEL_KEY to listOf(
+            brandSubtitle,
+            stringResource(R.string.settings_appearance_mode_light),
+            stringResource(R.string.settings_appearance_mode_dark),
+            stringResource(R.string.settings_appearance_crt_on),
+            stringResource(R.string.settings_appearance_crt_off),
+        ).joinToString(" "),
         SETTINGS_LANGUAGE_PANEL_KEY to
             stringResource(R.string.settings_language_system_default_summary, ""),
         SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(
@@ -1542,6 +1549,7 @@ internal fun SettingsScreen(
                                         host = host,
                                         buttonShape = buttonShape,
                                     )
+                                    SettingsOverheadChatBubblesSection(host = host)
                                     ThemedCard(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
@@ -1912,7 +1920,7 @@ internal fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_rlva_toggle"),
                                     )
                                     if (rlvaEnabled) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                         ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2289,6 +2297,92 @@ private fun SettingsChatCommandAndAutoReplaceSection(
 }
 
 @Composable
+private fun SettingsOverheadChatBubblesSection(
+    host: ViewerHost,
+) {
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSectionTitle(stringResource(R.string.settings_overhead_chat_bubbles_section_title))
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_overhead_chat_bubbles_toggle_title),
+        summary =
+        stringResource(
+            if (showChatBubbles) {
+                R.string.settings_overhead_chat_bubbles_toggle_summary_on
+            } else {
+                R.string.settings_overhead_chat_bubbles_toggle_summary_off
+            },
+        ),
+        checked = showChatBubbles,
+        onCheckedChange = { enabled -> host.setShowChatBubbles(enabled) },
+        modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_overhead_chat_bubbles_opacity_label),
+        value = chatBubbleOpacity,
+        onValueChange = { host.setChatBubbleOpacity(it) },
+        sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
+        valueRange = Prefs.MIN_CHAT_BUBBLE_OPACITY..Prefs.MAX_CHAT_BUBBLE_OPACITY,
+        steps = 11,
+        unit = SliderValueUnit.PERCENT,
+        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
+        summary = stringResource(R.string.settings_overhead_chat_bubbles_opacity_summary),
+        enabled = showChatBubbles,
+    )
+    Text(
+        text = stringResource(R.string.settings_overhead_chat_bubbles_fade_label),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
+            ThemedChip(
+                selected = chatBubbleFadeSeconds == seconds,
+                onClick = { host.setChatBubbleFadeSeconds(seconds) },
+                enabled = showChatBubbles,
+                label = {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.settings_overhead_chat_bubbles_fade_seconds,
+                            seconds,
+                            seconds,
+                        ),
+                    )
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
+            )
+        }
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_overhead_chat_bubbles_object_title),
+        summary =
+        stringResource(
+            if (showObjectChatBubbles) {
+                R.string.settings_overhead_chat_bubbles_object_summary_on
+            } else {
+                R.string.settings_overhead_chat_bubbles_object_summary_off
+            },
+        ),
+        checked = showObjectChatBubbles,
+        onCheckedChange = { enabled -> host.setShowObjectChatBubbles(enabled) },
+        enabled = showChatBubbles,
+        modifier = Modifier.testTag("settings_overhead_chat_bubbles_object_toggle"),
+    )
+}
+
+@Composable
 private fun SecurityBiometricSettingsPanel(
     host: ViewerHost,
     accentColor: Color,
@@ -2374,7 +2468,7 @@ private fun SecurityBiometricSettingsPanel(
             modifier = Modifier.testTag("settings_biometric_payment_toggle"),
         )
         if (paymentConfirmEnabled) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -2435,7 +2529,7 @@ private fun SecurityBiometricSettingsPanel(
                 }
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_security_biometric_account_title),
             summary = stringResource(
@@ -2449,7 +2543,7 @@ private fun SecurityBiometricSettingsPanel(
             onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
             modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_privacy_system_search_title),
             summary = stringResource(

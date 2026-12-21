@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.model.OverheadChatUtterance
+import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugObjectGroup
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
@@ -1232,6 +1236,185 @@ class ProjectedWorldLabelsTest {
         )
     }
 
+    @Test
+    fun `mouselook HIDE_HEAD_ONLY hides only head-region self attachment labels and error badges while preserving HIDE_ALL and SHOW_ALL`() {
+        val store = SceneStore()
+        val selfUuid = UUID(8L, 40L)
+        val otherUuid = UUID(8L, 41L)
+        val selfHeadUuid = UUID(8L, 42L)
+        val selfHeadChildUuid = UUID(8L, 43L)
+        val selfChestUuid = UUID(8L, 44L)
+        val selfHandUuid = UUID(8L, 45L)
+        val otherHeadUuid = UUID(8L, 46L)
+
+        val selfAv = SimObject(
+            localId = 1L,
+            fullId = selfUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(8f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val otherAv = SimObject(
+            localId = 2L,
+            fullId = otherUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(12f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        // Head-region self attachment (Skull = 2) with child prim
+        val selfHeadRoot = SimObject(
+            localId = 401L,
+            fullId = selfHeadUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            text = "Self Head Titler",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        val selfHeadChild = SimObject(
+            localId = 402L,
+            fullId = selfHeadChildUuid,
+            parentId = selfHeadRoot.localId,
+            attachmentPoint = 0,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.05f),
+            text = "Self Head Child",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Non-head self attachments (Chest = 1, Right Hand = 6)
+        val selfChest = SimObject(
+            localId = 403L,
+            fullId = selfChestUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 1,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.1f),
+            text = "Self Chest Badge",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        val selfHand = SimObject(
+            localId = 404L,
+            fullId = selfHandUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 6,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.1f),
+            text = "Self Hand Tool",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Other avatar's head-region attachment (must remain visible in all self visibility modes)
+        val otherHead = SimObject(
+            localId = 405L,
+            fullId = otherHeadUuid,
+            parentId = otherAv.localId,
+            attachmentPoint = 11, // Mouth (head region)
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            text = "Friend Mouth Label",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+
+        store.putForTest(selfAv)
+        store.putForTest(otherAv)
+        store.putForTest(selfHeadRoot)
+        store.putForTest(selfHeadChild)
+        store.putForTest(selfChest)
+        store.putForTest(selfHand)
+        store.putForTest(otherHead)
+
+        fun errorGroup(objectId: UUID, name: String): ScriptDebugObjectGroup = ScriptDebugObjectGroup(
+            objectId = objectId,
+            objectName = name,
+            ownerId = selfUuid,
+            position = Vec3(8f, 0f, 2f),
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 1L,
+                    objectId = objectId,
+                    objectName = name,
+                    ownerId = selfUuid,
+                    position = Vec3(8f, 0f, 2f),
+                    message = "Script run-time error",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+            unreadCount = 1,
+            lastTimestampMs = 1_700_000_000_000L,
+        )
+
+        val scriptErrorGroups = listOf(
+            errorGroup(selfHeadUuid, "Self Head Titler"),
+            errorGroup(selfHeadChildUuid, "Self Head Child"),
+            errorGroup(selfChestUuid, "Self Chest Badge"),
+            errorGroup(selfHandUuid, "Self Hand Tool"),
+            errorGroup(otherHeadUuid, "Friend Mouth Label"),
+        )
+
+        val cameraPose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showAvatarNameplateLabels = false
+        var now = 6_000_000_000L
+
+        fun updateCoordinator(hideSelfAttachments: Boolean, hideSelfHeadOnly: Boolean) {
+            now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+            coordinator.update(
+                scene = store,
+                selfAvatarId = selfUuid,
+                knownNameProvider = { null },
+                pose = cameraPose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = selfAv.localId,
+                viewportWidth = 1000,
+                viewportHeight = 2000,
+                nowNanos = now,
+                destroyed = false,
+                cubemapPoseOverride = null,
+                stereoPreviewEnabled = false,
+                lastStereoEyes = null,
+                avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+                hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
+                scriptDebugGroups = scriptErrorGroups,
+            )
+        }
+
+        // SHOW_ALL: all self (head + body) and friend hovertext labels and script error badges render.
+        updateCoordinator(hideSelfAttachments = false, hideSelfHeadOnly = false)
+        assertEquals(
+            setOf(401L, 402L, 403L, 404L, 405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(selfHeadUuid, selfHeadChildUuid, selfChestUuid, selfHandUuid, otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
+        )
+
+        // HIDE_HEAD_ONLY: head-region self attachments (root + child) hide; body self attachments and friend head attachment render.
+        updateCoordinator(hideSelfAttachments = true, hideSelfHeadOnly = true)
+        assertEquals(
+            setOf(403L, 404L, 405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(selfChestUuid, selfHandUuid, otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
+        )
+
+        // HIDE_ALL: all self attachments hide; only friend attachment renders.
+        updateCoordinator(hideSelfAttachments = true, hideSelfHeadOnly = false)
+        assertEquals(
+            setOf(405L),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+        assertEquals(
+            setOf(otherHeadUuid),
+            coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet(),
+        )
+    }
+
     private fun compositeSrgbOverOpaque(fg: Color, bg: Color): Color {
         val a = fg.alpha.coerceIn(0f, 1f)
         val inv = 1f - a
@@ -1612,5 +1795,236 @@ class ProjectedWorldLabelsTest {
             hoverHeight = Vec3(0f, 0f, 1.50f),
         )
         assertEquals(expectedClampedY, projectNameplateY(), 0.5f)
+    }
+
+    @Test
+    fun `computeChatBubbleAlpha holds opaque then fades linearly and expires cleanly`() {
+        // 12s duration -> 2s fade window (10s..12s)
+        assertEquals(1f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 0L, durationMs = 12_000L), 0.001f)
+        assertEquals(1f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 9_999L, durationMs = 12_000L), 0.001f)
+        assertEquals(1f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 10_000L, durationMs = 12_000L), 0.001f)
+        assertEquals(0.5f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 11_000L, durationMs = 12_000L), 0.01f)
+        assertEquals(0f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 12_000L, durationMs = 12_000L), 0.001f)
+        assertEquals(0f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 15_000L, durationMs = 12_000L), 0.001f)
+
+        // 5s duration -> fade window is floor(5000 / 3) = 1666ms
+        assertEquals(1f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 3_000L, durationMs = 5_000L), 0.001f)
+        val midFade5s = WorldLabelProjector.computeChatBubbleAlpha(ageMs = 4_167L, durationMs = 5_000L)
+        assertTrue("5s bubble should be partially faded near end: $midFade5s", midFade5s in 0.4f..0.6f)
+        assertEquals(0f, WorldLabelProjector.computeChatBubbleAlpha(ageMs = 5_000L, durationMs = 5_000L), 0.001f)
+    }
+
+    @Test
+    fun `projectLabels projects chat bubbles above avatar head with distance culling, line caps, and RLVa shownames isolation`() {
+        val store = SceneStore()
+        val selfId = UUID(1L, 1L)
+        val closeAvId = UUID(1L, 2L)
+        val midAvId = UUID(1L, 3L)
+        val farAvId = UUID(1L, 4L)
+        val objId = UUID(2L, 10L)
+
+        store.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = Vec3(0f, 0f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        // 8m away: within whisper (10m), normal (20m), and shout (40m)
+        store.putForTest(
+            SimObject(
+                localId = 2L,
+                fullId = closeAvId,
+                pcode = PCode.AVATAR,
+                position = Vec3(8f, 0f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        // 15m away: outside whisper (10m) but inside normal (20m)
+        store.putForTest(
+            SimObject(
+                localId = 3L,
+                fullId = midAvId,
+                pcode = PCode.AVATAR,
+                position = Vec3(15f, -1f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        // 30m away: outside normal (20m) but inside shout (40m)
+        store.putForTest(
+            SimObject(
+                localId = 4L,
+                fullId = farAvId,
+                pcode = PCode.AVATAR,
+                position = Vec3(30f, 1f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        // Speaking object at 6m
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = objId,
+                pcode = PCode.PRIM,
+                position = Vec3(6f, 1f, 2f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+
+        val nowMs = 20_000L
+        val utterances = mapOf(
+            closeAvId to listOf(
+                OverheadChatUtterance(1L, closeAvId, "Maya Linden", null, false, "Line 1", ChatType.NORMAL, nowMs - 6_000L),
+                OverheadChatUtterance(2L, closeAvId, "Maya Linden", null, false, "Line 2", ChatType.NORMAL, nowMs - 3_000L),
+                OverheadChatUtterance(3L, closeAvId, "Maya Linden", null, false, "Line 3 " + "x".repeat(140), ChatType.WHISPER, nowMs - 1_000L),
+            ),
+            midAvId to listOf(
+                OverheadChatUtterance(4L, midAvId, "Devon K.", null, false, "Too far to whisper", ChatType.WHISPER, nowMs - 1_000L),
+            ),
+            farAvId to listOf(
+                OverheadChatUtterance(5L, farAvId, "Shouter", null, false, "Can you hear me?", ChatType.SHOUT, nowMs - 11_000L),
+            ),
+            objId to listOf(
+                OverheadChatUtterance(6L, objId, "Fountain", null, true, "Splash!", ChatType.NORMAL, nowMs - 1_000L),
+            ),
+        )
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(closeAvId to "Maya Linden", midAvId to "Devon K.", farAvId to "Shouter")
+
+        val labels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            nowNanos = 1_000_000L,
+            showChatBubbles = true,
+            allowChatBubbles = true,
+            showObjectChatBubbles = false,
+            chatBubbleFadeDurationMs = 12_000L,
+            nowMs = nowMs,
+            overheadChatUtterances = utterances,
+        )
+
+        val closeNameplate = labels.first { it.localId == 2L && it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
+        val closeBubble = labels.first { it.localId == 2L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }
+        assertTrue(
+            "Overhead chat bubble (${closeBubble.screenY}) must project above avatar nameplate (${closeNameplate.screenY})",
+            closeBubble.screenY < closeNameplate.screenY,
+        )
+        val bubbleLines = closeBubble.text.split("\n")
+        assertEquals(2, bubbleLines.size)
+        assertEquals("Line 2", bubbleLines[0])
+        assertEquals(WorldLabelProjector.MAX_CHAT_BUBBLE_CHARS_PER_LINE, bubbleLines[1].length)
+        assertTrue(bubbleLines[1].endsWith("…"))
+        assertEquals(1f, closeBubble.alpha, 0.001f)
+
+        // Whisper at 15m is culled.
+        assertFalse(labels.any { it.localId == 3L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+
+        // Shout at 30m is included and partially faded at age 11s / 12s.
+        val farBubble = labels.first { it.localId == 4L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }
+        assertEquals(0.5f, farBubble.alpha, 0.02f)
+
+        // Object chat bubble is excluded while showObjectChatBubbles == false.
+        assertFalse(labels.any { it.localId == 10L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+
+        // RLVa @shownames (allowAvatarNames = false) hides nameplates while keeping anonymous chat bubbles when allowChatBubbles = true.
+        val rlvaShownamesLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = false,
+            nowNanos = 1_000_000L,
+            showChatBubbles = true,
+            allowChatBubbles = true,
+            showObjectChatBubbles = true,
+            chatBubbleFadeDurationMs = 12_000L,
+            nowMs = nowMs,
+            overheadChatUtterances = utterances,
+        )
+        assertFalse(rlvaShownamesLabels.any { it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE })
+        assertTrue(rlvaShownamesLabels.any { it.localId == 2L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+        assertTrue(rlvaShownamesLabels.any { it.localId == 10L && it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+    }
+
+    @Test
+    fun `SharedProjectedWorldLabelCoordinator prunes chat bubbles immediately on RLVa or PrivacyShield disable`() {
+        val store = SceneStore()
+        val avatarId = UUID(1L, 77L)
+        store.putForTest(
+            SimObject(
+                localId = 7L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(8f, 0f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val utterances = mapOf(
+            avatarId to listOf(
+                OverheadChatUtterance(1L, avatarId, "Maya Linden", null, false, "Hello plaza!", ChatType.NORMAL, 10_000L),
+            ),
+        )
+
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showHoverTextLabels = false
+        coordinator.showAvatarNameplateLabels = true
+        coordinator.allowAvatarNameplateLabels = true
+        coordinator.showChatBubbleLabels = true
+        coordinator.allowChatBubbleLabels = true
+        coordinator.chatBubbleFadeDurationMs = 12_000L
+
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { "Maya Linden" },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = 100_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            overheadChatUtterances = utterances,
+            nowMs = 11_000L,
+        )
+        assertTrue(coordinator.projectedWorldLabels.value.any { it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE })
+        assertTrue(coordinator.projectedWorldLabels.value.any { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+
+        // RLVa @shownames disables nameplates immediately while keeping anonymous chat bubble.
+        coordinator.allowAvatarNameplateLabels = false
+        assertFalse(coordinator.projectedWorldLabels.value.any { it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE })
+        assertTrue(coordinator.projectedWorldLabels.value.any { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE })
+
+        // RLVa @recvchat=n or Privacy Shield disables chat bubbles immediately without waiting for next frame.
+        coordinator.allowChatBubbleLabels = false
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
     }
 }

@@ -171,11 +171,11 @@ class SessionCacheBoundsAndTrimTest {
         ): HttpResponse = when {
             url.endsWith("/seed") -> {
                 val caps = mapOf(
-                    "EventQueueGet" to "http://caps.test/eq",
-                    "ChatSessionRequest" to "http://caps.test/chat-session",
-                    "AgentExperiences" to "http://caps.test/agent-experiences",
-                    "UpdateAgentExperiences" to "http://caps.test/update-agent-experiences",
-                    "GetExperienceInfo" to "http://caps.test/experience-info",
+                    "EventQueueGet" to "https://caps.test/eq",
+                    "ChatSessionRequest" to "https://caps.test/chat-session",
+                    "AgentExperiences" to "https://caps.test/agent-experiences",
+                    "UpdateAgentExperiences" to "https://caps.test/update-agent-experiences",
+                    "GetExperienceInfo" to "https://caps.test/experience-info",
                 )
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
@@ -195,7 +195,7 @@ class SessionCacheBoundsAndTrimTest {
         circuitCode = 881,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://caps.test/seed",
+        seedCapability = "https://caps.test/seed",
         firstName = "Cache",
         lastName = "Tester",
         regionX = 256000,

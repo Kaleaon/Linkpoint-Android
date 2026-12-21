@@ -41,7 +41,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1200dp", application = TestLinkpointApp::class)
 class FriendsParityAndTieredActionsRobolectricTest {
 
     @get:Rule
@@ -171,8 +170,8 @@ class FriendsParityAndTieredActionsRobolectricTest {
             "people",
             app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SEARCH],
         )
-        assertEquals("MORE", app.host.activeAppTab.value)
-        assertEquals("GRID_SEARCH", app.host.activeMoreSubscreen.value)
+        assertEquals("MORE", app.host.pendingTabNavigation.value?.second)
+        assertEquals("GRID_SEARCH", app.host.pendingMoreNavigation.value?.second)
     }
 
     @Test
@@ -245,7 +244,7 @@ class FriendsParityAndTieredActionsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h1200dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun friendDetailSheetGroupsActionsIntoSocialUtilitiesAndModerationWithDivider() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val aliceId = UUID.fromString("44444444-aaaa-4444-4444-444444444444")

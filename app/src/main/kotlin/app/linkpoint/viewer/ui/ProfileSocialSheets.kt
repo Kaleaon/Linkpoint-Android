@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.audioSelectable
@@ -258,7 +258,7 @@ internal fun ProfileFriendControlsDialog(
                 modifySwitchTestTag = "profile_friend_right_modify_${friend.id}",
             )
 
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
 
             ThemedButton(
                 enabled = canMutate,
@@ -477,7 +477,7 @@ internal fun InviteResidentToGroupDialog(
                 }
 
                 if (selectedGroup != null) {
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

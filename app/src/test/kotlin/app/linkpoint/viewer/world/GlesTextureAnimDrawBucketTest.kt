@@ -312,4 +312,44 @@ class GlesTextureAnimDrawBucketTest {
             computeGlesObjectSignature(animatedPrim, lod = null, ownerKey = 0L),
         )
     }
+
+    @Test
+    fun evaluateDrawItemUvUsesPerObjectStartNanosAndClampsNegativeElapsed() {
+        val oneShot =
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON,
+                face = 0,
+                sizeX = 4,
+                sizeY = 2,
+                start = 0f,
+                length = 4f,
+                rate = 1f,
+            )
+        val startNanos = 250_000_000_000L
+        val item = makeItem(localId = 99L, faceIndex = 0, anim = oneShot).copy(textureAnimStartNanos = startNanos)
+        val scratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
+        val baseApp =
+            FaceAppearance(
+                textureId = UUID(0L, 1L),
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = item.repeatU,
+                repeatV = item.repeatV,
+                offsetU = item.offsetU,
+                offsetV = item.offsetV,
+                rotation = item.baseRotation,
+                glow = 0f,
+            )
+
+        // Even with global elapsedSeconds = 250f, nowNanos = start + 1.5s evaluates frame 1.
+        evaluateDrawItemUv(item, elapsedSeconds = 250f, outUv = scratch, nowNanos = startNanos + 1_500_000_000L)
+        val expectedFrame1 = oneShot.applyTo(baseApp, 0, 1.5f)
+        assertEquals(expectedFrame1.offsetU, scratch[DRAW_UV_OFFSET_U], 1e-6f)
+        assertEquals(expectedFrame1.offsetV, scratch[DRAW_UV_OFFSET_V], 1e-6f)
+
+        // nowNanos < startNanos clamps elapsed time to 0f (frame 0).
+        evaluateDrawItemUv(item, elapsedSeconds = 250f, outUv = scratch, nowNanos = startNanos - 500_000_000L)
+        val expectedFrame0 = oneShot.applyTo(baseApp, 0, 0f)
+        assertEquals(expectedFrame0.offsetU, scratch[DRAW_UV_OFFSET_U], 1e-6f)
+        assertEquals(expectedFrame0.offsetV, scratch[DRAW_UV_OFFSET_V], 1e-6f)
+    }
 }

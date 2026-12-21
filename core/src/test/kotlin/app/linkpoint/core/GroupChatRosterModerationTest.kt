@@ -172,10 +172,10 @@ class GroupChatRosterModerationTest {
         ): HttpResponse = when {
             url.endsWith("/seed") -> {
                 val caps = linkedMapOf<String, Any>(
-                    "EventQueueGet" to "http://caps.test/eq",
+                    "EventQueueGet" to "https://caps.test/eq",
                 )
                 if (advertiseChatSessionCap) {
-                    caps["ChatSessionRequest"] = "http://caps.test/chat-session"
+                    caps["ChatSessionRequest"] = "https://caps.test/chat-session"
                 }
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
@@ -199,7 +199,7 @@ class GroupChatRosterModerationTest {
         }
     }
 
-    private fun login(sim: GroupRosterTestSim, seedCap: String = "http://caps.test/seed") = LoginResult(
+    private fun login(sim: GroupRosterTestSim, seedCap: String = "https://caps.test/seed") = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",

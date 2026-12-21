@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -449,7 +448,7 @@ fun QrPairingSheet(
                                     text = row.value,
                                     style =
                                     MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     ),
                                     color = cs.onSurface,
                                 )
@@ -689,7 +688,7 @@ fun ScannedLocalRegionConfirmDialog(
                 )
                 Text(
                     text = payload.loginUrl,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurface,
                 )
                 Text(
@@ -699,7 +698,7 @@ fun ScannedLocalRegionConfirmDialog(
                 )
                 Text(
                     text = payload.inviteCode,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurface,
                 )
             }

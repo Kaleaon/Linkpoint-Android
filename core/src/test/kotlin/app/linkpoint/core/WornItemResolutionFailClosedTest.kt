@@ -138,7 +138,7 @@ class WornItemResolutionFailClosedTest {
         circuitCode = 77042,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://sim.test/seed",
+        seedCapability = "https://sim.test/seed",
         firstName = "Test",
         lastName = "Resident",
         regionX = sim.gridX * 256,
@@ -263,17 +263,17 @@ class WornItemResolutionFailClosedTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventory2" to "http://sim.test/fetch-inv2",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
+                                "FetchInventory2" to "https://sim.test/fetch-inv2",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-inv2" -> {
+                    "https://sim.test/fetch-inv2" -> {
                         fetchCalls.incrementAndGet()
                         val req = Llsd.parseXml(body) as? Map<*, *>
                         val reqItems = (req?.get("items") as? List<*>)
@@ -424,17 +424,17 @@ class WornItemResolutionFailClosedTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
-                                    "FetchInventory2" to "http://sim.test/fetch-inv2",
-                                    "ViewerAsset" to "http://sim.test/viewer-asset",
+                                    "FetchInventory2" to "https://sim.test/fetch-inv2",
+                                    "ViewerAsset" to "https://sim.test/viewer-asset",
                                 ),
                             ).toByteArray(),
                         )
 
-                        "http://sim.test/fetch-inv2" -> {
+                        "https://sim.test/fetch-inv2" -> {
                             fetchCalls.incrementAndGet()
                             HttpResponse(
                                 200,
@@ -566,17 +566,17 @@ class WornItemResolutionFailClosedTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse = when (url) {
-                        "http://sim.test/seed" -> HttpResponse(
+                        "https://sim.test/seed" -> HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
-                                    "FetchInventory2" to "http://sim.test/fetch-inv2",
-                                    "ViewerAsset" to "http://sim.test/viewer-asset",
+                                    "FetchInventory2" to "https://sim.test/fetch-inv2",
+                                    "ViewerAsset" to "https://sim.test/viewer-asset",
                                 ),
                             ).toByteArray(),
                         )
 
-                        "http://sim.test/fetch-inv2" -> {
+                        "https://sim.test/fetch-inv2" -> {
                             val req = Llsd.parseXml(body) as? Map<*, *>
                             val reqItems = (req?.get("items") as? List<*>)
                                 ?.mapNotNull { (it as? Map<*, *>)?.get("item_id") as? UUID }
@@ -704,20 +704,20 @@ class WornItemResolutionFailClosedTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
-                                "FetchInventory2" to "http://sim.test/fetch-inv2-fail",
-                                "FetchInventoryDescendents2" to "http://sim.test/inv",
-                                "ViewerAsset" to "http://sim.test/viewer-asset",
+                                "FetchInventory2" to "https://sim.test/fetch-inv2-fail",
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "ViewerAsset" to "https://sim.test/viewer-asset",
                             ),
                         ).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-inv2-fail" -> HttpResponse(500, ByteArray(0))
+                    "https://sim.test/fetch-inv2-fail" -> HttpResponse(500, ByteArray(0))
 
-                    "http://sim.test/inv" -> HttpResponse(
+                    "https://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -893,12 +893,12 @@ class WornItemResolutionFailClosedTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://sim.test/seed" -> HttpResponse(
+                    "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventory2" to "http://sim.test/fetch-inv2")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-inv2")).toByteArray(),
                     )
 
-                    "http://sim.test/fetch-inv2" -> {
+                    "https://sim.test/fetch-inv2" -> {
                         val req = Llsd.parseXml(body) as? Map<*, *>
                         val reqItems = (req?.get("items") as? List<*>)
                             ?.mapNotNull { (it as? Map<*, *>)?.get("item_id") as? UUID }

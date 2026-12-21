@@ -20,10 +20,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class MainActivityDeepLinkRobolectricTest {
 
     @Test
@@ -71,7 +69,7 @@ class MainActivityDeepLinkRobolectricTest {
         val widgetIntent = PresenceWidgetDeepLink.createLaunchIntent(app, PresenceWidgetDestination.PEOPLE)
 
         ActivityScenario.launch<MainActivity>(widgetIntent).use {
-            assertEquals("PEOPLE", app.host.activeAppTab.value)
+            assertEquals("PEOPLE", app.host.pendingTabNavigation.value?.second)
             assertEquals(PeopleHubTab.FRIENDS, app.host.peopleHubTab.value)
         }
     }
@@ -79,15 +77,13 @@ class MainActivityDeepLinkRobolectricTest {
     @Test
     fun onNewIntentVoiceUiActionRoutesToWorldTab() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        try {
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            val _ = controller.setup()
             val voiceIntent = Intent(app, MainActivity::class.java).apply {
                 action = VoiceCallNotifications.ACTION_OPEN_VOICE_UI
             }
             val _ = controller.newIntent(voiceIntent)
-            assertEquals("WORLD", app.host.activeAppTab.value)
-        } finally {
-            val _ = controller.pause().stop().destroy()
+            assertEquals("WORLD", app.host.pendingTabNavigation.value?.second)
         }
     }
 

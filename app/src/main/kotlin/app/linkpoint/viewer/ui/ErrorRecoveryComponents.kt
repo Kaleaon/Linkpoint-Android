@@ -13,10 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.R
@@ -97,7 +95,10 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
                         colors = ButtonDefaults.textButtonColors(contentColor = bannerFg),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Text(stringResource(R.string.action_retry), fontSize = 12.sp)
+                        Text(
+                            text = stringResource(R.string.action_retry),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
             } else {
@@ -164,7 +165,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                     },
                 ),
                 color = cs.primary,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
             )
         }
 
@@ -185,7 +186,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                             text = "[${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = extra.ok,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             ),
                         )
                     }

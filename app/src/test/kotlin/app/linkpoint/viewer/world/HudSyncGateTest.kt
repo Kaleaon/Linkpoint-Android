@@ -1094,6 +1094,113 @@ class HudSyncGateTest {
         )
     }
 
+    @Test
+    fun `markTexturesDirty wakes shouldRunSync and shouldRefreshSlotTextures even when hasPendingHudAssets is false`() {
+        val gate = HudSyncGate()
+        gate.finishSync(
+            structuralVersion = 10L,
+            hudStateRevision = 5L,
+            aspect = 1.6f,
+            visibleIds = listOf(1000L),
+            anyPendingHudAssets = false,
+        )
+        assertFalse(gate.hasPendingHudAssets)
+        assertFalse(gate.texturesDirty)
+
+        // With no pending HUD assets, even allowStreamPoll = true must stay O(1)
+        assertFalse(
+            gate.shouldRunSync(
+                structuralVersion = 10L,
+                hudStateRevision = 5L,
+                aspect = 1.6f,
+                mediaFrameCreated = false,
+                allowStreamPoll = true,
+                motionOverflow = false,
+                anyMotionHit = false,
+            ),
+        )
+
+        // Invalidating textures (e.g. budget-tier, secondary-map, or PBR toggle) must wake sync
+        gate.markTexturesDirty()
+        assertTrue(gate.texturesDirty)
+        assertTrue(
+            gate.shouldRunSync(
+                structuralVersion = 10L,
+                hudStateRevision = 5L,
+                aspect = 1.6f,
+                mediaFrameCreated = false,
+                allowStreamPoll = false,
+                motionOverflow = false,
+                anyMotionHit = false,
+            ),
+        )
+        assertTrue(gate.texturesInvalidated)
+        assertFalse(
+            gate.shouldInspectSlotStructure(
+                slotExisted = true,
+                slotIncomplete = false,
+                slotHasExtents = true,
+                slotMotionDirty = false,
+            ),
+        )
+        assertTrue(
+            gate.shouldRefreshSlotTextures(
+                slotRebuilt = false,
+                slotHasPendingTextures = false,
+            ),
+        )
+
+        // Finishing sync clears texturesDirty and returns to O(1) steady state
+        gate.finishSync(
+            structuralVersion = 10L,
+            hudStateRevision = 5L,
+            aspect = 1.6f,
+            visibleIds = listOf(1000L),
+            anyPendingHudAssets = false,
+        )
+        assertFalse(gate.texturesDirty)
+        assertFalse(
+            gate.shouldRunSync(
+                structuralVersion = 10L,
+                hudStateRevision = 5L,
+                aspect = 1.6f,
+                mediaFrameCreated = false,
+                allowStreamPoll = false,
+                motionOverflow = false,
+                anyMotionHit = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `markTexturesDirty is safe when no HUDs are attached and clears on recordIdleEmpty`() {
+        val gate = HudSyncGate()
+        gate.markTexturesDirty()
+        assertTrue(gate.texturesDirty)
+
+        gate.recordIdleEmpty(
+            structuralVersion = 1L,
+            hudStateRevision = 1L,
+            aspect = 1.5f,
+        )
+        assertFalse(gate.texturesDirty)
+        assertFalse(gate.hasPendingHudAssets)
+        assertTrue(gate.lastVisibleIds.isEmpty())
+    }
+
+    @Test
+    fun `shouldAllowEmissiveMap exempts HUD prims when allowSecondaryMaps is false while gating world prims`() {
+        assertTrue(shouldAllowEmissiveMap(hud = true, allowSecondaryMaps = false))
+        assertTrue(shouldAllowEmissiveMap(hud = true, allowSecondaryMaps = true))
+        assertFalse(shouldAllowEmissiveMap(hud = false, allowSecondaryMaps = false))
+        assertTrue(shouldAllowEmissiveMap(hud = false, allowSecondaryMaps = true))
+
+        assertEquals(512, resolveEmissiveTargetDimension(hud = true, secondaryTargetDim = 0, baseTargetDim = 512))
+        assertEquals(256, resolveEmissiveTargetDimension(hud = true, secondaryTargetDim = 256, baseTargetDim = 512))
+        assertEquals(0, resolveEmissiveTargetDimension(hud = false, secondaryTargetDim = 0, baseTargetDim = 512))
+        assertEquals(256, resolveEmissiveTargetDimension(hud = false, secondaryTargetDim = 256, baseTargetDim = 512))
+    }
+
     private fun readWorldFile(name: String): String {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/world/$name"),

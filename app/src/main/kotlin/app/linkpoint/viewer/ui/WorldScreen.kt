@@ -12,8 +12,6 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -24,7 +22,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -131,13 +128,11 @@ import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -176,6 +171,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -284,9 +280,11 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -308,14 +306,18 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -783,6 +785,74 @@ fun WorldScreen(
     )
 }
 
+/**
+ * Testable HUD and chrome host for [WorldScreen] that bypasses native Filament/GLES engine
+ * probing and mounts [WorldScreenActiveContent] directly with an injected [WorldRenderEngine]
+ * (such as `FakeWorldRenderEngine` under Robolectric).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorldScreenHudTestHost(
+    host: ViewerHost,
+    selection: Pair<WorldRenderEngine, RenderBackendStatus>,
+    isActive: Boolean = true,
+    zenMode: Boolean = false,
+    onToggleZen: () -> Unit = {},
+    onFocusChat: () -> Unit = {},
+    onOpenGraphicsSettings: () -> Unit = {},
+    onOpenMoreDestination: (String) -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
+    isSplitCockpitDocked: Boolean = false,
+    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onFirstViewportFrameReady: () -> Unit = {},
+) {
+    val ctx = LocalContext.current.applicationContext
+    val focusManager = LocalFocusManager.current
+    val hostWindowView = LocalView.current
+    val scope = rememberCoroutineScope()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
+    val isActiveFlow = remember { MutableStateFlow(isActive) }
+    SideEffect {
+        isActiveFlow.value = isActive
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("world_screen_hud_root"),
+    ) {
+        WorldScreenActiveContent(
+            host = host,
+            selection = selection,
+            engineHolder = engineHolder,
+            composedRendererHolder = composedRendererHolder,
+            ctx = ctx,
+            focusManager = focusManager,
+            hostWindowView = hostWindowView,
+            scope = scope,
+            isActiveFlow = isActiveFlow,
+            audioSettings = audioSettings,
+            renderEngineBackend = renderEngineBackend,
+            filamentGraphicsApi = filamentGraphicsApi,
+            renderBackendStatus = renderBackendStatus,
+            isActive = isActive,
+            zenMode = zenMode,
+            onToggleZen = onToggleZen,
+            onFocusChat = onFocusChat,
+            onOpenGraphicsSettings = onOpenGraphicsSettings,
+            onOpenMoreDestination = onOpenMoreDestination,
+            onOpenWorldMap = onOpenWorldMap,
+            isSplitCockpitDocked = isSplitCockpitDocked,
+            onOpenDockedPane = onOpenDockedPane,
+            onFirstViewportFrameReady = onFirstViewportFrameReady,
+        )
+    }
+}
+
 private data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
@@ -1056,6 +1126,8 @@ private class WorldScreenState(
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
+    var effectiveShowChatBubbles by mutableStateOf(true)
+    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -1889,6 +1961,7 @@ private fun WorldScreenActiveContent(
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
+        HudSharedMediaProducerEffect()
         WorldInputHandlerEffects()
         WorldViewportAndOverlayHost()
     }
@@ -1934,6 +2007,10 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
@@ -1965,32 +2042,35 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
     val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val cameraPassthroughPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        passthroughPermissionGranted = granted
-        if (granted) {
-            passthroughPermissionDenied = false
-            passthroughNoticeOverride = null
-            passthroughCameraError = null
-            host.updateCinematicLook(
-                CameraPassthroughPolicy.resolveBackdropSelection(
-                    current = this.cinematicLook,
-                    backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
-                    hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
-                ),
-            )
-        } else {
-            passthroughPermissionDenied = true
-            passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
-            performHaptic(HapticEffect.REJECT)
-            if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
-            }
-        }
-    }
+    val cameraPassthroughPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.CAMERA_PASSTHROUGH,
+    )
     requestCameraPassthroughPermission = {
-        cameraPassthroughPermissionLauncher.launch(Manifest.permission.CAMERA)
+        cameraPassthroughPermissionRequester.request(
+            onGranted = {
+                passthroughPermissionGranted = true
+                passthroughPermissionDenied = false
+                passthroughNoticeOverride = null
+                passthroughCameraError = null
+                host.updateCinematicLook(
+                    CameraPassthroughPolicy.resolveBackdropSelection(
+                        current = this.cinematicLook,
+                        backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                        hasExplicitObjectIsolation = this.renderDebugFilter.isolatedLocalId != null,
+                    ),
+                )
+            },
+            onDenied = {
+                passthroughPermissionGranted = false
+                passthroughPermissionDenied = true
+                passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
+                performHaptic(HapticEffect.REJECT)
+                if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
+                    host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+                }
+            },
+        )
     }
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
@@ -2149,12 +2229,34 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
+    val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canReceiveChat()
+    }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
         rlvaAllowsNames = allowAvatarNames,
     )
+    val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
+        savedShowChatBubbles = showChatBubbles,
+        rlvaCanReceiveChat = rlvaCanReceiveChat,
+    )
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
+    }
+    LaunchedEffect(
+        renderer,
+        effectiveShowChatBubbles,
+        rlvaCanReceiveChat,
+        privacyShield.isActive,
+        showObjectChatBubbles,
+        chatBubbleOpacity,
+        chatBubbleFadeSeconds,
+    ) {
+        renderer.showChatBubbleLabels = effectiveShowChatBubbles
+        renderer.allowChatBubbleLabels = rlvaCanReceiveChat && !privacyShield.isActive
+        renderer.showObjectChatBubbleLabels = showObjectChatBubbles
+        renderer.chatBubbleOpacity = chatBubbleOpacity
+        renderer.chatBubbleFadeDurationMs = chatBubbleFadeSeconds * 1_000L
     }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
@@ -2271,6 +2373,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
+    this.effectiveShowChatBubbles = effectiveShowChatBubbles
+    this.chatBubbleOpacity = chatBubbleOpacity
     this.rlvaCanAlwaysRun = rlvaCanAlwaysRun
     this.rlvaCanFly = rlvaCanFly
     this.rlvaCanSitGround = rlvaCanSitGround
@@ -3362,6 +3466,38 @@ private fun WorldScreenState.WorldRendererPickEffects() {
 }
 
 @Composable
+private fun WorldScreenState.HudSharedMediaProducerEffect() {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val latestLanguageTag by rememberUpdatedState(appLanguageTag)
+    val producer = remember(ctx, host, activeGridCacheKey) {
+        HudSharedMediaWebViewProducer.createAndroid(
+            context = ctx,
+            session = host.session,
+            deviceTierProvider = { host.deviceTier },
+            webViewStorage = host.webViewStorage,
+            gridCacheKeyProvider = { activeGridCacheKey },
+            appLanguageTagProvider = { latestLanguageTag },
+        )
+    }
+    DisposableEffect(producer) {
+        onDispose {
+            producer.dispose()
+        }
+    }
+    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
+        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
+            producer.clear()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val _ = producer.pollAndProduce()
+            delay(producer.effectiveCaptureIntervalMs)
+        }
+    }
+}
+
+@Composable
 private fun WorldScreenState.WorldEngineLifecycleEffects() {
     LaunchedEffect(isActive, worldInputOverlaySuppressed) {
         host.worldInput.overlayOpen = if (isActive) worldInputOverlaySuppressed else false
@@ -3447,6 +3583,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
             var sceneMd = ""
+            var sceneJson = ""
             var objCount = 0
             var drawnCount = 0
             if (includeScene) {
@@ -3464,6 +3601,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     initial
                 }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
+                sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
                 objCount = finalSnap.regionObjectCount
                 drawnCount = finalSnap.drawnCount
             }
@@ -3474,6 +3612,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             }
             ViewerHost.CapturedWorldSceneBundle(
                 sceneReportMarkdown = sceneMd,
+                sceneReportJson = sceneJson,
                 sceneObjectCount = objCount,
                 sceneDrawnCount = drawnCount,
                 snapshot = capturedSnap,
@@ -3700,18 +3839,22 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
-                    val nextFly = !host.session.isFlying.value
-                    host.session.setFlying(nextFly)
-                    if (!nextFly) {
-                        upStepJob?.cancel()
-                        stepUp = 0
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextFly = !host.session.isFlying.value
+                        host.session.setFlying(nextFly)
+                        if (!nextFly) {
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
                     }
                 }
 
                 WorldAction.TOGGLE_RUN -> {
-                    val nextRun = !host.session.alwaysRun.value
-                    if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
-                        host.session.setAlwaysRun(nextRun)
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val nextRun = !host.session.alwaysRun.value
+                        if (!nextRun || !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()) {
+                            host.session.setAlwaysRun(nextRun)
+                        }
                     }
                 }
 
@@ -4455,8 +4598,12 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
             labelsFlow = renderer.projectedWorldLabels,
-            visible = !zenMode && !capturing360 && (effectiveShowHoverText || effectiveShowAvatarNameplates),
+            visible = !zenMode &&
+                !capturing360 &&
+                (effectiveShowHoverText || effectiveShowAvatarNameplates || effectiveShowChatBubbles),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            allowChatBubbles = effectiveShowChatBubbles,
+            chatBubbleOpacity = chatBubbleOpacity,
         )
 
         ProjectedScriptErrorOverlay(
@@ -5020,6 +5167,8 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                     simTelemetry = simTelemetry,
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
+                                    circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
+                                    circuitPacketLossRatioProvider = { host.session.currentCircuit?.packetLossRatio },
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
@@ -5339,7 +5488,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                                     containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                     contentColor = cs.onTertiaryContainer,
                                 ),
-                                border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+                                border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
@@ -5511,6 +5660,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                             Box {
                                 WorldMovementPadOverlay(
                                     host = host,
+                                    isConnected = isConnected,
                                     bottomSlots = bottomSlots,
                                     extraHudPadH = extraHudPadH,
                                     trailingDrawerClearance = trailingDrawerClearance,
@@ -6704,9 +6854,14 @@ private fun WorldScreenState.WorldRadialAndCaptureOverlays(
 
         // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
         if (capturing360) {
-            Surface(
-                color = cs.background,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = cs.background,
                 contentColor = cs.onBackground,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("world_panorama_capture_scrim"),
@@ -7135,6 +7290,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
 @Composable
 private fun BoxScope.WorldMovementPadOverlay(
     host: ViewerHost,
+    isConnected: Boolean,
     bottomSlots: WorldHudBottomSlots,
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
@@ -7271,12 +7427,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                 val alwaysRunButton: @Composable () -> Unit = {
                     AlwaysRunToggleButton(
                         alwaysRun = alwaysRun,
-                        enabled = rlvaCanAlwaysRun,
+                        enabled = isConnected && rlvaCanAlwaysRun,
+                        rlvaLocked = !rlvaCanAlwaysRun,
                         buttonSize = movementButtonSize,
                         onToggle = {
-                            val nextRun = !alwaysRun
-                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                            host.session.setAlwaysRun(nextRun)
+                            if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                val nextRun = !alwaysRun
+                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                host.session.setAlwaysRun(nextRun)
+                            }
                         },
                     )
                 }
@@ -7481,12 +7640,15 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 )
                                 AlwaysRunToggleButton(
                                     alwaysRun = alwaysRun,
-                                    enabled = rlvaCanAlwaysRun,
+                                    enabled = isConnected && rlvaCanAlwaysRun,
+                                    rlvaLocked = !rlvaCanAlwaysRun,
                                     buttonSize = dpadButtonSize,
                                     onToggle = {
-                                        val nextRun = !alwaysRun
-                                        LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                                        host.session.setAlwaysRun(nextRun)
+                                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                            val nextRun = !alwaysRun
+                                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                            host.session.setAlwaysRun(nextRun)
+                                        }
                                     },
                                 )
                                 DirectionalPadButton(
@@ -8256,7 +8418,7 @@ private fun WorldCameraControlsSheetContent(
         }
     }
 
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Single-pointer Pitch & Zoom controls (all >= 48dp)
     Text(
@@ -8322,7 +8484,7 @@ private fun WorldCameraControlsSheetContent(
         }
     }
 
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Integrated Hover Height controls (single canonical location)
     Row(
@@ -8458,11 +8620,12 @@ private fun VerticalMovementButton(
 }
 
 @Composable
-private fun AlwaysRunToggleButton(
+internal fun AlwaysRunToggleButton(
     alwaysRun: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    rlvaLocked: Boolean = false,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8471,7 +8634,7 @@ private fun AlwaysRunToggleButton(
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
-            !enabled -> R.string.world_always_run_state_locked
+            rlvaLocked -> R.string.world_always_run_state_locked
             alwaysRun -> R.string.world_always_run_state_on
             else -> R.string.world_always_run_state_off
         },
@@ -8508,7 +8671,7 @@ private fun AlwaysRunToggleButton(
                 imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
                 contentDescription = stringResource(
                     when {
-                        !enabled -> R.string.world_always_run_locked_cd
+                        rlvaLocked -> R.string.world_always_run_locked_cd
                         alwaysRun -> R.string.world_always_run_on_cd
                         else -> R.string.world_always_run_off_cd
                     },
@@ -8516,14 +8679,15 @@ private fun AlwaysRunToggleButton(
                 modifier = Modifier.size(22.dp),
             )
         }
-        if (!enabled) {
+        if (rlvaLocked) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
                     .background(cs.surfaceContainerHigh, look.badgeShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape),
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape)
+                    .testTag("world_always_run_rlva_lock_badge"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,
@@ -8593,6 +8757,8 @@ internal fun WorldStatsAndPerformanceOverlay(
     simTelemetry: SimTelemetry = SimTelemetry(),
     regionName: String? = null,
     onDisableLagMeter: () -> Unit = {},
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
@@ -8606,6 +8772,8 @@ internal fun WorldStatsAndPerformanceOverlay(
             onDisableOverlay = onDisableLagMeter,
             modifier = modifier,
             maxOverlayWidth = maxOverlayWidth,
+            circuitPingRttMsProvider = circuitPingRttMsProvider,
+            circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -8628,11 +8796,17 @@ internal fun WorldStatsAndPerformanceOverlay(
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         // Compact telemetry strip (toggled via World Tools -> Stats)
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = MaterialTheme.shapes.small,
-            color = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
-            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+            border = if (layout.borderWidth > 0.dp) {
+                LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+            } else {
+                null
+            },
+            useDefaultBorder = false,
             modifier = modifier
                 .widthIn(max = maxOverlayWidth)
                 .testTag("world_render_stats_overlay"),
@@ -8732,6 +8906,8 @@ private fun WorldScopedLagMeterOverlay(
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    circuitPingRttMsProvider: () -> Long? = { null },
+    circuitPacketLossRatioProvider: () -> Float? = { null },
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
@@ -8742,6 +8918,8 @@ private fun WorldScopedLagMeterOverlay(
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
+        circuitPingRttMs = circuitPingRttMsProvider(),
+        circuitPacketLossRatio = circuitPacketLossRatioProvider(),
     )
 }
 
@@ -8885,6 +9063,7 @@ internal fun BoxScope.WorldMinimapHud(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
+        mapTileLoader = host.mapTileLoader,
         terrainTileBitmapFlow = host.terrainTileBitmap,
         parcelOverlaySnapshot = parcelOverlaySnapshot,
         showPropertyLines = showPropertyLines,
@@ -9053,12 +9232,12 @@ private fun WorldToolGridChip(
     val cs = MaterialTheme.colorScheme
     val containerColor = if (selected) cs.primaryContainer else null
     val contentColor = if (selected) cs.onPrimaryContainer else null
-    val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)) else null
+    val borderColor = if (selected) cs.primary.copy(alpha = 0.55f) else null
     ThemedCard(
         onClick = onClick,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = border,
+        borderColor = borderColor,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
     ) {
         Column(
@@ -9104,7 +9283,7 @@ private fun WorldToolSafetyPill(
         shape = MaterialTheme.shapes.large,
         color = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Row(
@@ -9576,12 +9755,12 @@ internal fun HudAdjustModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
-        shadowElevation = 6.dp,
+        borderColor = cs.outlineVariant.copy(alpha = 0.85f),
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -9609,9 +9788,10 @@ internal fun HudAdjustModeBanner(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    color = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                    containerColor = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier.testTag("world_hud_scale_badge"),
                 ) {
@@ -9660,11 +9840,12 @@ internal fun DiagnosticPickModeBanner(
     onCancel: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
-        border = BorderStroke(1.5.dp, cs.tertiary),
+        border = LocalLinkpointLook.current.borderStroke(cs.tertiary, width = 1.5.dp),
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),
@@ -9721,11 +9902,12 @@ internal fun RenderFallbackModeBanner(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
-        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
+        borderColor = cs.tertiary.copy(alpha = 0.55f),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),
@@ -9844,9 +10026,9 @@ internal fun ContextualFireButton(
         shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = BorderStroke(2.dp, cs.primary),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
+        border = look.borderStroke(cs.primary, width = 2.dp),
+        tonalElevation = look.cardElevation,
+        shadowElevation = look.cardElevation,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .testTag("world_fire_button"),
@@ -10232,12 +10414,12 @@ internal fun WorldFrozenBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        containerColor = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 6.dp,
+        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
@@ -10265,7 +10447,7 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
                 contentColor = cs.secondary,
-                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
+                borderColor = cs.secondary.copy(alpha = 0.50f),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { contentDescription = resumeCd }
@@ -10295,9 +10477,10 @@ internal fun WorldCaptureStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        color = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -10343,11 +10526,12 @@ internal fun WorldQuickTouchBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        color = cs.surface.copy(alpha = 0.92f),
+        containerColor = cs.surface.copy(alpha = 0.92f),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(

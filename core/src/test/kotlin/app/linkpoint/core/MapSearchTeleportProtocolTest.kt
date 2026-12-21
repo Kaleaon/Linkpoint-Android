@@ -50,6 +50,22 @@ class MapSearchTeleportProtocolTest {
             "http://127.0.0.1:19000/map/map-2-1000-1000-objects.jpg",
             MapTiles.tileUrl(1001, 1001, "http://127.0.0.1:19000/map", zoomLevel = 2),
         )
+        assertEquals(
+            "https://map.secondlife.com/map-1-1000-1000-objects.jpg",
+            MapTiles.tileUrl(1000, 1000, "http://map.secondlife.com/"),
+        )
+        assertEquals(
+            "https://map.secondlife.com/tiles/map-1-1000-1000-objects.jpg",
+            MapTiles.tileUrl(1000, 1000, "HTTP://map.secondlife.com:80/tiles/"),
+        )
+        assertEquals(
+            "https://tiles.lindenlab.com/map-1-1000-1000-objects.jpg",
+            MapTiles.tileUrl(1000, 1000, "http://tiles.lindenlab.com"),
+        )
+        assertEquals(
+            "http://map.secondlife.com.evil.example/map-1-1000-1000-objects.jpg",
+            MapTiles.tileUrl(1000, 1000, "http://map.secondlife.com.evil.example"),
+        )
     }
 
     @Test
@@ -135,6 +151,16 @@ class MapSearchTeleportProtocolTest {
 
         val withList = LoginClient.parseResult(baseMap(mapOf("map-server-url" to listOf("http://grid.local:8002/map/"))))
         assertEquals("http://grid.local:8002/map", withList.mapServerUrl)
+
+        val cleartextSlMap = LoginClient.parseResult(baseMap(mapOf("map-server-url" to "http://map.secondlife.com/")))
+        assertEquals("https://map.secondlife.com", cleartextSlMap.mapServerUrl)
+
+        val cleartextLindenMap = LoginClient.parseResult(baseMap(mapOf("map-server-url" to "http://map.agni.lindenlab.com:80/tiles/")))
+        assertEquals("https://map.agni.lindenlab.com/tiles", cleartextLindenMap.mapServerUrl)
+
+        assertEquals("https://secondlife.com/help", LoginClient.sanitizeOptionalHttpUrl("http://secondlife.com/help"))
+        assertEquals("https://login.agni.lindenlab.com/cgi-bin/login.cgi", LoginClient.sanitizeOptionalHttpUrl("http://login.agni.lindenlab.com/cgi-bin/login.cgi"))
+        assertEquals("http://map.secondlife.com.evil.example/map", LoginClient.sanitizeOptionalHttpUrl("http://map.secondlife.com.evil.example/map"))
 
         val withoutMap = LoginClient.parseResult(baseMap())
         assertNull(withoutMap.mapServerUrl)

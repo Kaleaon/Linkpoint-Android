@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -35,7 +37,6 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import kotlinx.coroutines.CancellationException
@@ -161,7 +163,7 @@ internal object NotecardReaderLogic {
  * Themed bottom sheet for reading a notecard's UTF-8 body text, inspecting and copying its
  * embedded inventory attachments, and launching embedded SLURL teleports.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NotecardReaderBottomSheet(
     notecardKey: Any,
@@ -347,7 +349,7 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedItems.isNotEmpty()) {
-                                HorizontalDivider(color = cs.outlineVariant)
+                                ThemedHorizontalDivider()
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -470,10 +472,14 @@ internal fun NotecardReaderBottomSheet(
                                                         )
                                                     }
                                                 }
-                                                Row(
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(
+                                                        look.densityTokens.listSpacing,
+                                                        Alignment.End,
+                                                    ),
+                                                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                                    itemVerticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     if (directAction != null && directHandler != null) {
                                                         ThemedButton(
@@ -570,7 +576,7 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedSlurls.isNotEmpty()) {
-                                HorizontalDivider(color = cs.outlineVariant)
+                                ThemedHorizontalDivider()
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
                                     ThemedHudChip(
@@ -586,7 +592,7 @@ internal fun NotecardReaderBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
