@@ -303,6 +303,7 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -4560,6 +4561,16 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.mapServerUrl.collect { mapServerUrl ->
+                streamingCache.updateImageHostPolicy(
+                    CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                        mapServerUrl = mapServerUrl,
+                        endpointPolicy = activeEndpointPolicy.get(),
+                    ),
+                )
+            }
+        }
+        scope.launch {
             session.isAgentPaused.collect { paused ->
                 syncPowerWifiLock(agentPaused = paused)
             }
@@ -6220,6 +6231,12 @@ class ViewerHost(
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
+        streamingCache.updateImageHostPolicy(
+            CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = session.mapServerUrl.value,
+                endpointPolicy = activeEndpointPolicy.get(),
+            ),
+        )
         loginUi.value = LoginUi.Working
         refreshActiveGrid()
         syncPowerWifiLock(loginInProgress = true)

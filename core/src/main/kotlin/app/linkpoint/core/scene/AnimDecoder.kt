@@ -615,6 +615,8 @@ class AnimFetcher(
     maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
     maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
+    retryAfterMs: Long = 30_000L,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     private val bundledCache = ConcurrentHashMap<UUID, KeyframeAnim>()
 
@@ -633,6 +635,8 @@ class AnimFetcher(
         maxCachedBytes = maxCachedBytes,
         sizeOf = ::estimateAnimBytes,
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
+        retryAfterMs = retryAfterMs,
+        clock = clock,
         decode = AnimDecoder::decode,
     )
 
@@ -659,7 +663,7 @@ class AnimFetcher(
 
     fun peek(id: UUID): KeyframeAnim? = resolveBundled(id) ?: cache.peek(id)
 
-    fun request(id: UUID): Deferred<Result<KeyframeAnim>>? {
+    fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<KeyframeAnim>>? {
         if (BundledAnims.contains(id)) {
             val result = runCatching {
                 resolveBundled(id)
@@ -667,7 +671,7 @@ class AnimFetcher(
             }
             return CompletableDeferred(result)
         }
-        return cache.request(id)
+        return cache.request(id, forceRetry = forceRetry)
     }
 
     fun failure(id: UUID): Throwable? = if (BundledAnims.contains(id)) null else cache.failure(id)
