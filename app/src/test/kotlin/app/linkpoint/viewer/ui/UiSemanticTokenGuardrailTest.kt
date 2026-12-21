@@ -199,12 +199,10 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val inlineCommentStripRegex = Regex("""//.*$""")
     private val nonZeroLiteralElevationRegex = Regex(
         """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
     )
-
-    /**
-
     private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
@@ -398,7 +396,6 @@ class UiSemanticTokenGuardrailTest {
         "ChatRichContent.kt" to 1,
         "ChatScreen.kt" to 8,
         "ChatTranslationComponents.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 4,
@@ -461,7 +458,6 @@ class UiSemanticTokenGuardrailTest {
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 2,
         "SoundScreen.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 4,
         "VoiceUi.kt" to 8,
         "WardrobeLayerPickerSheet.kt" to 4,
@@ -476,7 +472,6 @@ class UiSemanticTokenGuardrailTest {
         "components/KeywordAlertBadge.kt" to 1,
         "components/ParcelAudioBar.kt" to 2,
         "components/SafeListItem.kt" to 1,
-        "components/TeleportHistoryDropdown.kt" to 1,
         "components/ThemedSegmentedSubViewBar.kt" to 1,
         "components/ThemedToolChrome.kt" to 2,
         "components/TranscriptSearch.kt" to 1,
