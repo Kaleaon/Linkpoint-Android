@@ -17,6 +17,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -186,9 +187,10 @@ data class InventoryFilterState(
     val assetFilter: InventoryAssetFilter = InventoryAssetFilter.ALL,
     val permissionFilters: Set<InventoryPermissionFilter> = emptySet(),
     val includeTrash: Boolean = false,
+    val demosOnly: Boolean = false,
 ) {
     val hasActiveItemFilter: Boolean
-        get() = assetFilter != InventoryAssetFilter.ALL || permissionFilters.isNotEmpty()
+        get() = assetFilter != InventoryAssetFilter.ALL || permissionFilters.isNotEmpty() || demosOnly
 }
 
 /**
@@ -202,13 +204,14 @@ data class InventoryChipFilterSelection(
     /**
      * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
      * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
-     * and Trash inclusion (`includeTrash`).
+     * Trash inclusion (`includeTrash`), and Demo-only filtering (`demosOnly`).
      */
     val activeFilterCount: Int
         get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
             selectedAssetTypes.size +
             filterState.permissionFilters.size +
-            (if (filterState.includeTrash) 1 else 0)
+            (if (filterState.includeTrash) 1 else 0) +
+            (if (filterState.demosOnly) 1 else 0)
 
     /** True when at least one inventory filter rule is active. */
     val hasActiveFilters: Boolean
@@ -218,6 +221,11 @@ data class InventoryChipFilterSelection(
     fun selectAssetFilter(assetFilter: InventoryAssetFilter): InventoryChipFilterSelection = copy(
         filterState = filterState.copy(assetFilter = assetFilter),
         selectedAssetTypes = emptySet(),
+    )
+
+    /** Toggles the deterministic Demo-only filter rule. */
+    fun toggleDemosOnly(): InventoryChipFilterSelection = copy(
+        filterState = filterState.copy(demosOnly = !filterState.demosOnly),
     )
 
     /**
@@ -1230,6 +1238,180 @@ object InventoryActionLogic {
     ): Boolean = matchesFilters(state, item, PreparedInventoryQuery.from(query), filter, selectedAssetTypes, knownNames)
 
     /**
+     * Partitioned plan for bulk-moving demo items and folders to Trash, strictly excluding
+     * Current Outfit, Library, protected system folders, and already-trashed entries.
+     */
+    data class DemoTrashPlan(
+        val folderIds: List<UUID>,
+        val itemIds: List<UUID>,
+        val skippedCount: Int = 0,
+    ) {
+        val totalTrashableCount: Int get() = folderIds.size + itemIds.size
+        val isEmpty: Boolean get() = totalTrashableCount == 0
+    }
+
+    private val DEMO_MARKER_REGEX = Regex("""(?i)(?:^|[^a-z])(?:demo|try[\s_-]+me)(?:[^a-z]|$)""")
+
+    /**
+     * Pure deterministic matcher checking [text] for standard Second Life demo markers
+     * (whole-word `demo`, `[demo]`, `(demo)`, `try me`, `try-me`, `try_me`) while avoiding
+     * false positives like `"Demon"`, `"Demolition"`, or `"Pandemonium"`.
+     */
+    fun isDemoText(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        return DEMO_MARKER_REGEX.containsMatchIn(text)
+    }
+
+    /** Returns true when [folder]'s name matches a standard demo marker. */
+    fun isDemoFolder(folder: InventoryFolder): Boolean = isDemoText(folder.name)
+
+    /**
+     * Returns true when [item] (or its resolved link target, description, or a non-protected
+     * ancestor user folder) matches a standard demo marker.
+     */
+    fun isDemoItem(
+        state: InventoryState,
+        item: InventoryItem,
+        resolved: InventoryItem = state.resolveItem(item),
+    ): Boolean {
+        if (isDemoText(item.name) || isDemoText(item.description)) return true
+        if (resolved !== item && (isDemoText(resolved.name) || isDemoText(resolved.description))) return true
+        if (hasDemoUserAncestorFolder(state, item.parentId)) return true
+        if (resolved !== item && resolved.parentId != item.parentId && hasDemoUserAncestorFolder(state, resolved.parentId)) {
+            return true
+        }
+        return false
+    }
+
+    private fun hasDemoUserAncestorFolder(state: InventoryState, startFolderId: UUID?): Boolean {
+        var cursor = startFolderId
+        val visited = HashSet<UUID>()
+        while (cursor != null && visited.add(cursor)) {
+            val folder = state.folders[cursor] ?: break
+            if (
+                folder.isProtectedDefault ||
+                state.isProtectedFolder(folder.id) ||
+                state.isLibraryFolder(folder.id) ||
+                state.isCurrentOutfitFolder(folder.id) ||
+                folder.id == state.rootId ||
+                folder.id == state.libraryRootId
+            ) {
+                break
+            }
+            if (isDemoFolder(folder)) return true
+            cursor = folder.parentId
+        }
+        return false
+    }
+
+    private fun matchesDemoFilter(
+        state: InventoryState,
+        item: InventoryItem,
+        resolved: InventoryItem,
+    ): Boolean {
+        if (state.isLibraryItem(item) || state.isItemInCurrentOutfit(item)) return false
+        return isDemoItem(state, item, resolved)
+    }
+
+    private fun collectDemoFolders(
+        state: InventoryState,
+        trimmedQuery: String,
+        includeTrash: Boolean,
+        locale: Locale,
+    ): List<InventoryFolder> {
+        val trashId = state.trashFolderId()
+        return state.folders.values
+            .asSequence()
+            .filter { folder ->
+                !folder.isProtectedDefault &&
+                    !state.isProtectedFolder(folder.id) &&
+                    !state.isLibraryFolder(folder.id) &&
+                    !state.isCurrentOutfitFolder(folder.id) &&
+                    folder.id != state.rootId &&
+                    folder.id != state.libraryRootId &&
+                    (includeTrash || (folder.id != trashId && !state.isFolderInTrash(folder.id))) &&
+                    isDemoFolder(folder) &&
+                    (trimmedQuery.isEmpty() || folder.name.contains(trimmedQuery, ignoreCase = true))
+            }
+            .sortedWith(folderNameComparator(locale = locale))
+            .toList()
+    }
+
+    /**
+     * Builds a safe bulk Move to Trash plan from [targets], strictly skipping items and folders
+     * in Current Outfit, Library, protected system folders, or already inside Trash, and
+     * omitting items/subfolders already covered by a trashable ancestor folder in the same batch.
+     */
+    fun planBulkDemoTrash(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+    ): DemoTrashPlan {
+        if (targets.isEmpty() || state.trashFolderId() == null) {
+            return DemoTrashPlan(folderIds = emptyList(), itemIds = emptyList(), skippedCount = targets.size)
+        }
+        val trashableFolderIds = LinkedHashSet<UUID>()
+        val candidateItems = ArrayList<InventoryItem>()
+        var skipped = 0
+
+        for (target in targets) {
+            when (target) {
+                is InventoryTarget.Folder -> {
+                    val folder = target.folder
+                    val canTrash = !folder.isProtectedDefault &&
+                        !state.isProtectedFolder(folder.id) &&
+                        !state.isLibraryFolder(folder.id) &&
+                        !state.isCurrentOutfitFolder(folder.id) &&
+                        !isProtectedForBulkDelete(state, folder) &&
+                        capabilitiesFor(state, target).canMoveToTrash
+                    if (canTrash) {
+                        val _ = trashableFolderIds.add(folder.id)
+                    } else {
+                        skipped++
+                    }
+                }
+
+                is InventoryTarget.Item -> {
+                    val item = target.item
+                    val canTrash = !state.isLibraryItem(item) &&
+                        !state.isItemInCurrentOutfit(item) &&
+                        !state.isItemInTrash(item) &&
+                        capabilitiesFor(state, target).canMoveToTrash
+                    if (canTrash) {
+                        candidateItems.add(item)
+                    } else {
+                        skipped++
+                    }
+                }
+            }
+        }
+
+        fun hasTrashableAncestor(startParentId: UUID?): Boolean {
+            var cursor = startParentId
+            val visited = HashSet<UUID>()
+            while (cursor != null && visited.add(cursor)) {
+                if (cursor in trashableFolderIds) return true
+                cursor = state.folders[cursor]?.parentId
+            }
+            return false
+        }
+
+        val finalFolderIds = trashableFolderIds.filterNot { fid ->
+            hasTrashableAncestor(state.folders[fid]?.parentId)
+        }
+        val finalItemIds = LinkedHashSet<UUID>()
+        for (item in candidateItems) {
+            if (!hasTrashableAncestor(item.parentId)) {
+                val _ = finalItemIds.add(item.id)
+            }
+        }
+        return DemoTrashPlan(
+            folderIds = finalFolderIds,
+            itemIds = finalItemIds.toList(),
+            skippedCount = skipped,
+        )
+    }
+
+    /**
      * Returns true when [item] matches [preparedQuery], [filter], and optional [selectedAssetTypes],
      * resolving `AT_LINK` targets at most once per item and reusing the pre-validated query.
      */
@@ -1242,6 +1424,9 @@ object InventoryActionLogic {
         knownNames: Map<UUID, String> = emptyMap(),
     ): Boolean {
         val resolved = state.resolveItem(item)
+        if (filter.demosOnly && !matchesDemoFilter(state, item, resolved)) {
+            return false
+        }
         if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
             return false
         }
@@ -1507,8 +1692,19 @@ object InventoryActionLogic {
                         unloadedFolderCount = unloadedCount,
                     )
                 } else {
+                    val hasNonDemoItemFilter =
+                        filter.assetFilter != InventoryAssetFilter.ALL ||
+                            selectedAssetTypes.isNotEmpty() ||
+                            filter.permissionFilters.isNotEmpty()
                     val matchedFolders =
-                        if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
+                        if (filter.demosOnly && !hasNonDemoItemFilter) {
+                            collectDemoFolders(
+                                state = state,
+                                trimmedQuery = trimmed,
+                                includeTrash = filter.includeTrash,
+                                locale = locale,
+                            )
+                        } else if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                             state.searchFolders(trimmed, includeTrash = filter.includeTrash)
                                 .sortedWith(folderNameComparator(locale = locale))
                         } else {
@@ -1528,11 +1724,13 @@ object InventoryActionLogic {
                                     sortOrder = activeSortOrder,
                                     knownNames = knownNames,
                                 )
-                                val filteredSearched = if (filter.permissionFilters.isEmpty()) {
+                                val filteredSearched = if (filter.permissionFilters.isEmpty() && !filter.demosOnly) {
                                     searched
                                 } else {
                                     searched.filter { item ->
-                                        matchesPermissionFilters(state.resolveItem(item), filter.permissionFilters)
+                                        val resolved = state.resolveItem(item)
+                                        matchesPermissionFilters(resolved, filter.permissionFilters) &&
+                                            (!filter.demosOnly || matchesDemoFilter(state, item, resolved))
                                     }
                                 }
                                 sortItemsByOrder(filteredSearched, activeSortOrder, locale = locale)
@@ -1626,10 +1824,15 @@ object InventoryActionLogic {
                         unloadedFolderCount = unloadedCount,
                     )
                 } else {
+                    val hasNonDemoItemFilter =
+                        filter.assetFilter != InventoryAssetFilter.ALL ||
+                            selectedAssetTypes.isNotEmpty() ||
+                            filter.permissionFilters.isNotEmpty()
                     val inboxFolders =
-                        if (!hasAnyItemFilter) {
+                        if (!hasNonDemoItemFilter) {
                             directChildren(state, inboxId, locale).filter { f ->
-                                trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)
+                                (trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)) &&
+                                    (!filter.demosOnly || isDemoFolder(f))
                             }
                         } else {
                             emptyList()
@@ -2316,18 +2519,27 @@ object InventoryActionLogic {
     }
 
     /**
-     * Filter saved outfit [folders] by case-insensitive substring [query] against the folder name
-     * or any already-loaded child item name (without crawling unloaded folders).
+     * Filter saved outfit [folders] by optional [selectedTag] and case-insensitive substring
+     * [query] against the folder name, saved semantic [tagsByFolderId], or any already-loaded
+     * child item name (without crawling unloaded folders).
      */
     fun filterSavedOutfits(
         folders: List<InventoryFolder>,
         state: InventoryState,
         query: String,
+        tagsByFolderId: Map<UUID, List<OutfitTag>> = emptyMap(),
+        selectedTag: OutfitTag? = null,
     ): List<InventoryFolder> {
         val needle = query.trim()
-        if (needle.isEmpty()) return folders
+        if (needle.isEmpty() && selectedTag == null) return folders
         return folders.filter { folder ->
-            if (folder.name.contains(needle, ignoreCase = true)) {
+            val tags = tagsByFolderId[folder.id].orEmpty()
+            if (selectedTag != null && tags.none { it.matchesTag(selectedTag) }) {
+                return@filter false
+            }
+            if (needle.isEmpty()) {
+                true
+            } else if (folder.name.contains(needle, ignoreCase = true) || tags.any { it.matchesQuery(needle) }) {
                 true
             } else {
                 val children = state.items[folder.id].orEmpty()

@@ -6,9 +6,11 @@ import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
+import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -1156,5 +1158,366 @@ class McpServerAndPolicyTest {
         } finally {
             exec.shutdownNow()
         }
+    }
+
+    /** Run a call that must surface a live approval card, deny it, and return its result. */
+    private fun denyPromptedCall(
+        policy: McpPolicyController,
+        bridge: FakeBridge,
+        toolName: String,
+        arguments: JsonObject,
+    ): McpExecutionResult {
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val call = exec.submit<McpExecutionResult> {
+                runBlocking {
+                    policy.authorizeAndExecuteTool(
+                        clientName = "FullControlTest",
+                        toolName = toolName,
+                        arguments = arguments,
+                        bridge = bridge,
+                    )
+                }
+            }
+            val pending = runBlocking {
+                withTimeout(3_000L) {
+                    policy.pendingApprovals.first { it.isNotEmpty() }.first()
+                }
+            }
+            assertEquals(toolName, pending.toolName)
+            assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.DENY))
+            return call.get(3, TimeUnit.SECONDS)
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `catalog exposes full-control era tools with exact schemas defaults and floors`() {
+        assertEquals("1.2.0", McpCatalog.SERVER_VERSION)
+        assertEquals("Full Control", McpPermissionProfile.FULL_CONTROL.label)
+        assertTrue(McpPermissionProfile.FULL_CONTROL.description.contains("world-building"))
+        assertTrue(McpPermissionProfile.FULL_CONTROL.description.contains("Emergency Kill Switch"))
+        assertEquals(
+            "tool names must stay unique",
+            McpCatalog.TOOLS.size,
+            McpCatalog.TOOLS.map { it.name }.distinct().size,
+        )
+
+        // name -> (category, defaultPermission, requireConfirmationFloor)
+        val expectedMeta = mapOf(
+            "capture_ui" to Triple(McpToolCategory.TESTING, McpToolPermission.ASK, false),
+            "get_ui_tree" to Triple(McpToolCategory.READ_ONLY, McpToolPermission.ALLOW, false),
+            "ui_interact" to Triple(McpToolCategory.APP_CONTROL, McpToolPermission.ASK, false),
+            "get_diagnostics_bundle" to Triple(McpToolCategory.TESTING, McpToolPermission.ALLOW, false),
+            "get_mcp_status" to Triple(McpToolCategory.READ_ONLY, McpToolPermission.ALLOW, false),
+            "trigger_bug_report" to Triple(McpToolCategory.TESTING, McpToolPermission.ASK, false),
+            "edit_object" to Triple(McpToolCategory.WORLD_BUILD, McpToolPermission.OFF, true),
+            "voice_media_control" to Triple(McpToolCategory.SOCIAL, McpToolPermission.ASK, false),
+            "get_social_summary" to Triple(McpToolCategory.READ_ONLY, McpToolPermission.ALLOW, false),
+        )
+        val expectedProps = mapOf(
+            "capture_ui" to mapOf(
+                "redactSensitive" to "boolean",
+                "redactChat" to "boolean",
+                "maxWidthPx" to "integer",
+            ),
+            "get_ui_tree" to mapOf(
+                "maxNodes" to "integer",
+                "maxDepth" to "integer",
+                "includeDiagnostics" to "boolean",
+            ),
+            "ui_interact" to mapOf(
+                "action" to "string",
+                "text" to "string",
+                "contentDescription" to "string",
+                "testTag" to "string",
+                "x" to "number",
+                "y" to "number",
+                "x2" to "number",
+                "y2" to "number",
+                "value" to "string",
+                "direction" to "string",
+                "timeoutMs" to "integer",
+                "captureAfter" to "boolean",
+                "treeAfter" to "boolean",
+            ),
+            "get_diagnostics_bundle" to mapOf(
+                "includeUiCapture" to "boolean",
+                "includeViewport" to "boolean",
+                "includeTree" to "boolean",
+            ),
+            "get_mcp_status" to emptyMap(),
+            "trigger_bug_report" to mapOf("title" to "string", "detail" to "string"),
+            "edit_object" to mapOf(
+                "action" to "string",
+                "localId" to "integer",
+                "x" to "number",
+                "y" to "number",
+                "z" to "number",
+                "rotationX" to "number",
+                "rotationY" to "number",
+                "rotationZ" to "number",
+                "scaleX" to "number",
+                "scaleY" to "number",
+                "scaleZ" to "number",
+            ),
+            "voice_media_control" to mapOf("action" to "string"),
+            "get_social_summary" to emptyMap(),
+        )
+        val expectedRequired = mapOf(
+            "ui_interact" to listOf("action"),
+            "edit_object" to listOf("action", "localId"),
+            "voice_media_control" to listOf("action"),
+        )
+
+        for ((name, meta) in expectedMeta) {
+            val tool = checkNotNull(McpCatalog.TOOLS_BY_NAME[name]) { "missing catalog tool $name" }
+            assertEquals("$name category", meta.first, tool.category)
+            assertEquals("$name default permission", meta.second, tool.defaultPermission)
+            assertEquals("$name confirmation floor", meta.third, tool.requireConfirmationFloor)
+            val propTypes = tool.inputSchema["properties"]!!.jsonObject.mapValues { (_, schema) ->
+                schema.jsonObject["type"]!!.jsonPrimitive.content
+            }
+            assertEquals("$name schema properties", expectedProps[name], propTypes)
+            val required = tool.inputSchema["required"]?.jsonArray
+                ?.map { it.jsonPrimitive.content }
+                ?: emptyList()
+            assertEquals("$name required properties", expectedRequired[name] ?: emptyList<String>(), required)
+        }
+
+        val qaPrompt = McpCatalog.PROMPTS.first { it.name == "run_full_app_qa" }
+        assertTrue(qaPrompt.templateText.contains("capture_ui"))
+        assertTrue(qaPrompt.templateText.contains("get_ui_tree"))
+        assertTrue(qaPrompt.templateText.contains("ui_interact"))
+    }
+
+    @Test
+    fun `full control profile auto-allows confirmation-floor tools without approval`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        assertFalse(policy.fullControlActive.value)
+
+        policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+
+        assertTrue(policy.fullControlActive.value)
+        for (tool in McpCatalog.TOOLS) {
+            assertEquals("${tool.name} under Full Control", McpToolPermission.ALLOW, policy.permissionFor(tool.name))
+            assertEquals("${tool.name} in permissions flow", McpToolPermission.ALLOW, policy.permissions.value[tool.name])
+        }
+        // Unknown tools never ride Full Control.
+        assertEquals(McpToolPermission.OFF, policy.permissionFor("nonexistent_tool"))
+        assertTrue(
+            policy.auditLog.value.any {
+                it.action == "PROFILE_FULL_CONTROL" && it.decision == McpAuditDecision.ALLOWED
+            },
+        )
+
+        val editResult = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "edit_object",
+            arguments = kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("move"))
+                put("localId", kotlinx.serialization.json.JsonPrimitive(42))
+                put("x", kotlinx.serialization.json.JsonPrimitive(128.0))
+            },
+            bridge = bridge,
+        )
+        assertFalse(editResult.isError)
+        val rezResult = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "rez_prim",
+            arguments = kotlinx.serialization.json.buildJsonObject {
+                put("shape", kotlinx.serialization.json.JsonPrimitive("box"))
+            },
+            bridge = bridge,
+        )
+        assertFalse(rezResult.isError)
+        assertTrue("no approval card may surface under Full Control", policy.pendingApprovals.value.isEmpty())
+        assertEquals(listOf("edit_object", "rez_prim"), bridge.executedTools.map { it.first })
+        assertTrue(
+            policy.auditLog.value.any {
+                it.action == "edit_object" && it.decision == McpAuditDecision.ALLOWED
+            },
+        )
+    }
+
+    @Test
+    fun `other profiles and persisted permissions keep confirmation floor at ask or off`() {
+        val expectedFloor = mapOf(
+            McpPermissionProfile.SAFE_DEFAULT to McpToolPermission.OFF,
+            McpPermissionProfile.INTERACTIVE_ASK to McpToolPermission.OFF,
+            McpPermissionProfile.FULL_APP_TEST to McpToolPermission.ASK,
+        )
+        for ((profile, floorPermission) in expectedFloor) {
+            val policy = McpPolicyController()
+            policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+            policy.applyPermissionProfile(profile)
+            assertFalse("$profile must end Full Control", policy.fullControlActive.value)
+            for (tool in McpCatalog.TOOLS.filter { it.requireConfirmationFloor }) {
+                assertEquals(
+                    "${tool.name} under $profile",
+                    floorPermission,
+                    policy.permissionFor(tool.name),
+                )
+            }
+        }
+
+        // FULL_APP_TEST floor tools still prompt instead of executing.
+        val testPolicy = McpPolicyController()
+        testPolicy.applyPermissionProfile(McpPermissionProfile.FULL_APP_TEST)
+        val bridge = FakeBridge()
+        val denied = denyPromptedCall(
+            testPolicy,
+            bridge,
+            "edit_object",
+            kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("move"))
+                put("localId", kotlinx.serialization.json.JsonPrimitive(42))
+            },
+        )
+        assertTrue(denied.isError)
+        assertTrue(bridge.executedTools.isEmpty())
+
+        // Permissions exported under Full Control must not restore it on reload:
+        // floor ALLOW clamps to ASK and fullControlActive stays false.
+        val fullPolicy = McpPolicyController()
+        fullPolicy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+        val exported = fullPolicy.exportPermissions()
+        val reloaded = McpPolicyController()
+        reloaded.reloadPersistedPermissions(exported)
+        assertFalse(reloaded.fullControlActive.value)
+        for (tool in McpCatalog.TOOLS.filter { it.requireConfirmationFloor }) {
+            assertEquals("${tool.name} after persisted reload", McpToolPermission.ASK, reloaded.permissionFor(tool.name))
+        }
+
+        // Reloading (even empty) or applying persisted overrides on the live
+        // Full Control controller ends Full Control immediately.
+        fullPolicy.applyPersistedPermissions(emptyMap())
+        assertFalse(fullPolicy.fullControlActive.value)
+        assertEquals(McpToolPermission.ASK, fullPolicy.permissionFor("edit_object"))
+        fullPolicy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+        fullPolicy.reloadPersistedPermissions(emptyMap())
+        assertFalse(fullPolicy.fullControlActive.value)
+        assertEquals(McpToolPermission.OFF, fullPolicy.permissionFor("edit_object"))
+    }
+
+    @Test
+    fun `manual setPermission after full control clears it and re-arms the floor`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+
+        policy.setPermission("navigate_app", McpToolPermission.ASK)
+
+        assertFalse(policy.fullControlActive.value)
+        assertEquals(McpToolPermission.ASK, policy.permissionFor("navigate_app"))
+        for (tool in McpCatalog.TOOLS.filter { it.requireConfirmationFloor }) {
+            assertEquals("${tool.name} clamped after manual change", McpToolPermission.ASK, policy.permissionFor(tool.name))
+            assertEquals(
+                "${tool.name} clamped in permissions flow",
+                McpToolPermission.ASK,
+                policy.permissions.value[tool.name],
+            )
+        }
+        val denied = denyPromptedCall(
+            policy,
+            bridge,
+            "rez_prim",
+            kotlinx.serialization.json.buildJsonObject {
+                put("shape", kotlinx.serialization.json.JsonPrimitive("box"))
+            },
+        )
+        assertTrue(denied.isError)
+        assertTrue(bridge.executedTools.isEmpty())
+
+        // A manual attempt to elevate a floor tool also ends Full Control and clamps to ASK.
+        val floorPolicy = McpPolicyController()
+        floorPolicy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+        floorPolicy.setPermission("edit_object", McpToolPermission.ALLOW)
+        assertFalse(floorPolicy.fullControlActive.value)
+        assertEquals(McpToolPermission.ASK, floorPolicy.permissionFor("edit_object"))
+    }
+
+    @Test
+    fun `resetSessionState clears full control while preserving other permissions`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+
+        policy.resetSessionState(reason = "account_switch", clearAuditLog = true)
+
+        assertFalse(policy.fullControlActive.value)
+        assertEquals(McpToolPermission.ALLOW, policy.permissionFor("navigate_app"))
+        for (tool in McpCatalog.TOOLS.filter { it.requireConfirmationFloor }) {
+            assertEquals("${tool.name} clamped after session reset", McpToolPermission.ASK, policy.permissionFor(tool.name))
+        }
+        val denied = denyPromptedCall(
+            policy,
+            bridge,
+            "edit_object",
+            kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("scale"))
+                put("localId", kotlinx.serialization.json.JsonPrimitive(42))
+            },
+        )
+        assertTrue(denied.isError)
+        assertTrue(bridge.executedTools.isEmpty())
+    }
+
+    @Test
+    fun `kill switch still blocks under full control and re-arm does not restore it`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
+        assertTrue(policy.fullControlActive.value)
+
+        policy.triggerKillSwitch("UnitTest")
+
+        assertTrue(policy.killSwitchEngaged.value)
+        assertFalse("Kill Switch ends Full Control", policy.fullControlActive.value)
+        val blockedFloor = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "edit_object",
+            arguments = kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("move"))
+                put("localId", kotlinx.serialization.json.JsonPrimitive(42))
+            },
+            bridge = bridge,
+        )
+        assertTrue(blockedFloor.isError)
+        val blockedRead = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "get_mcp_status",
+            arguments = JsonObject(emptyMap()),
+            bridge = bridge,
+        )
+        assertTrue(blockedRead.isError)
+        assertTrue(bridge.executedTools.isEmpty())
+        assertTrue(policy.auditLog.value.any { it.decision == McpAuditDecision.KILLED })
+
+        // Re-arming restores read-only tools but not Full Control: the floor stays disarmed.
+        policy.resetKillSwitch()
+        assertFalse(policy.fullControlActive.value)
+        assertEquals(McpToolPermission.OFF, policy.permissionFor("edit_object"))
+        val stillBlocked = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "edit_object",
+            arguments = kotlinx.serialization.json.buildJsonObject {
+                put("action", kotlinx.serialization.json.JsonPrimitive("move"))
+                put("localId", kotlinx.serialization.json.JsonPrimitive(42))
+            },
+            bridge = bridge,
+        )
+        assertTrue(stillBlocked.isError)
+        assertTrue(policy.pendingApprovals.value.isEmpty())
+        val readOk = policy.authorizeAndExecuteTool(
+            clientName = "FullControlTest",
+            toolName = "get_mcp_status",
+            arguments = JsonObject(emptyMap()),
+            bridge = bridge,
+        )
+        assertFalse(readOk.isError)
+        assertEquals(listOf("get_mcp_status"), bridge.executedTools.map { it.first })
     }
 }

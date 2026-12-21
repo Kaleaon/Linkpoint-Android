@@ -285,8 +285,8 @@ class GlesEngineTest {
             }
         }
         assertEquals(
-            "Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS",
-            5,
+            "Expected TERRAIN, PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS",
+            6,
             sharedBlockChecks,
         )
         assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, SHADOW_RIGGED_MASKED, and AVATAR_SILHOUETTE to declare BoneUniforms", 4, boneBlockChecks)
@@ -1113,14 +1113,31 @@ class GlesEngineTest {
             val label = if (useEs3) "ES3" else "ES2"
             val terrainFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = useEs3).fragmentSource
             assertTrue("$label TERRAIN must qualify vWorldPos", terrainFs.contains("$vIn $q vec3 vWorldPos;"))
-            assertTrue("$label TERRAIN must qualify uCameraPos", terrainFs.contains("uniform $q vec3 uCameraPos;"))
             if (useEs3) {
+                val expectedUboFields = listOf(
+                    "highp mat4 uViewProj;",
+                    "highp vec4 uCameraPosCount;",
+                    "highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES3 TERRAIN FrameUniforms must qualify world-space fields",
+                    expectedUboFields.all { it in terrainFs },
+                )
                 assertTrue(
                     "ES3 TERRAIN must qualify shadow uniforms and sampleShadowPcf in highp",
                     terrainFs.contains("uniform highp mat4 uLightViewProj;") &&
                         terrainFs.contains("uniform highp sampler2D uShadowMap;") &&
                         terrainFs.contains("uniform highp vec4 uShadowParams;") &&
                         terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)"),
+                )
+            } else {
+                val expectedEs2Uniforms = listOf(
+                    "uniform HIGHP vec3 uCameraPos;",
+                    "uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES2 TERRAIN must qualify uCameraPos and uLightPosRange",
+                    expectedEs2Uniforms.all { it in terrainFs },
                 )
             }
         }
@@ -1678,15 +1695,11 @@ class GlesEngineTest {
                         "$label must linearize uWaterFogColor via srgbToLinear",
                         "vec3 waterFogRgb = srgbToLinear(fogColor);" in fs,
                     )
-                    if (program != GlesShaderProgramId.TERRAIN) {
-                        assertTrue(
-                            "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
-                            "highp vec4 uFogInscatterWaterKS;" in fs &&
-                                "highp vec4 uWaterFogColorDensity;" in fs,
-                        )
-                    } else {
-                        assertTrue("$label must qualify uWaterHeight as highp", "uniform highp float uWaterHeight;" in fs)
-                    }
+                    assertTrue(
+                        "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
+                        "highp vec4 uFogInscatterWaterKS;" in fs &&
+                            "highp vec4 uWaterFogColorDensity;" in fs,
+                    )
                 } else {
                     assertTrue(
                         "$label must keep sRGB waterFogRgb without srgbToLinear",
@@ -1850,6 +1863,59 @@ class GlesEngineTest {
             assertEquals(3, sub.faceIndex)
             assertTrue(sub.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES)
         }
+    }
+
+    @Test
+    fun shaderCatalogPromotesAgxStarfieldHashAndSilhouetteRevealToHighp() {
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val dialectLabel = if (useEs3) "ES3" else "ES2"
+
+            // 1. POST_BLOOM agxTone() must run in highp/HIGHP with an fp16-safe log2 floor (1e-4, not 1e-10).
+            val postFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone signature with $q",
+                "$q vec3 agxTone($q vec3 val, int look)" in postFs,
+            )
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone matrices and polynomial intermediates with $q",
+                "$q mat3 agxInset = mat3(" in postFs &&
+                    "$q mat3 agxOutset = mat3(" in postFs &&
+                    "$q float minEv = -12.47393;" in postFs &&
+                    "$q float maxEv = 4.026069;" in postFs &&
+                    "$q vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));" in postFs &&
+                    "$q vec3 x2 = v * v;" in postFs &&
+                    "$q vec3 x4 = x2 * x2;" in postFs,
+            )
+            assertFalse(
+                "POST_BLOOM $dialectLabel must not clamp agxTone input to fp16-underflowing vec3(1e-10)",
+                "vec3(1e-10)" in postFs,
+            )
+
+            // 2. AVATAR_SILHOUETTE must qualify uRevealParams with highp/HIGHP for skybox altitudes and -100000.0 sentinel.
+            val silhouetteFs =
+                GlesShaderCatalog.shaderPair(GlesShaderProgramId.AVATAR_SILHOUETTE, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must qualify uRevealParams with $q",
+                "uniform $q vec4 uRevealParams;" in silhouetteFs,
+            )
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must compare highp uRevealParams.x against -100000.0",
+                "if (uRevealParams.x > -100000.0)" in silhouetteFs,
+            )
+        }
+
+        // 3. SKY ES3 starfield hash21() and grid must be highp to avoid fp16 65504 overflow.
+        val skyEs3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
+        assertTrue(
+            "SKY ES3 must qualify hash21() signature with highp",
+            "highp float hash21(highp vec2 p)" in skyEs3Fs,
+        )
+        assertTrue(
+            "SKY ES3 must qualify starfield grid and hash result with highp",
+            "highp vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);" in skyEs3Fs &&
+                "highp float h = hash21(grid);" in skyEs3Fs,
+        )
     }
 
     @Test

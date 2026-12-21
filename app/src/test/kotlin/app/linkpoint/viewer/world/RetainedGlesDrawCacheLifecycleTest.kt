@@ -9,8 +9,11 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
+import app.linkpoint.viewer.world.gles.spliceObjectItemsInScratch
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -893,6 +896,167 @@ class RetainedGlesDrawCacheLifecycleTest {
             pool.shutdown()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun replaceObjectItemsPatchesInPlaceWithoutResortingWhenSortKeysUnchanged() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val item1 = drawItem(localId = 1L, mesh = "prim_1", textureGlId = WHITE_TEX)
+        val item2 = drawItem(localId = 2L, mesh = "prim_2", textureGlId = WHITE_TEX)
+        val item3 = drawItem(localId = 3L, mesh = "prim_3", textureGlId = WHITE_TEX)
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(item1, item2, item3)
+            }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(0L, cache.objectPatchCount)
+
+        // Patch object 2 with its newly uploaded diffuse texture (same bucket, same primary sort keys).
+        val patched2 = item2.copy(textureGlId = 250, textureFlipY = true)
+        assertTrue(cache.replaceObjectItems(2L, listOf(patched2)))
+        assertEquals(1L, cache.objectPatchCount)
+        assertFalse(cache.isDirty)
+
+        // Next frame reuses cache with zero full rebuilds.
+        val reused =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("replaceObjectItems must not trigger a full draw-cache rebuild")
+            }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(1L, cache.reuseHits)
+        assertEquals(3, reused.opaque.size)
+        assertEquals(250, reused.opaque.first { it.localId == 2L }.textureGlId)
+        assertTrue(reused.opaque.first { it.localId == 2L }.textureFlipY)
+        assertEquals(WHITE_TEX, buckets.opaque.first { it.localId == 1L }.textureGlId)
+        assertEquals(WHITE_TEX, buckets.opaque.first { it.localId == 3L }.textureGlId)
+    }
+
+    @Test
+    fun replaceObjectItemsHandlesBucketTransitionsAndMatchesFullPlanDrawLists() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val opaqueNear = drawItem(localId = 1L, mesh = "wall_near", textureGlId = 10).copy(distSq = 9f)
+        val windowMid = drawItem(localId = 2L, mesh = "window_mid", textureGlId = WHITE_TEX).copy(distSq = 36f)
+        val glassNear = drawItem(localId = 3L, mesh = "glass_near", textureGlId = 30, isTransparent = true).copy(distSq = 16f)
+        val hiddenCandidate = drawItem(localId = 4L, mesh = "hidden_face", textureGlId = WHITE_TEX).copy(distSq = 25f)
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(opaqueNear, windowMid, glassNear, hiddenCandidate)
+            }
+        assertEquals(3, buckets.opaque.size)
+        assertEquals(1, buckets.transparent.size)
+
+        // 1. Alpha texture arrives for object 2 -> moves from opaque to transparent sorted back-to-front (36 before 16).
+        val windowTransparent = windowMid.copy(textureGlId = 200, isTransparent = true, colorA = 0.5f)
+        assertTrue(cache.replaceObjectItems(2L, listOf(windowTransparent)))
+
+        // 2. Fully transparent texture hides object 4 -> emits empty item list.
+        assertTrue(cache.replaceObjectItems(4L, emptyList()))
+
+        // 3. Verify exact equivalence with a full GlesDrawListPlanner.planDrawLists rebuild.
+        val expected = GlesDrawListPlanner.planDrawLists(listOf(opaqueNear, windowTransparent, glassNear))
+        assertEquals(expected.opaque, buckets.opaque)
+        assertEquals(expected.transparent, buckets.transparent)
+        assertEquals(listOf(2L, 3L), buckets.transparent.map { it.localId })
+        assertEquals(1L, cache.rebuildCount)
+        assertFalse(cache.isDirty)
+    }
+
+    @Test
+    fun replaceObjectItemsMaintainsReferencedTextureIdsForLruEvictionAndPromotion() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val obj1 = drawItem(localId = 1L, mesh = "prim_1", textureGlId = 100)
+        val obj2 = drawItem(localId = 2L, mesh = "prim_2", textureGlId = 200)
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(obj1, obj2)
+            }
+        assertTrue(cache.isTextureReferenced(100))
+        assertTrue(cache.isTextureReferenced(200))
+
+        // Patch object 1 from texture 100 -> 300 + normal 301.
+        assertTrue(
+            cache.replaceObjectItems(
+                1L,
+                listOf(obj1.copy(textureGlId = 300, isPbr = true, normalTexGlId = 301, hasNormalMap = true)),
+            ),
+        )
+        assertFalse("Old handle 100 must be unreferenced after patch", cache.isTextureReferenced(100))
+        assertTrue(cache.isTextureReferenced(200))
+        assertTrue(cache.isTextureReferenced(300))
+        assertTrue(cache.isTextureReferenced(301))
+
+        // Evicting unreferenced old handle 100 must be a clean no-op.
+        cache.onBeforeDestroyTexture(oldGlId = 100, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertFalse(cache.isDirty)
+
+        // Promoting patched handle 300 -> 310 rebinds in place cleanly.
+        cache.onBeforeDestroyTexture(oldGlId = 300, replacementGlId = 310, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        assertFalse(cache.isDirty)
+        assertEquals(310, buckets.opaque.first { it.localId == 1L }.textureGlId)
+        assertTrue(buckets.opaque.first { it.localId == 1L }.textureFlipY)
+
+        // Evicting patched normal map 301 clears normal map and marks cache dirty.
+        cache.onBeforeDestroyTexture(oldGlId = 301, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertTrue(cache.isDirty)
+        val patched1 = buckets.opaque.first { it.localId == 1L }
+        assertEquals(0, patched1.normalTexGlId)
+        assertFalse(patched1.hasNormalMap)
+    }
+
+    @Test
+    fun pendingTextureIndexIntersectsWorldUploadsAndIgnoresHudOrParticleTextures() {
+        val index = GlesPendingTextureIndex()
+        val worldDiffuse = UUID.randomUUID()
+        val worldNormal = UUID.randomUUID()
+        val avatarBaked = UUID.randomUUID()
+        val hudTex = UUID.randomUUID()
+        val particleTex = UUID.randomUUID()
+
+        index.record(worldDiffuse, 10L)
+        index.record(worldDiffuse, 11L)
+        index.record(worldNormal, 10L)
+        index.record(avatarBaked, 50L)
+
+        // HUD and particle uploads must match zero world objects.
+        val affected = HashSet<Long>()
+        assertFalse(index.collectAffectedObjects(setOf(hudTex, particleTex), affected))
+        assertTrue(affected.isEmpty())
+
+        // World diffuse upload matches only objects 10 and 11.
+        assertTrue(index.collectAffectedObjects(setOf(worldDiffuse, hudTex), affected))
+        assertEquals(setOf(10L, 11L), affected)
+
+        // Clearing object 10 removes its normal entry completely while preserving object 11 on worldDiffuse.
+        index.clearObject(10L)
+        affected.clear()
+        assertFalse(index.collectAffectedObjects(setOf(worldNormal), affected))
+        assertTrue(index.collectAffectedObjects(setOf(worldDiffuse), affected))
+        assertEquals(setOf(11L), affected)
+    }
+
+    @Test
+    fun spliceObjectItemsInScratchReplacesOnlyMatchedObjectWithoutDoubleFullBuild() {
+        val scratch =
+            mutableListOf(
+                drawItem(localId = 1L, mesh = "a", textureGlId = 10),
+                drawItem(localId = 2L, mesh = "b0", textureGlId = WHITE_TEX),
+                drawItem(localId = 2L, mesh = "b1", textureGlId = WHITE_TEX),
+                drawItem(localId = 3L, mesh = "c", textureGlId = 30),
+            )
+
+        spliceObjectItemsInScratch(
+            scratchItems = scratch,
+            localId = 2L,
+            newItems = listOf(drawItem(localId = 2L, mesh = "b0_uploaded", textureGlId = 200)),
+        )
+
+        assertEquals(3, scratch.size)
+        assertEquals(10, scratch.first { it.localId == 1L }.textureGlId)
+        assertEquals(200, scratch.single { it.localId == 2L }.textureGlId)
+        assertEquals(30, scratch.first { it.localId == 3L }.textureGlId)
     }
 
     private data class FakeGlesTex(

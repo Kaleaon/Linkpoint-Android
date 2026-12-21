@@ -74,7 +74,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +106,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -222,10 +222,10 @@ private fun AccountMaturitySettingsPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
-    val maturityState by host.session.accountMaturity.collectAsState()
-    val cachedMaturityCode by host.lastSyncedMaturityRating.collectAsState()
+    val maturityState by host.session.accountMaturity.collectAsStateWithLifecycle()
+    val cachedMaturityCode by host.lastSyncedMaturityRating.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
 
@@ -400,6 +400,10 @@ internal data class SettingsPanelDescriptor(
     val collapsible: Boolean = true,
 )
 
+// Declutter slice 12 (#2444): only the brand header (non-collapsible) and Appearance
+// start expanded; every other panel starts collapsed so Settings opens as a scannable
+// list of headers. Search, category pills, deep links (openSettingsTargetKey expands
+// its target), and header taps still reach every panel body.
 internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     SettingsPanelDescriptor(
         key = SETTINGS_BRAND_HEADER_KEY,
@@ -424,7 +428,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_language,
         keywords = listOf("language", "locale", "rtl", "english"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_DISPLAY_NAME_PANEL_KEY,
@@ -432,7 +436,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_display_name,
         keywords = listOf("display", "name", "username", "legacy", "avatar"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
@@ -440,7 +444,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_keyword_alerts,
         keywords = listOf("keyword", "alerts", "chat", "mention"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_NOTIFICATIONS_PANEL_KEY,
@@ -448,7 +452,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_notifications,
         keywords = listOf("notifications", "alerts", "im", "radar"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONNECTION_PANEL_KEY,
@@ -456,7 +460,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_connection,
         keywords = listOf("connection", "reconnect", "wifi", "network"),
         category = SettingsPanelCategory.CONNECTIVITY,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_MATURITY_PANEL_KEY,
@@ -464,7 +468,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_maturity,
         keywords = listOf("maturity", "rating", "general", "moderate", "adult"),
         category = SettingsPanelCategory.APPEARANCE,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
@@ -472,7 +476,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_graphics,
         keywords = listOf("graphics", "fps", "shadows", "lod", "filament", "vram", "arc", "xr", "aa"),
         category = SettingsPanelCategory.GRAPHICS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONTROLS_PANEL_KEY,
@@ -480,7 +484,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_controls,
         keywords = listOf("controls", "gamepad", "controller", "haptics"),
         category = SettingsPanelCategory.CONTROLS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
@@ -488,7 +492,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_hud_overlay_layout,
         keywords = listOf("hud", "overlay", "layout", "scale"),
         category = SettingsPanelCategory.CONTROLS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
@@ -496,7 +500,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_chat_translation,
         keywords = listOf("chat", "translation", "translate", "ml", "offline"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
@@ -504,7 +508,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_chat_ai,
         keywords = listOf("chat", "ai", "digest", "summary", "smart", "reply", "aicore"),
         category = SettingsPanelCategory.NOTIFICATIONS,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_LOVENSE_PANEL_KEY,
@@ -536,7 +540,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_security,
         keywords = listOf("security", "biometric", "linden", "payment"),
         category = SettingsPanelCategory.SECURITY,
-        defaultExpanded = true,
+        defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
@@ -871,38 +875,39 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val activeLayout = LocalLinkpointLayout.current
-    val currentPalette by host.palette.collectAsState()
-    val currentLayout by host.layout.collectAsState()
+    val currentPalette by host.palette.collectAsStateWithLifecycle()
+    val currentLayout by host.layout.collectAsStateWithLifecycle()
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
-    val skyIbl by host.dynamicSkyIbl.collectAsState()
-    val shadowDetail by host.shadowDetail.collectAsState()
-    val shadowScale by host.shadowResolutionScale.collectAsState()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
-    val ssaoQuality by host.ssaoQuality.collectAsState()
-    val ssrEnabled by host.ssrEnabled.collectAsState()
-    val bounceLightLevel by host.bounceLightLevel.collectAsState()
-    val adaptiveExposure by host.adaptiveExposure.collectAsState()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
-    val lodFactor by host.lodFactor.collectAsState()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val vramBudgetMb by host.vramBudgetMb.collectAsState()
-    val maxArc by host.maxAvatarComplexity.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsState()
-    val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val lovenseConfig by host.lovenseConfig.collectAsState()
-    val lovenseStatus by host.lovenseStatus.collectAsState()
+    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
+    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
+    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
+    val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
+    val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
     val lovenseScope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
@@ -911,25 +916,28 @@ internal fun SettingsScreen(
     var lovenseFeedback by remember { mutableStateOf<String?>(null) }
     var lovenseBusy by remember { mutableStateOf(false) }
     var showLovenseControl by remember { mutableStateOf(false) }
-    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
-    val worldHapticsEnabled by host.worldHapticsEnabled.collectAsState()
-    val gamepadRumbleEnabled by host.gamepadRumbleEnabled.collectAsState()
-    val worldHapticsIntensity by host.worldHapticsIntensity.collectAsState()
-    val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsState()
-    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
-    val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
-    val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
-    val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
-    val developerMode by host.developerModeEnabled.collectAsState()
-    val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
-    val reportCount by host.bugReporter.reports.collectAsState()
+    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val worldHapticsEnabled by host.worldHapticsEnabled.collectAsStateWithLifecycle()
+    val gamepadRumbleEnabled by host.gamepadRumbleEnabled.collectAsStateWithLifecycle()
+    val worldHapticsIntensity by host.worldHapticsIntensity.collectAsStateWithLifecycle()
+    val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
+    val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
+    val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
+    val performanceMonitor by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
+    val reportCount by host.bugReporter.reports.collectAsStateWithLifecycle()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
-    val maxTextureDimension by host.maxTextureDimension.collectAsState()
+    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val graphicsSnapshot =
         remember(
             drawDistanceMeters,
@@ -992,7 +1000,7 @@ internal fun SettingsScreen(
 
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
     val settingsListState = rememberLazyListState()
     val settingsScrollScope = rememberCoroutineScope()
@@ -1102,7 +1110,7 @@ internal fun SettingsScreen(
             locale = activeLocale,
         )
     }
-    val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
+    val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsStateWithLifecycle()
     LaunchedEffect(pendingScrollTargetKey) {
         val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
         val needsRecompose = activeSubView != "prefs" || searchQuery.isNotBlank() || selectedCategoryName != null
@@ -1215,7 +1223,7 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
-                                val crtEnabled by host.crtEffectsEnabled.collectAsState()
+                                val crtEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
                                     currentLayoutKey = currentLayout,
@@ -1233,7 +1241,7 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
-                                val appLanguageTag by host.appLanguageTag.collectAsState()
+                                val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
                                 var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
                                 val context = LocalContext.current
                                 val configuration = LocalConfiguration.current
@@ -1281,7 +1289,7 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_DISPLAY_NAME_PANEL_KEY -> item(key = "settings_display_name_panel") {
-                                val displayNameFormat by host.session.displayNameFormat.collectAsState()
+                                val displayNameFormat by host.session.displayNameFormat.collectAsStateWithLifecycle()
                                 val currentFormatLabel =
                                     stringResource(
                                         when (displayNameFormat) {
@@ -1383,8 +1391,8 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
-                                val inputCfg by host.worldInput.config.collectAsState()
-                                val connectedPads by host.worldInput.connectedGamepads.collectAsState()
+                                val inputCfg by host.worldInput.config.collectAsStateWithLifecycle()
+                                val connectedPads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
                                 val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: R.string.settings_graphics_game_mode_custom)
                                 val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                 val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
@@ -1561,16 +1569,8 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
-                                val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
-                                ThemedToolPanel(
-                                    title = stringResource(R.string.hud_layout_section_title),
-                                    subtitle = stringResource(
-                                        R.string.hud_layout_panel_subtitle,
-                                        hudOverlayLayout.globalScalePercent,
-                                        hudOverlayLayout.horizontalPaddingPercent,
-                                        hudOverlayLayout.topPaddingPercent,
-                                        hudOverlayLayout.bottomPaddingPercent,
-                                    ),
+                                SettingsHudOverlayLayoutPanel(
+                                    host = host,
                                     accentColor = SettingsThemeStyle.sectionAccent(
                                         SettingsSectionRole.CONTROLS,
                                         activeGroup,
@@ -1581,20 +1581,8 @@ internal fun SettingsScreen(
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
-                                    modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-                                ) {
-                                    HudOverlayLayoutControls(
-                                        settings = hudOverlayLayout,
-                                        onGlobalScaleChange = host::setGlobalHudScale,
-                                        onHorizontalPaddingChange = host::setHudHorizontalPadding,
-                                        onTopPaddingChange = host::setHudTopPadding,
-                                        onBottomPaddingChange = host::setHudBottomPadding,
-                                        onSelectPreset = host::applyHudPaddingPreset,
-                                        onReset = host::resetHudOverlayLayoutSettings,
-                                        tagPrefix = "settings_hud_layout",
-                                        showSummary = true,
-                                    )
-                                }
+                                    onEdit2dHudLayout = onEdit2dHudLayout,
+                                )
                             }
 
                             SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
@@ -2226,9 +2214,9 @@ private fun SettingsChatCommandAndAutoReplaceSection(
     host: ViewerHost,
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
+    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
     var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
 
     ThemedSwitchRow(
@@ -2305,10 +2293,10 @@ private fun SecurityBiometricSettingsPanel(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val capability = remember(context) { BiometricGate.capability(context) }
-    val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
-    val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
-    val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
-    val systemSearchIndexingEnabled by host.systemSearchIndexingEnabled.collectAsState()
+    val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
+    val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
+    val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
+    val systemSearchIndexingEnabled by host.systemSearchIndexingEnabled.collectAsStateWithLifecycle()
     var customThresholdInput by rememberSaveable(paymentThreshold) {
         mutableStateOf(paymentThreshold.toString())
     }
@@ -2482,7 +2470,7 @@ internal fun LocalRegionSettingsPanel(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val prefs = remember(context) { Prefs(context) }
-    val status by LocalGridRuntime.status.collectAsState()
+    val status by LocalGridRuntime.status.collectAsStateWithLifecycle()
     var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
     var shareable by remember { mutableStateOf(prefs.localGridShareable) }
     var previousStatus by remember { mutableStateOf<LocalGridStatus?>(null) }
@@ -2731,6 +2719,63 @@ internal fun LocalRegionSettingsPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsHudOverlayLayoutPanel(
+    host: ViewerHost,
+    accentColor: androidx.compose.ui.graphics.Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+    onEdit2dHudLayout: (() -> Unit)?,
+) {
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    ThemedToolPanel(
+        title = stringResource(R.string.hud_layout_section_title),
+        subtitle = stringResource(
+            R.string.hud_layout_panel_subtitle,
+            hudOverlayLayout.globalScalePercent,
+            hudOverlayLayout.horizontalPaddingPercent,
+            hudOverlayLayout.topPaddingPercent,
+            hudOverlayLayout.bottomPaddingPercent,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+    ) {
+        HudOverlayLayoutControls(
+            settings = hudOverlayLayout,
+            onGlobalScaleChange = host::setGlobalHudScale,
+            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+            onMovementPadScaleChange = host::setHudMovementPadScale,
+            onActionClusterScaleChange = host::setHudActionClusterScale,
+            onChatBarScaleChange = host::setHudChatBarScale,
+            onMinimapScaleChange = host::setHudMinimapScale,
+            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
+            onHorizontalPaddingChange = host::setHudHorizontalPadding,
+            onTopPaddingChange = host::setHudTopPadding,
+            onBottomPaddingChange = host::setHudBottomPadding,
+            onSelectPreset = host::applyHudPaddingPreset,
+            onReset = host::resetHudOverlayLayoutSettings,
+            onEdit2dLayout = onEdit2dHudLayout,
+            tagPrefix = "settings_hud_layout",
+            showSummary = true,
+            visibility = hudClusterVisibility,
+            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+            onMovementPadVisibleChange = host::setHudMovementPadVisible,
+            onActionClusterVisibleChange = host::setHudActionClusterVisible,
+            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+            onMiniMapVisibleChange = host::setMiniMapVisible,
+            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+            onShowAllClusters = host::showAllHudClusters,
+        )
     }
 }
 

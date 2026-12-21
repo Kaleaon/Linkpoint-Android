@@ -16,12 +16,15 @@ import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.viewer.AlertClassification
 import app.linkpoint.viewer.AlertPriority
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.PrivacyShieldRedactedSpokenStrings
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RadarAlertFormatter
 import app.linkpoint.viewer.RadarAlertStrings
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.ui.SystemDialogMoment
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineDispatcher
@@ -160,6 +163,42 @@ object SpokenReadoutLocaleResolver {
     }
 }
 
+/**
+ * Localized string templates for [SpokenReadoutFormatter.formatScriptDialog] so pure JVM unit
+ * tests remain deterministic while Android resolves all strings via [LocalizedContextProvider].
+ */
+data class SpokenReadoutDialogStrings(
+    val defaultObjectName: String = "",
+    val textReplyRequested: String = "",
+    val choicesInline: (choices: String) -> String = { it },
+    val choicesOverflow: (count: Int, preview: String) -> String = { count, preview -> "$count: $preview" },
+    val dialogHeader: (objectName: String) -> String = { objectName -> objectName },
+) {
+    companion object {
+        fun fromContext(context: Context): SpokenReadoutDialogStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return SpokenReadoutDialogStrings(
+                defaultObjectName = localized.getString(R.string.spoken_readout_dialog_default_object),
+                textReplyRequested = localized.getString(R.string.spoken_readout_dialog_text_reply_requested),
+                choicesInline = { choices ->
+                    localized.getString(R.string.spoken_readout_dialog_choices_inline, choices)
+                },
+                choicesOverflow = { count, preview ->
+                    localized.resources.getQuantityString(
+                        R.plurals.spoken_readout_dialog_choices_overflow,
+                        count,
+                        count,
+                        preview,
+                    )
+                },
+                dialogHeader = { objectName ->
+                    localized.getString(R.string.spoken_readout_dialog_header, objectName)
+                },
+            )
+        }
+    }
+}
+
 /** Pure, concise spoken phrasing and truncation helpers for chat, radar, and `llDialog` prompts. */
 object SpokenReadoutFormatter {
     const val DEFAULT_MAX_UTTERANCE_CHARS: Int = 240
@@ -200,17 +239,18 @@ object SpokenReadoutFormatter {
     fun formatScriptDialog(
         dialog: ScriptDialog,
         maxChars: Int = DEFAULT_MAX_UTTERANCE_CHARS,
+        strings: SpokenReadoutDialogStrings = SpokenReadoutDialogStrings(),
     ): String {
-        val objectName = normalize(dialog.objectName).ifEmpty { "Scripted object" }
+        val objectName = normalize(dialog.objectName).ifEmpty { strings.defaultObjectName }
         val message = normalize(dialog.message)
         val choicesSummary = when {
-            dialog.isTextBox -> "Text reply requested."
+            dialog.isTextBox -> strings.textReplyRequested
 
             dialog.visibleButtons.isEmpty() -> ""
 
             dialog.visibleButtons.size <= MAX_INLINE_DIALOG_CHOICES -> {
                 val labels = dialog.visibleButtons.map(::normalize).filter { it.isNotEmpty() }
-                if (labels.isEmpty()) "" else "Choices: ${labels.joinToString(", ")}."
+                if (labels.isEmpty()) "" else strings.choicesInline(labels.joinToString(", "))
             }
 
             else -> {
@@ -218,12 +258,15 @@ object SpokenReadoutFormatter {
                 if (labels.isEmpty()) {
                     ""
                 } else {
-                    "${labels.size} choices including ${labels.take(3).joinToString(", ")}."
+                    strings.choicesOverflow(labels.size, labels.take(3).joinToString(", "))
                 }
             }
         }
+        val header = objectName.takeIf { it.isNotEmpty() }?.let(strings.dialogHeader).orEmpty()
         val parts = buildList {
-            add("Dialog from $objectName.")
+            if (header.isNotEmpty()) {
+                add(header)
+            }
             if (message.isNotEmpty()) {
                 add(if (message.endsWith('.') || message.endsWith('!') || message.endsWith('?')) message else "$message.")
             }
@@ -238,13 +281,15 @@ object SpokenReadoutFormatter {
     fun formatScriptDialogMoment(
         moment: SystemDialogMoment.ScriptDialogPrompt,
         maxChars: Int = DEFAULT_MAX_UTTERANCE_CHARS,
-    ): String = formatScriptDialog(moment.dialog, maxChars)
+        strings: SpokenReadoutDialogStrings = SpokenReadoutDialogStrings(),
+    ): String = formatScriptDialog(moment.dialog, maxChars, strings)
 }
 
 /** Injectable TTS engine abstraction so [SpokenReadoutCoordinator] stays JVM-testable. */
 interface SpokenReadoutTtsEngine {
     fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit)
     fun isLanguageAvailable(localeTag: String): Boolean
+    fun refreshLocale(locale: Locale? = null): SpokenReadoutEngineStatus? = null
     fun speak(
         utteranceId: String,
         text: String,
@@ -270,6 +315,7 @@ class AndroidSpokenReadoutTtsEngine(
     private val appContext: Context,
     private val scope: CoroutineScope,
     private val initDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val effectiveLocaleProvider: () -> Locale = { AppLocaleController.resolveEffectiveLocale(appContext) },
 ) : SpokenReadoutTtsEngine {
     private val lock = Any()
     private var tts: TextToSpeech? = null
@@ -367,17 +413,7 @@ class AndroidSpokenReadoutTtsEngine(
                         },
                     )
                 }
-                val defaultLangStatus = runCatching {
-                    instance.isLanguageAvailable(Locale.getDefault())
-                }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                resolvedStatus = if (
-                    defaultLangStatus == TextToSpeech.LANG_MISSING_DATA ||
-                    defaultLangStatus == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    SpokenReadoutEngineStatus.LANGUAGE_MISSING
-                } else {
-                    SpokenReadoutEngineStatus.READY
-                }
+                resolvedStatus = evaluateLanguageStatus(instance, effectiveLocaleProvider())
             }
         }
         if (shutdownOrphan && instance != null) {
@@ -386,6 +422,33 @@ class AndroidSpokenReadoutTtsEngine(
         for (cb in callbacks) {
             cb(resolvedStatus)
         }
+    }
+
+    private fun evaluateLanguageStatus(
+        instance: TextToSpeech,
+        targetLocale: Locale,
+    ): SpokenReadoutEngineStatus {
+        val langStatus = runCatching {
+            instance.isLanguageAvailable(targetLocale)
+        }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        return if (
+            langStatus == TextToSpeech.LANG_MISSING_DATA ||
+            langStatus == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            SpokenReadoutEngineStatus.LANGUAGE_MISSING
+        } else {
+            val _ = runCatching { instance.setLanguage(targetLocale) }
+            SpokenReadoutEngineStatus.READY
+        }
+    }
+
+    override fun refreshLocale(locale: Locale?): SpokenReadoutEngineStatus? {
+        val engine = synchronized(lock) {
+            if (shutDown || !initialized) return null
+            tts
+        } ?: return null
+        val targetLocale = locale ?: effectiveLocaleProvider()
+        return evaluateLanguageStatus(engine, targetLocale)
     }
 
     override fun isLanguageAvailable(localeTag: String): Boolean {
@@ -412,7 +475,7 @@ class AndroidSpokenReadoutTtsEngine(
         doneCallbacks[utteranceId] = onDone
         errorCallbacks[utteranceId] = onError
         val targetLocale = localeTag?.let { Locale.forLanguageTag(it) }?.takeIf { !it.language.isNullOrBlank() }
-            ?: Locale.getDefault()
+            ?: effectiveLocaleProvider()
         val _ = runCatching { engine.setLanguage(targetLocale) }
         val _ = runCatching { engine.setSpeechRate(speechRate.coerceIn(0.5f, 2.0f)) }
         val params = Bundle().apply {
@@ -515,6 +578,7 @@ class SpokenReadoutCoordinator(
     private val translationStatesProvider: () -> Map<Long, MessageTranslationState> = { emptyMap() },
     private val detectedLanguagesProvider: () -> Map<String, String> = { emptyMap() },
     private val radarStringsProvider: () -> RadarAlertStrings = { RadarAlertStrings() },
+    private val dialogStringsProvider: () -> SpokenReadoutDialogStrings = { SpokenReadoutDialogStrings() },
     private val redactedSpokenStringsProvider: () -> PrivacyShieldRedactedSpokenStrings =
         { PrivacyShieldRedactedSpokenStrings() },
     private val canShowRadarNames: () -> Boolean = { true },
@@ -568,6 +632,33 @@ class SpokenReadoutCoordinator(
             stopAndClearInternal(abandonFocus = true)
         } else {
             ensureEngineInitialized()
+        }
+    }
+
+    /**
+     * Re-evaluates TTS language availability against [locale] (or the active per-app locale when
+     * `null`) whenever the in-app or system language changes.
+     */
+    fun refreshLocale(locale: Locale? = null) {
+        if (released.get()) return
+        val updatedStatus = engine.refreshLocale(locale) ?: return
+        val shouldDrain = synchronized(lock) {
+            if (
+                engineStatus == SpokenReadoutEngineStatus.UNINITIALIZED ||
+                engineStatus == SpokenReadoutEngineStatus.INITIALIZING
+            ) {
+                return
+            }
+            engineStatus = updatedStatus
+            publishStateLocked()
+            updatedStatus == SpokenReadoutEngineStatus.READY &&
+                activeUtterance == null &&
+                queue.isNotEmpty() &&
+                !sessionMuted &&
+                !dictationListening
+        }
+        if (shouldDrain) {
+            drainNext()
         }
     }
 
@@ -653,7 +744,11 @@ class SpokenReadoutCoordinator(
             is SpokenAlertEvent.ScriptDialogAlert -> SpokenReadoutItem(
                 channel = SpokenReadoutChannel.SCRIPT_DIALOGS,
                 priority = event.classification.priority,
-                rawText = SpokenReadoutFormatter.formatScriptDialog(event.dialog, maxUtteranceChars),
+                rawText = SpokenReadoutFormatter.formatScriptDialog(
+                    dialog = event.dialog,
+                    maxChars = maxUtteranceChars,
+                    strings = dialogStringsProvider(),
+                ),
                 senderId = event.dialog.objectId,
                 senderName = null,
                 soundEffect = event.classification.soundEffect,
@@ -673,7 +768,11 @@ class SpokenReadoutCoordinator(
             SpokenReadoutItem(
                 channel = SpokenReadoutChannel.SCRIPT_DIALOGS,
                 priority = priority,
-                rawText = SpokenReadoutFormatter.formatScriptDialogMoment(moment, maxUtteranceChars),
+                rawText = SpokenReadoutFormatter.formatScriptDialogMoment(
+                    moment = moment,
+                    maxChars = maxUtteranceChars,
+                    strings = dialogStringsProvider(),
+                ),
                 senderId = moment.dialog.objectId,
                 senderName = null,
                 soundEffect = UiSoundEffect.ALERT,

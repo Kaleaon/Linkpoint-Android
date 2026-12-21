@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -65,6 +66,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -289,6 +291,9 @@ fun OutfitLookbookSheet(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
+    var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
+    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsState()
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
@@ -354,11 +359,23 @@ fun OutfitLookbookSheet(
     }
 
     val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
+    val availableTags = remember(outfitFolders, outfitTagsByFolder) {
+        collectDistinctOutfitTags(outfitFolders.map { outfitTagsByFolder[it.id].orEmpty() })
+    }
+    val effectiveSelectedTag = remember(selectedTag, availableTags) {
+        selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
+    }
     val pinnedCount = remember(outfitFolders, pinnedIds) {
         outfitFolders.count { it.id in pinnedIds }
     }
-    val visibleOutfits = remember(outfitFolders, inv, searchQuery, pinnedIds, pinnedOnly) {
-        val searched = InventoryActionLogic.filterSavedOutfits(outfitFolders, inv, searchQuery)
+    val visibleOutfits = remember(outfitFolders, inv, searchQuery, pinnedIds, pinnedOnly, outfitTagsByFolder, effectiveSelectedTag) {
+        val searched = InventoryActionLogic.filterSavedOutfits(
+            folders = outfitFolders,
+            state = inv,
+            query = searchQuery,
+            tagsByFolderId = outfitTagsByFolder,
+            selectedTag = effectiveSelectedTag,
+        )
         val sorted = OutfitLookbookStore.sortOutfitsWithPinnedFirst(searched, pinnedIds)
         if (pinnedOnly) sorted.filter { it.id in pinnedIds } else sorted
     }
@@ -497,6 +514,13 @@ fun OutfitLookbookSheet(
             )
         }
 
+        OutfitTagFilterChipsRow(
+            availableTags = availableTags,
+            selectedTag = effectiveSelectedTag,
+            onSelectTag = { selectedTag = it },
+            testTagPrefix = "outfit_lookbook",
+        )
+
         status?.let { msg ->
             Text(
                 text = msg.text,
@@ -524,7 +548,7 @@ fun OutfitLookbookSheet(
                 Text(
                     text = stringResource(
                         when {
-                            searchQuery.isNotBlank() && outfitFolders.isNotEmpty() -> R.string.outfits_no_matching_saved
+                            (searchQuery.isNotBlank() || effectiveSelectedTag != null) && outfitFolders.isNotEmpty() -> R.string.outfits_no_matching_saved
                             pinnedOnly -> R.string.world_outfit_lookbook_empty_pinned
                             else -> R.string.world_outfit_lookbook_empty_all
                         },
@@ -662,6 +686,10 @@ fun OutfitLookbookSheet(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
+                                OutfitTagBadgesRow(
+                                    tags = outfitTagsByFolder[folder.id].orEmpty(),
+                                    modifier = Modifier.testTag("lookbook_outfit_tags_${folder.id}"),
+                                )
                                 if (isFolderExpanded) {
                                     SavedOutfitContentsList(
                                         folderId = folder.id,
@@ -727,6 +755,7 @@ fun OutfitLookbookSheet(
                                         },
                                     )
                                 }
+                                val editTagsLabel = stringResource(R.string.outfits_action_edit_tags)
                                 OutfitFolderActionBar(
                                     entityName = folder.name,
                                     enabled = isConnected && !isOutfitSwapBusy,
@@ -734,6 +763,15 @@ fun OutfitLookbookSheet(
                                     wearTestTag = "lookbook_outfit_wear_${folder.id}",
                                     addTestTag = "lookbook_outfit_add_${folder.id}",
                                     removeTestTag = "lookbook_outfit_remove_${folder.id}",
+                                    overflowButtonTestTag = "lookbook_outfit_more_${folder.id}",
+                                    extraOverflowActions = listOf(
+                                        OutfitFolderOverflowAction(
+                                            label = editTagsLabel,
+                                            icon = Icons.Filled.LocalOffer,
+                                            testTag = "lookbook_outfit_edit_tags_${folder.id}",
+                                            onClick = { editTagsTarget = folder },
+                                        ),
+                                    ),
                                     onWear = {
                                         if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
@@ -769,6 +807,22 @@ fun OutfitLookbookSheet(
                 }
             }
         }
+    }
+
+    editTagsTarget?.let { target ->
+        OutfitTagEditorDialog(
+            outfitName = target.name,
+            initialTags = outfitTagsByFolder[target.id].orEmpty(),
+            onSave = { updatedTags ->
+                host.saveOutfitTags(
+                    folderId = target.id,
+                    tags = updatedTags,
+                    fallbackName = target.name,
+                )
+                editTagsTarget = null
+            },
+            onDismiss = { editTagsTarget = null },
+        )
     }
 
     SaveOutfitDialogHost(

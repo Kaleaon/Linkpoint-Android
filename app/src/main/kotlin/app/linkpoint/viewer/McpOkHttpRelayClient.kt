@@ -7,6 +7,10 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -65,8 +69,7 @@ sealed interface McpRelayStatus {
     }
 
     data object TokenMatchesBearer : McpRelayStatus {
-        override fun englishText(): String =
-            "Relay registration token must be separate from the local MCP Bearer token."
+        override fun englishText(): String = "Relay registration token must be separate from the local MCP Bearer token."
     }
 
     data class Validation(val invalid: McpUrlValidation.Invalid) : McpRelayStatus {
@@ -234,6 +237,10 @@ class McpOkHttpRelayClient(
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (closed.get()) return
+                    // Relay control frames (e.g. {"type":"relay_peer",...} peer
+                    // connect/disconnect notices) are not JSON-RPC: consume them here
+                    // instead of forwarding to the dispatcher, which answered -32600.
+                    if (isRelayControlFrame(text)) return
                     workerPool.execute {
                         val outcome = McpRelayProtocol.handleIncomingRelayFrame(
                             rawText = text,
@@ -320,6 +327,26 @@ class McpOkHttpRelayClient(
 
     companion object {
         private const val TAG = "McpOkHttpRelay"
+
+        /**
+         * True for non-JSON-RPC relay control frames: a JSON object carrying a `type`
+         * discriminator but no `jsonrpc`/`method` (direct JSON-RPC), no `payload`
+         * (bearer envelope), and no `bearerToken`. `ping` is excluded because the core
+         * relay protocol answers it with `pong`.
+         */
+        internal fun isRelayControlFrame(rawText: String): Boolean {
+            val root = try {
+                Json.parseToJsonElement(rawText) as? JsonObject
+            } catch (_: Exception) {
+                null
+            } ?: return false
+            val frameType = (root["type"] as? JsonPrimitive)?.contentOrNull
+            if (frameType.isNullOrBlank() || frameType == "ping") return false
+            return "jsonrpc" !in root &&
+                "method" !in root &&
+                "payload" !in root &&
+                "bearerToken" !in root
+        }
 
         internal fun defaultClient(endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY): OkHttpClient {
             val policyDns = object : Dns {

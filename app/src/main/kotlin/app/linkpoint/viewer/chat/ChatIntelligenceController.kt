@@ -8,6 +8,7 @@ import app.linkpoint.core.chat.ChatDigestResult
 import app.linkpoint.core.chat.ChatIntelligenceEngine
 import app.linkpoint.core.chat.ExtractiveChatDigestEngine
 import app.linkpoint.core.chat.SecondLifeSmartReplyRanker
+import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.core.chat.UnreadSliceCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -64,8 +65,8 @@ class ChatIntelligenceController(
     private val _digestStates = MutableStateFlow<Map<String, ChatDigestUiState>>(emptyMap())
     val digestStates: StateFlow<Map<String, ChatDigestUiState>> = _digestStates.asStateFlow()
 
-    private val _smartReplies = MutableStateFlow<Map<String, List<String>>>(emptyMap())
-    val smartReplies: StateFlow<Map<String, List<String>>> = _smartReplies.asStateFlow()
+    private val _smartReplies = MutableStateFlow<Map<String, List<SmartReplySuggestion>>>(emptyMap())
+    val smartReplies: StateFlow<Map<String, List<SmartReplySuggestion>>> = _smartReplies.asStateFlow()
 
     private val _capabilityStatus = MutableStateFlow(ChatAiCapabilityStatus.UNAVAILABLE)
     val capabilityStatus: StateFlow<ChatAiCapabilityStatus> = _capabilityStatus.asStateFlow()
@@ -368,7 +369,7 @@ class ChatIntelligenceController(
         threadKey: String,
         recentMessages: List<ChatDigestMessage>,
         isPeerMuted: Boolean = false,
-    ): List<String> {
+    ): List<SmartReplySuggestion> {
         if (!smartReplyEnabledProvider() || isPeerMuted || threadKey in optedOutThreadsProvider()) {
             return emptyList()
         }
@@ -476,7 +477,7 @@ class ChatIntelligenceController(
         _digestStates.value = current
     }
 
-    private fun putBoundedSmartRepliesLocked(threadKey: String, suggestions: List<String>) {
+    private fun putBoundedSmartRepliesLocked(threadKey: String, suggestions: List<SmartReplySuggestion>) {
         if (suggestions.isEmpty()) {
             _smartReplies.value = _smartReplies.value - threadKey
             return

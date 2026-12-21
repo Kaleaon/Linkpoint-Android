@@ -1147,7 +1147,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Esperienze autorizzate a eseguire script in questa tenuta.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Esperienze bloccate dall\'esecuzione di script in questa tenuta.</string>
     <string name="settings_land_experiences_estate_helper_key">Esperienze chiave abilitate in questa tenuta.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Caricamento esperienze…</string>
     <string name="settings_land_experiences_owner_only">Proprietario: %1$s</string>

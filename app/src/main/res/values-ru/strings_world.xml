@@ -313,6 +313,31 @@
     <string name="enum_weather_preset_misty_fog">Лёгкий туман</string>
     <string name="enum_weather_preset_northern_lights">Северное сияние</string>
     <string name="enum_weather_preset_thunderstorm">Гроза</string>
+    <string name="hud_layout_cluster_action_cluster">Группа действий</string>
+    <string name="hud_layout_cluster_action_cluster_label">Группа действий</string>
+    <string name="hud_layout_cluster_chat_bar">Панель чата</string>
+    <string name="hud_layout_cluster_chat_bar_label">Панель чата</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (скрыто)</string>
+    <string name="hud_layout_cluster_minimap">Мини-карта</string>
+    <string name="hud_layout_cluster_minimap_label">Мини-карта</string>
+    <string name="hud_layout_cluster_movement_pad">Панель движения</string>
+    <string name="hud_layout_cluster_movement_pad_label">Панель движения</string>
+    <string name="hud_layout_cluster_perf_lag">Производительность и задержки</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
+    <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_top_essentials">Верхняя панель</string>
+    <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>
+    <string name="hud_layout_edit_2d_banner_announce">Редактирование макета 2D HUD. Перетащите маркер любой группы для привязки к сетке безопасной области или используйте действия специальных возможностей для сдвига.</string>
+    <string name="hud_layout_edit_2d_banner_hint">Перетащите маркер для привязки к сетке</string>
+    <string name="hud_layout_edit_2d_banner_title">Редактирование макета 2D HUD</string>
+    <string name="hud_layout_edit_2d_button">Изменить макет 2D HUD</string>
+    <string name="hud_layout_edit_2d_handle_cd">Маркер перетаскивания %1$s в столбце %2$d, строке %3$d сетки</string>
+    <string name="hud_layout_edit_2d_nudge_down">Сдвинуть %1$s на одну ячейку сетки вниз</string>
+    <string name="hud_layout_edit_2d_nudge_left">Сдвинуть %1$s на одну ячейку сетки влево</string>
+    <string name="hud_layout_edit_2d_nudge_right">Сдвинуть %1$s на одну ячейку сетки вправо</string>
+    <string name="hud_layout_edit_2d_nudge_up">Сдвинуть %1$s на одну ячейку сетки вверх</string>
+    <string name="hud_layout_edit_2d_reset_button">Сбросить макет</string>
+    <string name="hud_layout_edit_2d_reset_cluster">Сбросить %1$s в положение по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
@@ -329,6 +354,20 @@
     <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
     <string name="hud_layout_reset_button">Сбросить макет HUD</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
+    <string name="hud_visibility_action_cluster_summary">Управление полётом, камерой и надетыми HUD</string>
+    <string name="hud_visibility_action_cluster_title">Блок действий</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Поле локального чата и быстрая история</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Нижняя панель чата</string>
+    <string name="hud_visibility_minimap_summary">Плавающий 3D-оверлей мини-карты региона</string>
+    <string name="hud_visibility_minimap_title">Мини-карта</string>
+    <string name="hud_visibility_movement_pad_summary">Экранный джойстик или кнопки направления</string>
+    <string name="hud_visibility_movement_pad_title">Панель движения</string>
+    <string name="hud_visibility_performance_summary">Статистика рендера, монитор FPS и индикатор задержки</string>
+    <string name="hud_visibility_performance_title">Оверлеи производительности</string>
+    <string name="hud_visibility_section_title">Видимость 2D HUD</string>
+    <string name="hud_visibility_show_all_button">Показать весь HUD</string>
+    <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
+    <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
@@ -370,6 +409,12 @@
     <string name="quick_routines_failed_banner">Сбой %1$s на шаге %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Быстрые сценарии приостановлены при активной аварийной остановке.</string>
     <string name="quick_routines_mcp_card_summary">Многошаговая автоматизация в одно касание без запуска MCP-сервера.</string>
+    <string name="quick_routines_preview_cancel_button">Отмена</string>
+    <string name="quick_routines_preview_run_button">Запустить</string>
+    <string name="quick_routines_preview_steps_heading">Шаги</string>
+    <string name="quick_routines_preview_undo_note">Изменения настроек можно отменить на баннере состояния. Временные действия, такие как позы или остановка движения, не откатываются.</string>
+    <string name="quick_routines_reset_kill_switch_button">Сбросить</string>
+    <string name="quick_routines_retry_button">Повторить</string>
     <string name="quick_routines_running_banner">Выполняется %1$s · Шаг %2$d из %3$d: %4$s</string>
     <string name="quick_routines_section_title">Быстрые сценарии</string>
     <plurals name="quick_routines_step_count">
@@ -385,8 +430,20 @@
         <item quantity="other">%1$d шага · Выполняется</item>
     </plurals>
     <string name="quick_routines_stop_button">Стоп</string>
+    <string name="quick_routines_undo_button">Отменить</string>
+    <string name="render_auto_reason_driver_denylisted">Авторежим выбрал OpenGL ES, так как этот драйвер GPU (%1$s) находится в списке ограничений стабильности Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Авторежим выбрал OpenGL ES, так как драйвер GPU этого устройства находится в списке ограничений стабильности Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">Авторежим выбрал OpenGL ES, так как имя драйвера GPU пока не удалось проверить.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Авторежим переключился на OpenGL ES после предыдущего нативного сбоя Vulkan в этой сборке ОС. Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
+    <string name="render_auto_reason_sdk_too_old">Авторежим выбрал OpenGL ES, так как для автоматического Vulkan требуется Android API %1$d+ (на устройстве API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Авторежим выбрал OpenGL ES, так как аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Авторежим выбрал OpenGL ES, так как устройство сообщает Vulkan %1$d.%2$d (требуется Vulkan 1.1+).</string>
+    <string name="render_engine_status_requested_active">Запрошено: %1$s · Активно: %2$s</string>
+    <string name="render_fallback_dismiss_action">Скрыть</string>
     <string name="render_fallback_filament_init_failed">Не удалось инициализировать Filament на этом GPU (%1$s). Linkpoint автоматически переключился на движок OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Устройство сообщает OpenGL ES %1$d.%2$d, а для Filament требуется OpenGL ES 3.0+. Linkpoint автоматически переключился на движок OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">Повторить Filament</string>
+    <string name="render_fallback_retry_vulkan">Повторить Vulkan</string>
     <string name="render_fallback_running_gles">Работает на OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Не удалось инициализировать Filament Vulkan на этом GPU (%1$s). Filament автоматически переключился на OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве. Filament автоматически переключился на OpenGL ES.</string>
@@ -1077,6 +1134,7 @@
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
+    <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_blue">Синий</string>
     <string name="world_build_studio_browse">Обзор</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
@@ -1530,6 +1588,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Некорректный UUID карты нормалей</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Некорректный UUID текстуры. %1$s</string>
     <string name="world_build_studio_status_moved_item">Перемещено: %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Множественный выбор выключен</string>
+    <string name="world_build_studio_status_multi_select_on">Множественный выбор включён: касайтесь примов в области просмотра (последний коснувшийся — корневой)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
@@ -1665,6 +1725,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Применить к участку?</string>
     <string name="world_eep_editor_confirm_region_body">Перезаписать окружение EEP для региона «%1$s»? Все жители в этом регионе сразу увидят изменения.</string>
     <string name="world_eep_editor_confirm_region_title">Применить к региону?</string>
+    <string name="world_eep_editor_default_asset_name">Окружение Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">Студия окружения EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Фиксированное небо + вода</string>
     <string name="world_eep_editor_peek_collapse">Свернуть редактор EEP для осмотра 3D-сцены</string>
@@ -1932,8 +1993,11 @@
     <string name="world_hud_panel_close_cd">Закрыть надетые HUD</string>
     <string name="world_hud_panel_title">Надетые HUD</string>
     <string name="world_hud_quick_chip">Быстро</string>
+    <string name="world_hud_quick_prefs_restore_cd">Открыть быстрые настройки и видимость HUD</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_restore_chip">Показать HUD</string>
+    <string name="world_hud_restore_chip_cd">Восстановить все скрытые панели HUD</string>
     <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>
@@ -2971,6 +3035,7 @@
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
+    <string name="world_sound_uuid_clip_label">UUID звука</string>
     <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Видеопоток недоступен (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Смотреть в приложении</string>
@@ -3213,13 +3278,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Нажать: Идти · Удерживать: ТП</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s об.%4$s · %5$s fps%6$s · %7$sМБ</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Аватары: %1$s · Акс.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Отрисовка: %1$s вызовов · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">ПРОИЗВ [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">Фазы: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Очередь: %1$sm/%2$st (%3$s ош.) · Част.: %4$s · Предз.: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Сцена: %1$s/%2$s отрис. (%3$s отсеч.) · %4$s свет · %5$s вода</string>
+    <string name="world_world_performance_source_fallback">Резерв</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sМБ · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Сесть</string>
     <string name="world_world_tap_any_3d_object_or">Нажмите на любой 3D-объект или аксессуар для осмотра</string>

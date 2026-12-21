@@ -52,24 +52,134 @@ data class ChatDigestRequest(
 }
 
 /**
+ * Locale-neutral semantic representation of a single catch-up digest bullet.
+ * Rendered to localized user-facing text in `:app` using Android string resources.
+ */
+sealed class ChatDigestBullet {
+    /** Direct mention of the resident. [senderName] is null when the sender name was blank. */
+    data class Mention(
+        val senderName: String?,
+        val snippet: String,
+    ) : ChatDigestBullet()
+
+    /** Teleport invite or SLURL shared with an extracted region hint. */
+    data class TeleportWithRegion(
+        val senderName: String?,
+        val regionHint: String,
+        val snippet: String,
+    ) : ChatDigestBullet()
+
+    /** Teleport invite or SLURL shared without an extracted region hint. */
+    data class Teleport(
+        val senderName: String?,
+        val snippet: String,
+    ) : ChatDigestBullet()
+
+    /** Open question from a speaker. */
+    data class Question(
+        val senderName: String?,
+        val snippet: String,
+    ) : ChatDigestBullet()
+
+    /** Substantive speaker turn. */
+    data class SpeakerTurn(
+        val senderName: String?,
+        val snippet: String,
+    ) : ChatDigestBullet()
+
+    /** Raw bullet text produced by Tier 1 on-device GenAI summarization. */
+    data class RawText(
+        val text: String,
+    ) : ChatDigestBullet()
+}
+
+/**
+ * Locale-neutral representation of a direct mention snippet in a catch-up digest.
+ */
+data class ChatDigestMention(
+    val senderName: String?,
+    val snippet: String,
+)
+
+/**
+ * Locale-neutral semantic summary of a high-volume unread chat burst for Android notifications.
+ * Rendered to a localized single-line string in `:app` using Android string and plural resources.
+ */
+data class NotificationCatchUpSummary(
+    val unreadCount: Int,
+    val singleSpeakerName: String?,
+    val speakerCount: Int,
+    val mentionCount: Int,
+    val slurlCount: Int,
+    val questionCount: Int,
+    val highlightSnippet: String,
+)
+
+/**
  * Result of generating a catch-up digest for an unread burst or retained post-disconnect thread.
  */
 data class ChatDigestResult(
     val threadKey: String,
-    val bullets: List<String>,
-    val mentions: List<String>,
+    val bullets: List<ChatDigestBullet>,
+    val mentions: List<ChatDigestMention>,
     val slurls: List<String>,
     val speakerCount: Int,
     val messageCount: Int,
     val tier: ChatDigestTier,
-    val compactSummaryLine: String,
+    val catchUpSummary: NotificationCatchUpSummary? = null,
 )
+
+/**
+ * Typed key for Second Life contextual smart-reply suggestions, resolved via Android string
+ * resources in `:app`.
+ */
+enum class SmartReplyKey {
+    ON_MY_WAY_EXCL,
+    SEND_TP_PLEASE,
+    BE_THERE_IN_A_MIN,
+    SENDING_TP_NOW,
+    JUST_LANDED,
+    HEY_HOWS_IT_GOING,
+    HI_THERE,
+    HEY_GOOD_TO_SEE_YOU,
+    YOURE_WELCOME,
+    ANYTIME,
+    HAPPY_TO_HELP,
+    NO_RUSH,
+    SOUNDS_GOOD_SEE_YOU_SOON,
+    OKAY_TAKE_YOUR_TIME,
+    READY,
+    SEE_YOU_SOON,
+    SOUNDS_GOOD,
+    YES_IM_HERE,
+    ONE_SEC_CHECKING,
+    SOUNDS_GOOD_EXCL,
+    LET_ME_CHECK,
+    NOT_RIGHT_NOW_SORRY,
+    GOT_IT_THANKS,
+    ON_MY_WAY,
+}
+
+/**
+ * Locale-neutral smart-reply suggestion produced by `:core`.
+ */
+sealed class SmartReplySuggestion {
+    /** Localized Second Life contextual reply identified by [key]. */
+    data class Contextual(
+        val key: SmartReplyKey,
+    ) : SmartReplySuggestion()
+
+    /** Free-text suggestion produced on-device by ML Kit Smart Reply. */
+    data class FreeText(
+        val text: String,
+    ) : SmartReplySuggestion()
+}
 
 /**
  * Ranked contextual smart-reply candidate.
  */
 data class SmartReplyCandidate(
-    val text: String,
+    val suggestion: SmartReplySuggestion,
     val score: Int,
     val source: SmartReplySource,
 )
@@ -83,7 +193,7 @@ enum class SmartReplySource {
  * Outcome of smart-reply generation for a thread.
  */
 data class SmartReplyResult(
-    val suggestions: List<String>,
+    val suggestions: List<SmartReplySuggestion>,
     val usedMlKit: Boolean,
     val timedOut: Boolean = false,
 )
@@ -207,7 +317,6 @@ object UnreadSliceCapture {
  */
 object ExtractiveChatDigestEngine {
     private const val MAX_SNIPPET_CHARS = 96
-    private const val MAX_COMPACT_LINE_CHARS = 140
 
     private val slurlRegex = Regex(
         """(?i)\b(?:secondlife|sl|hop)://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+""",
@@ -278,7 +387,7 @@ object ExtractiveChatDigestEngine {
     fun isQuestion(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
-        if (trimmed.endsWith("?")) return true
+        if (trimmed.endsWith('?') || trimmed.endsWith('？') || trimmed.endsWith('؟')) return true
         val lower = trimmed.lowercase(Locale.ROOT)
         return questionOpeners.any { lower.startsWith(it) }
     }
@@ -301,27 +410,27 @@ object ExtractiveChatDigestEngine {
                 speakerCount = 0,
                 messageCount = 0,
                 tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
-                compactSummaryLine = "",
+                catchUpSummary = null,
             )
         }
 
         val speakers = cleanMessages
-            .map { it.senderName.trim().ifEmpty { "Resident" } }
+            .map { it.senderName.trim() }
             .distinct()
         val slurls = extractSlurls(cleanMessages)
         val mentionMsgs = cleanMessages.filter { !it.isOutgoing && isDirectMention(it.text, request.selfDisplayName) }
         val teleportMsgs = cleanMessages.filter { !it.isOutgoing && isTeleportInvite(it.text) }
         val questionMsgs = cleanMessages.filter { !it.isOutgoing && isQuestion(it.text) }
 
-        val bullets = ArrayList<String>(maxBullets)
+        val bullets = ArrayList<ChatDigestBullet>(maxBullets)
+        val seenBulletKeys = HashSet<String>(maxBullets * 2)
         val usedMessageIds = HashSet<Long>()
 
-        fun addBullet(messageId: Long?, text: String) {
+        fun addBullet(messageId: Long?, bullet: ChatDigestBullet) {
             if (bullets.size >= maxBullets) return
-            val normalized = text.trim()
-            if (normalized.isEmpty()) return
-            if (bullets.any { it.equals(normalized, ignoreCase = true) }) return
-            bullets.add(normalized)
+            val dedupKey = bulletDedupKey(bullet)
+            if (dedupKey.isEmpty() || !seenBulletKeys.add(dedupKey)) return
+            val _ = bullets.add(bullet)
             if (messageId != null) {
                 val _ = usedMessageIds.add(messageId)
             }
@@ -329,26 +438,44 @@ object ExtractiveChatDigestEngine {
 
         // Priority 1: Direct mention of the resident
         mentionMsgs.lastOrNull()?.let { msg ->
-            val sender = msg.senderName.trim().ifEmpty { "Resident" }
-            addBullet(msg.id, "Mention from $sender: ${abbreviate(msg.text)}")
+            addBullet(
+                msg.id,
+                ChatDigestBullet.Mention(
+                    senderName = msg.senderName.trim().takeIf { it.isNotEmpty() },
+                    snippet = abbreviate(msg.text),
+                ),
+            )
         }
 
         // Priority 2: Teleport invite or SLURL shared
         teleportMsgs.lastOrNull { it.id !in usedMessageIds }?.let { msg ->
-            val sender = msg.senderName.trim().ifEmpty { "Resident" }
+            val sender = msg.senderName.trim().takeIf { it.isNotEmpty() }
             val regionHint = slurls.lastOrNull()?.let(::extractRegionHint)
-            val detail = if (regionHint != null) {
-                "Location/TP from $sender ($regionHint): ${abbreviate(msg.text)}"
+            val snippet = abbreviate(msg.text)
+            val bullet = if (regionHint != null) {
+                ChatDigestBullet.TeleportWithRegion(
+                    senderName = sender,
+                    regionHint = regionHint,
+                    snippet = snippet,
+                )
             } else {
-                "TP/Location from $sender: ${abbreviate(msg.text)}"
+                ChatDigestBullet.Teleport(
+                    senderName = sender,
+                    snippet = snippet,
+                )
             }
-            addBullet(msg.id, detail)
+            addBullet(msg.id, bullet)
         }
 
         // Priority 3: Open question
         questionMsgs.lastOrNull { it.id !in usedMessageIds }?.let { msg ->
-            val sender = msg.senderName.trim().ifEmpty { "Resident" }
-            addBullet(msg.id, "Question from $sender: ${abbreviate(msg.text)}")
+            addBullet(
+                msg.id,
+                ChatDigestBullet.Question(
+                    senderName = msg.senderName.trim().takeIf { it.isNotEmpty() },
+                    snippet = abbreviate(msg.text),
+                ),
+            )
         }
 
         // Fill remaining slots with distinct recent speaker turns (most recent first, preferring substantive lines)
@@ -360,9 +487,15 @@ object ExtractiveChatDigestEngine {
         val seenSpeakers = HashSet<String>()
         for (msg in remaining) {
             if (bullets.size >= maxBullets) break
-            val sender = msg.senderName.trim().ifEmpty { "Resident" }
-            if (seenSpeakers.add(sender.lowercase(Locale.ROOT)) || speakers.size == 1) {
-                addBullet(msg.id, "$sender: ${abbreviate(msg.text)}")
+            val senderKey = msg.senderName.trim().lowercase(Locale.ROOT)
+            if (seenSpeakers.add(senderKey) || speakers.size == 1) {
+                addBullet(
+                    msg.id,
+                    ChatDigestBullet.SpeakerTurn(
+                        senderName = msg.senderName.trim().takeIf { it.isNotEmpty() },
+                        snippet = abbreviate(msg.text),
+                    ),
+                )
             }
         }
         // If still under maxBullets, allow additional turns from same speaker
@@ -370,16 +503,26 @@ object ExtractiveChatDigestEngine {
             for (msg in cleanMessages.asReversed()) {
                 if (bullets.size >= maxBullets) break
                 if (msg.id in usedMessageIds) continue
-                val sender = msg.senderName.trim().ifEmpty { "Resident" }
-                addBullet(msg.id, "$sender: ${abbreviate(msg.text)}")
+                addBullet(
+                    msg.id,
+                    ChatDigestBullet.SpeakerTurn(
+                        senderName = msg.senderName.trim().takeIf { it.isNotEmpty() },
+                        snippet = abbreviate(msg.text),
+                    ),
+                )
             }
         }
 
         val mentionSnippets = mentionMsgs
             .takeLast(3)
-            .map { "${it.senderName.trim().ifEmpty { "Resident" }}: ${abbreviate(it.text, 64)}" }
+            .map {
+                ChatDigestMention(
+                    senderName = it.senderName.trim().takeIf { name -> name.isNotEmpty() },
+                    snippet = abbreviate(it.text, 64),
+                )
+            }
 
-        val compactLine = formatNotificationCatchUpLine(
+        val catchUpSummary = summarizeNotificationCatchUp(
             messages = cleanMessages,
             totalUnreadCount = cleanMessages.size,
             selfDisplayName = request.selfDisplayName,
@@ -393,56 +536,53 @@ object ExtractiveChatDigestEngine {
             speakerCount = speakers.size,
             messageCount = cleanMessages.size,
             tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
-            compactSummaryLine = compactLine,
+            catchUpSummary = catchUpSummary,
         )
     }
 
     /**
-     * Produces a single compact catch-up line for notification bursts exceeding `MAX_INBOX_LINES`.
+     * Produces a structured catch-up summary for notification bursts exceeding `MAX_INBOX_LINES`.
      */
-    fun formatNotificationCatchUpLine(
+    fun summarizeNotificationCatchUp(
         messages: List<ChatDigestMessage>,
         totalUnreadCount: Int,
         selfDisplayName: String? = null,
-    ): String {
+    ): NotificationCatchUpSummary? {
         val clean = messages.filter { !it.isSystem && it.text.isNotBlank() }
-        if (clean.isEmpty()) return ""
-        val speakers = clean.map { it.senderName.trim().ifEmpty { "Resident" } }.distinct()
+        if (clean.isEmpty()) return null
+        val speakers = clean.map { it.senderName.trim() }.distinct()
         val slurlCount = extractSlurls(clean).size
         val mentionCount = clean.count { !it.isOutgoing && isDirectMention(it.text, selfDisplayName) }
         val questionCount = clean.count { !it.isOutgoing && isQuestion(it.text) }
-
-        val parts = ArrayList<String>(4)
         val count = totalUnreadCount.coerceAtLeast(clean.size)
-        val speakerLabel = if (speakers.size == 1) {
-            speakers.first()
+        val singleSpeakerName = if (speakers.size == 1) {
+            speakers.first().takeIf { it.isNotEmpty() }
         } else {
-            "${speakers.size} speakers"
+            null
         }
-        parts.add("$count unread ($speakerLabel)")
-        if (mentionCount > 0) {
-            parts.add(if (mentionCount == 1) "1 mention" else "$mentionCount mentions")
-        }
-        if (slurlCount > 0) {
-            parts.add(if (slurlCount == 1) "1 SLURL" else "$slurlCount SLURLs")
-        }
-        if (questionCount > 0) {
-            parts.add(if (questionCount == 1) "1 question" else "$questionCount questions")
-        }
-        val header = parts.joinToString(" · ")
         val highlight = clean.lastOrNull { !it.isOutgoing && isDirectMention(it.text, selfDisplayName) }
             ?: clean.lastOrNull { !it.isOutgoing && isTeleportInvite(it.text) }
             ?: clean.lastOrNull { !it.isOutgoing && isQuestion(it.text) }
             ?: clean.firstOrNull { !it.isOutgoing }
             ?: clean.last()
-        val combined = "$header — ${abbreviate(highlight.text, 64)}"
-        return abbreviate(combined, MAX_COMPACT_LINE_CHARS)
+        return NotificationCatchUpSummary(
+            unreadCount = count,
+            singleSpeakerName = singleSpeakerName,
+            speakerCount = speakers.size,
+            mentionCount = mentionCount,
+            slurlCount = slurlCount,
+            questionCount = questionCount,
+            highlightSnippet = abbreviate(highlight.text, 64),
+        )
     }
 
     /**
-     * Parses raw GenAI bullet output into up to [maxBullets] clean bullet strings.
+     * Parses raw GenAI bullet output into up to [maxBullets] clean [ChatDigestBullet.RawText] items.
      */
-    fun parseBullets(rawSummary: String, maxBullets: Int = ChatDigestRequest.DEFAULT_MAX_BULLETS): List<String> {
+    fun parseBullets(
+        rawSummary: String,
+        maxBullets: Int = ChatDigestRequest.DEFAULT_MAX_BULLETS,
+    ): List<ChatDigestBullet.RawText> {
         val limit = maxBullets.coerceIn(1, 5)
         return rawSummary
             .lineSequence()
@@ -457,7 +597,17 @@ object ExtractiveChatDigestEngine {
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(limit)
+            .map { ChatDigestBullet.RawText(it) }
             .toList()
+    }
+
+    private fun bulletDedupKey(bullet: ChatDigestBullet): String = when (bullet) {
+        is ChatDigestBullet.Mention -> "m|${bullet.senderName.orEmpty().lowercase(Locale.ROOT)}|${bullet.snippet.lowercase(Locale.ROOT)}"
+        is ChatDigestBullet.TeleportWithRegion -> "tr|${bullet.senderName.orEmpty().lowercase(Locale.ROOT)}|${bullet.regionHint.lowercase(Locale.ROOT)}|${bullet.snippet.lowercase(Locale.ROOT)}"
+        is ChatDigestBullet.Teleport -> "t|${bullet.senderName.orEmpty().lowercase(Locale.ROOT)}|${bullet.snippet.lowercase(Locale.ROOT)}"
+        is ChatDigestBullet.Question -> "q|${bullet.senderName.orEmpty().lowercase(Locale.ROOT)}|${bullet.snippet.lowercase(Locale.ROOT)}"
+        is ChatDigestBullet.SpeakerTurn -> "s|${bullet.senderName.orEmpty().lowercase(Locale.ROOT)}|${bullet.snippet.lowercase(Locale.ROOT)}"
+        is ChatDigestBullet.RawText -> bullet.text.trim().lowercase(Locale.ROOT)
     }
 
     private fun scoreTurn(msg: ChatDigestMessage): Int {
@@ -528,7 +678,7 @@ object SecondLifeSmartReplyRanker {
         maxSuggestions: Int = MAX_SUGGESTIONS,
         isPeerMuted: Boolean = false,
         isOptedOut: Boolean = false,
-    ): List<String> {
+    ): List<SmartReplySuggestion> {
         if (isPeerMuted || isOptedOut) return emptyList()
         val limit = maxSuggestions.coerceIn(1, MAX_SUGGESTIONS)
         val nonSystem = recentMessages.filter { !it.isSystem && it.text.isNotBlank() }
@@ -538,10 +688,10 @@ object SecondLifeSmartReplyRanker {
 
         val candidates = ArrayList<SmartReplyCandidate>(8)
         val contextReplies = contextualSuggestionsFor(latest.text, selfDisplayName)
-        contextReplies.forEachIndexed { index, reply ->
-            candidates.add(
+        contextReplies.forEachIndexed { index, replyKey ->
+            val _ = candidates.add(
                 SmartReplyCandidate(
-                    text = reply,
+                    suggestion = SmartReplySuggestion.Contextual(replyKey),
                     score = 100 - (index * 10),
                     source = SmartReplySource.SECONDLIFE_CONTEXT,
                 ),
@@ -559,80 +709,92 @@ object SecondLifeSmartReplyRanker {
                 } else {
                     110 - (index * 5)
                 }
-                candidates.add(
+                val _ = candidates.add(
                     SmartReplyCandidate(
-                        text = reply,
+                        suggestion = SmartReplySuggestion.FreeText(reply),
                         score = baseScore,
                         source = SmartReplySource.MLKIT_SMART_REPLY,
                     ),
                 )
             }
 
-        val seen = HashSet<String>()
-        val result = ArrayList<String>(limit)
+        val seenContextual = HashSet<SmartReplyKey>()
+        val seenFreeText = HashSet<String>()
+        val result = ArrayList<SmartReplySuggestion>(limit)
         for (candidate in candidates.sortedByDescending { it.score }) {
-            val key = candidate.text.lowercase(Locale.ROOT)
-            if (seen.add(key)) {
-                result.add(candidate.text)
+            val isNew = when (val suggestion = candidate.suggestion) {
+                is SmartReplySuggestion.Contextual -> seenContextual.add(suggestion.key)
+                is SmartReplySuggestion.FreeText -> seenFreeText.add(suggestion.text.lowercase(Locale.ROOT))
+            }
+            if (isNew) {
+                val _ = result.add(candidate.suggestion)
                 if (result.size >= limit) break
             }
         }
         return result
     }
 
-    private fun contextualSuggestionsFor(text: String, selfDisplayName: String?): List<String> {
+    private fun contextualSuggestionsFor(text: String, selfDisplayName: String?): List<SmartReplyKey> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList()
 
         return when {
             ExtractiveChatDigestEngine.isTeleportInvite(trimmed) -> listOf(
-                "On my way!",
-                "Send TP please",
-                "Be there in a min",
+                SmartReplyKey.ON_MY_WAY_EXCL,
+                SmartReplyKey.SEND_TP_PLEASE,
+                SmartReplyKey.BE_THERE_IN_A_MIN,
             )
 
             whereRegex.containsMatchIn(trimmed) -> listOf(
-                "Sending TP now",
-                "On my way!",
-                "Just landed",
+                SmartReplyKey.SENDING_TP_NOW,
+                SmartReplyKey.ON_MY_WAY_EXCL,
+                SmartReplyKey.JUST_LANDED,
             )
 
             greetingRegex.containsMatchIn(trimmed) -> listOf(
-                "Hey! How's it going?",
-                "Hi there!",
-                "Hey! Good to see you",
+                SmartReplyKey.HEY_HOWS_IT_GOING,
+                SmartReplyKey.HI_THERE,
+                SmartReplyKey.HEY_GOOD_TO_SEE_YOU,
             )
 
             thanksRegex.containsMatchIn(trimmed) -> listOf(
-                "You're welcome!",
-                "Anytime!",
-                "Happy to help",
+                SmartReplyKey.YOURE_WELCOME,
+                SmartReplyKey.ANYTIME,
+                SmartReplyKey.HAPPY_TO_HELP,
             )
 
             afkRegex.containsMatchIn(trimmed) -> listOf(
-                "No rush!",
-                "Sounds good, see you soon",
-                "Okay, take your time",
+                SmartReplyKey.NO_RUSH,
+                SmartReplyKey.SOUNDS_GOOD_SEE_YOU_SOON,
+                SmartReplyKey.OKAY_TAKE_YOUR_TIME,
             )
 
             readyRegex.containsMatchIn(trimmed) -> listOf(
-                "Ready!",
-                "See you soon!",
-                "Sounds good",
+                SmartReplyKey.READY,
+                SmartReplyKey.SEE_YOU_SOON,
+                SmartReplyKey.SOUNDS_GOOD,
             )
 
             ExtractiveChatDigestEngine.isQuestion(trimmed) -> {
                 if (ExtractiveChatDigestEngine.isDirectMention(trimmed, selfDisplayName)) {
-                    listOf("Yes, I'm here!", "One sec, checking", "Sounds good!")
+                    listOf(
+                        SmartReplyKey.YES_IM_HERE,
+                        SmartReplyKey.ONE_SEC_CHECKING,
+                        SmartReplyKey.SOUNDS_GOOD_EXCL,
+                    )
                 } else {
-                    listOf("Sounds good!", "Let me check", "Not right now, sorry")
+                    listOf(
+                        SmartReplyKey.SOUNDS_GOOD_EXCL,
+                        SmartReplyKey.LET_ME_CHECK,
+                        SmartReplyKey.NOT_RIGHT_NOW_SORRY,
+                    )
                 }
             }
 
             else -> listOf(
-                "Sounds good!",
-                "Got it, thanks!",
-                "On my way",
+                SmartReplyKey.SOUNDS_GOOD_EXCL,
+                SmartReplyKey.GOT_IT_THANKS,
+                SmartReplyKey.ON_MY_WAY,
             )
         }
     }

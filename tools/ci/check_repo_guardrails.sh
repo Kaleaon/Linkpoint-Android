@@ -1171,6 +1171,7 @@ else
           gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
+          gradle/signing.gradle.kts
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
@@ -2485,8 +2486,9 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
-python3 -c 'import sys
+# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
+# and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.
+python3 -c 'import os, subprocess, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
@@ -2547,13 +2549,56 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+security_patterns = policy.get("security", [])
+skip_dirs = {".git", ".gradle", "build", ".idea"}
+gradle_scripts: list[str] = []
+if (repo_root / ".git").exists():
+    proc = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(
+            f"check_repo_guardrails error: failed to list tracked Gradle scripts via git ls-files (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    else:
+        gradle_scripts = sorted(
+            {
+                sensitive_paths.normalize_repo_path(entry)
+                for entry in proc.stdout.split("\0")
+                if entry.strip()
+                and sensitive_paths.normalize_repo_path(entry).endswith((".gradle", ".gradle.kts"))
+            }
+        )
+else:
+    discovered: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith((".gradle", ".gradle.kts")):
+                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+                discovered.add(sensitive_paths.normalize_repo_path(rel))
+    gradle_scripts = sorted(discovered)
+
+for script_path in gradle_scripts:
+    if not any(
+        sensitive_paths.path_matches_pattern(script_path, pattern)
+        for pattern in security_patterns
+    ):
+        errors.append(
+            f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
+        )
+
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 
