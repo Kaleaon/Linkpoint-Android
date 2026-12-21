@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.OverheadChatBuffer
+import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarPose
@@ -23,12 +26,14 @@ import kotlin.math.tan
 enum class ProjectedWorldLabelKind {
     HOVER_TEXT,
     AVATAR_NAMEPLATE,
+    CHAT_BUBBLE,
 }
 
 /**
- * Screen-space projection of an in-world object hover text (`llSetText`) or avatar nameplate,
- * produced by [WorldLabelProjector] for both Filament (`WorldRenderer`) and OpenGL ES
- * (`GlesWorldRenderer`) and rendered by `ProjectedWorldLabelOverlay`.
+ * Screen-space projection of an in-world object hover text (`llSetText`), avatar nameplate, or
+ * fading overhead chat bubble, produced by [WorldLabelProjector] for both Filament
+ * (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`) and rendered by
+ * `ProjectedWorldLabelOverlay`.
  */
 data class ProjectedWorldLabel(
     val localId: Long,
@@ -39,6 +44,7 @@ data class ProjectedWorldLabel(
     val screenX: Float,
     val screenY: Float,
     val distanceMeters: Float,
+    val alpha: Float = 1f,
 )
 
 /**
@@ -63,14 +69,27 @@ object WorldLabelProjector {
     const val MAX_VISIBLE_LABELS: Int = 32
     const val MAX_VISIBLE_SCRIPT_ERROR_BADGES: Int = 16
     const val MIN_UPDATE_INTERVAL_NANOS: Long = 33_000_000L
+    const val MAX_CHAT_BUBBLE_LINES: Int = OverheadChatBuffer.MAX_UTTERANCES_PER_SPEAKER
+    const val MAX_CHAT_BUBBLE_CHARS_PER_LINE: Int = OverheadChatBuffer.MAX_LINE_CHARS
+    const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
+    const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
+    const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
+    const val DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS: Long = OverheadChatBuffer.DEFAULT_FADE_DURATION_MS
+    const val CHAT_WHISPER_MAX_DISTANCE_METERS: Float = 10f
+    const val CHAT_NORMAL_MAX_DISTANCE_METERS: Float = 20f
+    const val CHAT_SHOUT_MAX_DISTANCE_METERS: Float = 100f
     private const val HOVER_TEXT_Z_OFFSET: Float = 0.25f
     private const val SCRIPT_ERROR_Z_OFFSET: Float = 0.40f
     private const val AVATAR_HEAD_Z_OFFSET: Float = 0.35f
+    private const val CHAT_BUBBLE_HEAD_EXTRA_Z: Float = 0.22f
+    private const val CHAT_BUBBLE_OBJECT_EXTRA_Z: Float = 0.20f
+    private const val MAX_CHAT_FADE_WINDOW_MS: Long = 2_000L
     private const val MAX_OBJECT_HALF_HEIGHT: Float = 4.0f
     private const val MAX_HOVER_LINES: Int = 8
     private const val MAX_HOVER_CHARS: Int = 256
     private const val NDC_MARGIN: Float = 1.05f
     private const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
+    private const val ALPHA_CHANGE_THRESHOLD: Float = 0.02f
 
     /** Screen-space projection result for a single 3D world point. */
     data class ScreenPoint(
@@ -144,6 +163,11 @@ object WorldLabelProjector {
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
+        showChatBubbles: Boolean = false,
+        allowChatBubbles: Boolean = true,
+        showObjectChatBubbles: Boolean = false,
+        chatBubbleFadeDurationMs: Long = DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -167,10 +191,24 @@ object WorldLabelProjector {
         avatarPoseProvider = avatarPoseProvider,
         hideSelfAttachments = hideSelfAttachments,
         hideSelfHeadOnly = hideSelfHeadOnly,
+        showChatBubbles = showChatBubbles,
+        allowChatBubbles = allowChatBubbles,
+        showObjectChatBubbles = showObjectChatBubbles,
+        chatBubbleFadeDurationMs = chatBubbleFadeDurationMs,
+        nowMs = nowMs,
+        overheadChatUtterances = if (showChatBubbles && allowChatBubbles) {
+            session.activeOverheadChatUtterances(
+                nowMs = nowMs,
+                maxAgeMs = chatBubbleFadeDurationMs,
+                includeObjects = showObjectChatBubbles,
+            )
+        } else {
+            emptyMap()
+        },
     )
 
     /**
-     * Pure [SceneStore] overload of [projectLabels] for deterministic unit testing and shared
+     * Pure [SceneStore] overload of [projectLabels] for deterministic JVM testing and shared
      * cross-backend projection without requiring a live network [ViewerSession].
      */
     fun projectLabels(
@@ -196,9 +234,19 @@ object WorldLabelProjector {
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
+        showChatBubbles: Boolean = false,
+        allowChatBubbles: Boolean = true,
+        showObjectChatBubbles: Boolean = false,
+        chatBubbleFadeDurationMs: Long = DEFAULT_CHAT_BUBBLE_FADE_DURATION_MS,
+        nowMs: Long = 0L,
+        overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
     ): List<ProjectedWorldLabel> {
         val includeNameplates = showAvatarNameplates && allowAvatarNames
-        if (!showHoverText && !includeNameplates) return emptyList()
+        val includeChatBubbles = showChatBubbles &&
+            allowChatBubbles &&
+            overheadChatUtterances.isNotEmpty() &&
+            chatBubbleFadeDurationMs > 0L
+        if (!showHoverText && !includeNameplates && !includeChatBubbles) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
         if (width <= 0 || height <= 0 || vpWidth <= 0 || maxLabels <= 0) return emptyList()
 
@@ -212,7 +260,7 @@ object WorldLabelProjector {
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
 
-        if (includeNameplates) {
+        if (includeNameplates || includeChatBubbles) {
             for (avatar in scene.avatars()) {
                 if (avatar.localId == selfLocalId) continue
                 if (selfAvatarId != null && avatar.fullId == selfAvatarId) continue
@@ -224,12 +272,149 @@ object WorldLabelProjector {
                 val distSq = dx * dx + dy * dy + dz * dz
                 if (distSq > maxDistSq) continue
 
+                val distMeters = sqrt(distSq)
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
                 val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(avatar.fullId))
+                val baseHeadZ = wt.first.z + hoverZ + avatarHeight * 0.5f + AVATAR_HEAD_Z_OFFSET
+
+                if (includeNameplates) {
+                    val anchor = Vec3(wt.first.x, wt.first.y, baseHeadZ)
+                    val projected = projectPointWithBasis(
+                        worldPoint = anchor,
+                        eye = pose.eye,
+                        fwd = fwd,
+                        right = right,
+                        camUp = camUp,
+                        tanHalfFov = tanHalfFov,
+                        safeAspect = safeAspect,
+                        nearPlane = nearPlane,
+                        farPlane = effectiveFar,
+                        viewportOffsetX = viewportOffsetX,
+                        vpWidth = vpWidth,
+                        height = height,
+                    )
+                    if (projected != null) {
+                        val resolvedName = avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: "Resident"
+                        candidates += ProjectedWorldLabel(
+                            localId = avatar.localId,
+                            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                            text = resolvedName,
+                            secondaryText = formatDistanceMeters(distMeters),
+                            textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
+                            screenX = projected.x,
+                            screenY = projected.y,
+                            distanceMeters = distMeters,
+                        )
+                    }
+                }
+
+                if (includeChatBubbles) {
+                    val rawUtterances = avatar.fullId?.let { overheadChatUtterances[it] }
+                    val bubble = buildActiveChatBubble(
+                        utterances = rawUtterances,
+                        expectObject = false,
+                        nowMs = nowMs,
+                        durationMs = chatBubbleFadeDurationMs,
+                    )
+                    if (bubble != null) {
+                        val maxChatDist = maxChatBubbleDistanceMeters(bubble.chatType, maxDistanceMeters)
+                        if (distMeters <= maxChatDist) {
+                            val bubbleAnchor = Vec3(
+                                wt.first.x,
+                                wt.first.y,
+                                baseHeadZ + CHAT_BUBBLE_HEAD_EXTRA_Z,
+                            )
+                            val projectedBubble = projectPointWithBasis(
+                                worldPoint = bubbleAnchor,
+                                eye = pose.eye,
+                                fwd = fwd,
+                                right = right,
+                                camUp = camUp,
+                                tanHalfFov = tanHalfFov,
+                                safeAspect = safeAspect,
+                                nearPlane = nearPlane,
+                                farPlane = effectiveFar,
+                                viewportOffsetX = viewportOffsetX,
+                                vpWidth = vpWidth,
+                                height = height,
+                            )
+                            if (projectedBubble != null) {
+                                candidates += ProjectedWorldLabel(
+                                    localId = avatar.localId,
+                                    kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                                    text = bubble.text,
+                                    secondaryText = null,
+                                    textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
+                                    screenX = projectedBubble.x,
+                                    screenY = projectedBubble.y,
+                                    distanceMeters = distMeters,
+                                    alpha = bubble.alpha,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (includeChatBubbles && showObjectChatBubbles) {
+            for ((speakerId, rawUtterances) in overheadChatUtterances) {
+                val bubble = buildActiveChatBubble(
+                    utterances = rawUtterances,
+                    expectObject = true,
+                    nowMs = nowMs,
+                    durationMs = chatBubbleFadeDurationMs,
+                ) ?: continue
+                val obj = scene.findByFullId(speakerId) ?: continue
+                if (obj.isAvatar) continue
+                if (obj.localId == selfLocalId) continue
+                if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
+                val attachRoot = scene.attachmentRoot(obj)
+                if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
+
+                val worldPos = if (attachRoot != null) {
+                    val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+                    if (ownerAv != null) {
+                        val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
+                            (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
+                        if (shouldHideSelfAttachmentLabel(
+                                isSelfOwner = isSelfOwner,
+                                attachmentPoint = attachRoot.attachmentPoint,
+                                hideSelfAttachments = hideSelfAttachments,
+                                hideSelfHeadOnly = hideSelfHeadOnly,
+                            )
+                        ) {
+                            continue
+                        }
+                        val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
+                        val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
+                        val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
+                        val relPos = if (obj.localId == attachRoot.localId) {
+                            attachRoot.position
+                        } else {
+                            scene.relativeTransform(obj, attachRoot)?.first ?: continue
+                        }
+                        avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))
+                    } else {
+                        scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
+                    }
+                } else {
+                    scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
+                }
+
+                val dx = worldPos.x - pose.eye.x
+                val dy = worldPos.y - pose.eye.y
+                val dz = worldPos.z - pose.eye.z
+                val distSq = dx * dx + dy * dy + dz * dz
+                val maxChatDist = maxChatBubbleDistanceMeters(bubble.chatType, maxDistanceMeters)
+                if (distSq > maxChatDist * maxChatDist) continue
+
+                val halfHeight = (obj.scale.z * 0.5f).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
                 val anchor = Vec3(
-                    wt.first.x,
-                    wt.first.y,
-                    wt.first.z + hoverZ + avatarHeight * 0.5f + AVATAR_HEAD_Z_OFFSET,
+                    worldPos.x,
+                    worldPos.y,
+                    worldPos.z + halfHeight + HOVER_TEXT_Z_OFFSET + CHAT_BUBBLE_OBJECT_EXTRA_Z,
                 )
                 val projected = projectPointWithBasis(
                     worldPoint = anchor,
@@ -246,18 +431,16 @@ object WorldLabelProjector {
                     height = height,
                 ) ?: continue
 
-                val distMeters = sqrt(distSq)
-                val resolvedName = avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: "Resident"
                 candidates += ProjectedWorldLabel(
-                    localId = avatar.localId,
-                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
-                    text = resolvedName,
-                    secondaryText = formatDistanceMeters(distMeters),
+                    localId = obj.localId,
+                    kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                    text = bubble.text,
+                    secondaryText = null,
                     textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
                     screenX = projected.x,
                     screenY = projected.y,
-                    distanceMeters = distMeters,
+                    distanceMeters = sqrt(distSq),
+                    alpha = bubble.alpha,
                 )
             }
         }
@@ -372,7 +555,8 @@ object WorldLabelProjector {
                 return true
             }
             if (abs(a.screenX - b.screenX) >= POSITION_CHANGE_THRESHOLD_PX ||
-                abs(a.screenY - b.screenY) >= POSITION_CHANGE_THRESHOLD_PX
+                abs(a.screenY - b.screenY) >= POSITION_CHANGE_THRESHOLD_PX ||
+                abs(a.alpha - b.alpha) >= ALPHA_CHANGE_THRESHOLD
             ) {
                 return true
             }
@@ -536,6 +720,74 @@ object WorldLabelProjector {
             }
         }
         return false
+    }
+
+    /**
+     * Computes the normalized fade alpha (`0f..1f`) for an overhead chat bubble of age [ageMs]
+     * under configured display duration [durationMs]. Bubbles stay opaque during the hold period
+     * and fade linearly to `0f` over the final fade window (`min(2s, duration / 3)`).
+     */
+    fun computeChatBubbleAlpha(
+        ageMs: Long,
+        durationMs: Long,
+    ): Float {
+        if (durationMs <= 0L || ageMs >= durationMs) return 0f
+        if (ageMs <= 0L) return 1f
+        val fadeWindowMs = minOf(MAX_CHAT_FADE_WINDOW_MS, (durationMs / 3L).coerceAtLeast(1L))
+        val remainingMs = durationMs - ageMs
+        return if (remainingMs >= fadeWindowMs) {
+            1f
+        } else {
+            (remainingMs.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+
+    /** Returns the effective maximum culling distance in meters for [chatType]. */
+    fun maxChatBubbleDistanceMeters(
+        chatType: Int,
+        maxDistanceMeters: Float = MAX_DISTANCE_METERS,
+    ): Float {
+        val chatRange = when (chatType) {
+            ChatType.WHISPER -> CHAT_WHISPER_MAX_DISTANCE_METERS
+            ChatType.SHOUT -> CHAT_SHOUT_MAX_DISTANCE_METERS
+            else -> CHAT_NORMAL_MAX_DISTANCE_METERS
+        }
+        return minOf(maxDistanceMeters, chatRange)
+    }
+
+    private data class ActiveChatBubble(
+        val text: String,
+        val alpha: Float,
+        val chatType: Int,
+    )
+
+    private fun buildActiveChatBubble(
+        utterances: List<OverheadChatUtterance>?,
+        expectObject: Boolean,
+        nowMs: Long,
+        durationMs: Long,
+    ): ActiveChatBubble? {
+        if (utterances.isNullOrEmpty() || durationMs <= 0L) return null
+        val active = utterances.filter { u ->
+            u.isObject == expectObject &&
+                computeChatBubbleAlpha(nowMs - u.timestampMs, durationMs) > 0f
+        }
+        if (active.isEmpty()) return null
+        val capped = if (active.size > MAX_CHAT_BUBBLE_LINES) {
+            active.subList(active.size - MAX_CHAT_BUBBLE_LINES, active.size)
+        } else {
+            active
+        }
+        val lines = capped.mapNotNull { OverheadChatBuffer.sanitizeLine(it.text) }
+        if (lines.isEmpty()) return null
+        val newest = capped.last()
+        val alpha = computeChatBubbleAlpha(nowMs - newest.timestampMs, durationMs)
+        if (alpha <= 0f) return null
+        return ActiveChatBubble(
+            text = lines.joinToString("\n"),
+            alpha = alpha,
+            chatType = newest.chatType,
+        )
     }
 
     internal fun sanitizeHoverText(raw: String?): String? {

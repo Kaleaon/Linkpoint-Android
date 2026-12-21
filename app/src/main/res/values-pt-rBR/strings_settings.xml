@@ -401,8 +401,16 @@
         <item quantity="other">RLVa ativo (%1$d restrições)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desativado</string>
+    <string name="settings_appearance_badge_crt_off">CRT DESATIVADO</string>
+    <string name="settings_appearance_badge_crt_on">CRT ATIVADO</string>
+    <string name="settings_appearance_badge_crt_paused">CRT PAUSADO</string>
+    <string name="settings_appearance_badge_glass_off">VIDRO DESATIVADO</string>
+    <string name="settings_appearance_badge_glass_on">VIDRO ATIVADO</string>
+    <string name="settings_appearance_badge_glass_paused">VIDRO PAUSADO</string>
     <string name="settings_appearance_colour_presets_title">Predefinições de cor (%1$d)</string>
     <string name="settings_appearance_corners_value">Cantos: %1$s</string>
+    <string name="settings_appearance_crt_off">CRT desativado</string>
+    <string name="settings_appearance_crt_on">CRT ativado</string>
     <string name="settings_appearance_crt_summary">Textura CRT retrô sutil sobre o visual Pip-Boy</string>
     <string name="settings_appearance_crt_title">Linhas CRT e vinheta de fósforo</string>
     <string name="settings_appearance_density_value">Densidade: %1$s</string>
@@ -415,6 +423,8 @@
     <string name="settings_appearance_layout_pack_title">Pacote de layout (%1$d)</string>
     <string name="settings_appearance_minimize_all">Recolher tudo</string>
     <string name="settings_appearance_minimize_group_action">Minimizar %1$s</string>
+    <string name="settings_appearance_mode_dark">Escuro</string>
+    <string name="settings_appearance_mode_light">Claro</string>
     <string name="settings_appearance_motion_value">Movimento: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Paleta escura</string>
     <string name="settings_appearance_palette_light_cd">Paleta clara</string>
@@ -422,6 +432,9 @@
     <string name="settings_appearance_picker_active">Ativo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometria estrutural, enquadramento, tipografia e navegação cromadas - pares independentes com qualquer uma das predefinições de cores %1$s.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Toque em qualquer grupo predefinido abaixo para expandir</string>
+    <string name="settings_appearance_preview_chip_friends">Amigos</string>
+    <string name="settings_appearance_preview_chip_groups">Grupos</string>
+    <string name="settings_appearance_preview_chip_nearby">Perto</string>
     <string name="settings_auto_replace_add_entry">Adicionar entrada</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Adicionar entrada de substituição automática</string>
     <string name="settings_auto_replace_back_cd">Voltar</string>
@@ -1700,6 +1713,21 @@
     <string name="settings_outfits_status_deleted_outfit">Visual \"%1$s\" excluído</string>
     <string name="settings_outfits_status_removed_outfit">Removido %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Visual renomeado para \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Duração do esmaecimento</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="many">%1$d segundos</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Desativado — apenas avatares próximos exibem balões de chat acima da cabeça</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Ativo — objetos falantes no mundo também exibem balões de chat</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Mostrar balões de chat de objetos com script</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacidade dos balões</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Ajuste a translucidez dos balões de fala no mundo de 40% a 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Balões de chat acima da cabeça no mundo</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Desativado — o chat local próximo aparece apenas no painel de chat</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Ativo — balões de fala flutuantes aparecem acima dos avatares que falam na cena 3D (separados das bolhas de notificação do Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Mostrar balões de chat acima da cabeça</string>
     <string name="settings_panel_category_appearance">Aparência</string>
     <string name="settings_panel_category_connectivity">Conectividade</string>
     <string name="settings_panel_category_controls">Controles</string>
