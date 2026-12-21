@@ -54,7 +54,7 @@ import kotlin.math.abs
  * for [IncomingVoiceCallBanner].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w640dp-h960dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w720dp-h900dp-port")
 class IncomingVoiceCallBannerComposeRobolectricTest {
 
     @get:Rule

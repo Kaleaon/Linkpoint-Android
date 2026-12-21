@@ -52,7 +52,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h780dp-xhdpi", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class PlacesDrawerChromeAndSlurlValidationComposeTest {
 
     @get:Rule
@@ -294,7 +294,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w780dp-h360dp-xhdpi", application = TestLinkpointApp::class)
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun landscapeHistoryListAndRowsRenderWithPositiveHeightAndScrollToClearButton() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -414,7 +414,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w780dp-h360dp-xhdpi", application = TestLinkpointApp::class)
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun landscapeHistorySearchFiltersWithoutCollapsingOrLosingFocus() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
