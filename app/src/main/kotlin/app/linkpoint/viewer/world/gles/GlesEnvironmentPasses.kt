@@ -406,6 +406,13 @@ internal class GlesEnvironmentPasses(
     // ---- Water ----
     private var waterVbo = 0
     private var waterIbo = 0
+    private var waterScaleAbove = 0.0299f
+    private var waterScaleBelow = 0.2f
+    private var waterTerrainHeightTex = 0
+    private var waterTerrainHeightVersion = -1
+    private var waterTerrainHeightMinZ = 0f
+    private var waterTerrainHeightSpanZ = 1f
+    private var waterTerrainHeightBuf: ByteBuffer? = null
     private val waterModelMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     // ---- Particles + Sky Beacon (lazily allocated on first active draw) ----
@@ -606,6 +613,7 @@ internal class GlesEnvironmentPasses(
             terrainSliceCache.reset()
         }
         resetEs2TerrainDetailSlots(touchTextures = true)
+        releaseWaterTerrainHeightTexture()
     }
 
     internal val terrainStagingPoolPooledBytes: Long
@@ -753,6 +761,8 @@ internal class GlesEnvironmentPasses(
         waterWaveDirs[1] = w.wave1Direction[1].toFloat()
         waterWaveDirs[2] = w.wave2Direction[0].toFloat()
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
+        waterScaleAbove = w.scaleAbove.toFloat()
+        waterScaleBelow = w.scaleBelow.toFloat()
         val nextWaterNormalId = w.normalMap.takeUnless { it == FaceAppearance.NULL_ID }
         val prevWaterNormalId = waterNormalId
         if (prevWaterNormalId != null && prevWaterNormalId != nextWaterNormalId) {
@@ -917,6 +927,7 @@ internal class GlesEnvironmentPasses(
         if (uploadedChunks > 0 || (hadTerrain && !terrainChunkUpdater.isReady)) {
             shadowCacheValid = false
         }
+        updateWaterTerrainHeightTexture(h)
     }
 
     fun drawSky(
@@ -1721,6 +1732,14 @@ internal class GlesEnvironmentPasses(
         waterPrims: Collection<GlesWaterPrimRenderer.GlesPrimWater>,
         linearOutput: Boolean = false,
         frustumCuller: FrustumCuller? = null,
+        viewMatrix: FloatArray? = null,
+        viewportWidth: Int = 1,
+        viewportHeight: Int = 1,
+        cameraNear: Float = 0.25f,
+        cameraFar: Float = 512f,
+        refractColorTexId: Int = 0,
+        refractDepthTexId: Int = 0,
+        planarReflectionTexId: Int = 0,
     ) {
         if (program == null) return
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -1736,6 +1755,8 @@ internal class GlesEnvironmentPasses(
         val uFogDensityLoc = program.uniform("uFogDensity")
         val uFresnelLoc = program.uniform("uFresnelParams")
         val uWaveDirsLoc = program.uniform("uWaveDirs")
+        val uWaterPassFlagsLoc = program.uniform("uWaterPassFlags")
+        val uRefractionParamsLoc = program.uniform("uRefractionParams")
 
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
         GLES20.glUniform1f(uTimeLoc, timeSeconds)
@@ -1744,7 +1765,12 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
         GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
         val waterSkyColor = if (linearOutput) horizonLinearColor else lighting.sky
+        val waterZenithColor = if (linearOutput) zenithLinearColor else zenithColor
         GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, waterSkyColor, 0)
+        val uZenithLoc = program.uniform("uZenithColor")
+        if (uZenithLoc >= 0) GLES20.glUniform3fv(uZenithLoc, 1, waterZenithColor, 0)
+        val uSunLoc = program.uniform("uSunColor")
+        if (uSunLoc >= 0) GLES20.glUniform3fv(uSunLoc, 1, sunColor, 0)
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
         GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
@@ -1760,6 +1786,92 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform1i(program.uniform("uNormalMap"), 0)
         GLES20.glUniform1f(program.uniform("uUseNormalMap"), if (hasNorm) 1f else 0f)
         GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
+
+        val hasTerrainHeight = waterTerrainHeightTex != 0
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (hasTerrainHeight) waterTerrainHeightTex else textures.whiteTextureId,
+        )
+        val uTerrainHeightMapLoc = program.uniform("uTerrainHeightMap")
+        if (uTerrainHeightMapLoc >= 0) GLES20.glUniform1i(uTerrainHeightMapLoc, 1)
+        val uUseTerrainHeightLoc = program.uniform("uUseTerrainHeight")
+        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, if (hasTerrainHeight) 1f else 0f)
+        val uTerrainHeightRangeLoc = program.uniform("uTerrainHeightRange")
+        if (uTerrainHeightRangeLoc >= 0) {
+            GLES20.glUniform2f(uTerrainHeightRangeLoc, waterTerrainHeightMinZ, waterTerrainHeightSpanZ)
+        }
+
+        val useRefractColor = isEs3 && refractColorTexId != 0
+        val useRefractDepth = useRefractColor && refractDepthTexId != 0
+        val usePlanarRefl = isEs3 && planarReflectionTexId != 0
+        val regionRefractPlan =
+            app.linkpoint.core.scene.WaterPrimRefraction.resolve(
+                refractionAbove = waterScaleAbove,
+                refractionBelow = waterScaleBelow,
+                mode = app.linkpoint.core.scene.RefractionMode.SIMPLE,
+                depth = app.linkpoint.core.scene.WaterPrimRefraction.DEFAULT_DEPTH_METERS,
+                dispersion = 0f,
+                eyeBelowWater = cameraPos[2] < waterHeight,
+            )
+        if (isEs3) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(
+                GLES20.GL_TEXTURE_2D,
+                if (useRefractColor) refractColorTexId else textures.whiteTextureId,
+            )
+            val uRefractColLoc = program.uniform("uRefractionColorMap")
+            if (uRefractColLoc >= 0) GLES20.glUniform1i(uRefractColLoc, 2)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+            GLES20.glBindTexture(
+                GLES20.GL_TEXTURE_2D,
+                if (useRefractDepth) refractDepthTexId else textures.whiteTextureId,
+            )
+            val uRefractDepthLoc = program.uniform("uRefractionDepthMap")
+            if (uRefractDepthLoc >= 0) GLES20.glUniform1i(uRefractDepthLoc, 3)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+            GLES20.glBindTexture(
+                GLES20.GL_TEXTURE_2D,
+                if (usePlanarRefl) planarReflectionTexId else textures.whiteTextureId,
+            )
+            val uPlanarReflLoc = program.uniform("uPlanarReflectionMap")
+            if (uPlanarReflLoc >= 0) GLES20.glUniform1i(uPlanarReflLoc, 4)
+
+            val uVpNearFarLoc = program.uniform("uViewportNearFar")
+            if (uVpNearFarLoc >= 0) {
+                GLES20.glUniform4f(
+                    uVpNearFarLoc,
+                    1f / viewportWidth.coerceAtLeast(1).toFloat(),
+                    1f / viewportHeight.coerceAtLeast(1).toFloat(),
+                    cameraNear.coerceAtLeast(0.01f),
+                    cameraFar.coerceAtLeast(cameraNear + 1f),
+                )
+            }
+            val uViewMatLoc = program.uniform("uViewMatrix")
+            if (uViewMatLoc >= 0) {
+                GLES20.glUniformMatrix4fv(uViewMatLoc, 1, false, viewMatrix ?: terrainIdentity, 0)
+            }
+            if (uWaterPassFlagsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uWaterPassFlagsLoc,
+                    if (useRefractColor) 1f else 0f,
+                    if (useRefractDepth) 1f else 0f,
+                    if (usePlanarRefl) 1f else 0f,
+                    0f,
+                )
+            }
+            if (uRefractionParamsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uRefractionParamsLoc,
+                    regionRefractPlan.offsetScale,
+                    regionRefractPlan.depthMeters,
+                    regionRefractPlan.dispersion,
+                    regionRefractPlan.eta ?: 0f,
+                )
+            }
+        }
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -1785,7 +1897,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         }
 
-        // 2. Marked water prims (Killer Frost / studio water prims)
+        // 2. Marked water prims (Killer Frost / studio water prims — directional analytic sky + refraction)
         if (waterPrims.isNotEmpty()) {
             var drewAnyPrim = false
             for (prim in waterPrims) {
@@ -1802,6 +1914,27 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(uFogDensityLoc, prim.fogDensity)
                 GLES20.glUniform2fv(uFresnelLoc, 1, prim.fresnelParams, 0)
                 GLES20.glUniform4fv(uWaveDirsLoc, 1, prim.waveDirs, 0)
+                if (isEs3) {
+                    val primPlan = GlesWaterPrimRenderer.resolveRefractionPlan(prim, cameraPos[2])
+                    if (uWaterPassFlagsLoc >= 0) {
+                        GLES20.glUniform4f(
+                            uWaterPassFlagsLoc,
+                            if (useRefractColor) 1f else 0f,
+                            if (useRefractDepth) 1f else 0f,
+                            0f,
+                            prim.caustics.coerceIn(0f, 10f),
+                        )
+                    }
+                    if (uRefractionParamsLoc >= 0) {
+                        GLES20.glUniform4f(
+                            uRefractionParamsLoc,
+                            primPlan.offsetScale,
+                            primPlan.depthMeters,
+                            primPlan.dispersion,
+                            primPlan.eta ?: 0f,
+                        )
+                    }
+                }
                 GlesGeometryBuilder.drawMesh(program, prim.surfaceBuffer)
             }
 
@@ -1813,9 +1946,30 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
                 GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
                 GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
+                if (isEs3) {
+                    if (uWaterPassFlagsLoc >= 0) {
+                        GLES20.glUniform4f(
+                            uWaterPassFlagsLoc,
+                            if (useRefractColor) 1f else 0f,
+                            if (useRefractDepth) 1f else 0f,
+                            if (usePlanarRefl) 1f else 0f,
+                            0f,
+                        )
+                    }
+                    if (uRefractionParamsLoc >= 0) {
+                        GLES20.glUniform4f(
+                            uRefractionParamsLoc,
+                            regionRefractPlan.offsetScale,
+                            regionRefractPlan.depthMeters,
+                            regionRefractPlan.dispersion,
+                            regionRefractPlan.eta ?: 0f,
+                        )
+                    }
+                }
             }
         }
 
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
     }
@@ -2024,6 +2178,96 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun updateWaterTerrainHeightTexture(h: Heightmap) {
+        val ver = h.version
+        if (ver == waterTerrainHeightVersion || h.patchCount <= 0) return
+        val heights = h.snapshotHeights()
+        val dim = WATER_TERRAIN_HEIGHT_DIM
+        val step = Heightmap.SIZE / dim
+        var minZ = Float.POSITIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (gy in 0 until dim) {
+            val rowOffset = (gy * step) * Heightmap.SIZE
+            for (gx in 0 until dim) {
+                val z = heights[rowOffset + gx * step]
+                if (z < minZ) minZ = z
+                if (z > maxZ) maxZ = z
+            }
+        }
+        if (!minZ.isFinite() || !maxZ.isFinite()) return
+        val spanZ = (maxZ - minZ).coerceAtLeast(1f)
+        val buf =
+            waterTerrainHeightBuf?.takeIf { it.capacity() >= dim * dim }
+                ?: ByteBuffer.allocateDirect(dim * dim).order(ByteOrder.nativeOrder()).also {
+                    waterTerrainHeightBuf = it
+                }
+        buf.clear()
+        val invSpan = 255f / spanZ
+        for (gy in 0 until dim) {
+            val rowOffset = (gy * step) * Heightmap.SIZE
+            for (gx in 0 until dim) {
+                val z = heights[rowOffset + gx * step]
+                val q = ((z - minZ) * invSpan).toInt().coerceIn(0, 255)
+                buf.put(q.toByte())
+            }
+        }
+        buf.flip()
+        val needsAllocate = waterTerrainHeightTex == 0
+        if (needsAllocate) {
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            waterTerrainHeightTex = ids[0]
+            if (waterTerrainHeightTex == 0) return
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, waterTerrainHeightTex)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        if (needsAllocate) {
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                GLES20.GL_LUMINANCE,
+                dim,
+                dim,
+                0,
+                GLES20.GL_LUMINANCE,
+                GLES20.GL_UNSIGNED_BYTE,
+                buf,
+            )
+        } else {
+            GLES20.glTexSubImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                0,
+                0,
+                dim,
+                dim,
+                GLES20.GL_LUMINANCE,
+                GLES20.GL_UNSIGNED_BYTE,
+                buf,
+            )
+        }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        waterTerrainHeightMinZ = minZ
+        waterTerrainHeightSpanZ = spanZ
+        waterTerrainHeightVersion = ver
+    }
+
+    private fun releaseWaterTerrainHeightTexture() {
+        if (waterTerrainHeightTex != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(waterTerrainHeightTex), 0)
+            waterTerrainHeightTex = 0
+        }
+        waterTerrainHeightVersion = -1
+        waterTerrainHeightMinZ = 0f
+        waterTerrainHeightSpanZ = 1f
+        waterTerrainHeightBuf = null
     }
 
     private fun uploadTerrainComposition(
@@ -2417,6 +2661,11 @@ internal class GlesEnvironmentPasses(
         waterNormalId = null
         waterNormalGlId = 0
         waterNormalFlipY = false
+        waterTerrainHeightTex = 0
+        waterTerrainHeightVersion = -1
+        waterTerrainHeightMinZ = 0f
+        waterTerrainHeightSpanZ = 1f
+        waterTerrainHeightBuf = null
         shadowFbo = 0
         shadowDepthTex = 0
         shadowSize = 0
@@ -2459,6 +2708,7 @@ internal class GlesEnvironmentPasses(
         waterNormalId = null
         waterNormalGlId = 0
         waterNormalFlipY = false
+        releaseWaterTerrainHeightTexture()
         releaseParticleBuffers()
         releaseWeatherBuffers()
         val bufs =
@@ -2624,6 +2874,7 @@ internal class GlesEnvironmentPasses(
     }
 
     companion object {
+        private const val WATER_TERRAIN_HEIGHT_DIM: Int = 64
         private val DEFAULT_PARTICLE_LIGHT_DIR = floatArrayOf(0f, 0f, 1f)
         private val DEFAULT_PARTICLE_LIGHT_COLOR = floatArrayOf(1f, 1f, 1f)
         private val DEFAULT_PARTICLE_AMBIENT_COLOR = floatArrayOf(0.35f, 0.35f, 0.35f)

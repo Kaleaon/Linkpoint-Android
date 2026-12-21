@@ -244,6 +244,7 @@ internal data class GlesOffscreenAllocationPlan(
     val sceneWidth: Int,
     val sceneHeight: Int,
     val preferHdrColorTarget: Boolean = true,
+    val allocateWaterRefractionFbo: Boolean = false,
 )
 
 /**
@@ -299,6 +300,13 @@ internal class GlesPostBloomPass(
     private var dofTexA = 0
     private var dofFboB = 0
     private var dofTexB = 0
+    private var refractFbo = 0
+    private var refractColorTex = 0
+    private var refractDepthTex = 0
+    private var refractWidth = 0
+    private var refractHeight = 0
+    private var refractFboAllocated = false
+    private var refractFboUnsupported = false
     private var fboWidth = 0
     private var fboHeight = 0
     private var fboBroken = false
@@ -311,11 +319,17 @@ internal class GlesPostBloomPass(
         if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
 
     val isOffscreenActive: Boolean get() = activeOffscreen
+    val activeSceneFboId: Int get() = if (activeOffscreen) sceneFbo else 0
     val isFboBroken: Boolean get() = fboBroken
     val isBloomFbosAllocated: Boolean get() = bloomFbosAllocated
-    val hasAllocatedTargets: Boolean get() = sceneFbo != 0 || bloomFbosAllocated || dofFboA != 0 || dofFboB != 0
+    val hasAllocatedTargets: Boolean
+        get() = sceneFbo != 0 || bloomFbosAllocated || dofFboA != 0 || dofFboB != 0 || refractFboAllocated
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
     val isDepthTexReady: Boolean get() = depthTexAllocated && sceneDepthTex != 0 && dofFboA != 0 && dofFboB != 0
+    val isWaterRefractionReady: Boolean get() = activeOffscreen && refractFboAllocated && refractFbo != 0 && refractColorTex != 0
+    val waterRefractionColorTexId: Int get() = if (isWaterRefractionReady) refractColorTex else 0
+    val waterRefractionDepthTexId: Int
+        get() = if (isWaterRefractionReady && sceneDepthTex != 0 && refractDepthTex != 0) refractDepthTex else 0
 
     fun initGpuResources() {
         if (quadVbo != 0) return
@@ -366,6 +380,7 @@ internal class GlesPostBloomPass(
         wantBloom: Boolean = false,
         wantDofDepth: Boolean = false,
         wantHdrColorTarget: Boolean = true,
+        wantWaterRefraction: Boolean = false,
     ): Boolean {
         activeOffscreen = false
         val plan =
@@ -379,6 +394,7 @@ internal class GlesPostBloomPass(
                 wantDofDepth = wantDofDepth,
                 depthTexUnsupported = depthTexUnsupported,
                 preferHdrColorTarget = wantHdrColorTarget,
+                wantWaterRefraction = wantWaterRefraction && !refractFboUnsupported,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
             destroyFbos()
@@ -400,8 +416,10 @@ internal class GlesPostBloomPass(
                     width = plan.sceneWidth,
                     height = plan.sceneHeight,
                     wantBloom = plan.allocateBloomFbos,
+                    wantDofFbos = plan.allocateDofFbos,
                     wantDepthTex = plan.allocateDepthTexture,
                     wantHdrColorTarget = plan.preferHdrColorTarget,
+                    wantWaterRefraction = plan.allocateWaterRefractionFbo,
                 )
             ) {
                 destroyFbos()
@@ -433,9 +451,69 @@ internal class GlesPostBloomPass(
             } else if (!wantHdrDof && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
             }
+            if (plan.allocateWaterRefractionFbo && !refractFboAllocated) {
+                if (!allocateRefractionFbo(halfW, halfH, activeColorTarget, attachDepth = depthTexAllocated)) {
+                    destroyRefractionFbo()
+                    refractFboUnsupported = true
+                }
+            } else if (!plan.allocateWaterRefractionFbo && refractFboAllocated) {
+                destroyRefractionFbo()
+            }
         }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
         activeOffscreen = true
+        return true
+    }
+
+    /**
+     * Snapshot the opaque pre-water color (and depth when available) from `sceneFbo` into the
+     * half-resolution `refractFbo` via `GLES30.glBlitFramebuffer`, then rebind `sceneFbo` and
+     * restore the active scene viewport so water draws without a framebuffer feedback loop.
+     */
+    fun capturePreWaterSnapshot(
+        restoreViewportX: Int,
+        restoreViewportY: Int,
+        restoreWidth: Int,
+        restoreHeight: Int,
+    ): Boolean {
+        if (!isEs3 || !isWaterRefractionReady || sceneFbo == 0 || fboWidth <= 0 || fboHeight <= 0) {
+            return false
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sceneFbo)
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, refractFbo)
+        GLES30.glBlitFramebuffer(
+            0,
+            0,
+            fboWidth,
+            fboHeight,
+            0,
+            0,
+            refractWidth,
+            refractHeight,
+            GLES20.GL_COLOR_BUFFER_BIT,
+            GLES20.GL_LINEAR,
+        )
+        if (sceneDepthTex != 0 && refractDepthTex != 0) {
+            GLES30.glBlitFramebuffer(
+                0,
+                0,
+                fboWidth,
+                fboHeight,
+                0,
+                0,
+                refractWidth,
+                refractHeight,
+                GLES20.GL_DEPTH_BUFFER_BIT,
+                GLES20.GL_NEAREST,
+            )
+        }
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
+        glViewport(
+            restoreViewportX,
+            restoreViewportY,
+            restoreWidth.coerceAtLeast(1),
+            restoreHeight.coerceAtLeast(1),
+        )
         return true
     }
 
@@ -756,8 +834,10 @@ internal class GlesPostBloomPass(
         width: Int,
         height: Int,
         wantBloom: Boolean,
+        wantDofFbos: Boolean,
         wantDepthTex: Boolean,
         wantHdrColorTarget: Boolean,
+        wantWaterRefraction: Boolean,
     ): Boolean {
         destroyFbos()
         val halfW = (width / 2).coerceAtLeast(1)
@@ -802,7 +882,7 @@ internal class GlesPostBloomPass(
         val hdrActive = chosenColorSpec.isHdrFloat
 
         var depthAttached = false
-        if (wantDepthTex && hdrActive && isEs3 && !depthTexUnsupported) {
+        if (wantDepthTex && isEs3 && !depthTexUnsupported && (hdrActive || wantWaterRefraction)) {
             val depthTex = createDepthTextureEs3(width, height)
             if (depthTex != 0) {
                 GLES20.glFramebufferTexture2D(
@@ -871,11 +951,18 @@ internal class GlesPostBloomPass(
             }
         }
 
-        if (depthTexAllocated && hdrActive) {
+        if (wantDofFbos && depthTexAllocated && hdrActive) {
             if (!allocateDofFbos(halfW, halfH)) {
                 destroyDofFbos()
                 depthTexUnsupported = true
                 depthTexAllocated = false
+            }
+        }
+
+        if (wantWaterRefraction && isEs3 && !refractFboUnsupported) {
+            if (!allocateRefractionFbo(halfW, halfH, chosenColorSpec, attachDepth = depthTexAllocated)) {
+                destroyRefractionFbo()
+                refractFboUnsupported = true
             }
         }
 
@@ -1075,6 +1162,80 @@ internal class GlesPostBloomPass(
         bloomFbosAllocated = false
     }
 
+    private fun allocateRefractionFbo(
+        halfW: Int,
+        halfH: Int,
+        colorSpec: GlesColorTargetSpec,
+        attachDepth: Boolean,
+    ): Boolean {
+        destroyRefractionFbo()
+        val fbos = IntArray(1)
+        GLES20.glGenFramebuffers(1, fbos, 0)
+        refractFbo = fbos[0]
+        if (refractFbo == 0) return false
+
+        refractColorTex = createColorTexture(halfW, halfH, colorSpec)
+        if (refractColorTex == 0) {
+            destroyRefractionFbo()
+            return false
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, refractFbo)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER,
+            GLES20.GL_COLOR_ATTACHMENT0,
+            GLES20.GL_TEXTURE_2D,
+            refractColorTex,
+            0,
+        )
+        if (attachDepth) {
+            val depthTex = createDepthTextureEs3(halfW, halfH)
+            if (depthTex != 0) {
+                GLES20.glFramebufferTexture2D(
+                    GLES20.GL_FRAMEBUFFER,
+                    GLES20.GL_DEPTH_ATTACHMENT,
+                    GLES20.GL_TEXTURE_2D,
+                    depthTex,
+                    0,
+                )
+                if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                    refractDepthTex = depthTex
+                } else {
+                    GLES20.glFramebufferTexture2D(
+                        GLES20.GL_FRAMEBUFFER,
+                        GLES20.GL_DEPTH_ATTACHMENT,
+                        GLES20.GL_TEXTURE_2D,
+                        0,
+                        0,
+                    )
+                    GLES20.glDeleteTextures(1, intArrayOf(depthTex), 0)
+                }
+            }
+        }
+        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            destroyRefractionFbo()
+            return false
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        refractWidth = halfW
+        refractHeight = halfH
+        refractFboAllocated = true
+        return true
+    }
+
+    private fun destroyRefractionFbo() {
+        if (refractFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(refractFbo), 0)
+        val texs = intArrayOf(refractColorTex, refractDepthTex).filter { it != 0 }.toIntArray()
+        if (texs.isNotEmpty()) GLES20.glDeleteTextures(texs.size, texs, 0)
+        refractFbo = 0
+        refractColorTex = 0
+        refractDepthTex = 0
+        refractWidth = 0
+        refractHeight = 0
+        refractFboAllocated = false
+    }
+
     private fun destroyDofFbos() {
         val fbos = intArrayOf(dofFboA, dofFboB).filter { it != 0 }.toIntArray()
         if (fbos.isNotEmpty()) GLES20.glDeleteFramebuffers(fbos.size, fbos, 0)
@@ -1098,6 +1259,7 @@ internal class GlesPostBloomPass(
     private fun destroyFbos() {
         destroyBloomFbos()
         destroyDofFbos()
+        destroyRefractionFbo()
         if (sceneFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sceneFbo), 0)
         val texs = intArrayOf(sceneColorTex, sceneDepthTex).filter { it != 0 }.toIntArray()
         if (texs.isNotEmpty()) GLES20.glDeleteTextures(texs.size, texs, 0)
@@ -1175,7 +1337,7 @@ internal class GlesPostBloomPass(
             plan.sceneWidth != allocatedWidth ||
             plan.sceneHeight != allocatedHeight ||
             plan.preferHdrColorTarget != allocatedHdrRequested ||
-            (plan.allocateDepthTexture && isHdrColorTargetActive && !depthTexAllocated)
+            (plan.allocateDepthTexture && (isHdrColorTargetActive || plan.allocateWaterRefractionFbo) && !depthTexAllocated)
 
         fun resolveAllocationPlan(
             isEs3: Boolean,
@@ -1187,6 +1349,7 @@ internal class GlesPostBloomPass(
             wantDofDepth: Boolean,
             depthTexUnsupported: Boolean = false,
             preferHdrColorTarget: Boolean = true,
+            wantWaterRefraction: Boolean = false,
         ): GlesOffscreenAllocationPlan {
             val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
             if (!canAllocate) {
@@ -1198,17 +1361,20 @@ internal class GlesPostBloomPass(
                     sceneWidth = sceneWidth.coerceAtLeast(0),
                     sceneHeight = sceneHeight.coerceAtLeast(0),
                     preferHdrColorTarget = false,
+                    allocateWaterRefractionFbo = false,
                 )
             }
-            val needDepthTex = wantDofDepth && !depthTexUnsupported
+            val needDofDepth = wantDofDepth && !depthTexUnsupported
+            val needDepthTex = (wantDofDepth || wantWaterRefraction) && !depthTexUnsupported
             return GlesOffscreenAllocationPlan(
                 allocateSceneFbo = true,
                 allocateBloomFbos = wantBloom,
-                allocateDofFbos = needDepthTex,
+                allocateDofFbos = needDofDepth,
                 allocateDepthTexture = needDepthTex,
                 sceneWidth = sceneWidth,
                 sceneHeight = sceneHeight,
-                preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDepthTex,
+                preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDofDepth,
+                allocateWaterRefractionFbo = wantWaterRefraction,
             )
         }
 
