@@ -2561,6 +2561,7 @@ class ViewerSession(
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
+    private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -2581,6 +2582,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskInventoryRefreshJobs() {
+        val jobs = taskInventoryRefreshJobs.values.toList()
+        taskInventoryRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -2588,6 +2597,7 @@ class ViewerSession(
             xfer.timeoutJob?.cancel()
         }
         cancelScriptRunningQueryJobs()
+        cancelTaskInventoryRefreshJobs()
     }
 
     /**
@@ -2639,15 +2649,6 @@ class ViewerSession(
     private fun putTaskInventoryState(taskId: UUID, state: TaskInventoryLoadState) {
         taskInventoryStatesBacking[taskId] = state
         _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-    }
-
-    private fun invalidateTaskInventoryCache(taskId: UUID) {
-        if (taskInventoriesBacking.remove(taskId) != null) {
-            _taskInventories.value = taskInventoriesBacking.toMap()
-        }
-        if (taskInventoryStatesBacking.remove(taskId) != null) {
-            _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-        }
     }
 
     private fun clearTaskInventoryCaches() {
@@ -24299,8 +24300,16 @@ class ViewerSession(
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
-        scene.get(localId)?.fullId?.let(::invalidateTaskInventoryCache)
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
         markInventoryFolderStale(folderId)
     }
 
@@ -28472,12 +28481,17 @@ class ViewerSession(
         reqSessionId: UUID = sessionId,
         delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
     ) {
-        scope.launch {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
             delay(delayMs)
             if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
                 expectedCircuit.send(Messages.requestTaskInventory(reqAgentId, reqSessionId, localId))
             }
         }
+        taskInventoryRefreshJobs.put(localId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskInventoryRefreshJobs.remove(localId, refreshJob)
+        }
+        val _ = refreshJob.start()
     }
 
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */

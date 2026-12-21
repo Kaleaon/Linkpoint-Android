@@ -1034,7 +1034,7 @@ class InventoryPushAndFetchRefreshTest {
     }
 
     @Test
-    fun copyTaskInventoryToFolderInvalidatesSourceTaskInventoryCacheAndMarksDestFolderStale(): Unit = runBlocking {
+    fun copyTaskInventoryToFolderRetainsCacheSchedulesRefreshAndMarksDestFolderStale(): Unit = runBlocking {
         val sim = FakeSim()
         val seedUrl = "https://fake.local/seed"
         val fetchCapUrl = "https://fake.local/fetch-descendents"
@@ -1114,6 +1114,7 @@ class InventoryPushAndFetchRefreshTest {
             }
             assertTrue(sourceFullId in session.taskInventories.value)
             assertTrue(sourceFullId in session.taskInventoryStates.value)
+            sim.packets.clear()
 
             session.copyTaskInventoryToFolder(
                 localId = sourceLocalId,
@@ -1121,18 +1122,21 @@ class InventoryPushAndFetchRefreshTest {
                 itemId = UUID.randomUUID(),
             )
 
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventories",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventories",
                 sourceFullId in session.taskInventories.value,
             )
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventoryStates",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventoryStates",
                 sourceFullId in session.taskInventoryStates.value,
             )
             assertFalse(
                 "copyTaskInventoryToFolder must still mark destination folder stale",
                 notecardsId in session.inventory.value.loaded,
             )
+            val _ = sim.awaitState(what = "debounced RequestTaskInventory after copy") { f ->
+                f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
+            }
         } finally {
             session.logout()
             scope.cancel()
