@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -70,7 +69,6 @@ internal fun collectDistinctOutfitTags(tagsByOutfit: Collection<List<OutfitTag>>
 /**
  * Filter chip row allowing residents to filter saved or offline outfits by a saved semantic tag.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OutfitTagFilterChipsRow(
     availableTags: List<OutfitTag>,
@@ -145,7 +143,6 @@ internal fun OutfitTagFilterChipsRow(
 /**
  * Compact badge row displaying assigned semantic tags on an outfit card.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OutfitTagBadgesRow(
     tags: List<OutfitTag>,
@@ -203,7 +200,6 @@ internal fun OutfitTagBadgesRow(
  * Modal dialog for adding, editing, or removing structured semantic tags (`body`, `head`, `brand`,
  * `style`) on a saved outfit while enforcing the per-outfit tag count and length bounds.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OutfitTagEditorDialog(
     outfitName: String,
