@@ -64,7 +64,6 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class WindowFocusMovementComposeRobolectricTest {
 
     @get:Rule
