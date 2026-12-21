@@ -417,13 +417,13 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         baseline = verifier.load_baseline(baseline_path)
         assert baseline is not None
-        self.assertEqual(
-            baseline.get("provenance"),
-            {
-                "deviceProfile": "pixel6Api34Atd",
-                "gpuMode": "swiftshader_indirect",
-            },
-        )
+        provenance = baseline.get("provenance")
+        self.assertIsInstance(provenance, dict)
+        assert isinstance(provenance, dict)
+        self.assertEqual(provenance.get("deviceProfile"), "pixel6Api34Atd")
+        self.assertEqual(provenance.get("gpuMode"), "swiftshader_indirect")
+        self.assertTrue(provenance.get("commitSha"))
+        self.assertTrue(str(provenance.get("timestampUtc", "")).endswith("Z"))
 
     def test_baseline_max_pacing_ratio_precedence_for_swiftshader_reports(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
@@ -743,8 +743,11 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 str(out_path),
             ])
             self.assertEqual(rc, 0)
+            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
             parsed = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(parsed.get("provenance"), baseline.get("provenance"))
+            self.assertEqual(parsed["provenance"]["deviceProfile"], baseline["provenance"]["deviceProfile"])
+            self.assertEqual(parsed["provenance"]["gpuMode"], baseline["provenance"]["gpuMode"])
+            self.assertTrue(parsed["provenance"]["timestampUtc"].endswith("Z"))
 
     def test_write_baseline_produces_valid_baseline_document(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -769,6 +772,185 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
             parsed = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(set(parsed["backends"].keys()), {"filament", "gles"})
+            self.assertIn("provenance", parsed)
+            self.assertEqual(parsed["provenance"]["deviceProfile"], verifier.DEFAULT_DEVICE_PROFILE)
+            self.assertEqual(parsed["provenance"]["gpuMode"], verifier.DEFAULT_GPU_MODE)
+
+    def test_validate_baseline_rejects_missing_or_invalid_provenance(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        valid_doc = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+
+        no_provenance = dict(valid_doc)
+        del no_provenance["provenance"]
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            verifier.validate_baseline_document(no_provenance)
+
+        for field in ("commitSha", "timestampUtc", "deviceProfile", "gpuMode"):
+            with self.subTest(missing_field=field):
+                broken = json.loads(json.dumps(valid_doc))
+                broken["provenance"][field] = "   "
+                with self.assertRaisesRegex(ValueError, field):
+                    verifier.validate_baseline_document(broken)
+
+        non_utc = json.loads(json.dumps(valid_doc))
+        non_utc["provenance"]["timestampUtc"] = "2026-12-21T19:38:16-05:00"
+        with self.assertRaisesRegex(ValueError, "timestampUtc"):
+            verifier.validate_baseline_document(non_utc)
+
+        bad_iso = json.loads(json.dumps(valid_doc))
+        bad_iso["provenance"]["timestampUtc"] = "not-a-timestampZ"
+        with self.assertRaisesRegex(ValueError, "timestampUtc"):
+            verifier.validate_baseline_document(bad_iso)
+
+    def test_write_baseline_records_explicit_provenance_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            out_path = root / "candidate_baseline.json"
+            rc = verifier.main([
+                "--results-dir",
+                str(root),
+                "--write-baseline",
+                str(out_path),
+                "--provenance-commit-sha",
+                "abcdef0123456789abcdef0123456789abcdef01",
+                "--provenance-timestamp-utc",
+                "2026-12-21T20:00:00Z",
+                "--provenance-device-profile",
+                "pixel6Api34Atd",
+                "--provenance-gpu-mode",
+                "swiftshader_indirect",
+            ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                parsed["provenance"],
+                {
+                    "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
+                    "timestampUtc": "2026-12-21T20:00:00Z",
+                    "deviceProfile": "pixel6Api34Atd",
+                    "gpuMode": "swiftshader_indirect",
+                },
+            )
+
+    def test_no_fail_on_regression_exits_zero_on_hard_regression_and_writes_candidate(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        baseline["backends"]["filament"]["phases"]["nominal"] = {
+            "finalEmaFrameTimeMs": 14.0,
+            "maxEmaFrameTimeMs": 22.0,
+            "maxPacingRatio": 1.5,
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tight_baseline_path = root / "baseline.json"
+            tight_baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+
+            # Hard regression: 22.0ms vs 14.0ms (+57.1%, >= 50% hard threshold), ratio 1.32 <= 1.50.
+            hard_report = _valid_report("filament", nominal_final_ema=22.0, nominal_max_ema=24.0)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(hard_report),
+                encoding="utf-8",
+            )
+            out_path = root / "candidate.json"
+
+            # Without --no-fail-on-regression, CLI must exit 1.
+            rc_strict = verifier.main([
+                "--results-dir",
+                str(root),
+                "--baseline",
+                str(tight_baseline_path),
+            ])
+            self.assertEqual(rc_strict, 1)
+
+            # With --no-fail-on-regression, CLI exits 0 and writes a validated candidate baseline.
+            rc_relaxed = verifier.main([
+                "--results-dir",
+                str(root),
+                "--baseline",
+                str(tight_baseline_path),
+                "--write-baseline",
+                str(out_path),
+                "--provenance-commit-sha",
+                "1234567890abcdef1234567890abcdef12345678",
+                "--provenance-timestamp-utc",
+                "2026-12-21T21:00:00Z",
+                "--no-fail-on-regression",
+            ])
+            self.assertEqual(rc_relaxed, 0)
+            self.assertTrue(out_path.is_file())
+            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["provenance"]["commitSha"], "1234567890abcdef1234567890abcdef12345678")
+            self.assertEqual(parsed["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"], 22.0)
+
+    def test_no_fail_on_regression_still_fails_on_oscillation_schema_and_parse_errors(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Oscillation breach must still fail under --no-fail-on-regression.
+            osc_dir = root / "osc"
+            osc_dir.mkdir()
+            (osc_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament", oscillation_count=12)),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                verifier.main([
+                    "--results-dir",
+                    str(osc_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--no-fail-on-regression",
+                ]),
+                1,
+            )
+
+            # Invalid SceneDiagnostics snapshot must still fail under --no-fail-on-regression.
+            diag_dir = root / "diag"
+            diag_dir.mkdir()
+            (diag_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            broken_diag = _valid_diagnostics_snapshot()
+            del broken_diag["thermalGovernor"]["budgetTier"]
+            (diag_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(broken_diag),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                verifier.main([
+                    "--results-dir",
+                    str(diag_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--no-fail-on-regression",
+                ]),
+                1,
+            )
+
+            # Malformed JSON must still fail under --no-fail-on-regression.
+            bad_json_dir = root / "bad_json"
+            bad_json_dir.mkdir()
+            (bad_json_dir / "thermal-stability-report-filament.json").write_text("{not-json", encoding="utf-8")
+            self.assertEqual(
+                verifier.main([
+                    "--results-dir",
+                    str(bad_json_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--no-fail-on-regression",
+                ]),
+                1,
+            )
 
 
 if __name__ == "__main__":

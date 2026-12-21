@@ -75,6 +75,7 @@ CI_HELPERS_RE = re.compile(
     r"|tools/opensim/"
     r"|\.github/"
     r"|\.githooks/"
+    r"|gradle/verification-metadata\.xml$"
     r")"
 )
 
@@ -175,6 +176,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
+    r"|\.github/workflows/thermal-stability-baseline-refresh\.yml$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|env|image|inventory|net|scene|sim|terrain)/"
