@@ -9036,6 +9036,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
+    <string name="world_build_move_to_inventory_cd">Mover elemento al inventario</string>
     <string name="world_build_redo_kind_applied">Edición de %1$s rehecha</string>
     <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
@@ -9520,6 +9521,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_invalid_normal_uuid">UUID de textura normal no válido</string>
     <string name="world_build_studio_status_invalid_texture_uuid">UUID de textura no válido. %1$s</string>
     <string name="world_build_studio_status_moved_item">Movido %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">Movido %1$s al inventario</string>
     <string name="world_build_studio_status_multi_select_off">Selección múltiple desactivada</string>
     <string name="world_build_studio_status_multi_select_on">Selección múltiple activada: toca prims en la vista (el último tocado es la raíz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID del objeto no disponible</string>

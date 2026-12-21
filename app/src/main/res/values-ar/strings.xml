@@ -9837,6 +9837,7 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
@@ -10354,6 +10355,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">تم نقل %1$s إلى المخزون</string>
     <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>

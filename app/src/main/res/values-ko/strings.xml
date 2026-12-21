@@ -8502,6 +8502,7 @@
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>
+    <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
@@ -8964,6 +8965,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">잘못된 노멀 텍스처 UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">잘못된 텍스처 UUID입니다. %1$s</string>
     <string name="world_build_studio_status_moved_item">%1$s 이동됨</string>
+    <string name="world_build_studio_status_moved_to_inventory">%1$s을(를) 인벤토리로 이동함</string>
     <string name="world_build_studio_status_multi_select_off">다중 선택 꺼짐</string>
     <string name="world_build_studio_status_multi_select_on">다중 선택 켜짐: 뷰포트에서 프림을 탭하세요(마지막으로 탭한 것이 루트)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
