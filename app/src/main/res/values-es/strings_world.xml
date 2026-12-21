@@ -558,6 +558,7 @@
         <item quantity="other">No llegó ningún objeto a \"%1$s\" (0 de %2$d verificados). Revisa tu inventario o vuelve a desempaquetar.</item>
     </plurals>
     <string name="unpack_not_connected">No conectado a una región.</string>
+    <string name="unpack_not_owner">No tienes permiso para desempaquetar \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Solo se verificó %1$d de %2$d objeto en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
         <item quantity="many">Solo se verificaron %1$d de %2$d objetos en \"%3$s\" antes del tiempo de espera. El objeto permaneció en el mundo.</item>
@@ -2631,6 +2632,7 @@
     <string name="world_phototools_quality_ssao_label">Oclusión ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflexiones para instantáneas (requiere el Sky dinámico IBL)</string>
     <string name="world_phototools_quality_ssr_title">Reflexiones de pantalla (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA y SSR están en pausa mientras la protección térmica está activa.</string>
     <string name="world_phototools_reset_cam">Restablecer cámara</string>
     <string name="world_phototools_reset_look">Restablecer estilo</string>
     <string name="world_phototools_saturation_label">Saturación</string>

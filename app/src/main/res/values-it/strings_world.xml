@@ -558,6 +558,7 @@
         <item quantity="other">Nessun elemento arrivato in \"%1$s\" (0 di %2$d verificati). Controlla l\'inventario o riprova a scompattare.</item>
     </plurals>
     <string name="unpack_not_connected">Non connesso a una regione.</string>
+    <string name="unpack_not_owner">Non hai il permesso di spacchettare \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Verificato solo %1$d di %2$d elemento in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
         <item quantity="many">Verificati solo %1$d di %2$d elementi in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
@@ -2631,6 +2632,7 @@
     <string name="world_phototools_quality_ssao_label">Occlusione ambientale (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Potenzia i riflessi nelle istantanee (richiede Sky IBL dinamico)</string>
     <string name="world_phototools_quality_ssr_title">Riflessi screen-space (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR sono in pausa mentre la protezione termica è attiva.</string>
     <string name="world_phototools_reset_cam">Reimposta cam.</string>
     <string name="world_phototools_reset_look">Reimposta look</string>
     <string name="world_phototools_saturation_label">Saturazione</string>
