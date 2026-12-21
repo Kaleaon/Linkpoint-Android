@@ -64,17 +64,35 @@ class SplashGestureSearchParcelTest {
         val openSimXml = """
             <gridinfo>
                 <gridname>OSGrid</gridname>
-                <welcome>http://www.osgrid.org/splash/</welcome>
-                <economy>http://www.osgrid.org/economy/</economy>
-                <help>http://www.osgrid.org/help/</help>
-                <register>http://www.osgrid.org/register/</register>
+                <welcome>https://www.osgrid.org/splash/</welcome>
+                <economy>https://www.osgrid.org/economy/</economy>
+                <help>https://www.osgrid.org/help/</help>
+                <register>https://www.osgrid.org/register/</register>
             </gridinfo>
         """.trimIndent()
         val info = GridInfoClient.parseOpenSimGridInfo(openSimXml, "Fallback")
         assertEquals("OSGrid", info.gridName)
         assertEquals("online", info.statusIndicator)
-        assertEquals("http://www.osgrid.org/splash/", info.welcomeUrl)
-        assertEquals("http://www.osgrid.org/help/", info.helpUrl)
+        assertEquals("https://www.osgrid.org/splash/", info.welcomeUrl)
+        assertEquals("https://www.osgrid.org/economy/", info.economyUrl)
+        assertEquals("https://www.osgrid.org/help/", info.helpUrl)
+        assertEquals("https://www.osgrid.org/register/", info.registerUrl)
+
+        val mixedSchemeXml = """
+            <gridinfo>
+                <gridname>LocalGrid</gridname>
+                <welcome>http://www.osgrid.org/splash/</welcome>
+                <economy>http://127.0.0.1:9000/economy/</economy>
+                <help>http://www.osgrid.org/help/</help>
+                <register>http://127.0.0.1:9000/register/</register>
+            </gridinfo>
+        """.trimIndent()
+        val sanitized = GridInfoClient.parseOpenSimGridInfo(mixedSchemeXml, "Fallback")
+        assertEquals("LocalGrid", sanitized.gridName)
+        assertEquals("", sanitized.welcomeUrl)
+        assertEquals("http://127.0.0.1:9000/economy/", sanitized.economyUrl)
+        assertEquals("", sanitized.helpUrl)
+        assertEquals("http://127.0.0.1:9000/register/", sanitized.registerUrl)
 
         val statusJson = """
             {
