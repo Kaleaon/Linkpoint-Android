@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -60,6 +62,7 @@ class WorldActionSheetUnpackRobolectricTest {
         session: ViewerSession,
         selfId: UUID,
         objectProps: Map<UUID, ObjectPropertiesInfo> = emptyMap(),
+        activeGroupId: UUID? = null,
     ) {
         val stateField = ViewerSession::class.java.getDeclaredField("_state")
         stateField.isAccessible = true
@@ -78,6 +81,11 @@ class WorldActionSheetUnpackRobolectricTest {
         propsField.isAccessible = true
         val propsFlow = propsField.get(session) as MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>
         propsFlow.value = objectProps
+
+        val activeGroupField = ViewerSession::class.java.getDeclaredField("_activeGroupId")
+        activeGroupField.isAccessible = true
+        val activeGroupFlow = activeGroupField.get(session) as MutableStateFlow<UUID?>
+        activeGroupFlow.value = activeGroupId
 
         val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
         circuitField.isAccessible = true
@@ -227,5 +235,189 @@ class WorldActionSheetUnpackRobolectricTest {
         assertEquals(1, unpackedCalls.size)
         assertEquals(soloPrim.localId, unpackedCalls.single().first.localId)
         assertEquals("Single Prim Box", unpackedCalls.single().second)
+    }
+
+    @Test
+    fun hidesUnpackChipAndUpdatesBuildInventoryCountForNonOwnedPrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val otherOwnerId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val primFullId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+
+        val otherPrim = SimObject(
+            localId = 201L,
+            fullId = primFullId,
+            parentId = 0L,
+            ownerId = otherOwnerId,
+            position = Vec3(128f, 128f, 25f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(otherPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(
+                primFullId to ObjectPropertiesInfo(objectId = primFullId, name = "Neighbor's Vendor", ownerId = otherOwnerId),
+            ),
+        )
+
+        val hit = PickHit(
+            obj = otherPrim,
+            distance = 2.0f,
+            worldPoint = Vec3(128f, 128f, 25f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = primFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = hit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // 3 base (Edit, Build, Contents) + 0 attach + 0 unpack + 2 world inventory (Take, Take Copy) = 5
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed().assertTextContains("5")
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_action_unpack").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_action_take_copy").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun showsUnpackChipForGroupOwnedModifiablePrimWithMatchingActiveGroupAndHidesWhenMismatched() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val primFullId = UUID.fromString("77777777-7777-4777-8777-777777777777")
+
+        val groupPrim = SimObject(
+            localId = 202L,
+            fullId = primFullId,
+            parentId = 0L,
+            ownerId = null,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val groupProps = ObjectPropertiesInfo(
+            objectId = primFullId,
+            name = "Group Supply Crate",
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(groupPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(primFullId to groupProps),
+            activeGroupId = groupId,
+        )
+
+        val hit = PickHit(
+            obj = groupPrim,
+            distance = 2.0f,
+            worldPoint = Vec3(128f, 128f, 25f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = primFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = hit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed()
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_action_unpack").performScrollTo().assertIsDisplayed()
+
+        // Switch active group away -> Unpack chip hides immediately.
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(primFullId to groupProps),
+            activeGroupId = UUID.fromString("88888888-8888-4888-8888-888888888888"),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_action_unpack").assertDoesNotExist()
+    }
+
+    @Test
+    fun keepsUnpackChipVisibleWhenOwnerMetadataIsNotYetLoaded() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val primFullId = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        val unknownOwnerPrim = SimObject(
+            localId = 203L,
+            fullId = primFullId,
+            parentId = 0L,
+            ownerId = null,
+            position = Vec3(128f, 128f, 25f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(unknownOwnerPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = emptyMap(),
+        )
+
+        val hit = PickHit(
+            obj = unknownOwnerPrim,
+            distance = 2.0f,
+            worldPoint = Vec3(128f, 128f, 25f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = primFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = hit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed()
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_action_unpack").performScrollTo().assertIsDisplayed()
     }
 }

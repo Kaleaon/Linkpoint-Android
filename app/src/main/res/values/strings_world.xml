@@ -537,6 +537,7 @@
         <item quantity="other">No items arrived in \"%1$s\" (0 of %2$d verified). Check your inventory or try unpacking again.</item>
     </plurals>
     <string name="unpack_not_connected">Not connected to a region.</string>
+    <string name="unpack_not_owner">You do not have permission to unpack \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Only verified %1$d of %2$d item in \"%3$s\" before timeout. The object was left in-world.</item>
         <item quantity="other">Only verified %1$d of %2$d items in \"%3$s\" before timeout. The object was left in-world.</item>
