@@ -986,6 +986,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ("tools/ci/benchmark_baseline.json", False, False),
             ("tools/ci/report_benchmarks.py", True, True),
             (".github/workflows/benchmark-baseline-refresh.yml", False, False),
+            (".github/workflows/macrobenchmark-baseline-refresh.yml", False, False),
+            (".github/workflows/baseline-profile-refresh.yml", False, False),
+            (".github/workflows/pss-soak-baseline-refresh.yml", False, False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -2727,6 +2730,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn("--suite sparse-baseline", cmp_cmd)
+        self.assertIn("--min-samples 1", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
@@ -2866,17 +2870,122 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
         self.assertNotIn("\n    paths:\n", ci_text)
+
+        reusable_workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        preflight_steps = reusable_workflow["jobs"]["preflight"]["steps"]
+        changes_step = next(step for step in preflight_steps if step.get("id") == "changes")
+        changes_env = changes_step.get("env") or {}
+        self.assertEqual(changes_env.get("PR_NUMBER"), "${{ github.event.pull_request.number }}")
+        self.assertEqual(changes_env.get("PR_EVENT_STATE"), "${{ github.event.pull_request.state }}")
+        self.assertEqual(changes_env.get("PR_EVENT_MERGED"), "${{ github.event.pull_request.merged }}")
+        changes_script = str(changes_step.get("run") or "")
+        self.assertIn("repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}", changes_script)
+
+        # Execute the preflight change-detection guard against a closed/merged PR payload
+        # and against a live-merged PR response from `gh api` to verify all downstream
+        # verification outputs are forced to false before detect_ci_changes.py runs.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            out_payload = tmp_path / "payload.out"
+            env_payload = os.environ.copy()
+            env_payload.update(
+                {
+                    "GITHUB_EVENT_NAME": "pull_request",
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "GITHUB_OUTPUT": str(out_payload),
+                    "PR_NUMBER": "2624",
+                    "PR_EVENT_STATE": "closed",
+                    "PR_EVENT_MERGED": "true",
+                    "MERGE_GROUP_BASE_SHA": "",
+                }
+            )
+            proc_payload = subprocess.run(
+                ["bash", "-e", "-c", changes_script],
+                cwd=self.REPO_ROOT,
+                env=env_payload,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_payload.returncode, 0, msg=proc_payload.stderr)
+            payload_outputs = dict(
+                line.split("=", 1)
+                for line in out_payload.read_text(encoding="utf-8").splitlines()
+                if "=" in line
+            )
+            for key in (
+                "code",
+                "ci_helpers",
+                "spotless",
+                "spotless_full",
+                "core",
+                "mockgrid",
+                "jvm_gradle",
+                "jvm_tests",
+                "app",
+                "wear",
+                "filament_matc",
+                "app_build",
+                "app_instrumentation",
+                "import_build",
+                "benchmarks",
+                "sensitive",
+                "automerge_eligible",
+            ):
+                self.assertEqual(payload_outputs.get(key), "false", msg=f"Expected {key}=false for closed PR")
+            self.assertEqual(payload_outputs.get("sensitive_categories"), "")
+
+            fake_bin = tmp_path / "bin"
+            fake_bin.mkdir()
+            fake_gh = fake_bin / "gh"
+            fake_gh.write_text("#!/usr/bin/env bash\nprintf 'closed\\ttrue\\n'\n", encoding="utf-8")
+            fake_gh.chmod(0o755)
+            out_live = tmp_path / "live.out"
+            env_live = os.environ.copy()
+            env_live.update(
+                {
+                    "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
+                    "GITHUB_EVENT_NAME": "pull_request",
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "GITHUB_OUTPUT": str(out_live),
+                    "PR_NUMBER": "2624",
+                    "PR_EVENT_STATE": "open",
+                    "PR_EVENT_MERGED": "false",
+                    "MERGE_GROUP_BASE_SHA": "",
+                }
+            )
+            proc_live = subprocess.run(
+                ["bash", "-e", "-c", changes_script],
+                cwd=self.REPO_ROOT,
+                env=env_live,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_live.returncode, 0, msg=proc_live.stderr)
+            live_outputs = dict(
+                line.split("=", 1)
+                for line in out_live.read_text(encoding="utf-8").splitlines()
+                if "=" in line
+            )
+            self.assertEqual(live_outputs.get("app"), "false")
+            self.assertEqual(live_outputs.get("app_instrumentation"), "false")
+            self.assertEqual(live_outputs.get("jvm_gradle"), "false")
+            self.assertEqual(live_outputs.get("benchmarks"), "false")
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
         self.assertIn("cron: '*/15 * * * *'", audit_text)
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
+        self.assertIn("- CI", audit_text)
+        self.assertNotIn("- Sensitive Path Gate", audit_text)
+        self.assertNotIn("- OpenSim Live Tests", audit_text)
 
     def test_reusable_verify_guards_gradle_and_junit_steps_against_cancelled_runs(self) -> None:
         wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
