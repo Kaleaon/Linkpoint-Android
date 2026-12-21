@@ -300,6 +300,7 @@
         <item quantity="other">%1$d 个对话</item>
     </plurals>
     <string name="notif_dialog_message_fallback">脚本菜单等待响应</string>
+    <string name="notif_direct_reply_blocked_text">未发送回复 — 已被隐私保护盾或 RLVa 阻止。</string>
     <string name="notif_direct_reply_disconnected_action">重新连接</string>
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
