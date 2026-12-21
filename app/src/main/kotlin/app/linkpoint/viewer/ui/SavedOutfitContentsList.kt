@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -178,6 +179,7 @@ internal fun SavedOutfitContentsList(
     onEditWearableItem: ((WornWearable) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -237,12 +239,13 @@ internal fun SavedOutfitContentsList(
                         if (index > 0) {
                             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
                         }
-                        val actionState = remember(inv, contentItem, wornWearables, wornAttachmentIds) {
+                        val actionState = remember(inv, contentItem, wornWearables, wornAttachmentIds, context) {
                             InventoryActionLogic.resolveSavedOutfitItemActions(
                                 state = inv,
                                 item = contentItem,
                                 wornWearables = wornWearables,
                                 wornAttachmentIds = wornAttachmentIds,
+                                context = context,
                             )
                         }
                         SavedOutfitContentItemRow(
