@@ -1561,7 +1561,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, cs.surface, shape),
+                                    .border(1.5.dp, cs.surface, shape)
+                                    .testTag("skin_slider_thumb_m3_expressive"),
                             )
                         }
 
