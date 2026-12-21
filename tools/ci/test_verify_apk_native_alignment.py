@@ -463,6 +463,118 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
                 2,
             )
 
+    def test_allow_no_native_libs_passes_for_pure_jvm_apk(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(tmpdir / "wear-release.apk", {"classes.dex": b"dex\n035\x00" + b"\x00" * 64})
+        apk_size = apk.stat().st_size
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        calls, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+            max_apk_bytes=apk_size,
+            allow_no_native_libs=True,
+        )
+
+        self.assertTrue(result.ok, msg=f"Unexpected errors: {result.errors}")
+        self.assertEqual(result.abis_found, ())
+        self.assertEqual(result.libs_per_abi, {})
+        self.assertEqual(result.checked_64bit_libs, 0)
+        self.assertEqual(result.apk_size_bytes, apk_size)
+        self.assertEqual(calls, [[str(fake_zipalign), "-c", "-P", "16", "4", str(apk)]])
+        self.assertEqual(
+            verifier.main(
+                [
+                    "--zipalign",
+                    str(fake_zipalign),
+                    "--allow-no-native-libs",
+                    "--max-apk-bytes",
+                    str(apk_size),
+                    str(apk),
+                ]
+            ),
+            0,
+        )
+
+    def test_allow_no_native_libs_fails_when_size_exceeds_max_apk_bytes(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(tmpdir / "wear-release.apk", {"classes.dex": b"dex\n035\x00" + b"\x00" * 64})
+        apk_size = apk.stat().st_size
+        limit = apk_size - 1
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+            max_apk_bytes=limit,
+            allow_no_native_libs=True,
+        )
+
+        self.assertFalse(result.ok)
+        self.assertTrue(
+            any("exceeds budget" in err for err in result.errors),
+            msg=result.errors,
+        )
+        self.assertEqual(
+            verifier.main(
+                [
+                    "--zipalign",
+                    str(fake_zipalign),
+                    "--allow-no-native-libs",
+                    "--max-apk-bytes",
+                    str(limit),
+                    str(apk),
+                ]
+            ),
+            1,
+        )
+
+    def test_allow_no_native_libs_rejects_accidental_native_so(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "wear-release.apk",
+            {
+                "classes.dex": b"dex\n035\x00",
+                "lib/arm64-v8a/libaccidental.so": build_minimal_elf64([0x4000]),
+            },
+        )
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+            allow_no_native_libs=True,
+        )
+
+        self.assertFalse(result.ok)
+        self.assertTrue(
+            any(
+                "Unexpected ABI directory(ies) in lib/: arm64-v8a (expected only: none)" in err
+                for err in result.errors
+            ),
+            msg=result.errors,
+        )
+        self.assertEqual(
+            verifier.main(["--zipalign", str(fake_zipalign), "--allow-no-native-libs", str(apk)]),
+            1,
+        )
+
+    def test_allow_no_native_libs_still_enforces_zipalign(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(tmpdir / "wear-release.apk", {"classes.dex": b"dex\n035\x00"})
+        bad_zipalign = create_stub_executable(tmpdir / "zipalign-bad", exit_code=1, stderr="misaligned")
+
+        self.assertEqual(
+            verifier.main(["--zipalign", str(bad_zipalign), "--allow-no-native-libs", str(apk)]),
+            1,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

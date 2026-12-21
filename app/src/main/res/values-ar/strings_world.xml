@@ -405,6 +405,19 @@
     <string name="planet_viewport_content_description_named">منفذ عرض الكوكب ثلاثي الأبعاد: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">الرسالة مخفية أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_chat_sender">دردشة خاصة</string>
+    <string name="quick_routine_status_blocked_tool">محظور: لا يمكن للروتينات السريعة تنفيذ أداة بناء العالم أو الأداة المقيدة \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="zero">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="one">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="two">اكتمل %1$s (%2$d خطوتان)</item>
+        <item quantity="few">اكتمل %1$s (%2$d خطوات)</item>
+        <item quantity="many">اكتمل %1$s (%2$d خطوة)</item>
+        <item quantity="other">اكتمل %1$s (%2$d خطوة)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">توقف بسبب مفتاح الإيقاف الطارئ</string>
+    <string name="quick_routine_status_stopped_by_user">أوقفه المستخدم</string>
+    <string name="quick_routine_trigger_source_nfc">وسم NFC</string>
+    <string name="quick_routine_trigger_source_uri">رابط URI</string>
     <string name="quick_routines_cancelled_banner">تم إيقاف %1$s (%2$s)</string>
     <string name="quick_routines_dismiss_button">إغلاق</string>
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>
@@ -2122,6 +2135,47 @@
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="zero">%1$s مرفق</item>
+        <item quantity="one">مرفق واحد (%1$s)</item>
+        <item quantity="two">مرفقان (%1$s)</item>
+        <item quantity="few">%1$s مرفقات</item>
+        <item quantity="many">%1$s مرفقًا</item>
+        <item quantity="other">%1$s مرفق</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
+        <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
+        <item quantity="two">ARC %1$s (مرفقان: %2$s)</item>
+        <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
+        <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
+        <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="zero">%1$s جسيم</item>
+        <item quantity="one">جسيم واحد (%1$s)</item>
+        <item quantity="two">جسيمان (%1$s)</item>
+        <item quantity="few">%1$s جسيمات</item>
+        <item quantity="many">%1$s جسيمًا</item>
+        <item quantity="other">%1$s جسيم</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="zero">%1$s جسيم (%2$s%% من الميزانية)</item>
+        <item quantity="one">جسيم واحد (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="two">جسيمان (%1$s، %2$s%% من الميزانية)</item>
+        <item quantity="few">%1$s جسيمات (%2$s%% من الميزانية)</item>
+        <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
+        <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="zero">%1$s تشغيل/%2$s</item>
+        <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
+        <item quantity="two">تشغيلان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s تشغيلات/%2$s</item>
+        <item quantity="many">%1$s تشغيلًا/%2$s</item>
+        <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
     <string name="world_grief_guard_incidents_header">الحوادث المسجلة (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">تم إيقاف الجسيمات وكتم الصوت ثلاثي الأبعاد وتقييد الصور الرمزية القريبة</string>

@@ -948,6 +948,13 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             },
             isPrivacyShieldActive = privacyShieldProvider,
             canSendIm = canSendImProvider,
+            onReplyBlocked = { req ->
+                if (host != null) {
+                    host.backgroundNotifications.onDirectReplyBlocked(req)
+                } else {
+                    poster.postDirectReplyBlocked(req)
+                }
+            },
             onMarkedRead = { req ->
                 if (host != null) {
                     host.backgroundNotifications.onDirectReplyMarkedRead(req)

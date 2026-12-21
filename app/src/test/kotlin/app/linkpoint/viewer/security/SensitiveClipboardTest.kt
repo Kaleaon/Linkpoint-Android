@@ -2,7 +2,6 @@ package app.linkpoint.viewer.security
 
 import android.content.ClipDescription
 import android.os.Build
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -10,10 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class SensitiveClipboardTest {
     @Test
     fun sensitiveClipOnApi33PlusSetsExtraIsSensitive() {
