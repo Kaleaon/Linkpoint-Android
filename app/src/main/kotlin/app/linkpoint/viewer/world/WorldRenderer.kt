@@ -3912,17 +3912,28 @@ class WorldRenderer(
     ) {
         if (destroyed) return
         val previous = externalSurfaceView
-        if (previous != null && previous !== surfaceView) {
+        val sameSurfaceView = previous === surfaceView
+        if (previous != null && !sameSurfaceView) {
             detachExternalDisplay()
         }
         externalSurfaceView = surfaceView
         externalDisplay = display ?: surfaceView.display
         onExternalSurfaceReadyChanged = onSurfaceReadyChanged
-        surfaceView.holder.addCallback(externalSurfaceCallback)
+        if (!sameSurfaceView) {
+            surfaceView.holder.addCallback(externalSurfaceCallback)
+        }
         val holder = surfaceView.holder
         if (holder.surface?.isValid == true) {
-            val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val hasActiveOrPendingExternal =
+                swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+            if (!sameSurfaceView || !hasActiveOrPendingExternal) {
+                val _ = swapChainCoordinator.onExternalSurfaceCreated {
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
+                }
             }
             if (surfaceView.width > 0 && surfaceView.height > 0) {
                 externalViewportWidth = surfaceView.width
@@ -4849,9 +4860,14 @@ class WorldRenderer(
                 // Camera Passthrough is active on hardware that supports translucent blending.
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, flags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, flags).also {
+                            appliedWindowSwapChainFlags = flags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4887,9 +4903,14 @@ class WorldRenderer(
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
             val flags = desiredWindowSwapChainFlags()
             val _ = swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, flags)
+                if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                    null
+                } else {
+                    engine.createSwapChain(holder.surface, flags).also {
+                        appliedWindowSwapChainFlags = flags
+                    }
+                }
             }
-            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5433,11 +5454,15 @@ class WorldRenderer(
 
     private val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && holder.surface.isValid) {
+            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                    }
                 }
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
@@ -12568,54 +12593,66 @@ class WorldRenderer(
             translucentBlendSupported = postProcessingSupported,
         )
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
-        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+        val backdropVisualsChanged =
+            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+        if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
-        appliedStudioBackdrop = mode
-        appliedTransparentPassthrough = transparentActive
+        if (backdropVisualsChanged) {
+            appliedStudioBackdrop = mode
+            appliedTransparentPassthrough = transparentActive
 
-        if (transparentActive) {
-            val prev = studioSkybox
-            studioSkybox = null
-            scene.skybox = null
-            if (prev != null) engine.destroySkybox(prev)
-            view.blendMode = View.BlendMode.TRANSLUCENT
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = true
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-                discard = true
-            }
-        } else {
-            view.blendMode = View.BlendMode.OPAQUE
-            renderer.clearOptions = Renderer.ClearOptions().apply {
-                clear = false
-                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-                discard = true
-            }
-            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
-                val prev = studioSkybox
-                val linearRgb = resolveStudioBackdropLinearColor(mode)
-                val next = Skybox.Builder()
-                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
-                    .build(engine)
-                scene.skybox = next
-                studioSkybox = next
-                if (prev != null) engine.destroySkybox(prev)
-            } else {
+            if (transparentActive) {
                 val prev = studioSkybox
                 studioSkybox = null
-                scene.skybox = reflections.activeSkybox
+                scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.TRANSLUCENT
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else {
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    discard = true
+                }
+                if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                    val prev = studioSkybox
+                    val linearRgb = resolveStudioBackdropLinearColor(mode)
+                    val next = Skybox.Builder()
+                        .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
+                        .build(engine)
+                    scene.skybox = next
+                    studioSkybox = next
+                    if (prev != null) engine.destroySkybox(prev)
+                } else {
+                    val prev = studioSkybox
+                    studioSkybox = null
+                    scene.skybox = reflections.activeSkybox
+                    if (prev != null) engine.destroySkybox(prev)
+                }
             }
         }
 
-        if (swapChainFlagsChanged) {
+        if (swapChainFlagsChanged || swapChainCoordinator.hasPendingWindowCreate) {
             val holder = attachedSurface?.holder
-            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+            if (holder != null &&
+                holder.surface.isValid &&
+                (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
+            ) {
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, desiredFlags)
+                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
+                        null
+                    } else {
+                        engine.createSwapChain(holder.surface, desiredFlags).also {
+                            appliedWindowSwapChainFlags = desiredFlags
+                        }
+                    }
                 }
-                appliedWindowSwapChainFlags = desiredFlags
             }
         }
     }
