@@ -478,7 +478,7 @@ class FramePacingTelemetry(
             gpuDurationP95Ms = gpuP95Ms,
             gpuDurationSampleCount = gpuCount,
             gpuDurationSource = gpuSource,
-            gpuTimingSupported = (useFrameMetrics && fmGpuCount > 0) || latestLoopGpuTimingSupported,
+            gpuTimingSupported = latestLoopGpuTimingSupported,
         )
     }
 
