@@ -609,7 +609,17 @@ internal fun MicSoundRecorderDialog(
         val focusTransientLoss = AtomicBoolean(false)
         if (audioFocusCoordinator != null) {
             activePlaybackFocusOwner.set(focusOwner)
-            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(focusOwner) { change ->
+            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
+                owner = focusOwner,
+                onAudioBecomingNoisy = {
+                    stopPlayback(
+                        owner = focusOwner,
+                        externalLoss = false,
+                        transientExternalLoss = false,
+                        updateUiState = false,
+                    )
+                },
+            ) { change ->
                 when (change) {
                     AudioManager.AUDIOFOCUS_LOSS -> {
                         focusExternalLoss.set(true)

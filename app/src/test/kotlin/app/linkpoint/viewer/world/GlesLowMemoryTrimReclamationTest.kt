@@ -129,7 +129,6 @@ class GlesLowMemoryTrimReclamationTest {
                 observedProtectActiveFrame = protect
                 events += "trimTextures"
             },
-            clearLegacyBumpLuminanceCache = { events += "clearLegacyBump" },
             trimAndSweepGeometry = { aggressive ->
                 observedAggressiveGeometry = aggressive
                 events += "trimAndSweepGeometry"
@@ -150,7 +149,6 @@ class GlesLowMemoryTrimReclamationTest {
         assertEquals(
             listOf(
                 "trimTextures",
-                "clearLegacyBump",
                 "trimAndSweepGeometry",
                 "releaseParticleBuffers",
                 "releaseWeatherBuffers",
@@ -178,7 +176,6 @@ class GlesLowMemoryTrimReclamationTest {
                 observedProtectActiveFrame = protect
                 events += "trimTextures"
             },
-            clearLegacyBumpLuminanceCache = { events += "clearLegacyBump" },
             trimAndSweepGeometry = { aggressive ->
                 observedAggressiveGeometry = aggressive
                 events += "trimAndSweepGeometry"

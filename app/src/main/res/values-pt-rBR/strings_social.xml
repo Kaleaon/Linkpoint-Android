@@ -696,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
+    <string name="social_contacts_delete_cd">Excluir contato %1$s</string>
     <string name="social_contacts_empty_hint">Salve amigos na aba Pessoas para mantê-los aqui.</string>
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>

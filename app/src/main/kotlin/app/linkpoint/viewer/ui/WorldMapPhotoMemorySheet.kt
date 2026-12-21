@@ -32,9 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -151,6 +154,29 @@ internal object WorldMapPhotoMemoryLogic {
         }
         return bestPin
     }
+
+    /**
+     * Formats a compact localized capture date for a multi-photo selector chip. When multiple
+     * snapshots in the same region pin share the same local calendar date, includes the short time
+     * so chips remain distinguishable.
+     */
+    fun formatChipTimestamp(
+        capturedAtEpochMs: Long,
+        allCapturedAtEpochMs: List<Long>,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val dateFormatter = DateFormat.getDateInstance(DateFormat.SHORT, locale)
+        val formattedDate = dateFormatter.format(Date(capturedAtEpochMs))
+        val hasDuplicateDate = allCapturedAtEpochMs.count {
+            dateFormatter.format(Date(it)) == formattedDate
+        } > 1
+        return if (hasDuplicateDate) {
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
+                .format(Date(capturedAtEpochMs))
+        } else {
+            formattedDate
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,6 +196,7 @@ internal fun WorldMapPhotoMemorySheet(
     val context = LocalContext.current
     val density = LocalLinkpointLook.current.densityTokens
     var selectedIndex by remember(pin) { mutableIntStateOf(0) }
+    var pendingRemoveEntry by remember(pin) { mutableStateOf<SnapshotJournalEntry?>(null) }
     val activeEntry = pin.entries.getOrNull(selectedIndex) ?: pin.entries.firstOrNull() ?: return
 
     val thumbnailBitmap by produceState<Bitmap?>(
@@ -179,6 +206,14 @@ internal fun WorldMapPhotoMemorySheet(
     ) {
         value = withContext(Dispatchers.IO) {
             journalStore.loadThumbnailBitmap(accountScope, activeEntry.id)
+        }
+    }
+    DisposableEffect(thumbnailBitmap) {
+        val current = thumbnailBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
     }
     val externalUriResolvable by produceState<Boolean?>(
@@ -301,6 +336,7 @@ internal fun WorldMapPhotoMemorySheet(
             }
 
             if (pin.entries.size > 1) {
+                val allCapturedAt = remember(pin.entries) { pin.entries.map { it.capturedAtEpochMs } }
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .selectableGroup()
@@ -308,8 +344,18 @@ internal fun WorldMapPhotoMemorySheet(
                     horizontalSpacing = 8.dp,
                 ) {
                     pin.entries.forEachIndexed { idx, entry ->
+                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt) {
+                            WorldMapPhotoMemoryLogic.formatChipTimestamp(
+                                capturedAtEpochMs = entry.capturedAtEpochMs,
+                                allCapturedAtEpochMs = allCapturedAt,
+                            )
+                        }
                         ThemedHudChip(
-                            label = stringResource(R.string.world_map_photo_memory_item_label, idx + 1),
+                            label = stringResource(
+                                R.string.world_map_photo_memory_item_label,
+                                idx + 1,
+                                chipTimestamp,
+                            ),
                             selected = idx == selectedIndex,
                             role = Role.Tab,
                             onClick = { selectedIndex = idx },
@@ -372,8 +418,13 @@ internal fun WorldMapPhotoMemorySheet(
                 }
             }
 
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.SUBTLE,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
             ThemedButton(
-                onClick = { onRemoveEntry(activeEntry) },
+                onClick = { pendingRemoveEntry = activeEntry },
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier
@@ -392,6 +443,21 @@ internal fun WorldMapPhotoMemorySheet(
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    pendingRemoveEntry?.let { entryToRemove ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_map_photo_memory_remove_confirm_title),
+            message = stringResource(R.string.world_map_photo_memory_remove_confirm_body),
+            confirmLabel = stringResource(R.string.world_map_photo_memory_remove),
+            onConfirm = {
+                pendingRemoveEntry = null
+                onRemoveEntry(entryToRemove)
+            },
+            onDismiss = { pendingRemoveEntry = null },
+            confirmTestTag = "world_map_photo_memory_remove_confirm",
+            dismissTestTag = "world_map_photo_memory_remove_cancel",
+        )
     }
 }
 

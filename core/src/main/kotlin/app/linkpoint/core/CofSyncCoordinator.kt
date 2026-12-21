@@ -6,6 +6,7 @@ import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.PartialBatchDeleteException
+import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -437,16 +438,31 @@ internal class CofSyncCoordinator(
      * Update Current Outfit Folder `AT_LINK` descriptions in place for a stackable [slot]
      * using Second Life `@<type_code><layer_index>` metadata.
      *
-     * Fetches COF first if unloaded, matches [orderedTargetItemIds] against existing COF
-     * `AT_LINK` items, patches only links whose descriptions changed, never deletes or
-     * recreates link UUIDs, propagates updated folder versions, and marks COF stale while
-     * notifying [onSyncFailure] on any server error.
+     * Delegates to [syncWearableLayerOrders] so single-slot callers share batched property-update
+     * and error-handling behavior.
      */
     suspend fun syncWearableLayerOrder(
         slot: WearableType,
         orderedTargetItemIds: List<UUID>,
+    ): Boolean = syncWearableLayerOrders(mapOf(slot to orderedTargetItemIds))
+
+    /**
+     * Update Current Outfit Folder `AT_LINK` descriptions in place across all stackable slots in
+     * [orderedTargetIdsBySlot] using Second Life `@<type_code><layer_index>` metadata.
+     *
+     * Resolves and fetches COF once if unloaded, matches every stackable slot's ordered targets
+     * against existing COF `AT_LINK` items, patches all changed links in one bounded-parallel
+     * [InventoryRepository.updateItemsPropertiesWithVersions] batch, never deletes or recreates
+     * link UUIDs, propagates merged folder versions, and marks COF stale while notifying
+     * [onSyncFailure] on any server error.
+     */
+    suspend fun syncWearableLayerOrders(
+        orderedTargetIdsBySlot: Map<WearableType, List<UUID>>,
     ): Boolean = withOptionalLock {
-        if (!slot.allowsMultipleLayers) return@withOptionalLock true
+        val stackableEntries = orderedTargetIdsBySlot.entries.filter { (slot, targetIds) ->
+            slot.allowsMultipleLayers && targetIds.isNotEmpty()
+        }
+        if (stackableEntries.isEmpty()) return@withOptionalLock true
         val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
 
@@ -459,44 +475,63 @@ internal class CofSyncCoordinator(
         }
 
         val updatesToApply = ArrayList<Pair<InventoryItem, String>>()
-        for ((layerIndex, targetId) in orderedTargetItemIds.withIndex()) {
-            val expectedDescription = WearableLayerOrderCodec.format(slot, layerIndex) ?: continue
-            val matchingLinks = linksByTargetId[targetId].orEmpty()
-            for (entry in matchingLinks) {
-                if (entry.description != expectedDescription) {
-                    val _ = updatesToApply.add(entry to expectedDescription)
+        val seenLinkIds = HashSet<UUID>()
+        for ((slot, orderedTargetItemIds) in stackableEntries) {
+            for ((layerIndex, targetId) in orderedTargetItemIds.withIndex()) {
+                val expectedDescription = WearableLayerOrderCodec.format(slot, layerIndex) ?: continue
+                val matchingLinks = linksByTargetId[targetId].orEmpty()
+                for (entry in matchingLinks) {
+                    if (entry.description != expectedDescription && seenLinkIds.add(entry.id)) {
+                        val _ = updatesToApply.add(entry to expectedDescription)
+                    }
                 }
             }
         }
         if (updatesToApply.isEmpty()) return@withOptionalLock true
 
         val repo = repositoryProvider()
+        val batchUpdates = updatesToApply.map { (entry, newDescription) ->
+            entry.copy(description = newDescription) to InventoryItemPropertiesUpdate(description = newDescription)
+        }
         val succeededDescriptions = HashMap<UUID, String>(updatesToApply.size)
-        var sawCofVersionUpdate = false
-        var usedAisWithoutVersion = false
+        var usedAisWithoutCofVersion = false
         var firstError: Throwable? = null
         var anyFailed = false
 
-        for ((entry, newDescription) in updatesToApply) {
-            val updatedItem = entry.copy(description = newDescription)
-            val update = InventoryItemPropertiesUpdate(description = newDescription)
-            try {
-                val result = repo.updateItemPropertiesWithVersions(updatedItem, update)
-                if (result.updatedCategoryVersions.isNotEmpty()) {
-                    onUpdatedCategoryVersions(result.updatedCategoryVersions)
-                }
-                if (result.updatedCategoryVersions.containsFolderVersion(cofId)) {
-                    sawCofVersionUpdate = true
-                } else if (result.usedAis) {
-                    usedAisWithoutVersion = true
-                }
-                succeededDescriptions[entry.id] = newDescription
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (firstError == null) firstError = e
-                anyFailed = true
+        try {
+            val result = repo.updateItemsPropertiesWithVersions(batchUpdates)
+            if (result.updatedCategoryVersions.isNotEmpty()) {
+                onUpdatedCategoryVersions(result.updatedCategoryVersions)
             }
+            for ((entry, newDescription) in updatesToApply) {
+                succeededDescriptions[entry.id] = newDescription
+            }
+            if (result.usedAis && !result.updatedCategoryVersions.containsFolderVersion(cofId)) {
+                usedAisWithoutCofVersion = true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PartialBatchUpdateItemPropertiesException) {
+            if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                onUpdatedCategoryVersions(e.partialResult.updatedCategoryVersions)
+            }
+            for ((index, pair) in updatesToApply.withIndex()) {
+                if (index !in e.failedIndices && e.partialResult.value.getOrNull(index) != null) {
+                    succeededDescriptions[pair.first.id] = pair.second
+                }
+            }
+            if (
+                e.partialResult.usedAis &&
+                succeededDescriptions.isNotEmpty() &&
+                !e.partialResult.updatedCategoryVersions.containsFolderVersion(cofId)
+            ) {
+                usedAisWithoutCofVersion = true
+            }
+            firstError = e.firstError
+            anyFailed = true
+        } catch (e: Exception) {
+            firstError = e
+            anyFailed = true
         }
 
         if (succeededDescriptions.isNotEmpty()) {
@@ -512,7 +547,7 @@ internal class CofSyncCoordinator(
                 }
                 st.copy(items = st.items + (cofId to patched))
             }
-            if (usedAisWithoutVersion && !sawCofVersionUpdate) {
+            if (usedAisWithoutCofVersion) {
                 onCofVersionStale()
             }
         }
