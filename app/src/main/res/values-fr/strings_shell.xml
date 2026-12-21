@@ -1056,8 +1056,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_grid_splash_endpoints">Points de terminaison</string>
     <string name="shell_grid_splash_error_info_http">Les infos de la grille ont renvoyé HTTP %1$d</string>
     <string name="shell_grid_splash_error_info_unreachable">Impossible de joindre les infos de la grille</string>
-    <string name="shell_grid_splash_error_status_http">L'état de la grille a renvoyé HTTP %1$d</string>
-    <string name="shell_grid_splash_error_status_unreachable">Impossible de joindre l'état de la grille</string>
+    <string name="shell_grid_splash_error_status_http">L\'état de la grille a renvoyé HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Impossible de joindre l\'état de la grille</string>
     <string name="shell_grid_splash_link_clipboard_label">Lien de grille</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossible de charger l\'état en direct de la grille.</string>
     <string name="shell_grid_splash_live_status_unavailable">Statut en direct indisponible</string>
