@@ -912,6 +912,7 @@
     <string name="social_people_detail_section_moderation">Moderazione</string>
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Strumenti</string>
+    <string name="social_people_follow">Segui</string>
     <string name="social_people_friends_list_empty">La griglia non ha inviato alcuna lista amici.</string>
     <string name="social_people_friends_offline_empty">Nessun amico offline.</string>
     <string name="social_people_friends_online_empty">Nessun amico online al momento.</string>
@@ -967,6 +968,7 @@
     <string name="social_people_save_contact">Salva contatto</string>
     <string name="social_people_saved_contact">Salvato</string>
     <string name="social_people_see_online">Vedi stato online</string>
+    <string name="social_people_status_unknown">Stato sconosciuto</string>
     <string name="social_people_stop">Ferma</string>
     <string name="social_people_tap_radar_teleport">Tocca radar: Teletrasporta</string>
     <string name="social_people_tap_radar_walk_to">Tocca radar: Cammina verso</string>

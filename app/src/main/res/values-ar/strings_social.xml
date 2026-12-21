@@ -1041,6 +1041,7 @@
     <string name="social_people_detail_section_moderation">الإشراف</string>
     <string name="social_people_detail_section_social">اجتماعي</string>
     <string name="social_people_detail_section_utilities">أدوات</string>
+    <string name="social_people_follow">متابعة</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
@@ -1102,6 +1103,7 @@
     <string name="social_people_save_contact">أنقذوا الإتصال</string>
     <string name="social_people_saved_contact">منقذة</string>
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
+    <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
     <string name="social_people_tap_radar_teleport">الضغط على الرادار: انتقال فوري</string>
     <string name="social_people_tap_radar_walk_to">الضغط على الرادار: المشي إليه</string>
