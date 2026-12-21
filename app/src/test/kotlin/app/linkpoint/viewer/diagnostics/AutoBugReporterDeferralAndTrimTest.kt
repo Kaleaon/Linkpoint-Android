@@ -2,8 +2,13 @@ package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.NetworkTelemetry
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -315,6 +320,96 @@ class AutoBugReporterDeferralAndTrimTest {
             assertEquals(1, deferredUploader.diskLoadCount.get())
             assertEquals(1, batch!!.sent)
             assertEquals(1, uploadCalls.get())
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportSessionLogToDownloadsIncludesSanitizedThermalSimTimesVramEvictionsAndSculptTelemetry() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-telemetry-export-test").toFile()
+        try {
+            var exportedMarkdown = ""
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(SimpleInMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                downloadsExporter = { _, fileName, markdown ->
+                    exportedMarkdown = markdown
+                    BugReportSaveResult.Saved(fileName, "/tmp/$fileName")
+                },
+            )
+            reporter.contextProvider = {
+                AutoBugReporter.SessionContextSnapshot(
+                    gridName = "Second Life",
+                    regionName = "Sandbox",
+                    connectionState = "Connected",
+                    thermalGovernor = ThermalGovernorTelemetry(
+                        budgetTier = "REDUCED",
+                        emaFrameTimeMs = 18.5f,
+                        targetFrameTimeMs = 16.7f,
+                        thermalPressure = "MODERATE",
+                        thermalHeadroom = 0.65f,
+                        thermalHeadroomTier = "WARM",
+                        effectiveBatterySaver = true,
+                        androidGameMode = "BATTERY",
+                        preferPowerEfficiency = true,
+                        gpuOverloaded = false,
+                    ),
+                    simTelemetry = SimTelemetry(
+                        simFps = 44.5f,
+                        timeDilation = 0.98f,
+                        physicsFps = 44.5f,
+                        activeAgents = 12,
+                        activeScripts = 250,
+                        updatedAtMs = 1_000L,
+                        frameTimeMs = 22.4f,
+                        netTimeMs = 1.2f,
+                        physicsTimeMs = 4.1f,
+                        scriptsTimeMs = 11.3f,
+                        agentTimeMs = 2.6f,
+                        imageTimeMs = 0.9f,
+                    ),
+                    networkTelemetry = NetworkTelemetry(
+                        udpInKbps = 96.0f,
+                        udpOutKbps = 18.5f,
+                        eventQueuePollCount = 10L,
+                        eventQueueLastPollMs = 85L,
+                        eventQueueAvgPollMs = 95.0f,
+                        eventQueueMaxPollMs = 190L,
+                        eventQueueIdleTimeouts = 6L,
+                    ),
+                    assetTelemetry = AssetPipelineTelemetry(
+                        textures = AssetFetcherTelemetry(ramHits = 50L, misses = 10L, decodeCount = 10L, decodeAvgMs = 4.2f),
+                        meshes = AssetFetcherTelemetry(ramHits = 20L, misses = 5L, decodeCount = 5L, decodeAvgMs = 2.1f),
+                        sculpts = AssetFetcherTelemetry(ramHits = 4L, misses = 2L, decodeCount = 2L, decodeAvgMs = 3.75f),
+                    ),
+                    gpuTextureEvictions = 23L,
+                    gpuTextureEvictedBytes = 8L * 1024L * 1024L,
+                )
+            }
+
+            val result = reporter.exportSessionLogToDownloads(
+                ctx = null,
+                extraDiagnosticsLines = listOf("cap=https://sim.agni.lindenlab.com/cap/secret-token-12345"),
+            )
+            assertTrue("Expected Saved result, got $result", result is BugReportSaveResult.Saved)
+            assertTrue("Missing Thermal Governor section", exportedMarkdown.contains("## Thermal Governor"))
+            assertTrue("Missing thermal tier", exportedMarkdown.contains("tier=REDUCED"))
+            assertTrue("Missing thermal headroom", exportedMarkdown.contains("headroom=0.65 (WARM)"))
+            assertTrue("Missing Simulator Telemetry section", exportedMarkdown.contains("## Simulator Telemetry"))
+            assertTrue("Missing frameTimeMs", exportedMarkdown.contains("frameTimeMs=22.40ms"))
+            assertTrue("Missing netTimeMs", exportedMarkdown.contains("netTimeMs=1.20ms"))
+            assertTrue("Missing physicsTimeMs", exportedMarkdown.contains("physicsTimeMs=4.10ms"))
+            assertTrue("Missing scriptsTimeMs", exportedMarkdown.contains("scriptsTimeMs=11.30ms"))
+            assertTrue("Missing agentTimeMs", exportedMarkdown.contains("agentTimeMs=2.60ms"))
+            assertTrue("Missing imageTimeMs", exportedMarkdown.contains("imageTimeMs=0.90ms"))
+            assertTrue("Missing EventQueue idleTimeouts", exportedMarkdown.contains("idleTimeouts=6"))
+            assertTrue("Missing sculpt decode summary", exportedMarkdown.contains("sculpts=2 (3.75ms)"))
+            assertTrue("Missing VRAM evictions count", exportedMarkdown.contains("vramTextureEvictions=23"))
+            assertTrue("Missing VRAM evicted MB", exportedMarkdown.contains("vramTextureEvictedMb=8.00MB"))
+            assertFalse("Capability secret token must be sanitized", exportedMarkdown.contains("secret-token-12345"))
         } finally {
             val _ = reportsDir.deleteRecursively()
         }

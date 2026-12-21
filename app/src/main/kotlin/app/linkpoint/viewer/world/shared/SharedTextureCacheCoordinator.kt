@@ -156,12 +156,22 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val mediaBytes = HashMap<MediaTextureKey, Long>()
     private val mediaLastUsed = HashMap<UUID, Long>()
     private var mediaBytesUsed = 0L
+    private val assetBytes = HashMap<TextureCacheKey, Long>()
+    private val evictedTextureCount = java.util.concurrent.atomic.AtomicLong(0L)
+    private val evictedTextureBytes = java.util.concurrent.atomic.AtomicLong(0L)
 
     val textureBytesUsed: Long get() = (lru.bytesUsed - mediaBytesUsed).coerceAtLeast(0L)
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
+    val gpuTextureEvictions: Long get() = evictedTextureCount.get()
+    val gpuTextureEvictedBytes: Long get() = evictedTextureBytes.get()
     val previewMipCount: Int get() = textures.values.count { backend.isPreviewMip(it) }
     var upgradedOnGpuCount: Int = 0
         private set
+
+    private fun recordGpuEviction(bytes: Long) {
+        val _ = evictedTextureCount.incrementAndGet()
+        val _ = evictedTextureBytes.addAndGet(bytes.coerceAtLeast(0L))
+    }
 
     fun beginFrameBudget(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         val nowNs = clockNs()
@@ -505,7 +515,9 @@ class SharedTextureCacheCoordinator<T : Any>(
                 sharedPool?.textureStreamer?.requeueReadyForGpu(req)
                 return anyUploaded
             }
-            val uploaded = backend.upload(id, entry.data, entry, colorSpace, uploadAllowCompactRgb565)
+            val uploaded = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+                backend.upload(id, entry.data, entry, colorSpace, uploadAllowCompactRgb565)
+            }
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
@@ -640,7 +652,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             }
             val b = backend.estimateBytes(mip, resolvedCs, allowCompactRgb565)
             if (!uploadBudget.canPreload(b, nowNanos = clockNs())) break
-            val uploaded = backend.upload(id, mip, pooled, resolvedCs, allowCompactRgb565)
+            val uploaded = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+                backend.upload(id, mip, pooled, resolvedCs, allowCompactRgb565)
+            }
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
@@ -762,7 +776,9 @@ class SharedTextureCacheCoordinator<T : Any>(
                                 uploadBudget.markDeferred()
                                 return null
                             }
-                            val uploadedFull = backend.upload(id, fullData, null, resolvedColorSpace, allowCompactRgb565)
+                            val uploadedFull = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+                                backend.upload(id, fullData, null, resolvedColorSpace, allowCompactRgb565)
+                            }
                             if (backend.isValid(uploadedFull)) {
                                 uploadBudget.recordUpload(fullBytes)
                                 evictFor(fullBytes)
@@ -781,7 +797,9 @@ class SharedTextureCacheCoordinator<T : Any>(
                     uploadBudget.markDeferred()
                     return null
                 }
-                val uploaded = backend.upload(id, data, pooled, resolvedColorSpace, allowCompactRgb565)
+                val uploaded = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+                    backend.upload(id, data, pooled, resolvedColorSpace, allowCompactRgb565)
+                }
                 if (!backend.isValid(uploaded)) return null
                 uploadBudget.recordUpload(b)
                 evictFor(b)
@@ -803,7 +821,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             uploadBudget.markDeferred()
             return null
         }
-        val uploaded = backend.upload(id, data, null, resolvedColorSpace, allowCompactRgb565)
+        val uploaded = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+            backend.upload(id, data, null, resolvedColorSpace, allowCompactRgb565)
+        }
         if (!backend.isValid(uploaded)) return null
         uploadBudget.recordUpload(b)
         evictFor(b)
@@ -817,6 +837,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun evictResident(key: TextureCacheKey) {
         val removed = textures.remove(key) ?: return
+        val bytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
         lru.remove(LruEntryKey.Asset(key))
         val _ = residentFullKeys.remove(key)
         if (!hasAnyMediaResident(key.id) && !hasAnyFullNonMediaResident(key.id)) {
@@ -826,10 +847,12 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = queuedHints.remove(key.id)
         }
         backend.destroyEvictedTexture(key.id, removed)
+        recordGpuEviction(bytes)
     }
 
     private fun recordResident(key: TextureCacheKey, uploaded: T, byteSize: Long, markUsedThisFrame: Boolean) {
         textures[key] = uploaded
+        assetBytes[key] = byteSize.coerceAtLeast(0L)
         if (!backend.isPreviewMip(uploaded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
@@ -854,7 +877,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             uploadBudget.markDeferred()
             return existing
         }
-        val upgraded = backend.upload(key.id, fullData, entry, key.colorSpace, allowCompactRgb565)
+        val upgraded = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuTextureUpload") {
+            backend.upload(key.id, fullData, entry, key.colorSpace, allowCompactRgb565)
+        }
         if (!backend.isValid(upgraded)) return existing
         uploadBudget.recordUpload(newBytes)
         val lruKey = LruEntryKey.Asset(key)
@@ -862,6 +887,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
         backend.destroyPromotedPreview(key.id, existing, upgraded)
         textures[key] = upgraded
+        assetBytes[key] = newBytes.coerceAtLeast(0L)
         if (!backend.isPreviewMip(upgraded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
@@ -997,7 +1023,9 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         for (cs in targetColorSpaces) {
             val tex = mediaTextures[MediaTextureKey(id, cs)] ?: return false
-            backend.uploadMediaSubRect(tex, frameData)
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.GpuMediaUpload") {
+                backend.uploadMediaSubRect(tex, frameData)
+            }
         }
         mediaLastUsed[id] = clockMs()
         return true
@@ -1065,9 +1093,14 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         for (cs in TextureColorSpace.entries) {
             val key = MediaTextureKey(id, cs)
-            mediaTextures.remove(key)?.let { backend.destroyPrunedMedia(id, it) }
+            val removed = mediaTextures.remove(key)
             val _ = residentMediaKeys.remove(key)
-            mediaBytesUsed = (mediaBytesUsed - (mediaBytes.remove(key) ?: 0L)).coerceAtLeast(0L)
+            val freedBytes = mediaBytes.remove(key) ?: 0L
+            mediaBytesUsed = (mediaBytesUsed - freedBytes).coerceAtLeast(0L)
+            if (removed != null) {
+                backend.destroyPrunedMedia(id, removed)
+                recordGpuEviction(freedBytes)
+            }
         }
         if (!hasAnyFullNonMediaResident(id)) {
             val _ = residentFullIds.remove(id)
@@ -1080,7 +1113,12 @@ class SharedTextureCacheCoordinator<T : Any>(
         when (victim) {
             is LruEntryKey.Asset -> {
                 val key = victim.key
-                textures.remove(key)?.let { backend.destroyEvictedTexture(key.id, it) }
+                val removed = textures.remove(key)
+                val freedBytes = assetBytes.remove(key) ?: 0L
+                if (removed != null) {
+                    backend.destroyEvictedTexture(key.id, removed)
+                    recordGpuEviction(freedBytes)
+                }
                 val _ = residentFullKeys.remove(key)
                 if (!hasAnyMediaResident(key.id) && !hasAnyFullNonMediaResident(key.id)) {
                     val _ = residentFullIds.remove(key.id)
@@ -1300,7 +1338,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             }
         }
         for ((key, _) in evicted) {
+            val freedBytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
             lru.remove(LruEntryKey.Asset(key))
+            recordGpuEviction(freedBytes)
         }
         for ((key, texture) in evicted) {
             backend.destroyEvictedTexture(key.id, texture)
@@ -1312,6 +1352,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         queuedHints.clear()
         for (t in textures.values) backend.destroyOnTeardown(t)
         textures.clear()
+        assetBytes.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
         lru.clear()

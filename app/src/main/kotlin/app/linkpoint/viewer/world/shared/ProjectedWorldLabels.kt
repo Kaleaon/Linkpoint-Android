@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.OverheadChatBuffer
 import app.linkpoint.core.model.OverheadChatUtterance
@@ -61,6 +62,23 @@ data class ProjectedScriptErrorBadge(
 )
 
 /**
+ * Screen-space projection of an avatar's active `ViewerEffect` `EffectLookAt` target, rendered
+ * by `ProjectedLookAtCrosshairOverlay` as a color-coded 2D crosshair with optional resident name
+ * pill and dashed sightline from the source avatar.
+ */
+data class ProjectedLookAtCrosshair(
+    val sourceId: UUID,
+    val displayName: String?,
+    val colorArgb: Int,
+    val screenX: Float,
+    val screenY: Float,
+    val sourceScreenX: Float? = null,
+    val sourceScreenY: Float? = null,
+    val distanceMeters: Float,
+    val isSelf: Boolean = false,
+)
+
+/**
  * Shared pure-Kotlin 3D-to-2D world-label projection helper used alongside
  * [SharedSceneDiagnostics.buildVirtualAccessibilityNodes] by both Filament and OpenGL ES.
  */
@@ -68,7 +86,17 @@ object WorldLabelProjector {
     const val MAX_DISTANCE_METERS: Float = 40f
     const val MAX_VISIBLE_LABELS: Int = 32
     const val MAX_VISIBLE_SCRIPT_ERROR_BADGES: Int = 16
+    const val MAX_VISIBLE_LOOKAT_CROSSHAIRS: Int = 24
     const val MIN_UPDATE_INTERVAL_NANOS: Long = 33_000_000L
+    private val ZERO_UUID: UUID = UUID(0L, 0L)
+    private val LOOKAT_PALETTE_ARGB: IntArray = intArrayOf(
+        0xFF57F1DB.toInt(), // Primary cyan (matches Stitch mockup)
+        0xFFFFB95F.toInt(), // Secondary amber (matches Stitch mockup)
+        0xFF8BE7FF.toInt(), // Tertiary sky
+        0xFFC4B5FD.toInt(), // Soft violet
+        0xFFFDA4AF.toInt(), // Coral rose
+        0xFFBEF264.toInt(), // Lime accent
+    )
     const val MAX_CHAT_BUBBLE_LINES: Int = OverheadChatBuffer.MAX_UTTERANCES_PER_SPEAKER
     const val MAX_CHAT_BUBBLE_CHARS_PER_LINE: Int = OverheadChatBuffer.MAX_LINE_CHARS
     const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
@@ -88,7 +116,7 @@ object WorldLabelProjector {
     private const val MAX_HOVER_LINES: Int = 8
     private const val MAX_HOVER_CHARS: Int = 256
     private const val NDC_MARGIN: Float = 1.05f
-    private const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
+    const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
     private const val ALPHA_CHANGE_THRESHOLD: Float = 0.02f
 
     /** Screen-space projection result for a single 3D world point. */
@@ -536,13 +564,15 @@ object WorldLabelProjector {
 
     /**
      * Returns true when [next] differs visually from [previous] (count, identity, text, color, or
-     * screen position delta >= [POSITION_CHANGE_THRESHOLD_PX]), preventing idle Compose redraws.
+     * screen position delta >= [positionChangeThresholdPx]), preventing idle Compose redraws.
      */
     fun labelsChanged(
         previous: List<ProjectedWorldLabel>,
         next: List<ProjectedWorldLabel>,
+        positionChangeThresholdPx: Float = POSITION_CHANGE_THRESHOLD_PX,
     ): Boolean {
         if (previous.size != next.size) return true
+        val thresholdPx = positionChangeThresholdPx.coerceAtLeast(0f)
         for (i in previous.indices) {
             val a = previous[i]
             val b = next[i]
@@ -554,8 +584,8 @@ object WorldLabelProjector {
             ) {
                 return true
             }
-            if (abs(a.screenX - b.screenX) >= POSITION_CHANGE_THRESHOLD_PX ||
-                abs(a.screenY - b.screenY) >= POSITION_CHANGE_THRESHOLD_PX ||
+            if (abs(a.screenX - b.screenX) >= thresholdPx ||
+                abs(a.screenY - b.screenY) >= thresholdPx ||
                 abs(a.alpha - b.alpha) >= ALPHA_CHANGE_THRESHOLD
             ) {
                 return true
@@ -705,12 +735,187 @@ object WorldLabelProjector {
     fun scriptErrorBadgesChanged(
         previous: List<ProjectedScriptErrorBadge>,
         next: List<ProjectedScriptErrorBadge>,
+        positionChangeThresholdPx: Float = POSITION_CHANGE_THRESHOLD_PX,
+    ): Boolean {
+        if (previous.size != next.size) return true
+        val thresholdPx = positionChangeThresholdPx.coerceAtLeast(0f)
+        for (i in previous.indices) {
+            val a = previous[i]
+            val b = next[i]
+            if (a.objectId != b.objectId || a.errorCount != b.errorCount || a.objectName != b.objectName) {
+                return true
+            }
+            if (abs(a.screenX - b.screenX) >= thresholdPx ||
+                abs(a.screenY - b.screenY) >= thresholdPx
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Project active incoming `EffectLookAt` [targets] into a bounded list of closest in-frustum
+     * [ProjectedLookAtCrosshair] markers. Honors [hideOwnCrosshair], omits `displayName` whenever
+     * `!showNames || !allowAvatarNames`, and optionally projects source avatar eye anchors when
+     * [showTargetLines] is enabled.
+     */
+    fun projectLookAtCrosshairs(
+        scene: SceneStore,
+        targets: List<LookAtTargetState>,
+        selfAvatarId: UUID?,
+        regionHandle: Long,
+        knownNameProvider: (UUID) -> String?,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        showNames: Boolean,
+        allowAvatarNames: Boolean,
+        hideOwnCrosshair: Boolean,
+        showTargetLines: Boolean,
+        nowNanos: Long = System.nanoTime(),
+        maxCrosshairs: Int = MAX_VISIBLE_LOOKAT_CROSSHAIRS,
+        maxDistanceMeters: Float = MAX_DISTANCE_METERS,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+    ): List<ProjectedLookAtCrosshair> {
+        if (targets.isEmpty() || maxCrosshairs <= 0) return emptyList()
+        val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
+        if (width <= 0 || height <= 0 || vpWidth <= 0) return emptyList()
+
+        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(0f, 1f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
+        val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
+        val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
+        val maxDistSq = maxDistanceMeters * maxDistanceMeters
+        val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
+        val regionOriginX = if (regionHandle != 0L) ((regionHandle ushr 32) and 0xFFFFFFFFL).toDouble() else 0.0
+        val regionOriginY = if (regionHandle != 0L) (regionHandle and 0xFFFFFFFFL).toDouble() else 0.0
+        val includeNames = showNames && allowAvatarNames
+
+        val candidates = ArrayList<ProjectedLookAtCrosshair>(targets.size.coerceAtMost(maxCrosshairs))
+        for (target in targets) {
+            val isSelf = selfAvatarId != null && target.sourceId == selfAvatarId
+            if (isSelf && hideOwnCrosshair) continue
+
+            val worldPoint = if (target.targetId != ZERO_UUID) {
+                val targetObj = scene.findByFullId(target.targetId) ?: continue
+                val (objPos, objRot) = scene.interpolatedWorldTransform(targetObj, nowNanos) ?: continue
+                val offset = Vec3(
+                    target.targetOffsetX.toFloat(),
+                    target.targetOffsetY.toFloat(),
+                    target.targetOffsetZ.toFloat(),
+                )
+                objPos + objRot.rotate(offset)
+            } else {
+                val lx = (target.targetOffsetX - regionOriginX).toFloat()
+                val ly = (target.targetOffsetY - regionOriginY).toFloat()
+                val lz = target.targetOffsetZ.toFloat()
+                if (!lx.isFinite() || !ly.isFinite() || !lz.isFinite()) continue
+                Vec3(lx, ly, lz)
+            }
+
+            val dx = worldPoint.x - pose.eye.x
+            val dy = worldPoint.y - pose.eye.y
+            val dz = worldPoint.z - pose.eye.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq > maxDistSq) continue
+
+            val projected = projectPointWithBasis(
+                worldPoint = worldPoint,
+                eye = pose.eye,
+                fwd = fwd,
+                right = right,
+                camUp = camUp,
+                tanHalfFov = tanHalfFov,
+                safeAspect = safeAspect,
+                nearPlane = nearPlane,
+                farPlane = effectiveFar,
+                viewportOffsetX = viewportOffsetX,
+                vpWidth = vpWidth,
+                height = height,
+            ) ?: continue
+
+            var sourceScreenX: Float? = null
+            var sourceScreenY: Float? = null
+            if (showTargetLines) {
+                val sourceAv = scene.findByFullId(target.sourceId)
+                val sourceWt = if (sourceAv != null) scene.interpolatedWorldTransform(sourceAv, nowNanos) else null
+                if (sourceAv != null && sourceWt != null) {
+                    val avatarHeight = sourceAv.scale.z.coerceIn(0.6f, 4.0f)
+                    val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(sourceAv.fullId))
+                    val eyeAnchor = Vec3(
+                        sourceWt.first.x,
+                        sourceWt.first.y,
+                        sourceWt.first.z + hoverZ + avatarHeight * 0.4f,
+                    )
+                    val srcProjected = projectPointWithBasis(
+                        worldPoint = eyeAnchor,
+                        eye = pose.eye,
+                        fwd = fwd,
+                        right = right,
+                        camUp = camUp,
+                        tanHalfFov = tanHalfFov,
+                        safeAspect = safeAspect,
+                        nearPlane = nearPlane,
+                        farPlane = effectiveFar,
+                        viewportOffsetX = viewportOffsetX,
+                        vpWidth = vpWidth,
+                        height = height,
+                    )
+                    if (srcProjected != null) {
+                        sourceScreenX = srcProjected.x
+                        sourceScreenY = srcProjected.y
+                    }
+                }
+            }
+
+            val resolvedName = if (includeNames) {
+                knownNameProvider(target.sourceId)?.trim()?.takeIf { it.isNotEmpty() } ?: "Resident"
+            } else {
+                null
+            }
+
+            candidates += ProjectedLookAtCrosshair(
+                sourceId = target.sourceId,
+                displayName = resolvedName,
+                colorArgb = resolveLookAtColorArgb(target.sourceId, target.colorArgb),
+                screenX = projected.x,
+                screenY = projected.y,
+                sourceScreenX = sourceScreenX,
+                sourceScreenY = sourceScreenY,
+                distanceMeters = sqrt(distSq),
+                isSelf = isSelf,
+            )
+        }
+
+        if (candidates.size <= 1) return candidates
+        candidates.sortBy { it.distanceMeters }
+        return if (candidates.size > maxCrosshairs) {
+            ArrayList(candidates.subList(0, maxCrosshairs))
+        } else {
+            candidates
+        }
+    }
+
+    /** Returns true when [next] differs visually from [previous] LookAt crosshairs. */
+    fun lookAtCrosshairsChanged(
+        previous: List<ProjectedLookAtCrosshair>,
+        next: List<ProjectedLookAtCrosshair>,
     ): Boolean {
         if (previous.size != next.size) return true
         for (i in previous.indices) {
             val a = previous[i]
             val b = next[i]
-            if (a.objectId != b.objectId || a.errorCount != b.errorCount || a.objectName != b.objectName) {
+            if (a.sourceId != b.sourceId ||
+                a.displayName != b.displayName ||
+                a.colorArgb != b.colorArgb ||
+                a.isSelf != b.isSelf
+            ) {
                 return true
             }
             if (abs(a.screenX - b.screenX) >= POSITION_CHANGE_THRESHOLD_PX ||
@@ -718,8 +923,35 @@ object WorldLabelProjector {
             ) {
                 return true
             }
+            val aSrcX = a.sourceScreenX
+            val aSrcY = a.sourceScreenY
+            val bSrcX = b.sourceScreenX
+            val bSrcY = b.sourceScreenY
+            val aHasSrc = aSrcX != null && aSrcY != null
+            val bHasSrc = bSrcX != null && bSrcY != null
+            if (aHasSrc != bHasSrc) return true
+            if (aSrcX != null && aSrcY != null && bSrcX != null && bSrcY != null) {
+                if (abs(aSrcX - bSrcX) >= POSITION_CHANGE_THRESHOLD_PX ||
+                    abs(aSrcY - bSrcY) >= POSITION_CHANGE_THRESHOLD_PX
+                ) {
+                    return true
+                }
+            }
         }
         return false
+    }
+
+    internal fun resolveLookAtColorArgb(
+        sourceId: UUID,
+        packetColorArgb: Int,
+    ): Int {
+        val alpha = (packetColorArgb ushr 24) and 0xFF
+        val rgb = packetColorArgb and 0x00FFFFFF
+        if (alpha >= 0x80 && rgb != 0x00FFFFFF && rgb != 0x00000000) {
+            return (0xFF shl 24) or rgb
+        }
+        val idx = ((sourceId.leastSignificantBits xor sourceId.mostSignificantBits).toInt() and Int.MAX_VALUE) % LOOKAT_PALETTE_ARGB.size
+        return LOOKAT_PALETTE_ARGB[idx]
     }
 
     /**

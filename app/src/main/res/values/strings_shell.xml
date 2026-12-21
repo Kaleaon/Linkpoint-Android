@@ -395,8 +395,11 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Remove from Journal</string>
+    <string name="offline_hub_journal_remove_confirm_body">Remove this entry from your Travel Journal? The original photo in your device gallery will not be deleted.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Remove from Travel Journal?</string>
     <string name="offline_hub_journal_search_label">Search journal</string>
     <string name="offline_hub_journal_search_placeholder">Filter by region or parcel</string>
+    <string name="offline_hub_journal_share_failed">Unable to share SLURL on this device.</string>
     <string name="offline_hub_journal_share_slurl">Share SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Clear landmark search</string>
@@ -900,6 +903,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Attached Image</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Live 3D Viewport</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D Viewport Snapshot</string>
     <string name="shell_bug_report_snapshot_suffix"> + snapshot</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
@@ -1282,6 +1288,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
     <string name="shell_notification_center_accept">Accept</string>
@@ -1311,6 +1318,20 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Open full Notices screen</string>
+    <string name="shell_notification_hub_empty_im">No social or actionable notices</string>
+    <string name="shell_notification_hub_empty_system">No system alerts</string>
+    <string name="shell_notification_hub_switch_to_im">View IM notices</string>
+    <string name="shell_notification_hub_switch_to_system">View System alerts</string>
+    <string name="shell_notification_hub_title">Notifications Hub</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">%1$d total</item>
+        <item quantity="other">%1$d total</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
     <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
@@ -104,6 +105,20 @@ data class DeviceTierDefaults(
     val groupTitlesCacheCap: Int = DEFAULT_GROUP_TITLES_CACHE_CAP,
     val groupNoticeSummariesCacheCap: Int = DEFAULT_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
     val scriptRunningStatesCacheCap: Int = DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP,
+    val objectPropertiesCacheCap: Int = DEFAULT_OBJECT_PROPERTIES_CACHE_CAP,
+    val objectOwnersCacheCap: Int = DEFAULT_OBJECT_OWNERS_CACHE_CAP,
+    val groupOwnedObjectsCacheCap: Int = DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP,
+    val requestedObjectPropsCacheCap: Int = DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP,
+    val landmarkAssetCacheCap: Int = DEFAULT_LANDMARK_ASSET_CACHE_CAP,
+    val resolvedLandmarksCacheCap: Int = DEFAULT_RESOLVED_LANDMARKS_CACHE_CAP,
+    val knownNamesCacheCap: Int = DEFAULT_KNOWN_NAMES_CACHE_CAP,
+    val requestedNamesCacheCap: Int = DEFAULT_REQUESTED_NAMES_CACHE_CAP,
+    val groupNamesCacheCap: Int = DEFAULT_GROUP_NAMES_CACHE_CAP,
+    val requestedGroupNamesCacheCap: Int = DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP,
+    val displayNameCacheCap: Int = DEFAULT_DISPLAY_NAME_CACHE_CAP,
+    val payPricesCacheCap: Int = DEFAULT_PAY_PRICES_CACHE_CAP,
+    val seenOfflineImKeysCap: Int = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
+    val confirmedMissingInventoryItemIdsCap: Int = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
     val areaSearchPrefetchMaxRequests: Int = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
     val worldMapTileBitmapCacheEntries: Int = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
     val worldMapRenderHalfSpan: Int = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -207,6 +222,34 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_SCRIPT_RUNNING_STATES_CACHE_CAP = 64
         const val DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP = 128
         const val HIGH_END_SCRIPT_RUNNING_STATES_CACHE_CAP = 256
+        const val CONSTRAINED_OBJECT_PROPERTIES_CACHE_CAP = 1_024
+        const val DEFAULT_OBJECT_PROPERTIES_CACHE_CAP = 4_096
+        const val CONSTRAINED_OBJECT_OWNERS_CACHE_CAP = 1_024
+        const val DEFAULT_OBJECT_OWNERS_CACHE_CAP = 4_096
+        const val CONSTRAINED_GROUP_OWNED_OBJECTS_CACHE_CAP = 1_024
+        const val DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP = 4_096
+        const val CONSTRAINED_REQUESTED_OBJECT_PROPS_CACHE_CAP = 2_048
+        const val DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP = 8_192
+        const val CONSTRAINED_LANDMARK_ASSET_CACHE_CAP = 128
+        const val DEFAULT_LANDMARK_ASSET_CACHE_CAP = 512
+        const val CONSTRAINED_RESOLVED_LANDMARKS_CACHE_CAP = 256
+        const val DEFAULT_RESOLVED_LANDMARKS_CACHE_CAP = 1_024
+        const val CONSTRAINED_KNOWN_NAMES_CACHE_CAP = 2_048
+        const val DEFAULT_KNOWN_NAMES_CACHE_CAP = 8_192
+        const val CONSTRAINED_REQUESTED_NAMES_CACHE_CAP = 2_048
+        const val DEFAULT_REQUESTED_NAMES_CACHE_CAP = 8_192
+        const val CONSTRAINED_GROUP_NAMES_CACHE_CAP = 512
+        const val DEFAULT_GROUP_NAMES_CACHE_CAP = 2_048
+        const val CONSTRAINED_REQUESTED_GROUP_NAMES_CACHE_CAP = 512
+        const val DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP = 2_048
+        const val CONSTRAINED_DISPLAY_NAME_CACHE_CAP = 1_024
+        const val DEFAULT_DISPLAY_NAME_CACHE_CAP = DisplayNameCache.DEFAULT_MAX_ENTRIES
+        const val CONSTRAINED_PAY_PRICES_CACHE_CAP = 128
+        const val DEFAULT_PAY_PRICES_CACHE_CAP = 512
+        const val CONSTRAINED_SEEN_OFFLINE_IM_KEYS_CAP = 512
+        const val DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP = 2_048
+        const val CONSTRAINED_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP = 512
+        const val DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP = 2_048
         const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
         const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
@@ -381,6 +424,20 @@ data class DeviceTierDefaults(
             groupTitlesCacheCap = CONSTRAINED_GROUP_TITLES_CACHE_CAP,
             groupNoticeSummariesCacheCap = CONSTRAINED_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
             scriptRunningStatesCacheCap = CONSTRAINED_SCRIPT_RUNNING_STATES_CACHE_CAP,
+            objectPropertiesCacheCap = CONSTRAINED_OBJECT_PROPERTIES_CACHE_CAP,
+            objectOwnersCacheCap = CONSTRAINED_OBJECT_OWNERS_CACHE_CAP,
+            groupOwnedObjectsCacheCap = CONSTRAINED_GROUP_OWNED_OBJECTS_CACHE_CAP,
+            requestedObjectPropsCacheCap = CONSTRAINED_REQUESTED_OBJECT_PROPS_CACHE_CAP,
+            landmarkAssetCacheCap = CONSTRAINED_LANDMARK_ASSET_CACHE_CAP,
+            resolvedLandmarksCacheCap = CONSTRAINED_RESOLVED_LANDMARKS_CACHE_CAP,
+            knownNamesCacheCap = CONSTRAINED_KNOWN_NAMES_CACHE_CAP,
+            requestedNamesCacheCap = CONSTRAINED_REQUESTED_NAMES_CACHE_CAP,
+            groupNamesCacheCap = CONSTRAINED_GROUP_NAMES_CACHE_CAP,
+            requestedGroupNamesCacheCap = CONSTRAINED_REQUESTED_GROUP_NAMES_CACHE_CAP,
+            displayNameCacheCap = CONSTRAINED_DISPLAY_NAME_CACHE_CAP,
+            payPricesCacheCap = CONSTRAINED_PAY_PRICES_CACHE_CAP,
+            seenOfflineImKeysCap = CONSTRAINED_SEEN_OFFLINE_IM_KEYS_CAP,
+            confirmedMissingInventoryItemIdsCap = CONSTRAINED_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
             areaSearchPrefetchMaxRequests = 48,
             worldMapTileBitmapCacheEntries = 24,
             worldMapRenderHalfSpan = 6,
@@ -477,6 +534,20 @@ data class DeviceTierDefaults(
             groupTitlesCacheCap = DEFAULT_GROUP_TITLES_CACHE_CAP,
             groupNoticeSummariesCacheCap = DEFAULT_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
             scriptRunningStatesCacheCap = DEFAULT_SCRIPT_RUNNING_STATES_CACHE_CAP,
+            objectPropertiesCacheCap = DEFAULT_OBJECT_PROPERTIES_CACHE_CAP,
+            objectOwnersCacheCap = DEFAULT_OBJECT_OWNERS_CACHE_CAP,
+            groupOwnedObjectsCacheCap = DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP,
+            requestedObjectPropsCacheCap = DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP,
+            landmarkAssetCacheCap = DEFAULT_LANDMARK_ASSET_CACHE_CAP,
+            resolvedLandmarksCacheCap = DEFAULT_RESOLVED_LANDMARKS_CACHE_CAP,
+            knownNamesCacheCap = DEFAULT_KNOWN_NAMES_CACHE_CAP,
+            requestedNamesCacheCap = DEFAULT_REQUESTED_NAMES_CACHE_CAP,
+            groupNamesCacheCap = DEFAULT_GROUP_NAMES_CACHE_CAP,
+            requestedGroupNamesCacheCap = DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP,
+            displayNameCacheCap = DEFAULT_DISPLAY_NAME_CACHE_CAP,
+            payPricesCacheCap = DEFAULT_PAY_PRICES_CACHE_CAP,
+            seenOfflineImKeysCap = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
+            confirmedMissingInventoryItemIdsCap = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
             areaSearchPrefetchMaxRequests = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -573,6 +644,20 @@ data class DeviceTierDefaults(
             groupTitlesCacheCap = HIGH_END_GROUP_TITLES_CACHE_CAP,
             groupNoticeSummariesCacheCap = HIGH_END_GROUP_NOTICE_SUMMARIES_CACHE_CAP,
             scriptRunningStatesCacheCap = HIGH_END_SCRIPT_RUNNING_STATES_CACHE_CAP,
+            objectPropertiesCacheCap = DEFAULT_OBJECT_PROPERTIES_CACHE_CAP,
+            objectOwnersCacheCap = DEFAULT_OBJECT_OWNERS_CACHE_CAP,
+            groupOwnedObjectsCacheCap = DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP,
+            requestedObjectPropsCacheCap = DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP,
+            landmarkAssetCacheCap = DEFAULT_LANDMARK_ASSET_CACHE_CAP,
+            resolvedLandmarksCacheCap = DEFAULT_RESOLVED_LANDMARKS_CACHE_CAP,
+            knownNamesCacheCap = DEFAULT_KNOWN_NAMES_CACHE_CAP,
+            requestedNamesCacheCap = DEFAULT_REQUESTED_NAMES_CACHE_CAP,
+            groupNamesCacheCap = DEFAULT_GROUP_NAMES_CACHE_CAP,
+            requestedGroupNamesCacheCap = DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP,
+            displayNameCacheCap = DEFAULT_DISPLAY_NAME_CACHE_CAP,
+            payPricesCacheCap = DEFAULT_PAY_PRICES_CACHE_CAP,
+            seenOfflineImKeysCap = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
+            confirmedMissingInventoryItemIdsCap = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
             areaSearchPrefetchMaxRequests = 320,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,

@@ -69,6 +69,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val appearanceCount = CopyOnWriteArrayList<Long>()
+        val transferAssets = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
         val activitySignal = TestSignal()
 
         @Volatile var running = true
@@ -145,15 +146,39 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         val transferId = r.uuid()
                         val channelType = r.s32()
                         val targetType = r.s32()
-                        send(
-                            Messages.transferInfo(
-                                transferId = transferId,
-                                channelType = channelType,
-                                targetType = targetType,
-                                status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
-                                size = 0,
-                            ),
-                        )
+                        val _ = r.f32() // priority
+                        val params = r.bin2()
+                        val assetId = if (params.size >= 16) WireReader(params).uuid() else null
+                        val payload = assetId?.let { transferAssets[it] }
+                        if (payload != null) {
+                            send(
+                                Messages.transferInfo(
+                                    transferId = transferId,
+                                    channelType = channelType,
+                                    targetType = targetType,
+                                    status = Messages.TRANSFER_STATUS_OK,
+                                    size = payload.size,
+                                ),
+                            )
+                            send(
+                                Messages.transferPacket(
+                                    transferId = transferId,
+                                    packet = 0,
+                                    status = Messages.TRANSFER_STATUS_DONE,
+                                    data = payload,
+                                ),
+                            )
+                        } else {
+                            send(
+                                Messages.transferInfo(
+                                    transferId = transferId,
+                                    channelType = channelType,
+                                    targetType = targetType,
+                                    status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                    size = 0,
+                                ),
+                            )
+                        }
                     }
 
                     Msg.RequestImage -> {
@@ -453,12 +478,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val appearanceCountBeforeShape = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
+                val shapeAssetId = UUID.randomUUID()
+                sim.transferAssets[shapeAssetId] = app.linkpoint.core.scene.LLWearable
+                    .createDefault(WearableType.SHAPE, "Base Shape")
+                    .serializeBytes()
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 1L,
-                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
+                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), shapeAssetId)),
                     ),
                 )
                 val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
