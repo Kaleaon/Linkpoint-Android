@@ -224,7 +224,7 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, and Wear XML when wear/build.gradle.kts exists.
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, Wear XML when wear/build.gradle.kts exists, and Macrobenchmark manifest XML when macrobenchmark/build.gradle.kts exists.
 if ! command -v python3 >/dev/null 2>&1; then
     echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
@@ -234,6 +234,7 @@ from pathlib import Path
 
 repo_root = Path(sys.argv[1])
 has_wear = (repo_root / "wear/build.gradle.kts").is_file()
+has_macrobenchmark = (repo_root / "macrobenchmark/build.gradle.kts").is_file()
 required_files = [
     "app/src/main/AndroidManifest.xml",
     "gradle/verification-metadata.xml",
@@ -242,6 +243,8 @@ res_dirs = ["app/src/main/res"]
 if has_wear:
     required_files.append("wear/src/main/AndroidManifest.xml")
     res_dirs.append("wear/src/main/res")
+if has_macrobenchmark:
+    required_files.append("macrobenchmark/src/main/AndroidManifest.xml")
 
 errors: list[str] = []
 xml_files: list[Path] = []
@@ -289,13 +292,19 @@ if errors:
         sys.stderr.write(f"{err}\n")
     sys.exit(1)
 
-checked_scope = (
-    "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, "
-    "wear/src/main/AndroidManifest.xml, wear/src/main/res/**/*.xml, "
-    "gradle/verification-metadata.xml"
-    if has_wear
-    else "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml"
-)
+scope_parts = [
+    "app/src/main/AndroidManifest.xml",
+    "app/src/main/res/**/*.xml",
+]
+if has_wear:
+    scope_parts.extend([
+        "wear/src/main/AndroidManifest.xml",
+        "wear/src/main/res/**/*.xml",
+    ])
+if has_macrobenchmark:
+    scope_parts.append("macrobenchmark/src/main/AndroidManifest.xml")
+scope_parts.append("gradle/verification-metadata.xml")
+checked_scope = ", ".join(scope_parts)
 print(
     f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed ({checked_scope})."
 )

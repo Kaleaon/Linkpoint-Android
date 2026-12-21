@@ -48,6 +48,8 @@ FIXTURE_FILES = (
     "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
+    "macrobenchmark/build.gradle.kts",
+    "macrobenchmark/src/main/AndroidManifest.xml",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "wear/build.gradle.kts",
@@ -2083,6 +2085,38 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewBrittleCoreSourceTest.kt", result.stderr)
 
+    def test_fails_when_new_macrobenchmark_test_reads_kt_source_via_read_text(self) -> None:
+        # The source-scraping ratchet also covers macrobenchmark/src/main/kotlin.
+        fixture = self._create_repo_fixture()
+        new_test = (
+            fixture
+            / "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/NewBrittleMacrobenchmarkSourceTest.kt"
+        )
+        new_test.parent.mkdir(parents=True, exist_ok=True)
+        new_test.write_text(
+            "package app.linkpoint.macrobenchmark\n"
+            "import java.io.File\n"
+            "class NewBrittleMacrobenchmarkSourceTest {\n"
+            '    fun check() { File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() }\n'
+            "}\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [
+                str(fixture / "tools/ci/check_source_scraping_tests.py"),
+                "--repo-root",
+                str(fixture),
+            ],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unlisted .kt source-scraping test", result.stderr)
+        self.assertIn("NewBrittleMacrobenchmarkSourceTest.kt", result.stderr)
+
     def test_fails_when_new_test_reads_kt_source_via_read_lines(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/NewReadLinesSourceTest.kt"
@@ -2524,6 +2558,46 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.returncode,
                 0,
                 msg=f"Expected exit code 0 when wear/build.gradle.kts is absent.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
+    def test_validates_macrobenchmark_manifest_when_module_exists_and_skips_when_absent(self) -> None:
+        with self.subTest(case="malformed_macrobenchmark_manifest"):
+            fixture = self._create_repo_fixture()
+            mb_manifest = fixture / "macrobenchmark/src/main/AndroidManifest.xml"
+            mb_manifest.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "macrobenchmark/src/main/AndroidManifest.xml is not well-formed XML",
+                result.stderr,
+            )
+            self.assertIn("line 1, column", result.stderr)
+
+        with self.subTest(case="missing_macrobenchmark_manifest"):
+            fixture = self._create_repo_fixture()
+            (fixture / "macrobenchmark/src/main/AndroidManifest.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "required file 'macrobenchmark/src/main/AndroidManifest.xml' is missing",
+                result.stderr,
+            )
+
+        with self.subTest(case="skips_macrobenchmark_manifest_when_build_file_absent"):
+            fixture = self._create_repo_fixture()
+            (fixture / "macrobenchmark/build.gradle.kts").unlink()
+            (fixture / "macrobenchmark/src/main/AndroidManifest.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected exit code 0 when macrobenchmark/build.gradle.kts is absent.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
             )
 
     def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
