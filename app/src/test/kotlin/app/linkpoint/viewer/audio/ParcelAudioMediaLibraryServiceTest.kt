@@ -1,15 +1,21 @@
 package app.linkpoint.viewer.audio
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Bundle
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.data.StreamBookmark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,10 +24,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.w3c.dom.Element
 import java.io.File
 import java.lang.reflect.Proxy
+import javax.xml.parsers.DocumentBuilderFactory
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -449,6 +459,359 @@ class ParcelAudioMediaLibraryServiceTest {
             android:exported="false"""",
             ),
         )
+    }
+
+    @Test
+    fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnlyOnViewerService() {
+        val manifestFile = locateAppFile("src/main/AndroidManifest.xml")
+        assertTrue("Expected AndroidManifest.xml to exist", manifestFile.exists())
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
+        val services = doc.getElementsByTagName("service")
+
+        val mediaPlaybackOwners = mutableSetOf<String>()
+        var libraryServiceElement: Element? = null
+        for (i in 0 until services.length) {
+            val element = services.item(i) as? Element ?: continue
+            val name = element.getAttribute("android:name")
+            val fgsTypes = element.getAttribute("android:foregroundServiceType")
+                .split('|')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if ("mediaPlayback" in fgsTypes) {
+                mediaPlaybackOwners += name
+            }
+            if (name == "app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService") {
+                libraryServiceElement = element
+            }
+        }
+
+        assertEquals(
+            "Only .ViewerService may declare foregroundServiceType=mediaPlayback",
+            setOf(".ViewerService"),
+            mediaPlaybackOwners,
+        )
+        assertNotNull("Expected ParcelAudioMediaLibraryService in manifest", libraryServiceElement)
+        val libraryEl = libraryServiceElement!!
+        assertEquals(
+            "ParcelAudioMediaLibraryService must remain exported for Android Auto / AVRCP",
+            "true",
+            libraryEl.getAttribute("android:exported"),
+        )
+        assertFalse(
+            "ParcelAudioMediaLibraryService must omit android:foregroundServiceType",
+            libraryEl.hasAttribute("android:foregroundServiceType"),
+        )
+
+        val actionNames = mutableSetOf<String>()
+        val actions = libraryEl.getElementsByTagName("action")
+        for (i in 0 until actions.length) {
+            val actionEl = actions.item(i) as? Element ?: continue
+            actionNames += actionEl.getAttribute("android:name")
+        }
+        assertTrue(
+            "ParcelAudioMediaLibraryService must keep MediaLibraryService intent filter",
+            "androidx.media3.session.MediaLibraryService" in actionNames,
+        )
+        assertTrue(
+            "ParcelAudioMediaLibraryService must keep MediaBrowserService intent filter",
+            "android.media.browse.MediaBrowserService" in actionNames,
+        )
+        assertTrue(
+            "ParcelAudioMediaLibraryService must keep MEDIA_PLAY_FROM_SEARCH intent filter",
+            "android.media.action.MEDIA_PLAY_FROM_SEARCH" in actionNames,
+        )
+    }
+
+    @Test
+    fun boundMediaLibraryServiceSuppressesMedia3ForegroundPromotionAndDefaultNotification() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+        val shadowApp = shadowOf(app)
+        while (shadowApp.nextStartedService != null) {
+            // drain
+        }
+
+        val serviceController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+            .bind()
+        try {
+            val service = serviceController.get()
+            val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.google.android.projection.gearhead",
+                0,
+                0,
+                1,
+                1,
+                false,
+                Bundle.EMPTY,
+            )
+            val session = service.onGetSession(controllerInfo)
+            assertNotNull("Expected authoritative MediaLibrarySession from onGetSession", session)
+            val librarySession = session!!
+            assertEquals(ParcelAudioMediaSessionController.SESSION_ID, librarySession.id)
+            service.addSession(librarySession)
+
+            val bridgePlayer = librarySession.player as ParcelAudioBridgePlayer
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = true,
+                metadata = MediaMetadata.Builder().setTitle("Club Neon Live").build(),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Player.STATE_READY, bridgePlayer.playbackState)
+            assertTrue(bridgePlayer.playWhenReady)
+
+            // Explicitly exercise Media3's foreground notification callback in both modes.
+            service.onUpdateNotification(librarySession, true)
+            service.onUpdateNotification(librarySession, false)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull(
+                "ParcelAudioMediaLibraryService must never promote itself to foreground",
+                shadowOf(service).lastForegroundNotification,
+            )
+            assertNull(
+                "ParcelAudioMediaLibraryService must not post Media3 default notification ID 1001",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+            assertTrue(
+                "ParcelAudioMediaLibraryService must not post any notifications",
+                shadowOf(nm).allNotifications.isEmpty(),
+            )
+            assertNull(
+                "ParcelAudioMediaLibraryService must not invoke startForegroundService/startService",
+                shadowApp.nextStartedService,
+            )
+        } finally {
+            val _ = serviceController.unbind().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun activePlaybackWithBoundLibraryServicePostsSingleViewerServiceNotificationEvenWhenViewerServiceNotRunning() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+        val shadowApp = shadowOf(app)
+        while (shadowApp.nextStartedService != null) {
+            // drain
+        }
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+
+        val serviceController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+            .bind()
+        try {
+            val service = serviceController.get()
+            val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.android.systemui",
+                0,
+                0,
+                1,
+                1,
+                false,
+                Bundle.EMPTY,
+            )
+            val librarySession = service.onGetSession(controllerInfo)!!
+            service.addSession(librarySession)
+            val bridgePlayer = librarySession.player as ParcelAudioBridgePlayer
+
+            val sessionController = ParcelAudioMediaSessionController(
+                sessionFactory = { FakeManagedSession(it) },
+                onPlayCommand = {},
+                onPauseCommand = {},
+                onStopCommand = {},
+            )
+            sessionController.attachExternalSession(librarySession) { active, isPlaying, metadata ->
+                bridgePlayer.updatePlaybackState(
+                    isActive = active,
+                    isPlaying = isPlaying,
+                    metadata = metadata,
+                )
+            }
+
+            fun publishNotification(masterMuted: Boolean = false) {
+                val state = sessionController.notificationState.value
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = if (state.active) state.mediaSession else null,
+                    metadata = state.metadata,
+                    isPlaying = state.isPlaying,
+                    masterMuted = masterMuted,
+                )
+            }
+
+            val stubPlayer = createStubPlayer()
+            sessionController.sync(
+                player = stubPlayer,
+                active = true,
+                meta = StreamMeta(nowPlaying = "Offline Bookmark Track", station = "SomaFM"),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = true,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            publishNotification()
+
+            assertEquals(1, shadowOf(nm).allNotifications.size)
+            assertNotNull(
+                "ViewerService must post MEDIA_NOTIFICATION_ID = 4",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertNull(
+                "Media3 default notification ID 1001 must never be posted",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+            assertNull(
+                "Bound MediaLibraryService must stay non-foreground during offline playback",
+                shadowOf(service).lastForegroundNotification,
+            )
+            assertNull(
+                "Offline playback must not trigger unguarded background startForegroundService",
+                shadowApp.nextStartedService,
+            )
+
+            // Updating metadata / pause state updates MEDIA_NOTIFICATION_ID in place without duplicates.
+            sessionController.sync(
+                player = stubPlayer,
+                active = true,
+                meta = StreamMeta(nowPlaying = "Track 2", station = "SomaFM"),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            publishNotification()
+            assertEquals(1, shadowOf(nm).allNotifications.size)
+            assertNotNull(shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID))
+
+            // Muting cancels MEDIA_NOTIFICATION_ID.
+            publishNotification(masterMuted = true)
+            assertTrue(shadowOf(nm).allNotifications.isEmpty())
+
+            // Re-posting then stopping cancels MEDIA_NOTIFICATION_ID cleanly.
+            publishNotification(masterMuted = false)
+            assertEquals(1, shadowOf(nm).allNotifications.size)
+            sessionController.sync(
+                player = stubPlayer,
+                active = false,
+                meta = StreamMeta(),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            publishNotification(masterMuted = false)
+            assertTrue(shadowOf(nm).allNotifications.isEmpty())
+            assertEquals(Player.STATE_IDLE, bridgePlayer.playbackState)
+            assertFalse(bridgePlayer.playWhenReady)
+        } finally {
+            val _ = serviceController.unbind().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun viewerServiceMediaPlaybackTimeoutWithBoundLibraryServiceStopsAudioAndClearsAllMediaNotifications() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+
+        val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+            .bind()
+        val viewerStartIntent = Intent(app, ViewerService::class.java).apply {
+            putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
+            putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, true)
+            putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, true)
+            putExtra(ViewerService.EXTRA_STATUS, "Connected")
+            putExtra(ViewerService.EXTRA_NOW_PLAYING, "Club Neon")
+        }
+        val viewerController = Robolectric.buildService(ViewerService::class.java, viewerStartIntent)
+            .create()
+            .startCommand(0, 7)
+        try {
+            val libraryService = libraryController.get()
+            val viewerService = viewerController.get()
+            val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.google.android.projection.gearhead",
+                0,
+                0,
+                1,
+                1,
+                false,
+                Bundle.EMPTY,
+            )
+            val librarySession = libraryService.onGetSession(controllerInfo)!!
+            libraryService.addSession(librarySession)
+            val bridgePlayer = librarySession.player as ParcelAudioBridgePlayer
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = true,
+                metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
+            )
+
+            ViewerService.syncMediaNotification(
+                context = app,
+                mediaSession = librarySession,
+                metadata = ParcelMediaDisplayMetadata(title = "Club Neon", artist = "Neon FM", subtitle = null),
+                isPlaying = true,
+                masterMuted = false,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNotNull(
+                "Precondition: MEDIA_NOTIFICATION_ID = 4 should be active",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertNull(
+                "Precondition: Media3 default notification must not be posted",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+
+            viewerService.onTimeout(7, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(
+                "ViewerService must demote FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK on timeout",
+                0,
+                viewerService.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            assertTrue(
+                "ViewerHost.onForegroundServiceTimeout must record mediaPlayback timeout",
+                (host.timedOutForegroundServiceTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0,
+            )
+            assertNull(
+                "MEDIA_NOTIFICATION_ID = 4 must be cancelled after mediaPlayback timeout",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertNull(
+                "No Media3 default notification may remain after mediaPlayback timeout",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+            assertNull(
+                "ParcelAudioMediaLibraryService must remain non-foreground after timeout",
+                shadowOf(libraryService).lastForegroundNotification,
+            )
+        } finally {
+            val _ = viewerController.destroy()
+            val _ = libraryController.unbind().destroy()
+            host.clearForegroundServiceTimeoutState()
+            ViewerService.isRunning = false
+            ViewerService.activeInstance = null
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
     }
 
     private fun locateAppFile(relativePath: String): File {
