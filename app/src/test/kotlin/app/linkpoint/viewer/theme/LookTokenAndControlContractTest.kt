@@ -153,6 +153,38 @@ class LookTokenAndControlContractTest {
                 )
             }
         }
+
+        val win95PaletteJson = root.getValue("palettes").jsonArray
+            .map { it.jsonObject }
+            .firstOrNull { it.getValue("canonicalId").jsonPrimitive.content == "win95_classic" }
+        assertNotNull("Expected win95_classic entry in canonical-tokens.json", win95PaletteJson)
+        val win95ShadowsJson = win95PaletteJson!!
+            .getValue("effects").jsonObject
+            .getValue("shadows").jsonObject
+        val win95Blur = win95ShadowsJson.getValue("blur").jsonPrimitive.content.toFloat()
+        assertEquals("win95_classic in canonical-tokens.json must use zero-blur shadows", 0f, win95Blur, 0f)
+    }
+
+    @Test
+    fun win95ClassicPresetMaintainsZeroBlurShadowsAndSharpBevelComboParity() {
+        val palette = Palettes.byKey("win95_classic")
+        assertEquals("win95_classic", palette.key)
+        val shadowEffect = palette.effects?.shadows
+        assertNotNull("Palettes.byKey(\"win95_classic\") must declare effects.shadows", shadowEffect)
+        assertEquals("win95_classic ShadowEffect.blur must be 0f", 0f, shadowEffect!!.blur, 0f)
+
+        val combo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "win95_desktop" }
+        assertNotNull("Expected win95_desktop in LayoutPacks.FEATURED_COMBOS", combo)
+        assertEquals(LayoutPacks.WIN95.key, combo!!.layoutKey)
+        assertEquals("win95_classic", combo.paletteKey)
+
+        val win95Layout = LayoutPacks.byKey(combo.layoutKey)
+        assertEquals(CornerProfile.SHARP, win95Layout.cornerProfile)
+        assertEquals(ShadowPolicy.BEVEL, win95Layout.shadowPolicy)
+        assertEquals(CardStyle.BEVEL, win95Layout.look.card)
+        assertEquals(0.dp, win95Layout.cornerSmall)
+        assertEquals(0.dp, win95Layout.cornerMedium)
+        assertEquals(0.dp, win95Layout.cornerLarge)
     }
 
     @Test
