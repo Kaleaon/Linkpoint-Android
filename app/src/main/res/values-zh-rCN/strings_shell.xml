@@ -76,6 +76,9 @@
     <string name="dest_offline_grid_oar_runtime_status">模拟状态: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">捆绑的单区域沙盒布局</string>
     <string name="dest_offline_grid_oar_title">OAR 世界状况</string>
+    <string name="dest_offline_grid_pfs_body">打开或保存完整的 .pfs 工作室项目包，保留基本体几何、PBR 材质、特性和内嵌资产。</string>
+    <string name="dest_offline_grid_pfs_subtitle">支持自动保存的版本化原生构建包</string>
+    <string name="dest_offline_grid_pfs_title">PrimForge 项目 (.pfs)</string>
     <string name="dest_teleport_go">远程传送</string>
     <string name="dest_teleport_slurl_label">区域,SLurl,或区域/x/y/z</string>
     <string name="dest_transactions_subtitle">实时平衡会话传输日志( C)</string>
@@ -338,6 +341,10 @@
     <string name="offline_dressing_room_queue_next_login">下次登录时穿戴</string>
     <string name="offline_dressing_room_reset_camera_cd">重置相机视角</string>
     <string name="offline_dressing_room_save_portrait">保存人像</string>
+    <string name="offline_grid_pfs_open_btn">打开 .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
+    <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>
+    <string name="offline_grid_pfs_save_btn">保存 .pfs</string>
     <string name="offline_hub_accounts_label">账号</string>
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">全部频道</string>
@@ -935,6 +942,10 @@
     <string name="shell_dest_oar_open_failed">无法打开目标 OAR 文件</string>
     <string name="shell_dest_password_reset_failed">密码重置失败：%1$s</string>
     <string name="shell_dest_password_updated">已更新 %1$s 的密码。</string>
+    <string name="shell_dest_pfs_failed">项目操作失败：%1$s</string>
+    <string name="shell_dest_pfs_opened">已打开 %1$s（基本体：%2$d，资产：%3$d）</string>
+    <string name="shell_dest_pfs_recovered">已恢复项目（基本体：%1$d，日志：%2$d）</string>
+    <string name="shell_dest_pfs_saved">已保存 .pfs 包（基本体：%1$d，大小：%2$s）</string>
     <string name="shell_dest_unknown_error">未知错误</string>
     <string name="shell_dev_3d_hud_active_subtitle">世界视图已启用悬浮 3D 检查浮层</string>
     <string name="shell_dev_3d_hud_disabled_summary">已关闭 — 在世界视图中隐藏 3D 物体检查器、图层隔离筛选和自检 HUD。</string>
@@ -1027,6 +1038,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">认证器应用程序的6位数代码</string>
     <string name="shell_login_add_custom_grid">添加自定义网格</string>
     <string name="shell_login_add_custom_grid_2">添加自定义网格</string>
+    <string name="shell_login_add_custom_tile">+ 自定义</string>
     <string name="shell_login_add_grid">添加网格</string>
     <string name="shell_login_add_grid_failed_error">无法添加自定义网格</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass —— 网格访问</string>
@@ -1070,6 +1082,7 @@
     <string name="shell_login_create_account">创建账户</string>
     <string name="shell_login_crt_off">CRT:关</string>
     <string name="shell_login_crt_on">CRT:开</string>
+    <string name="shell_login_custom_profile">— 自定义配置文件 —</string>
     <string name="shell_login_custom_region_or_slurl">自定义区域或 SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // 全球资源信息数据库</string>
     <string name="shell_login_delete_grid_cd">删除 %1$s</string>
@@ -1104,6 +1117,8 @@
     <string name="shell_login_mfa_optional_label">身份验证器验证码（可选）</string>
     <string name="shell_login_mfa_required_label">身份验证器验证码（必填）</string>
     <string name="shell_login_mfa_wait_next_code">请等待身份验证器应用生成下一个 6 位验证码后重试。</string>
+    <string name="shell_login_mode_grid">网格登录</string>
+    <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_orbital_cockpit_link">有机锁链</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
@@ -1124,6 +1139,7 @@
     <string name="shell_login_region_region_x_y_z">区域、区域/x/y/z,或 SLurl</string>
     <string name="shell_login_remember_name">在此设备上记住我的名称</string>
     <string name="shell_login_remove_account_cd">移除已保存的账户 %1$s</string>
+    <string name="shell_login_remove_profile">移除</string>
     <string name="shell_login_reset_password">重置密码</string>
     <string name="shell_login_save_password_encrypted">保存密码（加密）</string>
     <string name="shell_login_saved_accounts">已保存的账户</string>
