@@ -209,18 +209,18 @@ class ProjectorShadowPassTest {
     fun worldRendererKeepsProjectorEntitySuppressedAndDestroysMaterialsBeforeShadowPass() {
         val src = worldFile("WorldRenderer.kt")
         // syncLights builds the shadow-candidate scratch list excluding
-        // the bound projector, then selects winners from that list.
+        // all bound projectors, then selects winners from that list.
         assertTrue(
-            "syncLights excludes bound projector from selectSpotShadowLights",
+            "syncLights excludes bound projectors from selectSpotShadowLights",
             Regex(
-                "val projectorLocalId = projector\\?\\.localId[\\s\\S]*?" +
-                    "if \\(spec\\.localId != projectorLocalId\\) \\{[\\s\\S]*?" +
+                "val boundProjectorIds = boundProjectorIdsScratch[\\s\\S]*?" +
+                    "if \\(spec\\.localId !in boundProjectorIds\\) \\{[\\s\\S]*?" +
                     "selectSpotShadowLights\\(shadowCandidateSpecs,",
             ).containsMatchIn(src),
         )
         assertTrue(
-            "syncLights keeps bound projector Filament light entity suppressed",
-            src.contains("if (spec.localId == projectorLocalId) continue"),
+            "syncLights keeps bound projector Filament light entities suppressed",
+            src.contains("if (spec.localId in boundProjectorIds) continue"),
         )
         assertTrue(
             "syncLights gates projector shadow pass via ProjectorShadowPass.shouldRenderShadowMap",
@@ -229,11 +229,11 @@ class ProjectorShadowPassTest {
         assertTrue(
             "doFrame renders ProjectorShadowPass and unbinds in inactive branch",
             src.contains("materials.bindProjectorShadowMap(null, null)") &&
-                src.contains("projectorShadowPass.render(renderer, boundProjector)"),
+                src.contains("projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)"),
         )
         val destroyBody = src.substring(src.indexOf("fun destroy()"))
-        val matsDestroy = destroyBody.indexOf("\n        materials.destroy()")
-        val shadowDestroy = destroyBody.indexOf("\n        projectorShadowPass.destroy()")
+        val matsDestroy = destroyBody.indexOf("materials.destroy()")
+        val shadowDestroy = destroyBody.indexOf("projectorShadowPass.destroy()")
         assertTrue(
             "materials.destroy() must precede projectorShadowPass.destroy()",
             matsDestroy in 0 until shadowDestroy,
@@ -465,8 +465,8 @@ class ProjectorShadowPassTest {
             }
         }
         assertEquals(
-            "mat.hasParameter must run at most once per parameter per Material schema (4 schemas x 4 params = 16)",
-            16,
+            "mat.hasParameter must run at most once per parameter per Material schema (4 schemas x 6 params = 24)",
+            24,
             hasParameterCalls,
         )
     }
@@ -591,11 +591,11 @@ class ProjectorShadowPassTest {
             wasActive = true
         }
 
-        // Warmup frame 1: binds projector, populates ShadowParamCaps cache (16 hasParameter calls), renders initial shadow pass.
+        // Warmup frame 1: binds projector, populates ShadowParamCaps cache (24 hasParameter calls), renders initial shadow pass.
         runFrame(projector, lightSpace, geometryMutated = false, hasDepthTexture = false)
         assertEquals(1, reprojectBroadcasts)
         assertEquals(1, shadowPassRenders)
-        assertEquals(16, hasParamJniCalls)
+        assertEquals(24, hasParamJniCalls)
 
         // Reset counters and run a stationary frame (frame 2).
         reprojectBroadcasts = 0
@@ -649,9 +649,9 @@ class ProjectorShadowPassTest {
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
             doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),
         )
-        val renderIdx = doFrameBody.indexOf("projectorShadowPass.render(renderer, boundProjector)")
-        val rebindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)")
-        val unbindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(null, null)")
+        val renderIdx = doFrameBody.indexOf("projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)")
+        val rebindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(\n                    shadowTexture = projectorShadowPass.depthTexture,")
+        val unbindIdx = doFrameBody.lastIndexOf("materials.bindProjectorShadowMap(null, null)")
         assertTrue(
             "Active redraw must render -> rebind without a preceding unbind; inactive branch retains unbind",
             renderIdx in 0 until rebindIdx && unbindIdx > rebindIdx,
@@ -893,5 +893,228 @@ class ProjectorShadowPassTest {
             emptyList<String>(),
             applyAndRecord(state.currentProjectorShadowTexture, state.boundLightSpaceMatrixOrNull(), repeatDisableDelta),
         )
+    }
+
+    @Test
+    fun pingPongNeedsResizeDetectsSlotSizeChangesAndRequiresDestroyBeforeReallocating() {
+        val pingPong = ProjectorShadowPingPong<String, String, String>()
+        val createdSizes = mutableListOf<Int>()
+        val destroyedDepths = mutableListOf<String>()
+        val destroyedTargets = mutableListOf<String>()
+
+        assertFalse(pingPong.needsResize(512))
+        assertEquals(0, pingPong.allocatedSlotSize)
+
+        assertTrue(
+            pingPong.ensureAllocated(
+                slotSize = 512,
+                createDepthTexture = {
+                    createdSizes += 512
+                    "depth_512_${createdSizes.size}"
+                },
+                createFallbackColorTexture = { "r8_512" },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, d -> "rt_c_$d" },
+                destroyDepthTexture = { destroyedDepths += it },
+                destroyColorTexture = {},
+                destroyRenderTarget = { destroyedTargets += it },
+            ),
+        )
+        assertEquals(512, pingPong.allocatedSlotSize)
+        assertFalse(pingPong.needsResize(512))
+        assertTrue(pingPong.needsResize(256))
+        assertTrue(pingPong.needsResize(1024))
+        assertEquals(1024, ProjectorShadowPass.atlasWidthForSlotSize(512))
+        assertEquals(2048, ProjectorShadowPass.atlasWidthForSlotSize(1024))
+        assertEquals(512, ProjectorShadowPass.atlasWidthForSlotSize(256))
+
+        // Caller unbinds uProjShadowMap, destroys old targets, then reallocates at 1024.
+        pingPong.destroy(
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyDepthTexture = { destroyedDepths += it },
+            destroyColorTexture = {},
+        )
+        assertEquals(0, pingPong.allocatedSlotSize)
+        assertEquals(2, destroyedDepths.size)
+        assertEquals(2, destroyedTargets.size)
+
+        assertTrue(
+            pingPong.ensureAllocated(
+                slotSize = 1024,
+                createDepthTexture = {
+                    createdSizes += 1024
+                    "depth_1024_${createdSizes.size}"
+                },
+                createFallbackColorTexture = { "r8_1024" },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, d -> "rt_c_$d" },
+                destroyDepthTexture = { destroyedDepths += it },
+                destroyColorTexture = {},
+                destroyRenderTarget = { destroyedTargets += it },
+            ),
+        )
+        assertEquals(1024, pingPong.allocatedSlotSize)
+        assertFalse(pingPong.needsResize(1024))
+    }
+
+    @Test
+    fun bilinearPcfProducesSmoothEdgeVisibilityAndClampsStrictAtlasTileBounds() {
+        val projector = testProjector()
+        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+        val facingLight = Vec3(0f, -1f, 0f)
+        val slotSize = 512
+
+        // Receiver at y = 8m slightly offset in X so its projected atlas texel straddles a
+        // shadow edge between an occluding wall (depth = 1.0) on x >= 0 and open sky (depth = 0.0) on x < 0.
+        val receiver = Vec3(0.002f, 8f, 2f)
+        val proj = ProjectorShadowPass.projectWorldPoint(lightSpace, receiver)
+        val splitU = ProjectorShadowPass.mapAndClampAtlasUv(proj[0], proj[1], slotIndex = 0, slotSize = slotSize)[0]
+        val sampledSlot0Us = mutableListOf<Float>()
+        val vis = ProjectorShadowPass.evaluateAtlasShadowVisibilityBilinearPcf(
+            lightSpaceMatrix = lightSpace,
+            worldPos = receiver,
+            surfaceNormal = facingLight,
+            projectorOrigin = projector.origin,
+            slotIndex = 0,
+            slotSize = slotSize,
+            sampleDepthAtUv = { u, _ ->
+                sampledSlot0Us += u
+                if (u >= splitU) 1f else 0f
+            },
+        )
+        assertTrue("Bilinear PCF must produce smooth intermediate visibility (0 < $vis < 1) across a shadow edge", vis > 0f && vis < 1f)
+
+        // Verify strict tile clamping at extreme left/right local UVs so slot 0 never samples
+        // into slot 1 (>= 0.5) and slot 1 never samples into slot 0 (< 0.5).
+        val bounds0 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
+        val bounds1 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
+        assertTrue(bounds0.maxU < 0.5f)
+        assertTrue(bounds1.minU > 0.5f)
+
+        val edgeRightSlot0 = ProjectorShadowPass.mapAndClampAtlasUv(1.0f, 0.5f, slotIndex = 0, slotSize = slotSize)
+        val edgeLeftSlot1 = ProjectorShadowPass.mapAndClampAtlasUv(0.0f, 0.5f, slotIndex = 1, slotSize = slotSize)
+        assertTrue("Slot 0 right edge must remain strictly inside [minU, maxU] < 0.5", edgeRightSlot0[0] <= bounds0.maxU && edgeRightSlot0[0] < 0.5f)
+        assertTrue("Slot 1 left edge must remain strictly inside [minU, maxU] > 0.5", edgeLeftSlot1[0] >= bounds1.minU && edgeLeftSlot1[0] > 0.5f)
+
+        // Ensure every bilinear tap sampled for slot 0 stayed strictly inside slot 0 bounds.
+        assertEquals(4, sampledSlot0Us.size)
+        for (u in sampledSlot0Us) {
+            assertTrue("Slot 0 bilinear tap $u must stay within [${bounds0.minU}, ${bounds0.maxU}]", u in bounds0.minU..bounds0.maxU)
+        }
+    }
+
+    @Test
+    fun dualProjectorUniformStateTracksTwoSlotsAndTexelSizeDelta() {
+        val state = ProjectorUniformState<String>()
+        val proj0 = testProjector(origin = Vec3(0f, 0f, 2f))
+        val proj1 = testProjector(origin = Vec3(5f, 0f, 2f))
+        val mat0 = ProjectorShadowPass.buildLightSpaceMatrix(proj0)
+        val mat1 = ProjectorShadowPass.buildLightSpaceMatrix(proj1)
+
+        assertEquals(
+            ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY,
+            state.updateProjectors(
+                projector0 = proj0,
+                validTexture0 = "gobo0",
+                projector1 = proj1,
+                validTexture1 = "gobo1",
+            ),
+        )
+        val initialDelta = state.updateShadowMapDelta(
+            validShadowTexture = "atlas0",
+            lightSpaceMatrix = mat0,
+            lightSpaceMatrix1 = mat1,
+            activeSlotCount = 2,
+            atlasSlotSize = 512,
+        )
+        assertTrue(initialDelta.writeUseShadowMap)
+        assertTrue(initialDelta.writeLightSpaceMatrix)
+        assertTrue(initialDelta.writeLightSpaceMatrix1)
+        assertTrue(initialDelta.writeShadowTexelSize)
+        assertTrue(initialDelta.writeShadowMap)
+        assertEquals(2, state.currentShadowActiveSlotCount)
+        assertEquals(512, state.currentShadowAtlasSlotSize)
+
+        // Stationary dual-projector ping-pong swap writes ONLY uProjShadowMap.
+        val swapDelta = state.updateShadowMapDelta(
+            validShadowTexture = "atlas1",
+            lightSpaceMatrix = mat0,
+            lightSpaceMatrix1 = mat1,
+            activeSlotCount = 2,
+            atlasSlotSize = 512,
+        )
+        assertFalse(swapDelta.writeUseShadowMap)
+        assertFalse(swapDelta.writeLightSpaceMatrix)
+        assertFalse(swapDelta.writeLightSpaceMatrix1)
+        assertFalse(swapDelta.writeShadowTexelSize)
+        assertTrue(swapDelta.writeShadowMap)
+
+        // Resizing atlas from 512 -> 1024 triggers writeShadowTexelSize.
+        val resizeDelta = state.updateShadowMapDelta(
+            validShadowTexture = "atlas1024",
+            lightSpaceMatrix = mat0,
+            lightSpaceMatrix1 = mat1,
+            activeSlotCount = 2,
+            atlasSlotSize = 1024,
+        )
+        assertTrue(resizeDelta.writeShadowTexelSize)
+        assertEquals(1024, state.currentShadowAtlasSlotSize)
+    }
+
+    @Test
+    fun projectorShadowScopeExcludesRetiredPoolsOnActiveSwapAndSweepsThemOnUnbind() {
+        val scope = ProjectorShadowScopeLogic<String>()
+        val activeInRange = "active_in_range"
+        val activeOutOfRange = "active_out_of_range"
+        val activeEnteringLater = "active_entering_later"
+        val retiredPool = listOf("retired_lit_0", "retired_masked_1", "retired_blend_2")
+        val allActive = listOf(activeInRange, activeOutOfRange, activeEnteringLater)
+        val retiredSet = retiredPool.toSet()
+
+        val appliedLog = mutableListOf<Pair<String, ProjectorShadowBindingLogic.ShadowUpdateDelta>>()
+
+        // Frame 1: initial active shadow bind scoped to activeInRange only.
+        val swapDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta(writeShadowMap = true)
+        val frame1Count = scope.onActiveShadowUpdated(
+            scopedActiveInstances = listOf(activeInRange) + retiredPool,
+            delta = swapDelta,
+            isActivePoolInstance = { it !in retiredSet },
+            applyShadow = { inst, d -> appliedLog += inst to d },
+        )
+        assertEquals(1, frame1Count)
+        assertEquals(listOf(activeInRange to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC), appliedLog)
+
+        // Frame 2: ping-pong swap updates activeInRange with minimal delta; retired & out-of-range untouched.
+        appliedLog.clear()
+        val frame2Count = scope.onActiveShadowUpdated(
+            scopedActiveInstances = listOf(activeInRange) + retiredPool,
+            delta = swapDelta,
+            isActivePoolInstance = { it !in retiredSet },
+            applyShadow = { inst, d -> appliedLog += inst to d },
+        )
+        assertEquals(1, frame2Count)
+        assertEquals(listOf(activeInRange to swapDelta), appliedLog)
+
+        // Frame 3 (no redraw): activeEnteringLater enters influence sphere -> lazily synced once; activeInRange skipped.
+        appliedLog.clear()
+        val lazyCount = scope.syncNewlyEntered(
+            scopedActiveInstances = listOf(activeInRange, activeEnteringLater) + retiredPool,
+            isActivePoolInstance = { it !in retiredSet },
+            applyFullSync = { inst -> appliedLog += inst to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC },
+        )
+        assertEquals(1, lazyCount)
+        assertEquals(listOf(activeEnteringLater to ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC), appliedLog)
+
+        // Frame 4: unbind sweeps BOTH active AND retired pools so no dangling texture handles remain.
+        val unbound = mutableListOf<String>()
+        val unbindCount = scope.unbindAllIncludingRetired(
+            activeInstances = allActive,
+            retiredInstances = retiredPool,
+            applyDisable = { unbound += it },
+        )
+        assertEquals(allActive.size + retiredPool.size, unbindCount)
+        assertTrue(unbound.containsAll(allActive))
+        assertTrue(unbound.containsAll(retiredPool))
+        assertEquals(0, scope.trackedInstanceCount)
     }
 }

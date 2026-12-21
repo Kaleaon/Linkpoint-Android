@@ -92,9 +92,9 @@ class TerrainMaterialTest {
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uNormalRot", "uNormalRot" in src)
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uMrRot", "uMrRot" in src)
 
-        // Stay well within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (7 user samplers <= 9).
+        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (8 user samplers <= 9).
         val samplerCount = Regex("""\{\s*type\s*:\s*sampler2d(?:Array)?\b""").findAll(src).count()
-        assertTrue("terrain.mat must use exactly 7 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount == 7)
+        assertTrue("terrain.mat must use exactly 8 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount == 8)
     }
 
     @Test
@@ -284,8 +284,9 @@ class TerrainMaterialTest {
             src.contains("if (materialParams.uUseProjShadowMap > 0.5) {"),
         )
         assertTrue(
-            "terrain.mat must sample uProjShadowMap with 2x2 PCF",
-            src.contains("materialParams_uProjShadowMap") && src.contains("projShadow = projPcf * 0.25;"),
+            "terrain.mat must sample uProjShadowMap with manual bilinear 2x2 PCF",
+            src.contains("materialParams_uProjShadowMap") &&
+                src.contains("projShadow = mix(mix(projS00, projS10, projFrac.x), mix(projS01, projS11, projFrac.x), projFrac.y);"),
         )
     }
 

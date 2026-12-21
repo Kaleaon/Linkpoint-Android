@@ -1531,6 +1531,7 @@ internal class PlanetMaterials(
             setFloat("uKhrEmissiveRotation", identityKhr.rotation)
             setTexture2d("uEmissiveMap", fallbackTexture2d)
             setFloat("uUseProjector", 0f)
+            setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(
                 shadowTexture = null,
                 fallbackTexture = fallbackTexture2d,
@@ -1538,10 +1539,12 @@ internal class PlanetMaterials(
                 caps = shadowParamCaps,
                 delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
                 setFloat = setFloat,
+                setFloat4 = setFloat4,
                 setMat4 = setMat4,
                 setTexture = setShadowTexture2d,
             )
             setTexture2d("uProjMap", fallbackTexture2d)
+            setTexture2d("uProjMap1", fallbackTexture2d)
             LocalBoxProbeBindingLogic.applyBoxProbeParams(
                 probeTexture = null,
                 fallbackCubemap = fallbackCubemap,
