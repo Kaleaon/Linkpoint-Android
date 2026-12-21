@@ -23,9 +23,12 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -112,13 +115,21 @@ class McpOkHttpRelayClient(
     private val clientToken: String? = null,
     private val onStateChanged: (McpRelayConnectionState) -> Unit,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-    private val webSocketFactory: WebSocket.Factory = defaultClient(endpointPolicy),
+    webSocketFactory: WebSocket.Factory? = null,
 ) : Closeable {
+    internal val ownedHttpClient: OkHttpClient? = if (webSocketFactory == null) defaultClient(endpointPolicy) else null
+    private val effectiveWebSocketFactory: WebSocket.Factory = webSocketFactory ?: checkNotNull(ownedHttpClient)
     private val closed = AtomicBoolean(false)
     private val reconnectAttempt = AtomicInteger(0)
-    private val workerPool: ExecutorService = Executors.newFixedThreadPool(4) { r ->
-        Thread(r, "linkpoint-mcp-relay-worker").apply { isDaemon = true }
-    }
+    private val workerPool: ExecutorService = ThreadPoolExecutor(
+        WORKER_THREADS,
+        WORKER_THREADS,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(MAX_QUEUED_FRAMES),
+        { r -> Thread(r, "linkpoint-mcp-relay-worker").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy(),
+    )
     private val reconnectScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "linkpoint-mcp-relay-retry").apply { isDaemon = true }
     }
@@ -211,7 +222,7 @@ class McpOkHttpRelayClient(
             ),
         )
         val request = buildHandshakeRequest(validatedUrl)
-        activeSocket = webSocketFactory.newWebSocket(
+        activeSocket = effectiveWebSocketFactory.newWebSocket(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -237,32 +248,46 @@ class McpOkHttpRelayClient(
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (closed.get()) return
+                    if (McpRelayProtocol.exceedsUtf8ByteLimit(text, McpRelayProtocol.MAX_RELAY_FRAME_BYTES)) {
+                        val _ = runCatching { webSocket.send(McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON) }
+                        return
+                    }
                     // Relay control frames (e.g. {"type":"relay_peer",...} peer
                     // connect/disconnect notices) are not JSON-RPC: consume them here
                     // instead of forwarding to the dispatcher, which answered -32600.
                     if (isRelayControlFrame(text)) return
-                    workerPool.execute {
-                        val outcome = McpRelayProtocol.handleIncomingRelayFrame(
-                            rawText = text,
-                            server = mcpServer,
-                            // Relay already authenticated the per-enable client
-                            // token at upgrade; direct JSON-RPC frames per the
-                            // shared block spec. Envelopes still accepted.
-                            // Without a registered client token there is no
-                            // authenticated client, so raw frames stay rejected
-                            // and only bearer envelopes are honoured.
-                            allowUnenvelopedOnAuthenticatedSocket =
-                            (clientToken?.trim()?.length ?: 0) >= 16,
-                            defaultClientName = "Internet WSS Relay",
-                        )
-                        when (outcome) {
-                            is McpRelayFrameOutcome.ReplyText -> webSocket.send(outcome.text)
+                    try {
+                        workerPool.execute {
+                            val outcome = McpRelayProtocol.handleIncomingRelayFrame(
+                                rawText = text,
+                                server = mcpServer,
+                                // Relay already authenticated the per-enable client
+                                // token at upgrade; direct JSON-RPC frames per the
+                                // shared block spec. Envelopes still accepted.
+                                // Without a registered client token there is no
+                                // authenticated client, so raw frames stay rejected
+                                // and only bearer envelopes are honoured.
+                                allowUnenvelopedOnAuthenticatedSocket =
+                                (clientToken?.trim()?.length ?: 0) >= 16,
+                                defaultClientName = "Internet WSS Relay",
+                            )
+                            when (outcome) {
+                                is McpRelayFrameOutcome.ReplyText -> {
+                                    val _ = runCatching { webSocket.send(outcome.text) }
+                                }
 
-                            is McpRelayFrameOutcome.Rejected -> {
-                                outcome.errorResponseText?.let { webSocket.send(it) }
+                                is McpRelayFrameOutcome.Rejected -> {
+                                    outcome.errorResponseText?.let { err ->
+                                        val _ = runCatching { webSocket.send(err) }
+                                    }
+                                }
+
+                                McpRelayFrameOutcome.NoReply -> Unit
                             }
-
-                            McpRelayFrameOutcome.NoReply -> Unit
+                        }
+                    } catch (_: RejectedExecutionException) {
+                        if (!closed.get()) {
+                            val _ = runCatching { webSocket.send(SERVER_BUSY_ERROR_JSON) }
                         }
                     }
                 }
@@ -314,6 +339,10 @@ class McpOkHttpRelayClient(
         activeSocket = null
         val _ = runCatching { reconnectScheduler.shutdownNow() }
         val _ = runCatching { workerPool.shutdownNow() }
+        ownedHttpClient?.let { client ->
+            val _ = runCatching { client.dispatcher.executorService.shutdown() }
+            val _ = runCatching { client.connectionPool.evictAll() }
+        }
         onStateChanged(
             McpRelayConnectionState(
                 active = false,
@@ -327,6 +356,10 @@ class McpOkHttpRelayClient(
 
     companion object {
         private const val TAG = "McpOkHttpRelay"
+        internal const val WORKER_THREADS = 4
+        internal const val MAX_QUEUED_FRAMES = 16
+        internal const val SERVER_BUSY_ERROR_JSON =
+            """{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server busy: too many pending relay requests"}}"""
 
         /**
          * True for non-JSON-RPC relay control frames: a JSON object carrying a `type`
@@ -335,6 +368,9 @@ class McpOkHttpRelayClient(
          * relay protocol answers it with `pong`.
          */
         internal fun isRelayControlFrame(rawText: String): Boolean {
+            if (McpRelayProtocol.exceedsUtf8ByteLimit(rawText, McpRelayProtocol.MAX_RELAY_FRAME_BYTES)) {
+                return false
+            }
             val root = try {
                 Json.parseToJsonElement(rawText) as? JsonObject
             } catch (_: Exception) {
