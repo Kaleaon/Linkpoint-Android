@@ -535,7 +535,52 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
+                val isRetroOsBevelTitlebar = layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR
+                assertEquals(
+                    "$tag focusRingStyle must be DOTTED iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) FocusRingStyle.DOTTED else FocusRingStyle.SOLID,
+                    resolved.focusRingStyle,
+                )
+                assertEquals(
+                    "$tag focusRingExtraInset must be 2.dp iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) 2.dp else 0.dp,
+                    resolved.focusRingExtraInset,
+                )
             }
+        }
+    }
+
+    @Test
+    fun focusRingStyleAndExtraInsetMatchRetroOsContract() {
+        val palette = Palettes.ALL.first()
+        val win95 = LookResolver.resolve(
+            LayoutPacks.WIN95,
+            buildLinkpointColorScheme(palette, LayoutPacks.WIN95),
+            buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
+        )
+        assertEquals(FocusRingStyle.DOTTED, win95.focusRingStyle)
+        assertEquals(2.dp, win95.focusRingExtraInset)
+
+        for (nonRetroPack in listOf(LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)) {
+            val resolved = LookResolver.resolve(
+                nonRetroPack,
+                buildLinkpointColorScheme(palette, nonRetroPack),
+                buildLinkpointExtraColors(palette, nonRetroPack),
+            )
+            assertEquals("${nonRetroPack.key} must use SOLID focus ring", FocusRingStyle.SOLID, resolved.focusRingStyle)
+            assertEquals("${nonRetroPack.key} must use 0.dp extra inset", 0.dp, resolved.focusRingExtraInset)
+        }
+
+        for (layout in LayoutPacks.ALL) {
+            val resolved = LookResolver.resolve(
+                layout,
+                buildLinkpointColorScheme(palette, layout),
+                buildLinkpointExtraColors(palette, layout),
+            )
+            val expectedStyle = if (layout.key == LayoutPacks.WIN95.key) FocusRingStyle.DOTTED else FocusRingStyle.SOLID
+            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 2.dp else 0.dp
+            assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
+            assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
         }
     }
 

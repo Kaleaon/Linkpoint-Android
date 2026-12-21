@@ -194,6 +194,17 @@ enum class SurfaceTreatment {
 }
 
 /**
+ * Semantic focus ring stroke treatment driven by [ResolvedLook.focusRingStyle].
+ *
+ * Retro OS (`CardStyle.BEVEL` + `HeadStyle.TITLEBAR`) renders a dotted focus rectangle inset
+ * inside the 3D bevel, while all other layout packs render a solid perimeter focus ring.
+ */
+enum class FocusRingStyle {
+    SOLID,
+    DOTTED,
+}
+
+/**
  * Immutable, monotonically ordered control and spacing density tokens derived from
  * [LayoutPack.densityProfile] (`COMPACT` < `STANDARD` < `COMFORTABLE`), while always
  * preserving the `48.dp` WCAG 2.2 SC 2.5.8 minimum touch-target floor.
@@ -335,6 +346,8 @@ data class ResolvedLook(
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
+    val focusRingStyle: FocusRingStyle,
+    val focusRingExtraInset: Dp,
     // Profile, login, and preview card chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
@@ -406,6 +419,25 @@ object LookResolver {
      * (`cornerMedium == 0.dp || cornerSmall == 0.dp`), matching `docs/shared/look.js` (`isSharpBevel`).
      */
     fun isSharpBevel(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BEVEL && (layout.cornerMedium == 0.dp || layout.cornerSmall == 0.dp)
+
+    /**
+     * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
+     * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
+     */
+    fun focusRingStyleFor(layout: LayoutPack): FocusRingStyle = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
+        FocusRingStyle.DOTTED
+    } else {
+        FocusRingStyle.SOLID
+    }
+
+    /**
+     * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
+     */
+    fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
+        2.dp
+    } else {
+        0.dp
+    }
 
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
@@ -1460,6 +1492,8 @@ object LookResolver {
             controlProfile = controlProfileFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
+            focusRingStyle = focusRingStyleFor(layout),
+            focusRingExtraInset = focusRingExtraInsetFor(layout),
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),
