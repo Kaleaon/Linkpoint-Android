@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui.poser
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
@@ -30,7 +26,9 @@ import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.VoiceLipSyncMapper
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.world.WorldRenderEngine
 
 /**
@@ -85,15 +83,10 @@ fun rememberWorldLiveFacePuppeteerBinding(
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            controller.setEnabled(true)
-        } else {
-            controller.onCameraPermissionDenied()
-        }
-    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.LIVE_FACE_PUPPETEERING,
+    )
 
     LaunchedEffect(
         controller,
@@ -144,19 +137,15 @@ fun rememberWorldLiveFacePuppeteerBinding(
         }
     }
 
-    val onToggle: () -> Unit = remember(controller, context, cameraPermissionLauncher, liveFaceState.isStreaming) {
+    val onToggle: () -> Unit = remember(controller, cameraPermissionRequester, liveFaceState.isStreaming) {
         {
             if (liveFaceState.isStreaming) {
                 controller.setEnabled(false)
             } else {
-                val granted = context.checkSelfPermission(
-                    Manifest.permission.CAMERA,
-                ) == PackageManager.PERMISSION_GRANTED
-                if (granted) {
-                    controller.setEnabled(true)
-                } else {
-                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                }
+                cameraPermissionRequester.request(
+                    onGranted = { controller.setEnabled(true) },
+                    onDenied = { controller.onCameraPermissionDenied() },
+                )
             }
         }
     }

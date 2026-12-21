@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Accès à la caméra pour l\'animation faciale en direct</string>
+    <string name="camera_permission_recovery_passthrough_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'utiliser le retour caméra en direct dans les outils photo.</string>
+    <string name="camera_permission_recovery_passthrough_title">Accès à la caméra pour le retour caméra</string>
     <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
     <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
     <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
@@ -326,6 +330,7 @@
         <item quantity="other">%1$d conversations</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu de script en attente de réponse</string>
+    <string name="notif_direct_reply_blocked_text">Réponse non envoyée — bloquée par Privacy Shield ou RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconnecter</string>
     <string name="notif_direct_reply_disconnected_text">Réponse non envoyée — déconnectée. Appuyez sur pour se reconnecter.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

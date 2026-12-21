@@ -965,6 +965,7 @@ object AvatarRig {
         poserPositionOverrides: Map<String, Vec3> = emptyMap(),
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        avatarWorldRot: Quat? = null,
         proceduralRotations: Map<String, Quat>? = null,
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
         useWorkspaceAnim: Boolean = false,
@@ -1282,6 +1283,7 @@ object AvatarRig {
             blendedPose = blendedPose,
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = avatarWorldRot,
         )
 
         // Compose all 157 column-major 4x4 TRS matrices once directly into the flat buffer.
@@ -1318,6 +1320,7 @@ object AvatarRig {
         poserPositionOverrides: Map<String, Vec3> = emptyMap(),
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        avatarWorldRot: Quat? = null,
         pelvisOffsetZ: Float = 0f,
     ): AvatarPose = computePoseInto(
         workspace = AvatarPoseWorkspace(),
@@ -1332,6 +1335,7 @@ object AvatarRig {
         poserPositionOverrides = poserPositionOverrides,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
+        avatarWorldRot = avatarWorldRot,
         pelvisOffsetZ = pelvisOffsetZ,
     )
 
@@ -1351,6 +1355,7 @@ object AvatarRig {
         useWorkspaceAnim: Boolean = false,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        avatarWorldRot: Quat? = null,
         pelvisOffsetZ: Float = 0f,
     ): AvatarPose {
         val count = JOINTS.size
@@ -1472,6 +1477,7 @@ object AvatarRig {
             blendedPose = blendedPose,
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = avatarWorldRot,
         )
 
         val worldPos = workspace.worldPos
@@ -1501,6 +1507,7 @@ object AvatarRig {
         blendedPose: BlendedPose?,
         collisionPlane: Vec4?,
         avatarWorldPos: Vec3?,
+        avatarWorldRot: Quat? = null,
     ) {
         if (useWorkspaceAnim) {
             if (workspace.animConstraints.isNotEmpty()) {
@@ -1514,6 +1521,7 @@ object AvatarRig {
                     trackWeights = workspace.animConstraintTrackWeights,
                     collisionPlane = collisionPlane,
                     avatarWorldPos = avatarWorldPos,
+                    avatarWorldRot = avatarWorldRot,
                 )
             } else {
                 workspace.constraintStateCount = 0
@@ -1535,6 +1543,7 @@ object AvatarRig {
                 applications = blendedPose.constraints,
                 collisionPlane = collisionPlane,
                 avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = avatarWorldRot,
             )
         } else {
             workspace.constraintStateCount = 0
@@ -1548,6 +1557,7 @@ object AvatarRig {
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        avatarWorldRot: Quat? = null,
         pelvisOffsetZ: Float = 0f,
     ): AvatarPose = computeAnimeshPoseInto(
         workspace = AvatarPoseWorkspace(),
@@ -1557,6 +1567,7 @@ object AvatarRig {
         useWorkspaceAnim = false,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
+        avatarWorldRot = avatarWorldRot,
         pelvisOffsetZ = pelvisOffsetZ,
     )
 

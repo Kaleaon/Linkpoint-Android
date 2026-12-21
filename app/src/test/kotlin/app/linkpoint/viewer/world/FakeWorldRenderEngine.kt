@@ -83,6 +83,11 @@ open class FakeWorldRenderEngine(
     override var showHoverTextLabels: Boolean = true
     override var showAvatarNameplateLabels: Boolean = true
     override var allowAvatarNameplateLabels: Boolean = true
+    override var showChatBubbleLabels: Boolean = true
+    override var allowChatBubbleLabels: Boolean = true
+    override var showObjectChatBubbleLabels: Boolean = false
+    override var chatBubbleOpacity: Float = 0.80f
+    override var chatBubbleFadeDurationMs: Long = 12_000L
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = MutableStateFlow(emptyList())
     override val stats: WorldStats = WorldStats()
     override val wornHuds: List<HudOption> = emptyList()
