@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -232,9 +233,12 @@ fun SettingsHeroBanner(
     val group = palette.family()
     val accent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.OVERVIEW, group, cs, lp)
 
+    val layoutName = layout.localizedName()
+    val paletteName = palette.localizedName()
+
     ThemedToolPanel(
         title = stringResource(R.string.settings_brand_header_title),
-        subtitle = "${layout.name} · ${palette.name} · ${stringResource(group.labelRes)}",
+        subtitle = "$layoutName · $paletteName · ${stringResource(group.labelRes)}",
         accentColor = accent,
     ) {
         Row(
@@ -272,7 +276,7 @@ fun SettingsHeroBanner(
                         text = stringResource(group.labelRes),
                         accent = SettingsThemeStyle.presetGroupAccent(group, cs, lp),
                     )
-                    SettingsAccentBadge(text = layout.name, accent = cs.secondary)
+                    SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
                         text = stringResource(
                             R.string.settings_settings_theme_style_graphics_badge,

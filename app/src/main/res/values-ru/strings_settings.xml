@@ -2100,6 +2100,13 @@
     <string name="settings_tactile_haptic_feedback">Тактильный отклик</string>
     <string name="settings_tactile_haptics_disabled_summary">Отключён — без виброотклика для 3D-вида и настроек</string>
     <string name="settings_tactile_haptics_enabled_summary">Включён — чёткий отклик при касании 3D-объектов, HUD, движении и переключении настроек (следует системным параметрам)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Глянцевый блеск влажного стекла, сияние авроры и светящийся док Vista/7</string>
+    <string name="settings_theme_palette_aero_aurora_name">Стекло Aero Аврора</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero аврора, сияющий циан авроры Vista/7 и весенне-зелёные акценты на полуночном стекле</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, небо и природа, светлая основа</string>
     <string name="settings_world_haptics_intensity_label">Интенсивность тактильного отклика мира</string>
     <string name="settings_world_haptics_intensity_summary">Регулирует силу вибрации телефона и Bluetooth-геймпада для событий мира</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Выключен — вибрация событий мира следует ползунку интенсивности и режиму «Не беспокоить»</string>

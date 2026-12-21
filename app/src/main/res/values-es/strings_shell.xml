@@ -1113,7 +1113,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_add_custom_grid_2">Añadir Rejilla personalizada</string>
     <string name="shell_login_add_grid">Añadir Grid</string>
     <string name="shell_login_add_grid_failed_error">No se pudo añadir la red personalizada</string>
-    <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso a la plancha</string>
+    <string name="shell_login_aero_glass_grid_access">Aero Glass · Acceso al grid</string>
     <string name="shell_login_agree_tos_checkbox">Acepto los Términos de servicio de la red a la que estoy accediendo</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 o secondlife://…</string>
     <string name="shell_login_already_logged_in_handoff_hint">Es posible que el dispositivo anterior aún esté cerrando su sesión. Espera un momento o cierra sesión allí y vuelve a intentarlo.</string>

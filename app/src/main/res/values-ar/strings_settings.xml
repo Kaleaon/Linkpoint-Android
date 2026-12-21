@@ -2177,7 +2177,7 @@
     </plurals>
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
-    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية وهوائية ومدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
@@ -2190,6 +2190,13 @@
     <string name="settings_tactile_haptic_feedback">الاستجابة اللمسية الحسية</string>
     <string name="settings_tactile_haptics_disabled_summary">معطّل — لا يوجد اهتزاز للعرض ثلاثي الأبعاد أو عناصر الإعدادات</string>
     <string name="settings_tactile_haptics_enabled_summary">مفعّل — استجابة لمسية واضحة لاختيار الأجسام ثلاثية الأبعاد وHUD والحركة ومفاتيح الإعدادات (يتبع إعدادات النظام)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">لمعان زجاجي رطب ووهج الشفق القطبي وشريط Vista/7 المضيء</string>
+    <string name="settings_theme_palette_aero_aurora_name">زجاج Aero الشفقي</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero شفق، سيان الشفق القطبي المضيء بأسلوب Vista/7 ولمسات أوراق الربيع فوق زجاج منتصف الليل</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero، السماء والطبيعة، فاتح أولاً</string>
     <string name="settings_world_haptics_intensity_label">شدة اهتزازات العالم</string>
     <string name="settings_world_haptics_intensity_summary">يضبط قوة موجات اهتزاز الهاتف واهتزاز وحدة تحكم Bluetooth لأحداث العالم</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">متوقف — تتبع اهتزازات أحداث العالم شريط الشدة وحالة عدم الإزعاج</string>
