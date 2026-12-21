@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
@@ -822,6 +823,17 @@ class ThemeAndLayoutTest {
             assertAllZeroCorners("${pack.key}.dragHandleShape", pack.dragHandleShape())
         }
 
+        // Winamp preserves micro-corner tokens (0/1/2dp) while reporting isSharpCorners = true
+        // so sheet/drawer helpers and drag handles render crisp 0dp bars.
+        val winamp = LayoutPacks.WINAMP
+        assertTrue("winamp must report isSharpCorners", winamp.isSharpCorners)
+        assertEquals(0.dp, winamp.cornerSmall)
+        assertEquals(1.dp, winamp.cornerMedium)
+        assertEquals(2.dp, winamp.cornerLarge)
+        assertAllZeroCorners("winamp.topSheetShape", winamp.topSheetShape())
+        assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
+        assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)
@@ -1024,6 +1036,29 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} resolved cornerProfile", pack.cornerProfile, resolved.cornerProfile)
             assertEquals("${pack.key} resolved densityProfile", pack.densityProfile, resolved.densityProfile)
             assertEquals("${pack.key} resolved motionProfile", pack.motionProfile, resolved.motionProfile)
+        }
+
+        // Chamfer packs (Cyberpunk, Stargate) resolve CutCornerShape while keeping navIndicatorRadius tokens unchanged
+        for (chamferPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val chamferNav = LookResolver.navIndicatorShapeFor(chamferPack)
+            assertTrue(
+                "${chamferPack.key} navIndicatorShapeFor must be CutCornerShape, got ${chamferNav::class.simpleName}",
+                chamferNav is CutCornerShape,
+            )
+            val cut = chamferNav as CutCornerShape
+            assertEquals("${chamferPack.key} topStart cut", 4f, cut.topStart.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} topEnd cut", 4f, cut.topEnd.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} bottomEnd cut", 4f, cut.bottomEnd.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} bottomStart cut", 4f, cut.bottomStart.toPx(box, density), 0.01f)
+        }
+
+        // Non-chamfer 0dp packs continue to collapse to RectangleShape
+        for (sharpPack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.SWISS, LayoutPacks.WIN95)) {
+            assertEquals(
+                "${sharpPack.key} navIndicatorShapeFor must remain RectangleShape",
+                RectangleShape,
+                LookResolver.navIndicatorShapeFor(sharpPack),
+            )
         }
 
         // LCARS resolves asymmetric four-corner {0, 999, 999, 0} pill nav indicators directly from tokens
@@ -1318,6 +1353,7 @@ class ThemeAndLayoutTest {
             for (layout in LayoutPacks.ALL) {
                 val tag = "${palette.key} × ${layout.key}"
                 val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme)
 
                 for (tone in ContainerTone.entries) {
                     val opaquePair = scheme.opaqueContainerColors(tone)
@@ -1367,6 +1403,12 @@ class ThemeAndLayoutTest {
                             assertContrast(
                                 "$tag $tone accent on subtleContainerTint($tone, $variantName) over $bgName",
                                 toneAccent,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag mutedOnSurface on subtleContainerTint($tone, $variantName) over $bgName",
+                                extra.mutedOnSurface,
                                 compositedBg,
                                 ColorContrast.WCAG_AA_TEXT,
                             )
