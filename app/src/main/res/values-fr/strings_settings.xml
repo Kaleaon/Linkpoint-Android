@@ -1883,7 +1883,14 @@
     <string name="settings_sell_land_title">Vendre le terrain</string>
     <string name="settings_sell_land_update_sale">Mettre à jour la vente</string>
     <string name="settings_sell_land_uuid_invalid">Saisissez un UUID de résident valide.</string>
+    <string name="settings_settings_theme_style_graphics_badge">Graphismes : %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint est un visionneur tiers open-source. Il n\'est pas fabriqué par Linden Lab, affilié à celui-ci ou soutenu par celui-ci. Second Life est une marque de commerce de Linden Lab.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">%1$d préréglages</string>
+    <string name="settings_settings_theme_style_tagline_all">Tous les packs de couleurs sélectionnés de chaque groupe de préréglages</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">Palettes LCARS, ambre chaud, cramoisi et commandement tactique</string>
+    <string name="settings_settings_theme_style_tagline_daylight">Thèmes clairs très lisibles : papier, aéro, civique et glacial</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">Tons bijoux profonds associés à l\'or, l\'argent, le bronze et le platine</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">Thèmes sombres très contrastés : télémétrie, phosphore et néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Sons d’objets 3D et d’ambiance</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>

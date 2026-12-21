@@ -29,7 +29,7 @@ class SettingsThemeStyleTest {
 
         for (palette in Palettes.ALL) {
             val group = palette.family()
-            assertTrue(SettingsThemeStyle.presetGroupTagline(group).isNotBlank())
+            assertTrue(SettingsThemeStyle.presetGroupTaglineRes(group) != 0)
             for (layout in LayoutPacks.ALL) {
                 val cs = buildLinkpointColorScheme(palette, layout)
                 val extra = buildLinkpointExtraColors(palette, layout)

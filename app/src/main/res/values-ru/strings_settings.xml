@@ -1926,7 +1926,14 @@
     <string name="settings_sell_land_title">Продать землю</string>
     <string name="settings_sell_land_update_sale">Обновить продажу</string>
     <string name="settings_sell_land_uuid_invalid">Введите корректный UUID резидента.</string>
+    <string name="settings_settings_theme_style_graphics_badge">Графика: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint — сторонний клиент с открытым исходным кодом. Он не создан, не связан и не одобрен Linden Lab. Second Life является торговой маркой Linden Lab.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">Пресетов: %1$d</string>
+    <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
+    <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>

@@ -1845,7 +1845,14 @@
     <string name="settings_sell_land_title">Sell Land</string>
     <string name="settings_sell_land_update_sale">Update Sale</string>
     <string name="settings_sell_land_uuid_invalid">Enter a valid resident UUID.</string>
+    <string name="settings_settings_theme_style_graphics_badge">Graphics: %1$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
+    <string name="settings_settings_theme_style_preset_count_badge">%1$d presets</string>
+    <string name="settings_settings_theme_style_tagline_all">All curated colour packs across every preset group</string>
+    <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warm amber, crimson &amp; tactical command palettes</string>
+    <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
+    <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
