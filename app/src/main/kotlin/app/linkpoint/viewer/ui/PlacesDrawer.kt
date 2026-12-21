@@ -613,7 +613,6 @@ fun FavoritesBar(
             .fillMaxWidth()
             .testTag("favorites_bar"),
         containerColor = cs.surfaceContainerLow,
-        tonalElevation = 1.dp,
         useDefaultBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

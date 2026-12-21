@@ -81,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -243,17 +245,16 @@ fun AutoPilotFloatingChip(
 
         AutoPilotState.Idle -> ""
     }
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.chipShape,
-        color = cs.secondaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.secondaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),

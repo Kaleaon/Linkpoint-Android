@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -457,7 +458,11 @@ fun McpApprovalOverlayCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedButton(
-                    onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_ONCE) },
+                    onClick = {
+                        if (!McpUiAutomation.isSyntheticInputActive) {
+                            onDecision(pending.id, McpApprovalChoice.APPROVE_ONCE)
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -513,7 +518,11 @@ fun McpApprovalOverlayCard(
 
             if (pending.canApproveForSession) {
                 ThemedButton(
-                    onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_FOR_SESSION) },
+                    onClick = {
+                        if (!McpUiAutomation.isSyntheticInputActive) {
+                            onDecision(pending.id, McpApprovalChoice.APPROVE_FOR_SESSION)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

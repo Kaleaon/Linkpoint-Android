@@ -13,6 +13,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewConfiguration
 import androidx.core.view.isVisible
+import androidx.tracing.Trace
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
@@ -236,6 +237,22 @@ data class WorldStats(
     val j2kMeanDecodeMs: Float? = null,
     /** Texture cache hit rate in `[0f, 1f]` (`null` when unmeasured). */
     val textureCacheHitRate: Float? = null,
+    /** Active thermal/frame governor budget tier (`FULL`, `BALANCED`, `CONSERVE`, or `null` when unmeasured). */
+    val budgetTier: String? = null,
+    /** Current device thermal pressure (`NONE`, `ELEVATED`, `THROTTLING`, or `null` when unmeasured). */
+    val thermalPressure: String? = null,
+    /** Android PowerManager thermal headroom forecast (`null` when unavailable). */
+    val thermalHeadroom: Float? = null,
+    /** Thermal headroom tier (`NORMAL`, `PRE_THROTTLE`, `THROTTLED`, or `null` when unmeasured). */
+    val thermalHeadroomTier: String? = null,
+    /** Android GameManager game mode (`STANDARD`, `PERFORMANCE`, `BATTERY`, etc., or `null` when unmeasured). */
+    val androidGameMode: String? = null,
+    /** True when the GPU frame budget is overloaded (`null` when unmeasured). */
+    val gpuOverloaded: Boolean? = null,
+    /** True when the governor prefers power efficiency over peak throughput. */
+    val preferPowerEfficiency: Boolean = false,
+    /** Exponential moving average frame time in milliseconds used by the adaptive governor. */
+    val emaFrameTimeMs: Float = 0f,
 )
 
 /**
@@ -4098,7 +4115,12 @@ class WorldRenderer(
                 }
             } finally {
                 val swapStartNs = System.nanoTime()
-                renderer.endFrame()
+                Trace.beginSection("Linkpoint.GpuSubmitSwap")
+                try {
+                    renderer.endFrame()
+                } finally {
+                    Trace.endSection()
+                }
                 val submitEndNs = System.nanoTime()
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
@@ -4654,6 +4676,9 @@ class WorldRenderer(
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
         val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
+        val thermalGov = framePacing.buildThermalGovernorTelemetry(
+            displayPowerMonitor.telemetry.value.powerState,
+        )
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
@@ -4697,6 +4722,14 @@ class WorldRenderer(
             eventQueueLatencyMs = session.eventQueueLatencyMs,
             j2kMeanDecodeMs = j2k.meanDecodeMs,
             textureCacheHitRate = textureFetcherRef.cacheHitRate,
+            budgetTier = thermalGov.budgetTier,
+            thermalPressure = thermalGov.thermalPressure,
+            thermalHeadroom = thermalGov.thermalHeadroom,
+            thermalHeadroomTier = thermalGov.thermalHeadroomTier,
+            androidGameMode = thermalGov.androidGameMode,
+            gpuOverloaded = thermalGov.gpuOverloaded,
+            preferPowerEfficiency = thermalGov.preferPowerEfficiency,
+            emaFrameTimeMs = thermalGov.emaFrameTimeMs,
         )
     }
 
@@ -5212,7 +5245,12 @@ class WorldRenderer(
                     )
                     if (!pictureInPictureMode && session.rlva.canShowHud()) {
                         val uiRenderStartNs = System.nanoTime()
-                        hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                        Trace.beginSection("Linkpoint.HudRender")
+                        try {
+                            hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                        } finally {
+                            Trace.endSection()
+                        }
                         frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
                     }
                     val hdrRequest = pendingHdrCapture.getAndSet(null)
@@ -5222,7 +5260,12 @@ class WorldRenderer(
                 }
             } finally {
                 val swapStartNs = System.nanoTime()
-                renderer.endFrame()
+                Trace.beginSection("Linkpoint.GpuSubmitSwap")
+                try {
+                    renderer.endFrame()
+                } finally {
+                    Trace.endSection()
+                }
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             val submitEndNs = System.nanoTime()
@@ -5329,8 +5372,10 @@ class WorldRenderer(
                 lastBudgetAllowSecondaryMaps = allowSecondaryMaps
                 staticInstancePool.destroyAll()
                 forceSync = true
+                hudRenderer.invalidateTextures()
             },
             onBudgetTierChanged = {
+                hudRenderer.invalidateTextures()
                 lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                     previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
                     userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
@@ -5632,6 +5677,7 @@ class WorldRenderer(
             lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
             staticInstancePool.destroyAll()
             forceSync = true
+            hudRenderer.invalidateTextures()
         }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
@@ -5661,47 +5707,62 @@ class WorldRenderer(
         )
         var posesUpdatedThisFrame = false
         val syncStartNs = System.nanoTime()
-        if (shouldSyncNow) {
-            lastStructuralVersion = structuralVer
-            lastMaterialCompletionVersion = materialVer
-            lastLegacyMaterialCompletionVersion = legacyMaterialVer
-            lastSync = now
-            forceSync = false
-            syncObjects(now, simDt)
-            posesUpdatedThisFrame = !frozen
-            if (!frozen) {
-                patchActiveMovingTransforms(now)
-            }
-            recomputeDrawnLoadMetrics()
-        } else {
-            if (!frozen) {
-                if (motionBatch.localIds.isNotEmpty()) {
-                    patchMovedDrawnTransforms(motionBatch.localIds, now)
+        Trace.beginSection("Linkpoint.SceneSync")
+        try {
+            if (shouldSyncNow) {
+                lastStructuralVersion = structuralVer
+                lastMaterialCompletionVersion = materialVer
+                lastLegacyMaterialCompletionVersion = legacyMaterialVer
+                lastSync = now
+                forceSync = false
+                syncObjects(now, simDt)
+                posesUpdatedThisFrame = !frozen
+                if (!frozen) {
+                    patchActiveMovingTransforms(now)
                 }
-                patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
+                recomputeDrawnLoadMetrics()
+            } else {
+                if (!frozen) {
+                    if (motionBatch.localIds.isNotEmpty()) {
+                        patchMovedDrawnTransforms(motionBatch.localIds, now)
+                    }
+                    patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
+                }
+                if (!currentBudget.predictivePreloadsAllowed) {
+                    predictivePreloadCoordinator.clearAll()
+                } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+                    schedulePredictiveTexturePreloadAsync(now)
+                }
             }
-            if (!currentBudget.predictivePreloadsAllowed) {
-                predictivePreloadCoordinator.clearAll()
-            } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
-                schedulePredictiveTexturePreloadAsync(now)
-            }
+            staticInstancePool.flushDirtyBatches()
+        } finally {
+            Trace.endSection()
         }
-        staticInstancePool.flushDirtyBatches()
         frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
         if (!frozen) {
             val avatarSkinStartNs = System.nanoTime()
-            updateAvatarsEveryFrame(simDt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
+            Trace.beginSection("Linkpoint.AvatarPoseSkin")
+            try {
+                updateAvatarsEveryFrame(simDt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
+            } finally {
+                Trace.endSection()
+            }
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
             stepDynamicEffects()
         }
         syncBeacon(now)
         val hudSyncStartNs = System.nanoTime()
-        hudRenderer.sync(
-            structuralVersion = structuralVer,
-            motionBatch = motionBatch,
-            mediaFrameCreated = mediaFrameCreated,
-            allowStreamPoll = shouldSyncNow,
-        )
+        Trace.beginSection("Linkpoint.HudSync")
+        try {
+            hudRenderer.sync(
+                structuralVersion = structuralVer,
+                motionBatch = motionBatch,
+                mediaFrameCreated = mediaFrameCreated,
+                allowStreamPoll = shouldSyncNow,
+            )
+        } finally {
+            Trace.endSection()
+        }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
@@ -5929,40 +5990,45 @@ class WorldRenderer(
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
-        projectedLabels.update(
-            session = session,
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = drawDistanceMeters,
-            selfLocalId = ownLocalId,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = now,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-            derenderedIds = assetBlacklist.objectAndAvatarIds,
-            hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
-            avatarPoseProvider = { avatarRenderer.poseFor(it) },
-            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
-            hideSelfHeadOnly = isMouselookNow &&
-                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
-        )
-        gizmoController.updateFrame(
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = CAMERA_NEAR,
-            farPlane = drawDistanceMeters,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            nowNanos = now,
-            destroyed = destroyed,
-            cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            lastStereoEyes = lastStereoEyes,
-        )
+        Trace.beginSection("Linkpoint.ProjectedLabels")
+        try {
+            projectedLabels.update(
+                session = session,
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = drawDistanceMeters,
+                selfLocalId = ownLocalId,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = now,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+                derenderedIds = assetBlacklist.objectAndAvatarIds,
+                hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
+                avatarPoseProvider = { avatarRenderer.poseFor(it) },
+                hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+                hideSelfHeadOnly = isMouselookNow &&
+                    renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            )
+            gizmoController.updateFrame(
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = CAMERA_NEAR,
+                farPlane = drawDistanceMeters,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = now,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                lastStereoEyes = lastStereoEyes,
+            )
+        } finally {
+            Trace.endSection()
+        }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
 
@@ -10898,7 +10964,8 @@ class WorldRenderer(
                     avatarObjectTextures = ownerAvatar?.textures,
                 )
             }
-            val emissiveId = if (!allowSecondaryMaps) {
+            val allowEmissiveMap = shouldAllowEmissiveMap(hud = hud, allowSecondaryMaps = allowSecondaryMaps)
+            val emissiveId = if (!allowEmissiveMap) {
                 null
             } else {
                 AvatarAppearanceResolver.resolveSecondaryTexture(
@@ -11184,13 +11251,18 @@ class WorldRenderer(
                     targetDim = secondaryTargetDim,
                 )
             }
+            val emissiveTargetDim = resolveEmissiveTargetDimension(
+                hud = hud,
+                secondaryTargetDim = secondaryTargetDim,
+                baseTargetDim = targetDim,
+            )
             val emissiveTex = fetchEmissiveSecondaryTexture(
                 emissiveId = emissiveId,
                 mediaId = mediaId,
                 prioritize = prioritize,
                 prioTier = prioTier,
                 distMeters = distMeters,
-                targetDim = secondaryTargetDim,
+                targetDim = emissiveTargetDim,
             )
             val baseIsPreview = tex?.isPreviewMip == true
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
@@ -14682,6 +14754,29 @@ internal fun resolveEffectiveFacePbr(
     }
     return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
 }
+
+/**
+ * Whether PBR emissive textures are allowed for a face.
+ *
+ * HUD prims are always exempt from secondary-map stripping so HUD UI elements retain their
+ * emissive maps under `CONSERVE` budget tier, while world prims respect [allowSecondaryMaps].
+ */
+internal fun shouldAllowEmissiveMap(
+    hud: Boolean,
+    allowSecondaryMaps: Boolean,
+): Boolean = hud || allowSecondaryMaps
+
+/**
+ * Resolve the target decode dimension for an emissive texture fetch.
+ *
+ * When secondary maps are disabled (`secondaryTargetDim <= 0`), HUD prims still fetch emissive
+ * maps and fall back to [baseTargetDim].
+ */
+internal fun resolveEmissiveTargetDimension(
+    hud: Boolean,
+    secondaryTargetDim: Int,
+    baseTargetDim: Int,
+): Int = if (hud && secondaryTargetDim <= 0) baseTargetDim else secondaryTargetDim
 
 /**
  * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict

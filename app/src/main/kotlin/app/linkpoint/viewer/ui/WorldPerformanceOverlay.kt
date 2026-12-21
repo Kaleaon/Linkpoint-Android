@@ -148,6 +148,12 @@ internal fun WorldPerformanceMonitorOverlay(
     val eqLatencyText = stats.eventQueueLatencyMs?.let { "${it}ms" } ?: "—"
     val j2kDecodeText = stats.j2kMeanDecodeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val cacheHitText = stats.textureCacheHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
+    val budgetTierText = stats.budgetTier ?: "—"
+    val thermalPressureText = stats.thermalPressure ?: "—"
+    val thermalHeadroomText = stats.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }
+        ?.let { LocaleFormatters.formatDecimal(it, decimals = 2) }
+        ?: "—"
+    val gameModeText = stats.androidGameMode ?: "—"
     val syncLabel = when {
         stats.batterySaverActive -> "Eco ${stats.maxRenderScalePercent}%"
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
@@ -278,6 +284,20 @@ internal fun WorldPerformanceMonitorOverlay(
             )
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
+            val gpuOverloadText = stats.gpuOverloaded?.let { if (it) onLabel else offLabel } ?: "—"
+            Text(
+                text = stringResource(
+                    R.string.world_perf_overlay_thermal,
+                    budgetTierText,
+                    thermalPressureText,
+                    thermalHeadroomText,
+                    gameModeText,
+                    gpuOverloadText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
+            )
             Text(
                 text = stringResource(
                     R.string.world_world_performance_memory_gpu_pss,
@@ -410,6 +430,9 @@ private fun PerfOverlayAssetSection(
     val texDecodeText = formatDecodeSummary(assetTelemetry?.textures)
     val meshDecodeText = formatDecodeSummary(assetTelemetry?.meshes)
     val matDecodeText = formatDecodeSummary(assetTelemetry?.materials)
+    val texHttpText = formatHttpFetchSummary(assetTelemetry?.textures)
+    val meshHttpText = formatHttpFetchSummary(assetTelemetry?.meshes)
+    val matHttpText = formatHttpFetchSummary(assetTelemetry?.materials)
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
@@ -436,6 +459,17 @@ private fun PerfOverlayAssetSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
             color = cs.onSurface,
             modifier = Modifier.testTag("world_perf_overlay_asset_decode_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_http,
+                texHttpText,
+                meshHttpText,
+                matHttpText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_http_row"),
         )
         Text(
             text = stringResource(
@@ -522,6 +556,36 @@ private fun PerfOverlayNetworkSection(
     } else {
         "—"
     }
+    val simFrameMsText = if (hasSim) {
+        simTelemetry.frameTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simNetMsText = if (hasSim) {
+        simTelemetry.netTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simPhysicsMsText = if (hasSim) {
+        simTelemetry.physicsTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simScriptsMsText = if (hasSim) {
+        simTelemetry.scriptsTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simAgentMsText = if (hasSim) {
+        simTelemetry.agentTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simImageMsText = if (hasSim) {
+        simTelemetry.imageTimeMs?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
 
     Column(
         modifier = Modifier.testTag("world_perf_overlay_network_section"),
@@ -565,10 +629,29 @@ private fun PerfOverlayNetworkSection(
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_row"),
         )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_network_sim_times,
+                simFrameMsText,
+                simNetMsText,
+                simPhysicsMsText,
+                simScriptsMsText,
+                simAgentMsText,
+                simImageMsText,
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
+        )
     }
 }
 
 private fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {
     if (fetcher == null || fetcher.decodeCount <= 0L) return "—"
     return LocaleFormatters.formatMilliseconds(fetcher.decodeAvgMs)
+}
+
+private fun formatHttpFetchSummary(fetcher: AssetFetcherTelemetry?): String {
+    if (fetcher == null || fetcher.httpFetchCount <= 0L) return "—"
+    return LocaleFormatters.formatMilliseconds(fetcher.httpFetchAvgMs)
 }

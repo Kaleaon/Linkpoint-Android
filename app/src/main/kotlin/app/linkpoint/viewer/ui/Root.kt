@@ -1577,7 +1577,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 4.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1601,7 +1600,6 @@ private fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
             useDefaultBorder = false,
-            tonalElevation = 6.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
