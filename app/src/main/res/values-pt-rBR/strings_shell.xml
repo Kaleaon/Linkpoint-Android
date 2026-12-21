@@ -232,6 +232,29 @@
     <string name="mcp_bridge_notification_channel">Servidor de agentes MCP</string>
     <string name="mcp_bridge_notification_title">Servidor MCP do Linkpoint</string>
     <string name="mcp_bridge_relay_off">Desativado (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Relay fechado (%1$d) · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_status_connected">Conectado via relay WSS criptografado</string>
+    <string name="mcp_bridge_relay_status_connecting">Conectando ao relay pela Internet…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
+    <string name="mcp_bridge_relay_status_off">Desativado</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_token_matches_bearer">O token de registro do relé deve ser separado do token Bearer local do MCP.</string>
+    <string name="mcp_bridge_relay_token_too_short">O token de registro do relé deve ter pelo menos 16 caracteres.</string>
+    <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local ou de metadados de nuvem bloqueado.</string>
+    <string name="mcp_bridge_relay_validation_blocked_non_public_host">Host de relé não público bloqueado.</string>
+    <string name="mcp_bridge_relay_validation_blocked_non_public_host_detail">Host não público bloqueado: %1$s</string>
+    <string name="mcp_bridge_relay_validation_public_credentials">A URL pública não deve conter credenciais incorporadas.</string>
+    <string name="mcp_bridge_relay_validation_public_empty">Insira sua URL pública https:// de túnel ou proxy reverso (terminando com /mcp ou o domínio).</string>
+    <string name="mcp_bridge_relay_validation_public_host_missing">A URL pública está sem um nome de host.</string>
+    <string name="mcp_bridge_relay_validation_public_malformed">URL de endpoint público malformada.</string>
+    <string name="mcp_bridge_relay_validation_public_plain_http">Use https:// para acesso público à Internet para proteger os tokens Bearer em trânsito.</string>
+    <string name="mcp_bridge_relay_validation_public_scheme">A URL pública deve começar com https:// (ou http:// na LAN local).</string>
+    <string name="mcp_bridge_relay_validation_relay_credentials">A URL do relé não deve conter credenciais incorporadas.</string>
+    <string name="mcp_bridge_relay_validation_relay_empty">Insira uma URL de relé WebSocket wss://.</string>
+    <string name="mcp_bridge_relay_validation_relay_host_missing">A URL do relé está sem um nome de host válido.</string>
+    <string name="mcp_bridge_relay_validation_relay_malformed">URL do relé malformada.</string>
+    <string name="mcp_bridge_relay_validation_relay_plain_ws">ws:// simples é permitido apenas em loopback; use wss:// criptografado para relés de Internet.</string>
+    <string name="mcp_bridge_relay_validation_relay_scheme">A URL do relé deve começar com wss:// (ou ws:// em localhost para testes).</string>
     <string name="mcp_bridge_scope_internet_relay">Relay WSS de Internet</string>
     <string name="mcp_bridge_scope_lan">Wi-Fi / LAN privada</string>
     <string name="mcp_bridge_scope_loopback">Somente dispositivo (127.0.0.1)</string>
@@ -304,6 +327,37 @@
     <string name="notif_channel_event_reminders_name">Lembretes de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Alertas prioritários para aprovar, recusar ou estender solicitações pendentes de ferramentas de agente MCP em segundo plano ou em Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
+    <string name="offline_dressing_room_backend_fallback_banner">A visualização 3D não está disponível neste backend gráfico; exibindo a miniatura 2D do catálogo.</string>
+    <string name="offline_dressing_room_close_cd">Fechar provador</string>
+    <string name="offline_dressing_room_light_neutral_daylight">Luz do dia</string>
+    <string name="offline_dressing_room_light_rim_drama">Contraluz</string>
+    <string name="offline_dressing_room_light_soft_studio">Estúdio suave</string>
+    <string name="offline_dressing_room_light_warm_portrait">Retrato quente</string>
+    <string name="offline_dressing_room_lighting_label">Iluminação de estúdio</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d malha</item>
+        <item quantity="many">%1$d malhas</item>
+        <item quantity="other">%1$d malhas</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d textura/material</item>
+        <item quantity="many">%1$d texturas/materiais</item>
+        <item quantity="other">%1$d texturas/materiais</item>
+    </plurals>
+    <string name="offline_dressing_room_no_snapshot_banner">Nenhum instantâneo 3D de aparência está em cache para este visual. Vista-o ou salve-o conectado para ativar a visualização 3D offline.</string>
+    <string name="offline_dressing_room_open_preview_cd">Abrir visualização 3D de %1$s</string>
+    <string name="offline_dressing_room_partial_assets_banner">Faltam alguns recursos em cache (%1$s, %2$s). Exibindo as partes disponíveis.</string>
+    <string name="offline_dressing_room_portrait_failed">Não foi possível capturar uma nova miniatura de retrato.</string>
+    <string name="offline_dressing_room_portrait_saved">Nova miniatura de retrato salva no catálogo.</string>
+    <string name="offline_dressing_room_pose_editorial">Passarela</string>
+    <string name="offline_dressing_room_pose_heroic">Heroica</string>
+    <string name="offline_dressing_room_pose_label">Pose rápida</string>
+    <string name="offline_dressing_room_pose_neutral">Neutra</string>
+    <string name="offline_dressing_room_pose_relaxed">Relaxada</string>
+    <string name="offline_dressing_room_pose_wave">Aceno</string>
+    <string name="offline_dressing_room_queue_next_login">Agendar para o próximo login</string>
+    <string name="offline_dressing_room_reset_camera_cd">Redefinir visão da câmera</string>
+    <string name="offline_dressing_room_save_portrait">Salvar retrato</string>
     <string name="offline_hub_accounts_label">Conta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos os canais</string>
@@ -608,8 +662,8 @@
     <string name="service_action_mute_audio">Silenciar áudio do mundo</string>
     <string name="service_action_unmute_audio">Reativar áudio do mundo</string>
     <string name="service_live_update_chip_event">Evento</string>
-    <string name="service_live_update_chip_region_restart_mins">Sim %1$dm</string>
-    <string name="service_live_update_chip_region_restart_soon">Sim &lt;1m</string>
+    <string name="service_live_update_chip_region_restart_mins">Reg %1$dm</string>
+    <string name="service_live_update_chip_region_restart_soon">Reg &lt;1m</string>
     <string name="service_live_update_chip_teleport">Telep…</string>
     <string name="service_live_update_chip_unpack">Abrir</string>
     <string name="service_live_update_chip_upload">Enviar</string>
@@ -658,6 +712,7 @@
         <item quantity="many">%1$d não lidas</item>
         <item quantity="other">%1$d não lidas</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Não foi possível iniciar a solicitação biométrica.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Envie-o para o ponto final de relatório, questões do GitHub, downloads ou inspecionar detalhes.</string>
     <string name="shell_bug_report_all_count">Todos (%1$d)</string>
@@ -913,6 +968,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d relatórios enviados; %2$d continuam na fila.</item>
         <item quantity="other">%1$d relatórios enviados; %2$d continuam na fila.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Upload remoto de relatórios de bug desativado no ambiente de teste.</string>
     <string name="shell_bug_report_viewer">Visualizador: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo?</string>
     <string name="shell_cancel_action">Cancelar</string>
@@ -979,6 +1035,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">HUD ao vivo de renderização e memória ativado na visão do Mundo</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Ativado — exibe FPS em tempo real, tempo de quadro (ms), objetos desenhados/descartados, uso de VRAM, skinning GPU e pré-carga de mipmaps na visão do Mundo.</string>
     <string name="shell_dev_perf_overlay_title">Sobreposição de monitor de desempenho</string>
+    <string name="shell_dialog_pane_title">Diálogo</string>
     <string name="shell_error_recovery_connection_recovery">Recuperação de conexão</string>
     <string name="shell_error_recovery_issue">Edição: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Tentar novamente</string>
@@ -989,6 +1046,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros do console da grade</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
+    <string name="shell_grid_splash_checking">Verificando…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>
     <string name="shell_grid_splash_endpoint_login_uri">URI de login</string>
@@ -996,6 +1054,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
     <string name="shell_grid_splash_endpoint_splash_url">URL da tela inicial</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
+    <string name="shell_grid_splash_error_info_http">As informações da grade retornaram HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Não foi possível acessar as informações da grade</string>
+    <string name="shell_grid_splash_error_status_http">O status da grade retornou HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Não foi possível acessar o status da grade</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
     <string name="shell_grid_splash_live_status_load_failed">Não foi possível carregar o status ao vivo da grade.</string>
     <string name="shell_grid_splash_live_status_unavailable">Status ao vivo indisponível</string>
@@ -1011,10 +1073,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Recarregar</string>
     <string name="shell_grid_splash_start_destination_selected">Iniciar destino selecionado</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Grade personalizada / de desenvolvimento local</string>
+    <string name="shell_grid_splash_status_opensim_reachable">Informações da grade OpenSim acessíveis</string>
+    <string name="shell_grid_splash_status_received">Status recebido</string>
     <string name="shell_grid_splash_subtitle">Tela inicial ao vivo da grade e destinos</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque em qualquer destino ou SLurl link abaixo para definir sua região de login.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visitar este local\" ou em qualquer link secondlife:// ou hop:// para iniciar lá ao entrar.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página de splash na web.</string>
+    <string name="shell_grid_splash_unavailable">Indisponível</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toque em qualquer link SLurl para selecionar seu local inicial</string>
     <string name="shell_grid_splash_webview_cd">Página inicial de %1$s</string>
     <string name="shell_help_about_system_info_title">Sobre e informações do sistema</string>
@@ -1071,6 +1137,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Cancelar</string>
     <string name="shell_login_checking_grid_info">Checando informações da rede…</string>
     <string name="shell_login_clear_saved">Limpo salvo.</string>
+    <string name="shell_login_confirm_delete_grid_action">Excluir grade</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Remove \"%1$s\" e apaga seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Remove \"%1$s\", %2$d conta salva e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+        <item quantity="many">Remove \"%1$s\", %2$d contas salvas e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+        <item quantity="other">Remove \"%1$s\", %2$d contas salvas e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Excluir grade personalizada?</string>
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_create_account">Criar conta.</string>
     <string name="shell_login_crt_off">CRT:NÃO</string>
@@ -1238,6 +1312,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
+    <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
     <string name="shell_notification_center_accept">Aceitar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
@@ -1332,7 +1408,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_saf_open_destination_failed">Não foi possível abrir o arquivo de destino</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
+    <string name="shell_side_pane_hide">Ocultar painel lateral</string>
+    <string name="shell_side_pane_show">Mostrar painel lateral</string>
     <string name="shell_skin_switch_metro_off">Desativado</string>
     <string name="shell_skin_switch_metro_on">Ativado</string>
     <string name="shell_skin_switch_off">NÃO</string>
@@ -1415,6 +1494,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Tentar novamente</string>
     <string name="shell_update_skip_version">Pule esta versão.</string>
     <string name="shell_update_up_to_date">Você está na versão mais recente - v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Não foi possível salvar a captura no telefone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Abra a visualização 3D no seu telefone para capturar uma imagem</string>
     <string name="state_block_loading_progress_cd">Progresso de carregamento</string>
     <string name="system_dialog_experience_allow">Permitir</string>
     <string name="system_dialog_experience_allow_cd">Permitir experiência %1$s (Proprietário: %2$s)</string>

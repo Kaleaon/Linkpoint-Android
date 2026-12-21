@@ -34,6 +34,8 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -107,7 +109,7 @@ internal fun WinampClassicShell(
                 }
             }
             if (chromeBorder != null) {
-                VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth)
             }
         }
 
@@ -473,7 +475,7 @@ internal fun Win95ClassicShell(
                     modifier = Modifier.testTag("shell_win95_taskbar"),
                 ) {
                     if (chromeRuleWidth > 0.dp) {
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     }
                     val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
                     AdaptiveCompactNavBar(
@@ -588,7 +590,12 @@ internal fun FrutigerAeroShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val railContainerShape = RoundedCornerShape(layout.cornerLarge)
     val headerContainerShape = RoundedCornerShape(layout.cornerMedium)
 
@@ -608,7 +615,7 @@ internal fun FrutigerAeroShell(
                     .shadow(chromeElevation, railContainerShape)
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
-                        base = cs.surfaceContainerHigh.copy(alpha = 0.86f),
+                        base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.86f else 1f),
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
                         cornerRadius = layout.cornerLarge,
@@ -736,7 +743,7 @@ internal fun FrutigerAeroShell(
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
-                            base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                            base = cs.surfaceContainerHigh.copy(alpha = if (glassEnabled) 0.88f else 1f),
                             accent = cs.primary,
                             highlight = lp.specularHighlight,
                             cornerRadius = layout.cornerLarge,
@@ -926,7 +933,7 @@ internal fun PspXmbShell(
                             subtitleColor = cs.primary,
                         )
                         Spacer(Modifier.height(4.dp))
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
                     }
                 },
                 bottomBar = {
@@ -939,7 +946,7 @@ internal fun PspXmbShell(
                         applySurfaceTreatment = true,
                         modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
                     ) {
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.30f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.30f))
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
@@ -1128,7 +1135,7 @@ internal fun MacAquaShell(
                         },
                         modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     )
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.7f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
             },
             bottomBar = {

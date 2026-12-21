@@ -359,7 +359,7 @@ class OutfitsAppearanceErrorHandlingTest {
 
         assertTrue(
             "BodyShapeSlidersTab must observe appearanceSyncState",
-            screenSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            screenSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "BodyShapeSlidersTab must route shape sync through executeShapeSyncAction",
@@ -371,7 +371,7 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         assertTrue(
             "BomWearablesStatusCard must observe appearanceSyncState",
-            dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+            dialogSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "AppearanceSyncStatusBanner must provide a Retry button on bake failure",
@@ -428,19 +428,23 @@ class OutfitsAppearanceErrorHandlingTest {
         // 4. AppearanceSyncState.Failed (pre-upload, persisted = false) -> error banner, NOT saved.
         val uploadFailedState = executeWearableInPlaceSave(
             isConnected = true,
-            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("Bake timed out") },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    app.linkpoint.core.model.AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out"),
+                )
+            },
         ) {
             // Failed without persisting.
         }
         assertFalse(uploadFailedState.saved)
-        assertEquals("Bake timed out", uploadFailedState.errorMessage)
+        assertEquals("Could not save wearable", uploadFailedState.errorMessage)
 
         // 4b. AppearanceSyncState.Failed(persisted = true) -> saved = true alongside rebake error banner.
         val rebakeFailed = executeWearableInPlaceSave(
             isConnected = true,
             currentSyncState = {
                 app.linkpoint.core.model.AppearanceSyncState.Failed(
-                    message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.WearableUploadedBakeFailed,
                     persisted = true,
                 )
             },
@@ -449,7 +453,7 @@ class OutfitsAppearanceErrorHandlingTest {
         }
         assertTrue(rebakeFailed.saved)
         assertEquals(
-            "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+            "Could not save wearable",
             rebakeFailed.errorMessage,
         )
 
@@ -458,7 +462,14 @@ class OutfitsAppearanceErrorHandlingTest {
         val ok = executeWearableInPlaceSave(
             isConnected = true,
             clearSyncStatus = { cleared = true },
-            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved shirt") },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Succeeded(
+                    app.linkpoint.core.model.AppearanceSyncSuccessReason.SavedWearable(
+                        app.linkpoint.core.model.WearableType.SHIRT,
+                        "Saved shirt",
+                    ),
+                )
+            },
         ) {
             // Confirmed.
         }
@@ -513,7 +524,9 @@ class OutfitsAppearanceErrorHandlingTest {
 
         // 2. Clears stale sync status before invoking action so old failures cannot leak.
         var syncState: app.linkpoint.core.model.AppearanceSyncState =
-            app.linkpoint.core.model.AppearanceSyncState.Failed("Stale failure")
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(isCopy = true, detail = "Stale failure"),
+            )
         val events = mutableListOf<String>()
         val ok = executeWearableCopySave(
             isConnected = true,
@@ -524,7 +537,9 @@ class OutfitsAppearanceErrorHandlingTest {
             currentSyncState = { syncState },
         ) {
             events += "action"
-            syncState = app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved copy")
+            syncState = app.linkpoint.core.model.AppearanceSyncState.Succeeded(
+                app.linkpoint.core.model.AppearanceSyncSuccessReason.SavedWearableCopyBaked("Saved copy"),
+            )
             copiedWorn
         }
         assertEquals(listOf("clear", "action"), events)
@@ -534,17 +549,25 @@ class OutfitsAppearanceErrorHandlingTest {
         // 3. Bake failure after copy was worn -> preserves newWorn alongside bake errorMessage.
         val bakeFailed = executeWearableCopySave(
             isConnected = true,
-            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("Bake timed out") },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    app.linkpoint.core.model.AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out"),
+                )
+            },
         ) {
             copiedWorn
         }
         assertEquals(copiedWorn, bakeFailed.newWorn)
-        assertEquals("Bake timed out", bakeFailed.errorMessage)
+        assertEquals("Could not save wearable copy", bakeFailed.errorMessage)
 
-        // 4. Blank bake failure message falls back to default error string while preserving newWorn.
+        // 4. Failure without context falls back to default error string while preserving newWorn.
         val blankBakeFailed = executeWearableCopySave(
             isConnected = true,
-            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("   ") },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    app.linkpoint.core.model.AppearanceSyncFailureReason.GridBakeRequestFailed(),
+                )
+            },
         ) {
             copiedWorn
         }
@@ -592,7 +615,7 @@ class OutfitsAppearanceErrorHandlingTest {
             clearSyncStatus = { clearedOnRebakeFail = true },
             currentSyncState = {
                 app.linkpoint.core.model.AppearanceSyncState.Failed(
-                    message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
                     persisted = true,
                 )
             },
@@ -603,7 +626,7 @@ class OutfitsAppearanceErrorHandlingTest {
         assertTrue(rebakeFailed.persisted)
         assertFalse(rebakeFailed.baked)
         assertEquals(
-            "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+            "Shape sync failed.",
             rebakeFailed.errorMessage,
         )
 
@@ -612,7 +635,10 @@ class OutfitsAppearanceErrorHandlingTest {
             isConnected = true,
             currentSyncState = {
                 app.linkpoint.core.model.AppearanceSyncState.Failed(
-                    message = "Asset upload failed",
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveShapeFailed(
+                        isNewShape = false,
+                        detail = "Asset upload failed",
+                    ),
                     persisted = false,
                 )
             },
@@ -621,12 +647,16 @@ class OutfitsAppearanceErrorHandlingTest {
         }
         assertFalse(uploadFailed.persisted)
         assertFalse(uploadFailed.baked)
-        assertEquals("Asset upload failed", uploadFailed.errorMessage)
+        assertEquals("Shape sync failed.", uploadFailed.errorMessage)
 
         // 4. Full success -> persisted = true, baked = true, no error.
         val ok = executeShapeSync(
             isConnected = true,
-            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved") },
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Succeeded(
+                    app.linkpoint.core.model.AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                )
+            },
         ) {
             true
         }
@@ -650,7 +680,10 @@ class OutfitsAppearanceErrorHandlingTest {
         val skinItemId = UUID.fromString("11111111-1111-4111-8111-111111111101")
         val failedNotPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Asset upload failed",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = false,
+                    detail = "Asset upload failed",
+                ),
                 retryable = true,
                 persisted = false,
             )
@@ -694,7 +727,10 @@ class OutfitsAppearanceErrorHandlingTest {
         val otherItemId = UUID.fromString("22222222-2222-4222-8222-222222222202")
         val failedNotPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Copy upload failed",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = true,
+                    detail = "Copy upload failed",
+                ),
                 retryable = true,
                 persisted = false,
             )
@@ -754,7 +790,10 @@ class OutfitsAppearanceErrorHandlingTest {
         val hairItemId = UUID.fromString("33333333-3333-4333-8333-333333333301")
         val failedNotPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Wearable is read-only",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = false,
+                    detail = "Wearable is read-only",
+                ),
                 retryable = true,
                 persisted = false,
             )
@@ -779,7 +818,7 @@ class OutfitsAppearanceErrorHandlingTest {
         val itemId = UUID.fromString("44444444-4444-4444-8444-444444444401")
         val failedPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Uploaded, but grid bake failed. Tap Retry to rebake.",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.WearableUploadedBakeFailed,
                 retryable = true,
                 persisted = true,
             )
@@ -811,7 +850,10 @@ class OutfitsAppearanceErrorHandlingTest {
         val itemId = UUID.fromString("55555555-5555-4555-8555-555555555501")
         val failedNotPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Upload failed",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveShapeFailed(
+                    isNewShape = false,
+                    detail = "Upload failed",
+                ),
                 retryable = true,
                 persisted = false,
             )
@@ -887,13 +929,16 @@ class OutfitsAppearanceErrorHandlingTest {
         val shapeItemId = UUID.fromString("66666666-6666-4666-8666-666666666601")
         val failedNotPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Upload failed",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveShapeFailed(
+                    isNewShape = true,
+                    detail = "Upload failed",
+                ),
                 retryable = true,
                 persisted = false,
             )
         val failedPersisted =
             app.linkpoint.core.model.AppearanceSyncState.Failed(
-                message = "Bake failed",
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
                 retryable = true,
                 persisted = true,
             )

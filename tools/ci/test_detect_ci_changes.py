@@ -140,6 +140,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "mockgrid/src/main/kotlin/MockGridMain.kt",
             "tools/opensim/live.py",
             "tools/opensim/report_junit.py",
+            "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/report_benchmarks.py",
             "tools/ci/report_junit.py",
             "tools/ci/detect_ci_changes.py",
             "gradle/libs.versions.toml",
@@ -170,6 +172,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
+            "tools/ci/benchmark_baseline.json",
             "tools/ci/check_pinned_actions.sh",
             "docs/AUTO-PUBLISH.md",
         ]
@@ -262,8 +265,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_routine_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
+    def test_routine_non_runtime_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt"])
         self.assertEqual(
             flags,
             {
@@ -286,8 +289,56 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_top_level_and_runtime_core_packages_trigger_app_instrumentation(self) -> None:
+        core_runtime_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/RegionHandoffCoordinator.kt",
+            "core/src/main/kotlin/app/linkpoint/core/MemoryTrimTier.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
+            "core/src/main/kotlin/app/linkpoint/core/cache/DiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/env/EnvironmentManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/ImageFetcher.kt",
+            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+        )
+        for path in core_runtime_paths:
+            with self.subTest(core_runtime_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["filament_matc"], flags)
+
+        non_runtime_core_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/CrashReport.kt",
+            "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+            "core/src/main/kotlin/app/linkpoint/core/model/PrimData.kt",
+            "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
+        )
+        for path in non_runtime_core_paths:
+            with self.subTest(non_runtime_core_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertFalse(flags["app_instrumentation"], flags)
+
     def test_android_test_referenced_core_main_paths_trigger_instrumentation(self) -> None:
         core_instrumentation_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/DeviceTier.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kDecoder.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kEncoder.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kEntropy.kt",
@@ -507,7 +558,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
+    def test_materials_triggers_app_matc_release_build_and_instrumentation_without_core_or_mockgrid(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])
         self.assertEqual(
             flags,
@@ -524,7 +575,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "wear": False,
                 "filament_matc": True,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
@@ -538,7 +589,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_material_compiler_tooling_triggers_app_matc_and_build(self) -> None:
+    def test_material_compiler_tooling_triggers_app_matc_build_and_instrumentation(self) -> None:
         for path in (
             "tools/compile_materials.sh",
             "tools/ci/setup_filament_matc.sh",
@@ -550,6 +601,57 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["filament_matc"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["import_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+
+    def test_expanded_core_and_app_rendering_cache_paths_trigger_instrumentation(self) -> None:
+        core_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
+            "core/src/main/kotlin/app/linkpoint/core/cache/AssetDiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AvatarAppearance.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/MemoryTrimTier.kt",
+            "core/src/main/kotlin/app/linkpoint/core/BackgroundPowerProfile.kt",
+        )
+        for path in core_paths:
+            with self.subTest(core_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+
+        app_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/BoundedBitmapDecoder.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/CacheOperationCoordinator.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/TerrainTileBitmapPipeline.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/media/ParcelMediaController.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/AndroidHttpTransport.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/search/WorldSearchIndex.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/xr/XrSessionController.kt",
+        )
+        for path in app_paths:
+            with self.subTest(app_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["opensim"], flags)
+
+        non_instrumentation_paths = (
+            "docs/README.md",
+            "README.md",
+            "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
+            "wear/src/main/res/values/strings.xml",
+            "app/src/main/res/values/strings.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+        )
+        for path in non_instrumentation_paths:
+            with self.subTest(non_instrumentation_path=path):
+                flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["app_instrumentation"], flags)
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
@@ -601,6 +703,10 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/pss_soak_baseline.json",
+            "tools/ci/report_pss_soak.py",
+            "tools/ci/verify_thermal_stability_report.py",
+            "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -758,7 +864,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(matc_flags["wear"])
         self.assertTrue(matc_flags["filament_matc"])
         self.assertTrue(matc_flags["app_build"])
-        self.assertFalse(matc_flags["app_instrumentation"])
+        self.assertTrue(matc_flags["app_instrumentation"])
         self.assertTrue(matc_flags["import_build"])
         self.assertFalse(matc_flags["jvm_gradle"])
 
@@ -873,10 +979,10 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 )
 
     def test_benchmark_files_trigger_benchmarks_only_without_core_or_app_jobs(self) -> None:
-        for path in (
-            "tools/ci/benchmark_baseline.json",
-            "tools/ci/report_benchmarks.py",
-            ".github/workflows/benchmark-baseline-refresh.yml",
+        for path, expects_instrumentation, expects_opensim in (
+            ("tools/ci/benchmark_baseline.json", False, False),
+            ("tools/ci/report_benchmarks.py", True, True),
+            (".github/workflows/benchmark-baseline-refresh.yml", False, False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -895,12 +1001,48 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "wear": False,
                         "filament_matc": False,
                         "app_build": False,
-                        "app_instrumentation": False,
+                        "app_instrumentation": expects_instrumentation,
                         "import_build": False,
                         "benchmarks": True,
-                        "opensim": False,
+                        "opensim": expects_opensim,
                     },
                 )
+
+    def test_opensim_workload_baseline_and_report_benchmarks_trigger_opensim(self) -> None:
+        baseline_flags = detector.classify_changed_files(["tools/ci/opensim_workload_baseline.json"])
+        self.assertTrue(baseline_flags["opensim"], baseline_flags)
+        self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+        self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
+        self.assertFalse(baseline_flags["core"], baseline_flags)
+        self.assertFalse(baseline_flags["app"], baseline_flags)
+
+        reporter_flags = detector.classify_changed_files(["tools/ci/report_benchmarks.py"])
+        self.assertTrue(reporter_flags["opensim"], reporter_flags)
+        self.assertTrue(reporter_flags["app_instrumentation"], reporter_flags)
+        self.assertTrue(reporter_flags["benchmarks"], reporter_flags)
+
+        for path in (
+            "docs/README.md",
+            "wear/src/main/kotlin/app/linkpoint/wear/MainActivity.kt",
+            "app/src/main/res/values/strings.xml",
+            "tools/ci/benchmark_baseline.json",
+            "tools/ci/check_pinned_actions.sh",
+        ):
+            with self.subTest(non_opensim_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["opensim"], flags)
+
+    def test_format_job_summary_for_app_instrumentation_and_macrobenchmark(self) -> None:
+        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        instr_skipped = detector.format_job_summary("app-instrumentation", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("shader/material", instr_skipped)
+        self.assertIn("core runtime", instr_skipped)
+        self.assertIn("skipping Android Managed Device instrumentation tests", instr_skipped)
+
+        macro_skipped = detector.format_job_summary("app-macrobenchmark", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("shader/material", macro_skipped)
+        self.assertIn("core runtime", macro_skipped)
+        self.assertIn("skipping Android Managed Device macrobenchmark tests", macro_skipped)
 
     def test_format_job_summary_for_benchmarks(self) -> None:
         enabled_flags = detector.classify_changed_files(["tools/ci/benchmark_baseline.json"])
@@ -988,7 +1130,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "wear": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
@@ -1454,6 +1596,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -1480,6 +1623,28 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 result = detector.classify_sensitive_paths([path])
                 self.assertTrue(result["sensitive"])
                 self.assertIn("security", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
+            cwd=repo_root,
+            text=True,
+        )
+        tracked_gradle_scripts = sorted(
+            {
+                entry.strip()
+                for entry in tracked_raw.split("\0")
+                if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
+            }
+        )
+        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        for path in tracked_gradle_scripts:
+            with self.subTest(gradle_script=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
                 self.assertFalse(result["automerge_eligible"])
 
     def test_multi_category_overlap_and_combined_pr(self) -> None:
@@ -2393,7 +2558,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, closed]", wf_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             wf_text,
@@ -2403,6 +2568,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("\n  opensim-live:\n", wf_text)
         self.assertNotIn("\n    paths:\n", wf_text)
         self.assertIn("pull-requests: read", wf_text)
+        self.assertNotIn("SecondLifeLiveTest", wf_text.split("jobs:", 1)[1])
 
         # Workflow must delegate path classification to tools/ci/detect_ci_changes.py
         # with no duplicated inline OPENSIM_RE / DOC_ONLY_RE regexes.
@@ -2429,6 +2595,135 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--use-pr-files-api", decision_run)
         self.assertIn("--merge-group-base-sha", decision_run)
         self.assertIn("--job opensim-live", decision_run)
+
+        gate_outputs = workflow["jobs"]["opensim-live-gate"].get("outputs") or {}
+        self.assertEqual(
+            gate_outputs.get("run_opensim"),
+            "${{ steps.decision.outputs.run_opensim }}",
+        )
+
+        workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
+        self.assertEqual(workload_job.get("needs"), ["opensim-live-gate"])
+        workload_if = str(workload_job.get("if") or "")
+        self.assertIn("github.event_name == 'schedule'", workload_if)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none'", workload_if)
+        self.assertIn("github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
+        self.assertIn("!github.event.pull_request.draft && github.event.action != 'closed'", workload_if)
+        self.assertIn("needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')", workload_if)
+
+        gradle_steps = [
+            step
+            for step in workload_job.get("steps", [])
+            if str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        self.assertEqual(
+            gradle_steps[0].get("with", {}).get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+
+    def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
+        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
+        select_steps = [step for step in workload_job.get("steps", []) if step.get("id") == "select"]
+        self.assertEqual(len(select_steps), 1, "Expected a single 'select' step in opensim-workload-benchmarks")
+        script = str(select_steps[0].get("run") or "")
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        out_file = tmpdir / "github_output.txt"
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "GITHUB_OUTPUT": str(out_file),
+            "EVENT_NAME": "",
+            "INPUT_PROFILE": "",
+            "MATRIX_PROFILE": "",
+            **env_overrides,
+        }
+        proc = subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", script],
+            cwd=str(self.REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        return dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+
+    def test_opensim_workload_select_step_gates_profiles_by_event(self) -> None:
+        all_profiles = ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn")
+        pr_profiles = {"sparse-baseline", "teleport-churn"}
+
+        for event_name in ("pull_request", "merge_group"):
+            for profile in all_profiles:
+                with self.subTest(event=event_name, profile=profile):
+                    out = self._run_opensim_workload_select_step({
+                        "EVENT_NAME": event_name,
+                        "MATRIX_PROFILE": profile,
+                    })
+                    expected = "true" if profile in pr_profiles else "false"
+                    self.assertEqual(out, {"run_profile": expected})
+
+        for profile in all_profiles:
+            with self.subTest(event="schedule", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "schedule",
+                    "MATRIX_PROFILE": profile,
+                })
+                self.assertEqual(out, {"run_profile": "true"})
+
+        for profile in all_profiles:
+            with self.subTest(event="workflow_dispatch_all", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "workflow_dispatch",
+                    "INPUT_PROFILE": "all",
+                    "MATRIX_PROFILE": profile,
+                })
+                self.assertEqual(out, {"run_profile": "true"})
+
+        for profile in all_profiles:
+            with self.subTest(event="workflow_dispatch_single", profile=profile):
+                out = self._run_opensim_workload_select_step({
+                    "EVENT_NAME": "workflow_dispatch",
+                    "INPUT_PROFILE": "dense-pbr",
+                    "MATRIX_PROFILE": profile,
+                })
+                expected = "true" if profile == "dense-pbr" else "false"
+                self.assertEqual(out, {"run_profile": expected})
+
+    def test_opensim_live_workflow_opt_in_pr_workload_job_guards_and_baseline_check(self) -> None:
+        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        self.assertIn("opensim-workload-pr", workflow["jobs"])
+        pr_job = workflow["jobs"]["opensim-workload-pr"]
+        self.assertEqual(pr_job.get("name"), "OpenSim Workload (PR Opt-In)")
+        self.assertEqual(
+            pr_job.get("if"),
+            "github.event_name == 'pull_request' && !github.event.pull_request.draft "
+            "&& github.event.action != 'closed' "
+            "&& contains(github.event.pull_request.labels.*.name, 'run-opensim-workload')",
+        )
+
+        steps = pr_job["steps"]
+        gradle_steps = [s for s in steps if str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")]
+        self.assertEqual(len(gradle_steps), 1)
+        self.assertIs(gradle_steps[0].get("with", {}).get("cache-read-only"), True)
+
+        by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
+        self.assertIn("run-workload", by_id)
+        self.assertIn("compare-workload-baseline", by_id)
+        run_idx, run_step = by_id["run-workload"]
+        cmp_idx, cmp_step = by_id["compare-workload-baseline"]
+        self.assertLess(run_idx, cmp_idx)
+
+        run_cmd = str(run_step.get("run") or "")
+        self.assertIn("python3 tools/opensim/live.py", run_cmd)
+        self.assertIn("--profile sparse-baseline", run_cmd)
+        self.assertIn("--report-dir build/opensim-workload-reports", run_cmd)
+
+        cmp_cmd = str(cmp_step.get("run") or "")
+        self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
+        self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
+        self.assertIn("--suite sparse-baseline", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
         live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
@@ -3070,6 +3365,92 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_assemble_apks = str(ci_workflow["jobs"]["verify"]["with"]["assemble_apks"])
         self.assertIn("github.event_name != 'pull_request'", ci_assemble_apks)
 
+    def _collect_gmd_workflow_inputs(self) -> tuple[set[str], set[str]]:
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        jobs = workflow["jobs"]
+        script_re = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.py)\b")
+        baseline_re = re.compile(r"--baseline(?:=|\s+)['\"]?(tools/ci/[A-Za-z0-9_.-]+\.json)['\"]?")
+
+        discovered_scripts: set[str] = set()
+        discovered_baselines: set[str] = set()
+        for job_name in ("app-instrumentation", "app-macrobenchmark"):
+            steps = jobs[job_name]["steps"]
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                run_script = str(step.get("run") or "")
+                discovered_scripts.update(script_re.findall(run_script))
+                discovered_baselines.update(baseline_re.findall(run_script))
+        return discovered_scripts, discovered_baselines
+
+    def _find_uncovered_gmd_workflow_inputs(self) -> list[str]:
+        allowlist = frozenset({"tools/ci/report_junit.py"})
+        scripts, baselines = self._collect_gmd_workflow_inputs()
+        all_inputs = scripts | baselines
+        self.assertTrue(
+            all_inputs - allowlist,
+            "Expected app-instrumentation and app-macrobenchmark to invoke at least one blocking tools/ci script or baseline",
+        )
+        uncovered: list[str] = []
+        for rel_path in sorted(all_inputs - allowlist):
+            flags = detector.classify_changed_files([rel_path])
+            if not flags["app_instrumentation"]:
+                uncovered.append(rel_path)
+        return uncovered
+
+    def test_gmd_workflow_scripts_and_baselines_trigger_app_instrumentation(self) -> None:
+        allowlist = frozenset({"tools/ci/report_junit.py"})
+        scripts, baselines = self._collect_gmd_workflow_inputs()
+        all_inputs = scripts | baselines
+
+        for rel_path in sorted(all_inputs):
+            self.assertTrue(
+                (self.REPO_ROOT / rel_path).is_file(),
+                f"GMD workflow input referenced by reusable-verify.yml does not exist: {rel_path}",
+            )
+
+        for allowlisted_path in sorted(allowlist):
+            self.assertIn(
+                allowlisted_path,
+                all_inputs,
+                f"Stale allowlist entry not referenced by GMD jobs in reusable-verify.yml: {allowlisted_path}",
+            )
+            self.assertFalse(
+                detector.classify_changed_files([allowlisted_path])["app_instrumentation"],
+                f"Expected allowlisted helper {allowlisted_path} to keep app_instrumentation=False",
+            )
+        uncovered = self._find_uncovered_gmd_workflow_inputs()
+        self.assertEqual(
+            uncovered,
+            [],
+            "Blocking tools/ci scripts and --baseline files used by app-instrumentation / app-macrobenchmark "
+            f"must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE): {uncovered}",
+        )
+
+    def test_gmd_workflow_input_parity_fails_when_blocking_input_omitted(self) -> None:
+        blocking_rules = (
+            ("tools/ci/macrobenchmark_baseline.json", r"|tools/ci/macrobenchmark_baseline\.json$"),
+            ("tools/ci/pss_soak_baseline.json", r"|tools/ci/pss_soak_baseline\.json$"),
+            ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
+            ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
+            ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
+        )
+        for rel_path, rule_fragment in blocking_rules:
+            with self.subTest(omitted_input=rel_path):
+                narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(rule_fragment, "")
+                self.assertNotEqual(
+                    narrowed_pattern,
+                    detector.APP_INSTRUMENTATION_RE.pattern,
+                    f"Expected APP_INSTRUMENTATION_RE to include {rule_fragment}",
+                )
+                with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
+                    uncovered = self._find_uncovered_gmd_workflow_inputs()
+                self.assertIn(
+                    rel_path,
+                    uncovered,
+                    f"Expected parity check to report {rel_path} as uncovered when omitted, got: {uncovered}",
+                )
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -3275,7 +3656,7 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
 
     def test_compose_stability_config_files_trigger_module_ci_flags(self) -> None:
         module_expectations = (
-            ("app/build.gradle.kts", ("app", "app_build")),
+            ("app/build.gradle.kts", ("app", "app_build", "app_instrumentation")),
             ("wear/build.gradle.kts", ("wear",)),
         )
         for gradle_rel_path, required_flags in module_expectations:

@@ -1,10 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpSessionBridge
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -16,6 +18,7 @@ import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -23,7 +26,9 @@ import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -326,21 +331,65 @@ class McpSessionBridgeImpl(
                 McpExecutionResult(text = "Renamed object #$localId to '$name'.")
             }
 
+            // ---- Emergency full-MCP: UI automation & diagnostics ----
+            "capture_ui" -> captureUiTool(arguments)
+
+            "get_ui_tree" -> getUiTreeTool(arguments)
+
+            "ui_interact" -> uiInteractTool(arguments)
+
+            "get_diagnostics_bundle" -> diagnosticsBundleTool(arguments)
+
+            "get_mcp_status" -> McpExecutionResult(text = buildMcpStatusJson())
+
+            "trigger_bug_report" -> triggerBugReportTool(arguments)
+
+            "edit_object" -> editObjectTool(arguments)
+
+            "voice_media_control" -> voiceMediaControlTool(arguments)
+
+            "get_social_summary" -> McpExecutionResult(text = buildSocialSummaryJson())
+
             else -> McpExecutionResult(isError = true, text = "Unhandled MCP tool: $toolName")
         }
     }
 
     override suspend fun readResource(uri: String): McpExecutionResult = when (uri) {
         "linkpoint://app/state" -> McpExecutionResult(text = buildAppStateJson())
+
         "linkpoint://app/diagnostics" -> McpExecutionResult(text = buildAppDiagnosticsJson(includeBreadcrumbs = true, includeMeshScan = false))
+
         "linkpoint://app/render-stats" -> McpExecutionResult(text = buildRenderStatsJson())
+
         "linkpoint://session/status" -> McpExecutionResult(text = buildSessionStatusJson())
+
         "linkpoint://region/current" -> McpExecutionResult(text = buildRegionJson())
+
         "linkpoint://scene/nearby-avatars" -> McpExecutionResult(text = buildNearbyAvatarsJson())
+
         "linkpoint://scene/nearby-objects" -> searchSceneObjects(buildJsonObject { put("limit", 25) })
+
         "linkpoint://chat/recent" -> McpExecutionResult(text = buildRecentChatJson(25))
+
         "linkpoint://rlva/restrictions" -> McpExecutionResult(text = buildRlvaJson())
+
         "linkpoint://weather/current" -> McpExecutionResult(text = buildWeatherAndLookJson())
+
+        "linkpoint://app/ui-tree" -> if (
+            host.mcpPolicy.permissionFor("get_ui_tree") == McpToolPermission.ALLOW
+        ) {
+            getUiTreeTool(buildJsonObject { put("includeDiagnostics", true) })
+        } else {
+            McpExecutionResult(
+                isError = true,
+                text = "Blocked: get_ui_tree permission is " +
+                    host.mcpPolicy.permissionFor("get_ui_tree").name +
+                    " (not ALLOW); the ui-tree resource honors the same gate as the tool.",
+            )
+        }
+
+        "linkpoint://app/mcp-status" -> McpExecutionResult(text = buildMcpStatusJson())
+
         else -> McpExecutionResult(isError = true, text = "Unknown resource URI: $uri")
     }
 
@@ -353,7 +402,7 @@ class McpSessionBridgeImpl(
 
     // ---- Full App Control Implementations ------------------------------------------------------
 
-    private fun navigateApp(arguments: JsonObject): McpExecutionResult {
+    private suspend fun navigateApp(arguments: JsonObject): McpExecutionResult {
         val rawTab = arguments.argUpperOrNull("tab")
         val rawMore = arguments.argUpperOrNull("moreScreen")
         val rawTool = arguments.argUpperOrNull("worldTool")
@@ -372,7 +421,7 @@ class McpSessionBridgeImpl(
         val clearMore = rawMore == "NONE"
         val effectiveTab = if (!rawMore.isNullOrBlank() && rawTab == null) "MORE" else rawTab
         val effectiveMore = if (clearMore) null else rawMore
-        host.requestAppNavigation(
+        val stamp = host.requestAppNavigation(
             tab = effectiveTab,
             moreScreen = effectiveMore,
             clearMoreScreen = clearMore,
@@ -380,9 +429,50 @@ class McpSessionBridgeImpl(
             zenMode = zenMode,
             startupOverlay = rawOverlay,
         )
+
+        // Wait until Compose consumes the request stamp from each requested pending* flow
+        // and reports the matching active* route (unmounted destinations leave pending*
+        // unconsumed so settled honestly reports false).
+        fun settledNow(): Boolean {
+            if (effectiveTab != null) {
+                if (host.pendingTabNavigation.value?.first == stamp) return false
+                if (!host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) return false
+            }
+            if (clearMore) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (host.activeMoreSubscreen.value != null) return false
+            }
+            if (effectiveMore != null) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (!(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)) {
+                    return false
+                }
+            }
+            if (rawTool != null) {
+                if (host.pendingWorldToolNavigation.value?.first == stamp) return false
+                if (!host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) return false
+            }
+            if (zenMode != null) {
+                if (host.pendingZenModeRequest.value?.first == stamp) return false
+                if (host.zenModeActive.value != zenMode) return false
+            }
+            if (rawOverlay != null) {
+                if (host.pendingStartupOverlayNavigation.value?.first == stamp) return false
+                if (!host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)) return false
+            }
+            return true
+        }
+        var settled = settledNow()
+        var waitedMs = 0L
+        while (!settled && waitedMs < 500L) {
+            delay(25L)
+            waitedMs += 25L
+            settled = settledNow()
+        }
         return McpExecutionResult(
             text = buildJsonObject {
                 put("navigated", true)
+                put("settled", settled)
                 put("connectionState", host.session.state.value.name)
                 put("activeTab", host.activeAppTab.value)
                 put("activeMoreScreen", host.activeMoreSubscreen.value ?: "NONE")
@@ -532,11 +622,19 @@ class McpSessionBridgeImpl(
         }
 
         arguments.argNonBlank("graphicsPreset")?.let { raw ->
-            val preset = GraphicsPreset.entries.firstOrNull {
-                it.key.equals(raw, true) || it.name.equals(raw, true) || it.label.equals(raw, true)
-            } ?: return McpExecutionResult(isError = true, text = "Unknown graphicsPreset '$raw'. Use low, medium, high, ultra, or recommended.")
-            host.applyGraphicsPreset(preset)
-            applied += "graphicsPreset=${preset.label}"
+            val isRecommended = raw.equals("recommended", ignoreCase = true)
+            val preset = resolveGraphicsPreset(raw, host.recommendedGraphicsPreset)
+                ?: return McpExecutionResult(isError = true, text = "Unknown graphicsPreset '$raw'. Use low, medium, high, ultra, or recommended.")
+            if (isRecommended) {
+                host.resetGraphicsToRecommended()
+            } else {
+                host.applyGraphicsPreset(preset)
+            }
+            applied += if (isRecommended) {
+                "graphicsPreset=${preset.label} (recommended)"
+            } else {
+                "graphicsPreset=${preset.label}"
+            }
         }
 
         arguments.argBoolean("showRenderStats")?.let { v ->
@@ -626,7 +724,7 @@ class McpSessionBridgeImpl(
         )
     }
 
-    private fun assertAppState(arguments: JsonObject): McpExecutionResult {
+    private suspend fun assertAppState(arguments: JsonObject): McpExecutionResult {
         val failures = ArrayList<String>()
         val actualConn = host.session.state.value.name
         val actualTab = host.activeAppTab.value
@@ -674,6 +772,34 @@ class McpSessionBridgeImpl(
                 failures += "Active recovery error [${err.code}]: ${err.message}"
             }
         }
+        var uiTextFound: Boolean? = null
+        var uiTestTagFound: Boolean? = null
+        val expectedUiText = arguments.argNonBlank("expectedUiText")
+        val expectedUiTestTag = arguments.argNonBlank("expectedUiTestTag")
+        if (expectedUiText != null || expectedUiTestTag != null) {
+            val tree = try {
+                McpUiAutomation.uiTree(maxNodes = 1000, maxDepth = 64, includeDiagnostics = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += "UI tree unavailable for UI assertions: ${e.message ?: e::class.simpleName}"
+                null
+            }
+            if (tree != null) {
+                if (expectedUiText != null) {
+                    uiTextFound = mcpUiTreeContainsText(tree.nodes, expectedUiText)
+                    if (uiTextFound != true) {
+                        failures += "Expected UI text containing '$expectedUiText' was not found in the UI tree"
+                    }
+                }
+                if (expectedUiTestTag != null) {
+                    uiTestTagFound = mcpUiTreeContainsTestTag(tree.nodes, expectedUiTestTag)
+                    if (uiTestTagFound != true) {
+                        failures += "Expected UI testTag '$expectedUiTestTag' was not found in the UI tree"
+                    }
+                }
+            }
+        }
 
         val passed = failures.isEmpty()
         val body = buildJsonObject {
@@ -686,9 +812,11 @@ class McpSessionBridgeImpl(
                     put("activeMoreScreen", actualMore)
                     put("regionName", actualRegion)
                     put("renderBackend", actualBackend)
+                    uiTextFound?.let { put("uiTextFound", it) }
+                    uiTestTagFound?.let { put("uiTestTagFound", it) }
                 },
             )
-            put("failures", buildJsonArray { failures.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+            put("failures", buildJsonArray { failures.forEach { add(JsonPrimitive(it)) } })
         }.toString()
         return McpExecutionResult(isError = !passed, text = body)
     }
@@ -701,6 +829,25 @@ class McpSessionBridgeImpl(
     )
 
     companion object {
+        internal fun resolveGraphicsPreset(
+            raw: String,
+            recommendedPreset: GraphicsPreset,
+        ): GraphicsPreset? {
+            val normalized = raw.trim().lowercase(Locale.ROOT)
+            if (normalized.isEmpty()) return null
+            return when (normalized) {
+                "recommended" -> recommendedPreset
+
+                "medium", "balanced" -> GraphicsPreset.MID
+
+                else -> GraphicsPreset.entries.firstOrNull {
+                    it.key.equals(normalized, ignoreCase = true) ||
+                        it.name.equals(normalized, ignoreCase = true) ||
+                        it.label.equals(normalized, ignoreCase = true)
+                }
+            }
+        }
+
         internal suspend fun applyMcpMovement(
             session: app.linkpoint.core.ViewerSession,
             arguments: JsonObject,
@@ -1304,6 +1451,549 @@ class McpSessionBridgeImpl(
         }
     }
 
+    // ---- Emergency full-MCP implementations ----------------------------------------------------
+
+    private fun uiToolError(e: Exception): McpExecutionResult = McpExecutionResult(isError = true, text = e.message ?: "UI automation failed (${e::class.simpleName}).")
+
+    private suspend fun captureUiTool(arguments: JsonObject): McpExecutionResult {
+        val capture = try {
+            McpUiAutomation.captureUi(
+                redactSensitive = arguments.argBoolean("redactSensitive") ?: true,
+                redactChat = arguments.argBoolean("redactChat") ?: false,
+                maxWidthPx = (arguments.argInt("maxWidthPx") ?: 1080).coerceIn(160, 4096),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return uiToolError(e)
+        }
+        val payload = buildJsonObject {
+            put("widthPx", capture.widthPx)
+            put("heightPx", capture.heightPx)
+            put("sourceWidthPx", capture.sourceWidthPx)
+            put("sourceHeightPx", capture.sourceHeightPx)
+            put("method", capture.method)
+            put("redactionsApplied", capture.redactions.size)
+            put(
+                "redactionReasons",
+                buildJsonObject {
+                    capture.redactions.groupingBy { it.reason }.eachCount()
+                        .forEach { (reason, count) -> put(reason, count) }
+                },
+            )
+            put("chatRedactionRequested", capture.chatRedactionRequested)
+            put("chatRedactionApplied", capture.chatRedactionApplied)
+            capture.limitation?.let { put("limitation", it) }
+            put("activeTab", host.activeAppTab.value)
+            put("activeMoreScreen", host.activeMoreSubscreen.value ?: "NONE")
+        }.toString()
+        return McpExecutionResult(
+            text = payload,
+            imageBase64 = Base64.Default.encode(capture.jpegBytes),
+            imageMimeType = "image/jpeg",
+        )
+    }
+
+    private suspend fun getUiTreeTool(arguments: JsonObject): McpExecutionResult {
+        val tree = try {
+            McpUiAutomation.uiTree(
+                maxNodes = (arguments.argInt("maxNodes") ?: 400).coerceIn(1, 2000),
+                maxDepth = (arguments.argInt("maxDepth") ?: 32).coerceIn(1, 64),
+                includeDiagnostics = arguments.argBoolean("includeDiagnostics") ?: true,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return uiToolError(e)
+        }
+        return McpExecutionResult(text = tree.toJsonObject().toString())
+    }
+
+    private suspend fun uiInteractTool(arguments: JsonObject): McpExecutionResult {
+        val action = arguments.argLower("action")
+        if (action.isEmpty()) {
+            return McpExecutionResult(
+                isError = true,
+                text = "ui_interact requires 'action': tap, long_press, swipe, scroll, text, back, wait_for, or focus.",
+            )
+        }
+        // The MCP Agent screen holds the permission/profile/approval controls.
+        // Automated input there would let an agent grant itself Full Control,
+        // so mutating ui_interact actions are refused while it is showing;
+        // wait_for/back stay available for diagnostics and exit.
+        val mcpControlScreenShowing =
+            host.activeMoreSubscreen.value.equals("MCP_AGENT", ignoreCase = true) ||
+                host.activeStartupOverlay.value.equals("MCP_AGENT", ignoreCase = true)
+        if (mcpControlScreenShowing && action in setOf("tap", "long_press", "swipe", "scroll", "text", "focus")) {
+            return McpExecutionResult(
+                isError = true,
+                text = "ui_interact '$action' is refused while the MCP Agent control " +
+                    "screen is showing: permission, profile, and approval controls " +
+                    "are user-only and cannot be driven by automated input. " +
+                    "Navigate away first (navigate_app / back).",
+            )
+        }
+        val selectorContentDescription = arguments.argNonBlank("contentDescription")
+        val result = try {
+            McpUiAutomation.interact(
+                McpUiInteractRequest(
+                    action = action,
+                    selector = McpUiSelector(
+                        text = arguments.argNonBlank("text"),
+                        contentDescription = selectorContentDescription,
+                        testTag = arguments.argNonBlank("testTag"),
+                    ),
+                    x = arguments.argFloat("x"),
+                    y = arguments.argFloat("y"),
+                    x2 = arguments.argFloat("x2"),
+                    y2 = arguments.argFloat("y2"),
+                    value = arguments.argString("value"),
+                    direction = arguments.argNonBlank("direction"),
+                    timeoutMs = (arguments.argLong("timeoutMs") ?: 5_000L).coerceIn(0L, 30_000L),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return uiToolError(e)
+        }
+        var imageBase64: String? = null
+        var captureError: String? = null
+        if (arguments.argBoolean("captureAfter") == true &&
+            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
+        ) {
+            captureError = "captureAfter omitted: capture_ui permission is " +
+                host.mcpPolicy.permissionFor("capture_ui").name +
+                " (not ALLOW); ui_interact does not bypass capture_ui approval."
+        } else if (arguments.argBoolean("captureAfter") == true) {
+            try {
+                // Let the UI settle one frame-ish beat before capturing the result.
+                delay(150L)
+                val capture = McpUiAutomation.captureUi(
+                    redactSensitive = true,
+                    redactChat = false,
+                    maxWidthPx = 1080,
+                )
+                imageBase64 = Base64.Default.encode(capture.jpegBytes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                captureError = e.message ?: e::class.simpleName
+            }
+        }
+        var treeJson: JsonObject? = null
+        var treeError: String? = null
+        if (arguments.argBoolean("treeAfter") == true &&
+            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
+        ) {
+            treeError = "treeAfter omitted: get_ui_tree permission is " +
+                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
+        } else if (arguments.argBoolean("treeAfter") == true) {
+            try {
+                delay(150L)
+                treeJson = McpUiAutomation.uiTree(
+                    maxNodes = 400,
+                    maxDepth = 32,
+                    includeDiagnostics = true,
+                ).toJsonObject()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                treeError = e.message ?: e::class.simpleName
+            }
+        }
+        val payload = buildJsonObject {
+            put("success", result.success)
+            put("action", result.action)
+            put("message", result.message)
+            result.matchedNodeId?.let { put("matchedNodeId", it) }
+            result.matchedLabel?.let { put("matchedLabel", it) }
+            result.method?.let { put("method", it) }
+            put("activeTab", host.activeAppTab.value)
+            put("activeMoreScreen", host.activeMoreSubscreen.value ?: "NONE")
+            captureError?.let { put("captureAfterError", it) }
+            treeJson?.let { put("uiTree", it) }
+            treeError?.let { put("treeAfterError", it) }
+        }.toString()
+        return McpExecutionResult(
+            isError = !result.success,
+            text = payload,
+            imageBase64 = imageBase64,
+            imageMimeType = if (imageBase64 != null) "image/jpeg" else null,
+        )
+    }
+
+    private suspend fun diagnosticsBundleTool(arguments: JsonObject): McpExecutionResult {
+        val includeUiCapture = arguments.argBoolean("includeUiCapture") ?: true
+        val includeViewport = arguments.argBoolean("includeViewport") ?: true
+        val includeTree = arguments.argBoolean("includeTree") ?: true
+
+        var uiCapture: McpUiCaptureResult? = null
+        var uiCaptureError: String? = null
+        if (includeUiCapture &&
+            host.mcpPolicy.permissionFor("capture_ui") != McpToolPermission.ALLOW
+        ) {
+            uiCaptureError = "UI capture omitted: capture_ui permission is " +
+                host.mcpPolicy.permissionFor("capture_ui").name +
+                " (not ALLOW); the bundle does not bypass capture_ui approval."
+        } else if (includeUiCapture) {
+            try {
+                uiCapture = McpUiAutomation.captureUi(
+                    redactSensitive = true,
+                    redactChat = false,
+                    maxWidthPx = 720,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiCaptureError = e.message ?: e::class.simpleName
+            }
+        }
+        var treeJson: JsonObject? = null
+        var treeError: String? = null
+        if (includeTree &&
+            host.mcpPolicy.permissionFor("get_ui_tree") != McpToolPermission.ALLOW
+        ) {
+            treeError = "UI tree omitted: get_ui_tree permission is " +
+                host.mcpPolicy.permissionFor("get_ui_tree").name + " (not ALLOW)."
+        } else if (includeTree) {
+            try {
+                treeJson = McpUiAutomation.uiTree(
+                    maxNodes = 600,
+                    maxDepth = 32,
+                    includeDiagnostics = true,
+                ).toJsonObject()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                treeError = e.message ?: e::class.simpleName
+            }
+        }
+        var viewportJson: JsonObject? = null
+        var viewportImageBase64: String? = null
+        if (includeViewport) {
+            val bundle = host.captureFullSceneForBugReport(
+                includeScene = false,
+                includeSnapshot = true,
+                resolveMissingNames = false,
+            )
+            val snap = bundle.snapshot
+            viewportImageBase64 = snap?.jpegBytes
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { Base64.Default.encode(it) }
+            viewportJson = buildJsonObject {
+                put("sceneObjectCount", bundle.sceneObjectCount)
+                put("sceneDrawnCount", bundle.sceneDrawnCount)
+                put("hasViewportImage", viewportImageBase64 != null)
+                put("imageWidthPx", snap?.width ?: 0)
+                put("imageHeightPx", snap?.height ?: 0)
+                put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
+            }
+        }
+        // McpExecutionResult carries one image: UI capture wins, viewport is the fallback.
+        val attachedImage = when {
+            uiCapture != null -> "ui"
+            viewportImageBase64 != null -> "viewport"
+            else -> "none"
+        }
+        val payload = buildJsonObject {
+            put("appState", Json.parseToJsonElement(buildAppStateJson()))
+            put(
+                "diagnostics",
+                Json.parseToJsonElement(
+                    buildAppDiagnosticsJson(includeBreadcrumbs = true, includeMeshScan = false),
+                ),
+            )
+            put("mcpStatus", Json.parseToJsonElement(buildMcpStatusJson()))
+            if (includeUiCapture) {
+                put(
+                    "uiCapture",
+                    buildJsonObject {
+                        put("captured", uiCapture != null)
+                        uiCapture?.let { capture ->
+                            put("widthPx", capture.widthPx)
+                            put("heightPx", capture.heightPx)
+                            put("method", capture.method)
+                            put("redactionsApplied", capture.redactions.size)
+                            capture.limitation?.let { put("limitation", it) }
+                        }
+                        uiCaptureError?.let { put("error", it) }
+                    },
+                )
+            }
+            if (includeTree) {
+                treeJson?.let { put("uiTree", it) }
+                treeError?.let { put("uiTreeError", it) }
+            }
+            viewportJson?.let { put("viewport", it) }
+            put("attachedImage", attachedImage)
+            if (uiCapture != null && viewportImageBase64 != null) {
+                put(
+                    "attachedImageNote",
+                    "Only one image fits an MCP result; the UI capture is attached and the " +
+                        "viewport image is metadata-only here. Use capture_viewport_and_scene for it.",
+                )
+            }
+        }.toString()
+        return McpExecutionResult(
+            text = payload,
+            imageBase64 = uiCapture?.let { Base64.Default.encode(it.jpegBytes) } ?: viewportImageBase64,
+            imageMimeType = if (attachedImage != "none") "image/jpeg" else null,
+        )
+    }
+
+    private fun buildMcpStatusJson(): String {
+        val policy = host.mcpPolicy
+        val permissions = policy.permissions.value
+        val relay = host.mcpRelayState.value
+        return buildJsonObject {
+            put("mcpStatus", host.mcpStatus.value.wireName)
+            put("accessScope", host.mcpAccessScope.value.name)
+            put("killSwitchEngaged", policy.killSwitchEngaged.value)
+            put("fullControlActive", policy.fullControlActive.value)
+            put("approvalTimeoutMs", policy.approvalTimeoutMs.value)
+            put("pendingApprovalCount", policy.pendingApprovals.value.size)
+            put("auditLogCount", policy.auditLog.value.size)
+            put(
+                "permissionSummary",
+                buildJsonObject {
+                    permissions.values.groupingBy { it.name }.eachCount()
+                        .toSortedMap()
+                        .forEach { (permission, count) -> put(permission, count) }
+                },
+            )
+            put(
+                "permissions",
+                buildJsonObject {
+                    permissions.toSortedMap().forEach { (tool, permission) ->
+                        put(tool, permission.name)
+                    }
+                },
+            )
+            put("relayActive", relay.active)
+            put("relayConnected", relay.connected)
+            put("relayStatus", relay.statusText)
+            put("uiAutomationActivityRegistered", McpUiAutomation.isActivityRegistered())
+            put("connectionState", host.session.state.value.name)
+            put("activeTab", host.activeAppTab.value)
+            put("activeMoreScreen", host.activeMoreSubscreen.value ?: "NONE")
+        }.toString()
+    }
+
+    private fun triggerBugReportTool(arguments: JsonObject): McpExecutionResult {
+        val title = arguments.argTrimmedOrNull("title")
+            ?.takeIf { it.isNotBlank() }
+            ?.take(160)
+            ?: "MCP-triggered bug report"
+        val detail = arguments.argTrimmedOrNull("detail")?.take(4000).orEmpty()
+        val route = "tab=${host.activeAppTab.value} " +
+            "moreScreen=${host.activeMoreSubscreen.value ?: "NONE"} " +
+            "worldTool=${host.activeWorldToolName.value} " +
+            "startupOverlay=${host.activeStartupOverlay.value} " +
+            "connectionState=${host.session.state.value.name} " +
+            "region=${host.session.region.value?.name ?: "—"}"
+        val report = host.bugReporter.captureEvent(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = title,
+            message = detail.ifEmpty { title },
+            details = "Triggered via MCP trigger_bug_report. Route: $route",
+            userNotes = detail,
+        ) ?: return McpExecutionResult(
+            isError = true,
+            text = "Bug reporter declined the report (auto-capture gate).",
+        )
+        return McpExecutionResult(
+            text = buildJsonObject {
+                put("captured", true)
+                put("reportId", report.id)
+                put("title", report.title)
+                put("route", route)
+                put("bugReportCount", host.bugReporter.reports.value.size)
+            }.toString(),
+        )
+    }
+
+    private fun editObjectTool(arguments: JsonObject): McpExecutionResult {
+        val session = host.session
+        if (session.state.value != ConnectionState.CONNECTED) {
+            return McpExecutionResult(isError = true, text = "Not connected to a region.")
+        }
+        val action = arguments.argLower("action")
+        val localId = arguments.argLong("localId")
+            ?: return McpExecutionResult(isError = true, text = "Missing integer 'localId'.")
+        return when (action) {
+            // move/rotate/scale/set_transform are accepted aliases for transform.
+            "transform", "move", "rotate", "scale", "set_transform" -> {
+                val current = session.scene.snapshot().firstOrNull { it.localId == localId }
+                val hasPosition = listOf("x", "y", "z").any { arguments.argFloat(it) != null }
+                val hasRotation = listOf("rotationX", "rotationY", "rotationZ")
+                    .any { arguments.argFloat(it) != null }
+                val hasScale = listOf("scaleX", "scaleY", "scaleZ")
+                    .any { arguments.argFloat(it) != null }
+                if (!hasPosition && !hasRotation && !hasScale) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = "transform requires at least one of x/y/z, rotationX/Y/Z, or scaleX/Y/Z.",
+                    )
+                }
+                val position = if (hasPosition) {
+                    Vec3(
+                        x = arguments.argFloat("x") ?: current?.position?.x ?: 0f,
+                        y = arguments.argFloat("y") ?: current?.position?.y ?: 0f,
+                        z = arguments.argFloat("z") ?: current?.position?.z ?: 0f,
+                    )
+                } else {
+                    null
+                }
+                // Session API takes packed quaternion xyz components, not degrees.
+                val rotation = if (hasRotation) {
+                    Vec3(
+                        x = arguments.argFloat("rotationX") ?: current?.rotation?.x ?: 0f,
+                        y = arguments.argFloat("rotationY") ?: current?.rotation?.y ?: 0f,
+                        z = arguments.argFloat("rotationZ") ?: current?.rotation?.z ?: 0f,
+                    )
+                } else {
+                    null
+                }
+                val scale = if (hasScale) {
+                    Vec3(
+                        x = arguments.argFloat("scaleX") ?: current?.scale?.x ?: 1f,
+                        y = arguments.argFloat("scaleY") ?: current?.scale?.y ?: 1f,
+                        z = arguments.argFloat("scaleZ") ?: current?.scale?.z ?: 1f,
+                    )
+                } else {
+                    null
+                }
+                session.editObjectTransform(
+                    localId = localId,
+                    position = position,
+                    rotationXyz = rotation,
+                    scale = scale,
+                )
+                McpExecutionResult(
+                    text = buildJsonObject {
+                        put("action", "transform")
+                        put("localId", localId)
+                        put("foundInScene", current != null)
+                        position?.let {
+                            put(
+                                "position",
+                                buildJsonObject {
+                                    put("x", it.x.toDouble())
+                                    put("y", it.y.toDouble())
+                                    put("z", it.z.toDouble())
+                                },
+                            )
+                        }
+                        rotation?.let {
+                            put(
+                                "rotationPackedXyz",
+                                buildJsonObject {
+                                    put("x", it.x.toDouble())
+                                    put("y", it.y.toDouble())
+                                    put("z", it.z.toDouble())
+                                },
+                            )
+                            put(
+                                "rotationNote",
+                                "rotationX/Y/Z are packed quaternion components per the session API, not degrees.",
+                            )
+                        }
+                        scale?.let {
+                            put(
+                                "scale",
+                                buildJsonObject {
+                                    put("x", it.x.toDouble())
+                                    put("y", it.y.toDouble())
+                                    put("z", it.z.toDouble())
+                                },
+                            )
+                        }
+                    }.toString(),
+                )
+            }
+
+            "delete" -> {
+                session.deleteObject(localId)
+                McpExecutionResult(text = "Delete requested for object #$localId.")
+            }
+
+            "take" -> {
+                session.takeObject(localId)
+                McpExecutionResult(text = "Take requested for object #$localId.")
+            }
+
+            "return" -> {
+                session.returnObject(localId)
+                McpExecutionResult(text = "Return-to-owner requested for object #$localId.")
+            }
+
+            else -> McpExecutionResult(
+                isError = true,
+                text = "Unknown edit_object action '$action'. Use transform, delete, take, or return.",
+            )
+        }
+    }
+
+    private fun voiceMediaControlTool(arguments: JsonObject): McpExecutionResult {
+        val action = arguments.argLower("action")
+        var applied: Boolean? = null
+        when (action) {
+            "toggle_mute" -> host.toggleVoiceMute()
+
+            "voice_mute" -> host.session.voice.setMicrophoneMuted(true)
+
+            "voice_unmute" -> host.session.voice.setMicrophoneMuted(false)
+
+            "toggle_speaker" -> applied = host.toggleVoiceSpeakerphone()
+
+            "toggle_master_mute" -> host.toggleMasterMute()
+
+            "hang_up", "voice_leave" -> host.hangUpVoiceCall()
+
+            "ptt_on" -> host.setVoicePttEnabled(true)
+
+            "ptt_off" -> host.setVoicePttEnabled(false)
+
+            else -> return McpExecutionResult(
+                isError = true,
+                text = "Unknown voice_media_control action '$action'. Use toggle_mute, " +
+                    "toggle_speaker, toggle_master_mute, hang_up, ptt_on, or ptt_off.",
+            )
+        }
+        val voice = host.session.voice
+        return McpExecutionResult(
+            text = buildJsonObject {
+                put("action", action)
+                applied?.let { put("applied", it) }
+                put("voiceState", voice.state.value.toString())
+                put("microphoneMuted", voice.microphoneMuted.value)
+                put("pttEnabled", voice.pttEnabled.value)
+                put("pttActive", voice.pttActive.value)
+                put("masterMuted", host.audioSettings.value.masterMuted)
+            }.toString(),
+        )
+    }
+
+    private fun buildSocialSummaryJson(): String {
+        val session = host.session
+        val friends = session.friends.value
+        return buildJsonObject {
+            put("connectionState", session.state.value.name)
+            put("friendCount", friends.size)
+            put("friendsOnlineCount", friends.count { it.online == true })
+            put("groupCount", session.groups.value.size)
+            put("balanceLindens", session.balance.value?.toString() ?: "—")
+            put("notificationCount", session.notifications.value.size)
+            put("unreadNotificationCount", session.unreadNotificationCount.value)
+            put("unreadImCount", session.unreadImCounts.value.values.sum())
+            put("unreadGroupChatCount", session.unreadGroupCounts.value.values.sum())
+            put("unreadLocalChatCount", session.unreadLocalChat.value)
+            put("unreadNoticeCount", session.unreadNoticeCount.value)
+            put("nearbyAvatarCount", session.nearby.value.size)
+        }.toString()
+    }
+
     // ---- Resource & Status JSON Builders --------------------------------------------------------
 
     private fun buildAppStateJson(): String {
@@ -1574,7 +2264,7 @@ class McpSessionBridgeImpl(
     private fun searchSceneObjects(arguments: JsonObject): McpExecutionResult {
         val s = host.session
         val query = arguments.argTrimmed("query")
-        val maxDist = (arguments.argDouble("maxDistanceMeters") ?: 64.0).coerceIn(1.0, 256.0)
+        val maxDist = arguments.argDouble("maxDistanceMeters")?.coerceIn(1.0, 4096.0)
         val limit = (arguments.argInt("limit") ?: 25).coerceIn(1, 50)
         val rp = s.agentPosition.value
         val myX = rp?.x ?: 128f
@@ -1591,10 +2281,10 @@ class McpSessionBridgeImpl(
                 val dy = wt.y - myY
                 val dz = wt.z - myZ
                 val dist = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
-                if (dist > maxDist) return@mapNotNull null
+                if (maxDist != null && dist > maxDist) return@mapNotNull null
                 val name = obj.fullId?.let { propsMap[it]?.name }
                     ?.takeIf { it.isNotBlank() }
-                    ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)
+                    ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
                     ?: "Object #${obj.localId}"
                 if (query.isNotEmpty() && !name.contains(query, ignoreCase = true)) return@mapNotNull null
                 Triple(obj, name, Triple(wt, dist, obj.fullId?.toString().orEmpty()))
@@ -1605,6 +2295,8 @@ class McpSessionBridgeImpl(
 
         val payload = buildJsonObject {
             put("count", matches.size)
+            put("queryEmpty", query.isEmpty())
+            put("distanceLimitApplied", maxDist != null)
             put(
                 "objects",
                 buildJsonArray {

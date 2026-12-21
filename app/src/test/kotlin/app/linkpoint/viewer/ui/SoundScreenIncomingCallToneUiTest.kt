@@ -5,26 +5,35 @@ import android.content.Context
 import android.media.RingtoneManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -215,5 +224,107 @@ class SoundScreenIncomingCallToneUiTest {
         assertNotNull("Expected OS channel settings intent", channelSettingsIntent)
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, channelSettingsIntent.action)
         assertEquals("app_updates_v2", channelSettingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+    }
+
+    private fun assertActionRowsFitInPanel(
+        prefsName: String,
+        maxPanelWidthDp: Float,
+        requireWrap: Boolean,
+    ) {
+        val host = createHost(prefsName)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    maxWidth = 760.dp,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    item(key = SOUND_NOTIFICATIONS_PANEL_KEY) {
+                        NotificationAlertsAndTonesPanel(host = host)
+                    }
+                }
+            }
+        }
+
+        val panelBounds = composeRule.onNodeWithTag(SOUND_NOTIFICATIONS_PANEL_KEY).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected panel width <= $maxPanelWidthDp.dp with 16dp horizontal padding, was ${panelBounds.width}",
+            panelBounds.width <= maxPanelWidthDp.dp + 0.5.dp,
+        )
+
+        val sampledChannels = listOf(
+            "private_im",
+            Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+        )
+        for (channelId in sampledChannels) {
+            val chooseToneNode = composeRule.onNodeWithTag("sound_notif_${channelId}_choose_tone")
+            val previewNode = composeRule.onNodeWithTag("sound_notif_${channelId}_preview")
+            val osSettingsNode = composeRule.onNodeWithTag("sound_notif_${channelId}_os_settings")
+
+            val _ = chooseToneNode.performScrollTo()
+            val _ = chooseToneNode.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
+            val _ = previewNode.performScrollTo()
+            val _ = previewNode.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
+            val _ = osSettingsNode.performScrollTo()
+            val _ = osSettingsNode.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
+
+            val chooseBounds = chooseToneNode.getUnclippedBoundsInRoot()
+            val previewBounds = previewNode.getUnclippedBoundsInRoot()
+            val osSettingsBounds = osSettingsNode.getUnclippedBoundsInRoot()
+
+            for ((label, bounds) in listOf(
+                "choose_tone" to chooseBounds,
+                "preview" to previewBounds,
+                "os_settings" to osSettingsBounds,
+            )) {
+                assertTrue(
+                    "$channelId $label left (${bounds.left}) clipped outside panel left (${panelBounds.left})",
+                    bounds.left >= panelBounds.left - 0.5.dp,
+                )
+                assertTrue(
+                    "$channelId $label right (${bounds.right}) clipped past panel right (${panelBounds.right})",
+                    bounds.right <= panelBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$channelId $label height (${bounds.height}) must meet 48dp minimum touch target",
+                    bounds.height >= 48.dp,
+                )
+            }
+
+            if (requireWrap) {
+                assertTrue(
+                    "$channelId os_settings (top=${osSettingsBounds.top}, bounds=$osSettingsBounds) should wrap below choose_tone (bottom=${chooseBounds.bottom}, bounds=$chooseBounds, preview=$previewBounds, panel=$panelBounds)",
+                    osSettingsBounds.top >= chooseBounds.bottom - 0.5.dp,
+                )
+            } else if (osSettingsBounds.top < chooseBounds.bottom - 0.5.dp) {
+                // When all three buttons fit on one line, ThemedFlowActionRow spaces them by 8.dp
+                // without a weighted Spacer pushing OS Settings to the far right edge.
+                assertTrue(
+                    "$channelId os_settings (left=${osSettingsBounds.left}) should follow preview (right=${previewBounds.right}) with flow spacing instead of Spacer(weight(1f))",
+                    osSettingsBounds.left <= previewBounds.right + 16.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+    fun compact360dpNotificationChannelActionButtonsFitInsidePanelBoundsWithoutClipping() {
+        assertActionRowsFitInPanel(
+            prefsName = "sound_notif_compact_360dp_ui_test",
+            maxPanelWidthDp = 328f,
+            requireWrap = false,
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w220dp-h800dp", application = TestLinkpointApp::class)
+    fun narrowNotificationChannelActionButtonsWrapOntoSecondLineInsidePanelBounds() {
+        assertActionRowsFitInPanel(
+            prefsName = "sound_notif_narrow_wrap_ui_test",
+            maxPanelWidthDp = 188f,
+            requireWrap = true,
+        )
     }
 }

@@ -19,7 +19,15 @@ name: OpenSim Live Tests
 #   when relevant paths changed (protocol/audio/terrain/live-session `core/`
 #   paths, `mockgrid/`, `tools/opensim/`, `tools/ci/report_junit.py`,
 #   `tools/ci/detect_ci_changes.py`, Gradle build configs, or this workflow file).
-# - Nightly schedules and manual dispatches run the four deterministic self-contained
+# - Qualifying non-draft pull requests (when `run_opensim` is `true` or the
+#   `run-opensim-benchmarks` label is applied) and `merge_group` runs execute
+#   the lightweight `sparse-baseline` and `teleport-churn` OAR workload profiles
+#   via `opensim-workload-benchmarks`.
+# - Pull requests carrying the opt-in `run-opensim-workload` label (when ready
+#   for review and not closed) also run `opensim-workload-pr` with the
+#   deterministic `sparse-baseline` OAR workload profile and compare results
+#   against `tools/ci/opensim_workload_baseline.json`.
+# - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
 #   publishing machine-readable JSON benchmark reports as workflow artifacts.
@@ -30,7 +38,7 @@ name: OpenSim Live Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, closed]
   merge_group:
   schedule:
     - cron: '0 4 * * *'
@@ -66,6 +74,8 @@ jobs:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
+    outputs:
+      run_opensim: ${{ steps.decision.outputs.run_opensim }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,7 +233,7 @@ jobs:
         env:
           BIG_OAR: ${{ steps.decision.outputs.big_oar }}
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
-          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
+          OPENSIM_BUDGET_MODE: strict
         run: |
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
@@ -270,7 +280,12 @@ jobs:
 
   opensim-workload-benchmarks:
     name: OpenSim Workload (${{ matrix.profile }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none')
+    needs: [opensim-live-gate]
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
+      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -289,7 +304,17 @@ jobs:
           INPUT_PROFILE: ${{ inputs.workload_profile }}
           MATRIX_PROFILE: ${{ matrix.profile }}
         run: |
-          if [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+            case "$MATRIX_PROFILE" in
+              sparse-baseline|teleport-churn)
+                echo "run_profile=true" >> "$GITHUB_OUTPUT"
+                ;;
+              *)
+                echo "Skipping profile ${MATRIX_PROFILE} on ${EVENT_NAME} (PR/merge_group gate runs sparse-baseline and teleport-churn only)."
+                echo "run_profile=false" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+          elif [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
             echo "run_profile=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping profile ${MATRIX_PROFILE} (requested ${INPUT_PROFILE})."
@@ -321,7 +346,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache OpenSim 0.9.3.0 distribution
         if: steps.select.outputs.run_profile == 'true'
@@ -335,7 +360,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         timeout-minutes: 35
         env:
-          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
+          OPENSIM_BUDGET_MODE: strict
         run: |
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
@@ -371,6 +396,85 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensim-workload-failure-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/linkpoint-opensim/opensim.log
+            core/build/test-results/liveTest/**/*.xml
+            core/build/reports/tests/liveTest/**
+          if-no-files-found: ignore
+
+  opensim-workload-pr:
+    name: OpenSim Workload (PR Opt-In)
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'run-opensim-workload')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install libgdiplus for OpenSim
+        run: ./tools/opensim/install_libgdiplus.sh
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+
+      - name: Cache OpenSim 0.9.3.0 distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
+
+      - name: Run OpenSim PR workload profile benchmark
+        id: run-workload
+        timeout-minutes: 35
+        env:
+          OPENSIM_BUDGET_MODE: strict
+        run: |
+          BUDGET_FLAGS=()
+          if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
+            BUDGET_FLAGS+=(--strict-budgets)
+          fi
+          python3 tools/opensim/live.py \
+            --profile sparse-baseline \
+            --report-dir build/opensim-workload-reports \
+            "${BUDGET_FLAGS[@]}"
+
+      - name: Compare PR workload benchmark against baseline
+        id: compare-workload-baseline
+        run: |
+          python3 tools/ci/report_benchmarks.py \
+            --title "OpenSim Workload Benchmark (sparse-baseline)" \
+            --results-dir build/opensim-workload-reports/sparse-baseline.json \
+            --baseline tools/ci/opensim_workload_baseline.json \
+            --suite sparse-baseline
+
+      - name: Upload PR workload benchmark JSON report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-workload-pr-sparse-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/opensim-workload-reports/sparse-baseline.json
+            core/build/reports/live-latency/**/*.json
+          if-no-files-found: ignore
+
+      - name: Upload OpenSim console log and JUnit reports on failure
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-workload-pr-failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             /tmp/linkpoint-opensim/opensim.log
             core/build/test-results/liveTest/**/*.xml

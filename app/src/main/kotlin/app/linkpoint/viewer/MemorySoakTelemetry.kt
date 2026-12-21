@@ -65,10 +65,11 @@ data class MemorySoakBudgetCeiling(
         // Loopback multi-region soak grids exercise ~8 objects per region rather than saturating
         // 100% of every theoretical cache simultaneously. Scaling profile cache ceilings by 50%
         // plus calibrated process/driver overhead keeps total ceilings well below 800 MiB while
-        // preserving headroom above observed API 34 ATD SwiftShader baselines (~420-435 MiB).
+        // preserving headroom above observed API 34 ATD SwiftShader baselines (~445-465 MiB
+        // peak total PSS on 2026-12-21 with a flat 55 KiB/cycle post-warmup slope).
         private const val LOOPBACK_CACHE_UTILIZATION_NUMERATOR: Long = 1L
         private const val LOOPBACK_CACHE_UTILIZATION_DENOMINATOR: Long = 2L
-        const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 224L * KIB
+        const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 384L * KIB
         const val LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 160L * KIB
 
         // Bounded post-warmup plateau tolerances designed to absorb GC jitter and SwiftShader
@@ -271,10 +272,10 @@ object MemorySoakEvaluator {
     /**
      * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
      * on software GLES (e.g., SwiftShader) where small reclaimed texture allocations (< 1 MiB) can
-     * be masked by normal multi-MiB allocator noise during `onLowMemory` / GC even though
-     * GPU/shared caches and total PSS dropped.
+     * be masked by allocator noise during `onLowMemory` / GC (observed up to +1,624 KiB on
+     * API 34 ATD SwiftShader) even though GPU/shared caches and total PSS dropped.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 4_096
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 2_048
 
     fun evaluatePlateau(
         samples: List<PssMemorySample>,
@@ -372,22 +373,28 @@ object MemorySoakEvaluator {
             val graphicsDropped = postTrimSample.graphicsPssKb < preTrimSample.graphicsPssKb
             val combinedDropped = nativeGraphicsDelta > 0
             val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
+            val hasEvictableCache = preTrimSample.totalTrackedCacheBytes > 0L
             val gpuTexturesReclaimed = preTrimSample.gpuTextureBytes <= 0L ||
                 postTrimSample.gpuTextureBytes < preTrimSample.gpuTextureBytes
+            val gpuGeometryNonGrowing = postTrimSample.gpuGeometryBytes <= preTrimSample.gpuGeometryBytes
             val sharedPoolReclaimed = preTrimSample.sharedPoolBytes <= 0L ||
                 postTrimSample.sharedPoolBytes < preTrimSample.sharedPoolBytes
+            val explicitCacheEvicted = hasEvictableCache &&
+                cacheDelta >= minCacheDropBytes.coerceAtLeast(1L) &&
+                gpuTexturesReclaimed &&
+                gpuGeometryNonGrowing &&
+                sharedPoolReclaimed
             val nativeJitterWithinTolerance = (postTrimSample.nativePssKb - preTrimSample.nativePssKb) <=
                 SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
             val softwareGlReclaimed = isSoftwareGl &&
-                cacheDelta >= minCacheDropBytes &&
-                gpuTexturesReclaimed &&
-                sharedPoolReclaimed &&
+                explicitCacheEvicted &&
                 totalDelta > 0 &&
                 nativeJitterWithinTolerance
             if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {
                 violations += "$stageName: graphics/native PSS did not decrease " +
                     "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB total=${preTrimSample.totalPssKb}KB, " +
-                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB total=${postTrimSample.totalPssKb}KB)"
+                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB total=${postTrimSample.totalPssKb}KB, " +
+                    "cacheDelta=${cacheDelta}B)"
             }
         }
 

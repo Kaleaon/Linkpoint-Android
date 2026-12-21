@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,7 +71,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -364,7 +365,7 @@ fun WorldAoDrawer(
                 modifier = Modifier.testTag("ao_yield_hud_switch"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             // Locomotion slot selector & assigned animations
             ThemedSectionTitle(stringResource(R.string.world_ao_section_animation_slots))
@@ -1044,13 +1045,19 @@ private fun AoSelectedSlotPane(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Declutter slice 11 (#2444): the slot title yields width to the
+        // add-animation chip instead of pushing it off narrow drawers;
+        // long localized slot labels ellipsize. Device-width proof pending.
         Text(
             text = "${stringResource(selectedSlot.labelRes())} (${slotAnims.size})",
             style = MaterialTheme.typography.titleSmall,
             color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         ThemedHudChip(
             label = stringResource(R.string.world_ao_add_animation_chip),

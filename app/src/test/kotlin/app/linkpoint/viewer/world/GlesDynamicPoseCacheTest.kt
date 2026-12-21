@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.AvatarLoadingSilhouetteMode
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
@@ -17,14 +18,18 @@ import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesDynamicDrawnIndex
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
+import app.linkpoint.viewer.world.gles.resolveLiveGlesSilhouetteUniforms
 import app.linkpoint.viewer.world.gles.shouldInvalidateDrawCacheForTextures
 import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
 import app.linkpoint.viewer.world.gles.updateGlesRiggedPoseInPlace
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1480,6 +1485,472 @@ class GlesDynamicPoseCacheTest {
             txScratch = txScratch,
         )
         assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
+    }
+
+    @Test
+    fun `60 streaming frames with 1000 drawn objects, 4 texture uploads per frame, and 2 revealing avatars avoids full rebuilds`() {
+        val objectCount = 1_000
+        val totalFrames = 60
+        val uploadsPerFrame = 4
+        val whiteTexId = 1
+
+        // 1,000 world objects with pending diffuse textures (unique per object).
+        val worldIds = LongArray(objectCount) { (it + 1).toLong() }
+        val worldTexUuids = Array(objectCount) { idx -> UUID(0x7000L, idx.toLong() + 1L) }
+        val worldBuffers = Array(objectCount) { makeBuffer() }
+        val worldMatrices = Array(objectCount) { idx ->
+            FloatArray(16).apply {
+                this[0] = 1f
+                this[5] = 1f
+                this[10] = 1f
+                this[12] = 100f + (idx % 40)
+                this[13] = 100f + (idx / 40)
+                this[14] = 25f
+                this[15] = 1f
+            }
+        }
+
+        // 2 revealing avatars + 1 rigged attachment each.
+        val avatarIds = longArrayOf(20_001L, 20_002L)
+        val attachmentIds = longArrayOf(21_001L, 21_002L)
+        val avatarBodyBuf = makeBuffer(isRigged = true)
+        val attachBuf = makeBuffer(isRigged = true)
+        val avatarIdentity = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+
+        // Unrelated HUD/particle textures uploaded every frame (must trigger zero patches/rebuilds).
+        val hudUploads = Array(totalFrames) { frame ->
+            setOf(UUID(0x9000L, frame.toLong() * 2L), UUID(0x9000L, frame.toLong() * 2L + 1L))
+        }
+
+        // Precompute deterministic 4 world texture uploads per frame.
+        val frameWorldUploads = Array(totalFrames) { frame ->
+            val base = frame * uploadsPerFrame
+            buildSet {
+                for (k in 0 until uploadsPerFrame) {
+                    val _ = add(worldTexUuids[(base + k) % objectCount])
+                }
+            }
+        }
+
+        fun runSimulation(incremental: Boolean): Triple<Long, Long, Long> {
+            val cache = RetainedGlesDrawCache<GlesMeshBuffer>(cameraCellMeters = 1.0f)
+            val coord = SharedAvatarRevealCoordinator(revealDurationMs = 400L, loadTimeoutMs = 10_000L)
+            val pendingIndex = GlesPendingTextureIndex()
+            val residentGlIds = HashMap<UUID, Int>(objectCount)
+            val affectedIds = HashSet<Long>(16)
+            val revealIds = ArrayList<Long>(4)
+            val objectScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(4)
+            val liveUniforms = FloatArray(3)
+            var nextGlId = 100
+            var totalItemAllocations = 0L
+            val syncTimesNs = LongArray(totalFrames)
+
+            fun emitWorldObject(idx: Int, out: MutableList<GlesDrawItem<GlesMeshBuffer>>) {
+                val localId = worldIds[idx]
+                val texUuid = worldTexUuids[idx]
+                if (incremental) pendingIndex.clearObject(localId)
+                val glId = residentGlIds[texUuid]
+                if (glId == null && incremental) {
+                    pendingIndex.record(texUuid, localId)
+                }
+                val isAlpha = glId != null && (idx % 10 == 0)
+                totalItemAllocations++
+                val _ = out.add(
+                    GlesDrawItem(
+                        localId = localId,
+                        mesh = worldBuffers[idx],
+                        modelMatrix = worldMatrices[idx],
+                        textureGlId = glId ?: whiteTexId,
+                        colorR = 1f,
+                        colorG = 1f,
+                        colorB = 1f,
+                        colorA = if (isAlpha) 0.5f else 1f,
+                        isTransparent = isAlpha,
+                        distSq = (idx + 1).toFloat(),
+                        diffuseTextureId = texUuid,
+                    ),
+                )
+            }
+
+            fun emitAvatar(avIdx: Int, nowMs: Long, pending: Boolean, out: MutableList<GlesDrawItem<GlesMeshBuffer>>) {
+                val avId = avatarIds[avIdx]
+                val snap = coord.updateAvatar(
+                    avatarLocalId = avId,
+                    nowMs = nowMs,
+                    worldPosZ = 25f,
+                    avatarScaleZ = 1.8f,
+                    hasPendingBodyTextures = pending,
+                    hasPendingRiggedAttachments = false,
+                    isJellyDolled = false,
+                    mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                    batterySaverEnabled = false,
+                    governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                )
+                if (snap.phase == AvatarLoadPhase.LOADING) {
+                    totalItemAllocations++
+                    val _ = out.add(
+                        GlesDrawItem(
+                            localId = avId,
+                            mesh = avatarBodyBuf,
+                            modelMatrix = avatarIdentity,
+                            textureGlId = whiteTexId,
+                            colorR = 0.5f,
+                            colorG = 0.7f,
+                            colorB = 1f,
+                            colorA = 0.5f,
+                            isTransparent = true,
+                            isSilhouette = true,
+                            silhouetteRevealHeight = snap.revealWorldZ,
+                            silhouettePulsePhase = snap.pulsePhase,
+                        ),
+                    )
+                } else {
+                    totalItemAllocations++
+                    val _ = out.add(
+                        GlesDrawItem(
+                            localId = avId,
+                            mesh = avatarBodyBuf,
+                            modelMatrix = avatarIdentity,
+                            textureGlId = 50 + avIdx,
+                            colorR = 1f,
+                            colorG = 1f,
+                            colorB = 1f,
+                            colorA = 1f,
+                        ),
+                    )
+                    if (snap.phase == AvatarLoadPhase.REVEALING) {
+                        totalItemAllocations++
+                        val _ = out.add(
+                            GlesDrawItem(
+                                localId = avId,
+                                mesh = avatarBodyBuf,
+                                modelMatrix = avatarIdentity,
+                                textureGlId = whiteTexId,
+                                colorR = 0.5f,
+                                colorG = 0.7f,
+                                colorB = 1f,
+                                colorA = 0.5f,
+                                isTransparent = true,
+                                isSilhouette = true,
+                                silhouetteRevealHeight = snap.revealWorldZ,
+                                silhouettePulsePhase = snap.pulsePhase,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            fun emitAttachment(avIdx: Int, out: MutableList<GlesDrawItem<GlesMeshBuffer>>) {
+                val avId = avatarIds[avIdx]
+                if (coord.isAttachmentDisplayGated(avId)) return
+                totalItemAllocations++
+                val _ = out.add(
+                    GlesDrawItem(
+                        localId = attachmentIds[avIdx],
+                        mesh = attachBuf,
+                        modelMatrix = avatarIdentity,
+                        textureGlId = 60 + avIdx,
+                        colorR = 1f,
+                        colorG = 1f,
+                        colorB = 1f,
+                        colorA = 1f,
+                        isRigged = true,
+                        skeletonGroupKey = avId,
+                    ),
+                )
+            }
+
+            for (frame in 0 until totalFrames) {
+                val nowMs = 1_000L + frame * 16L
+                // Avatar 0 finishes loading at frame 10, Avatar 1 at frame 20; both sweep for 400ms (~25 frames) into READY.
+                val avPending = booleanArrayOf(frame < 10, frame < 20)
+                val uploaded = if (frame == 0) emptySet() else frameWorldUploads[frame] + hudUploads[frame]
+                for (texUuid in frameWorldUploads[frame]) {
+                    if (frame > 0) residentGlIds[texUuid] = nextGlId++
+                }
+
+                val t0 = System.nanoTime()
+                if (!incremental) {
+                    // Baseline: invalidate on any upload and pass hasPendingTextures = true while streaming/revealing.
+                    if (uploaded.isNotEmpty()) cache.invalidate()
+                    val _ = cache.getOrRebuild(1L, true, 128f, 120f, 25f, hasPendingTextures = true) {
+                        val all = ArrayList<GlesDrawItem<GlesMeshBuffer>>(objectCount + 6)
+                        for (i in 0 until objectCount) emitWorldObject(i, all)
+                        for (a in avatarIds.indices) {
+                            emitAvatar(a, nowMs, avPending[a], all)
+                            emitAttachment(a, all)
+                        }
+                        all
+                    }
+                } else {
+                    affectedIds.clear()
+                    coord.copyLoadingOrRevealingAvatarIds(revealIds)
+                    for (avId in revealIds) {
+                        val avIdx = if (avId == avatarIds[0]) 0 else 1
+                        val prevPhase = coord.snapshotFor(avId).phase
+                        val nextSnap = coord.updateAvatar(
+                            avatarLocalId = avId,
+                            nowMs = nowMs,
+                            worldPosZ = 25f,
+                            avatarScaleZ = 1.8f,
+                            hasPendingBodyTextures = avPending[avIdx],
+                            hasPendingRiggedAttachments = false,
+                            isJellyDolled = false,
+                            mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                            batterySaverEnabled = false,
+                            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                        )
+                        if (nextSnap.phase != prevPhase) {
+                            val _ = affectedIds.add(avId)
+                            if (prevPhase == AvatarLoadPhase.LOADING) {
+                                val _ = affectedIds.add(attachmentIds[avIdx])
+                            }
+                        }
+                    }
+                    if (uploaded.isNotEmpty()) {
+                        val _ = pendingIndex.collectAffectedObjects(uploaded, affectedIds)
+                    }
+                    if (affectedIds.isNotEmpty() && !cache.isDirty) {
+                        for (localId in affectedIds) {
+                            objectScratch.clear()
+                            when (localId) {
+                                avatarIds[0] -> emitAvatar(0, nowMs, avPending[0], objectScratch)
+                                avatarIds[1] -> emitAvatar(1, nowMs, avPending[1], objectScratch)
+                                attachmentIds[0] -> emitAttachment(0, objectScratch)
+                                attachmentIds[1] -> emitAttachment(1, objectScratch)
+                                else -> emitWorldObject((localId - 1L).toInt(), objectScratch)
+                            }
+                            val _ = cache.replaceObjectItems(localId, objectScratch)
+                        }
+                    }
+                    val buckets = cache.getOrRebuild(1L, true, 128f, 120f, 25f, hasPendingTextures = false) {
+                        pendingIndex.clear()
+                        val all = ArrayList<GlesDrawItem<GlesMeshBuffer>>(objectCount + 6)
+                        for (i in 0 until objectCount) emitWorldObject(i, all)
+                        for (a in avatarIds.indices) {
+                            emitAvatar(a, nowMs, avPending[a], all)
+                            emitAttachment(a, all)
+                        }
+                        all
+                    }
+                    // Verify live silhouette uniform reads during active frames.
+                    for (item in buckets.transparent) {
+                        if (item.isSilhouette) {
+                            resolveLiveGlesSilhouetteUniforms(item, coord.snapshotFor(item.localId), liveUniforms)
+                        }
+                    }
+                }
+                syncTimesNs[frame] = System.nanoTime() - t0
+            }
+
+            // Both avatars must finish READY with rigged attachments ungated.
+            for (avId in avatarIds) {
+                assertEquals(AvatarLoadPhase.READY, coord.snapshotFor(avId).phase)
+                assertFalse(coord.isAttachmentDisplayGated(avId))
+            }
+            if (incremental) {
+                assertEquals((totalFrames - 1).toLong(), cache.reuseHits)
+                assertTrue("Incremental path must patch affected objects", cache.objectPatchCount > 0L)
+            }
+            syncTimesNs.sort()
+            val medianNs = syncTimesNs[totalFrames / 2]
+            return Triple(cache.rebuildCount, totalItemAllocations, medianNs)
+        }
+
+        // Brief JIT warmup before counted runs.
+        val _ = runSimulation(incremental = false)
+        val _ = runSimulation(incremental = true)
+
+        val (baselineRebuilds, baselineAllocs, baselineMedianNs) = runSimulation(incremental = false)
+        val (patchedRebuilds, patchedAllocs, patchedMedianNs) = runSimulation(incremental = true)
+
+        println(
+            "GLES 60-frame streaming benchmark (1000 objects, 4 uploads/frame, 2 revealing avatars): " +
+                "baseline rebuilds=$baselineRebuilds allocs=$baselineAllocs medianSync=${baselineMedianNs / 1_000}us | " +
+                "patched rebuilds=$patchedRebuilds allocs=$patchedAllocs medianSync=${patchedMedianNs / 1_000}us",
+        )
+
+        assertEquals("Baseline must rebuild on every streaming frame", totalFrames.toLong(), baselineRebuilds)
+        assertEquals("Patched path must rebuild only once on frame 0", 1L, patchedRebuilds)
+        assertTrue(
+            "Patched GlesDrawItem allocations ($patchedAllocs) must be >10x fewer than baseline ($baselineAllocs)",
+            baselineAllocs >= 10L * patchedAllocs,
+        )
+    }
+
+    @Test
+    fun `updateGlesRiggedPoseInPlace invokes flattenBonePalette at most once on CPU-only and mixed rigged objects`() {
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val skin = AvatarBodyMesh.SKIN
+        val rawFaces = AvatarBodyMesh.FACES
+        val pose1 = AvatarRig.computePose(1.8f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.2f)
+        val pose2 = AvatarRig.computePose(1.8f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.6f)
+        val cpuScratch = MeshSkinner.CpuSkinScratch()
+        val boundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+
+        // 1. CPU-only rigged object with jointBounds and rawFaces: flattenBonePalette called once per pose update.
+        val cpuBufs = rawFaces.map { makeBuffer(faceIndex = it.faceIndex, isRigged = false) }
+        val cpuOnly = GlesDrawnObject(
+            localId = 700L,
+            signature = 1,
+            faces = cpuBufs,
+            apps = List(cpuBufs.size) { null },
+            isGpuSkinned = false,
+            riggedSkin = skin,
+            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+            geometryKind = "Mesh",
+        )
+
+        var flattenCalls = 0
+        var rawUploads = 0
+        var legacyUploads = 0
+        val countingFlatten: (app.linkpoint.core.scene.LlMesh.MeshSkin, app.linkpoint.core.scene.AvatarPose, FloatArray?) -> FloatArray =
+            { s, p, prev ->
+                flattenCalls++
+                tracker.flattenBonePalette(s, p, prev)
+            }
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _ ->
+            assertTrue(vertexCount > 0)
+            rawUploads++
+        }
+
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuOnly,
+                skin = skin,
+                pose = pose1,
+                rawFaces = rawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("CPU-only pose update must call flattenBonePalette exactly once", 1, flattenCalls)
+        assertEquals(rawFaces.size, rawUploads)
+        assertEquals(0, legacyUploads)
+
+        val boneScratchRef = cpuOnly.boneScratch!!
+        val posScratchRef = cpuScratch.positions
+        val nrmScratchRef = cpuScratch.normals
+        val nrmMatScratchRef = cpuScratch.normalMatrices
+
+        flattenCalls = 0
+        rawUploads = 0
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuOnly,
+                skin = skin,
+                pose = pose2,
+                rawFaces = rawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Second CPU-only pose update must call flattenBonePalette once", 1, flattenCalls)
+        assertEquals(rawFaces.size, rawUploads)
+        assertSame("boneScratch must be reused across CPU-only frames", boneScratchRef, cpuOnly.boneScratch)
+        assertSame("cpuSkinScratch.positions must be reused", posScratchRef, cpuScratch.positions)
+        assertSame("cpuSkinScratch.normals must be reused", nrmScratchRef, cpuScratch.normals)
+        assertSame("cpuSkinScratch.normalMatrices must be reused", nrmMatScratchRef, cpuScratch.normalMatrices)
+
+        // 2. CPU-only object with neither jointBounds nor rawFaces: 0 flattenBonePalette calls.
+        val cpuEmpty = GlesDrawnObject(
+            localId = 701L,
+            signature = 1,
+            faces = cpuBufs,
+            apps = List(cpuBufs.size) { null },
+            isGpuSkinned = false,
+            jointBounds = null,
+        )
+        flattenCalls = 0
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuEmpty,
+                skin = skin,
+                pose = pose1,
+                rawFaces = null,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals(0, flattenCalls)
+
+        // 3. Mixed GPU + CPU rigged object (face 0 GPU-compacted, face 1 CPU fallback):
+        // flattenBonePalette called once per pose update, zero copyOfRange or legacy allocations.
+        val compacted0 = MeshSkinner.compactFaceJoints(rawFaces[0], skin.jointNames.size, 56)!!
+        val mixedBufs = listOf(
+            makeBuffer(faceIndex = rawFaces[0].faceIndex, isRigged = true),
+            makeBuffer(faceIndex = rawFaces[1].faceIndex, isRigged = false),
+        )
+        val mixedObj = GlesDrawnObject(
+            localId = 702L,
+            signature = 1,
+            faces = mixedBufs,
+            apps = listOf(null, null),
+            isGpuSkinned = true,
+            boneCount = compacted0.boneCount,
+            faceActiveJoints = listOf(compacted0.activeJointIndices, null),
+            faceBoneCounts = intArrayOf(compacted0.boneCount, 0),
+            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+            geometryKind = "Mesh",
+        )
+        val mixedRawFaces: List<app.linkpoint.core.scene.MeshFace?> = listOf(null, rawFaces[1])
+
+        flattenCalls = 0
+        rawUploads = 0
+        assertTrue(
+            "Initial mixed pose update allocates boneScratch/faceBoneScratch",
+            updateGlesRiggedPoseInPlace(
+                d = mixedObj,
+                skin = skin,
+                pose = pose1,
+                rawFaces = mixedRawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Mixed pose update must call flattenBonePalette exactly once", 1, flattenCalls)
+        assertEquals("Only the CPU fallback face should upload static vertices", 1, rawUploads)
+        assertEquals(0, legacyUploads)
+
+        val mixedBoneRef = mixedObj.boneScratch!!
+        val mixedFaceBoneRef = mixedObj.faceBoneScratch!![0]!!
+        flattenCalls = 0
+        rawUploads = 0
+        assertFalse(
+            "Steady-state mixed pose update must not reallocate scratch arrays",
+            updateGlesRiggedPoseInPlace(
+                d = mixedObj,
+                skin = skin,
+                pose = pose2,
+                rawFaces = mixedRawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Steady-state mixed pose update must call flattenBonePalette once", 1, flattenCalls)
+        assertEquals(1, rawUploads)
+        assertSame(mixedBoneRef, mixedObj.boneScratch)
+        assertSame(mixedFaceBoneRef, mixedObj.faceBoneScratch!![0])
     }
 
     @Test

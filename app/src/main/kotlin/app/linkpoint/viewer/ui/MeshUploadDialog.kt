@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -107,7 +106,9 @@ import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -548,7 +549,9 @@ fun AssetUploadScreen(
     var kind by remember { mutableStateOf(UploadAssetKind.MESH) }
     var fileName by remember { mutableStateOf("") }
     var assetName by remember { mutableStateOf("") }
-    var assetDesc by remember { mutableStateOf("Uploaded from Linkpoint") }
+    var assetDesc by remember {
+        mutableStateOf(ctx.getString(R.string.commerce_upload_default_asset_description))
+    }
     var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     // Collada (.dae) -> glTF 2.0 conversion options & stage
@@ -1280,7 +1283,9 @@ fun AssetUploadScreen(
                 if (balanceLinden == null) {
                     host.session.refreshBalance()
                 }
-                val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+                val cleanName = assetName
+                    .ifBlank { ctx.getString(R.string.commerce_upload_default_asset_name) }
+                    .take(63)
                 val cleanDesc = assetDesc.take(127)
                 val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
                 try {
@@ -1661,7 +1666,12 @@ fun AssetUploadScreen(
                 receipts = receipts,
                 onCopyUuid = { uuid ->
                     val cm = ctx.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
+                    cm?.setPrimaryClip(
+                        ClipData.newPlainText(
+                            ctx.getString(R.string.inventory_properties_asset_uuid),
+                            uuid.toString(),
+                        ),
+                    )
                     statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                 },
             )
@@ -2373,7 +2383,7 @@ private fun UploadStudioResponsivePanes(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 sourcePane()
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 metadataPane()
             }
         }

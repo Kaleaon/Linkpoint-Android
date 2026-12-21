@@ -906,11 +906,34 @@ class SessionFlightStateTest {
                 val _ = s.locomotion.awaitState(what = "locomotion not falling after TeleportLocal") { !it.isFalling }
                 assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
 
-                // 6. Ground sit clears reconciled posture flags.
+                // 6. Ground sit rejects airborne states (flying, falling, jumping) without clearing flight
+                // and clears grounded posture flags when grounded.
+                s.setFlying(true)
+                assertFalse("sitOnGround() must reject flying state", s.sitOnGround())
+                assertTrue("Rejected airborne ground sit must keep flight active", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
+                s.setFlying(false)
+
                 sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
                 val _ = s.locomotion.awaitState(what = "locomotion falling before ground sit") { it.isFalling }
-                assertTrue(s.sitOnGround())
-                assertFalse(s.locomotion.value.isFalling)
+                assertFalse("sitOnGround() must reject falling state", s.sitOnGround())
+                assertTrue("Rejected ground sit while falling must preserve isFalling", s.locomotion.value.isFalling)
+                assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
+
+                sim.inject(avatarAnimationPacket(sim.agent, jumpUuid))
+                val _ = s.locomotion.awaitState(what = "locomotion jumping before ground sit") { it.isJumping && !it.isFalling }
+                assertFalse("sitOnGround() must reject jumping state", s.sitOnGround())
+                assertTrue("Rejected ground sit while jumping must preserve isJumping", s.locomotion.value.isJumping)
+                assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
+
+                sim.inject(avatarAnimationPacket(sim.agent, crouchUuid))
+                val _ = s.locomotion.awaitState(what = "locomotion crouching before ground sit") { it.isCrouching && !it.isJumping }
+                assertTrue("sitOnGround() must succeed when grounded and crouching", s.sitOnGround())
+                assertFalse(s.locomotion.value.isCrouching)
                 assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
             } finally {
                 s.logout()
@@ -2025,6 +2048,18 @@ class SessionFlightStateTest {
                 noHttp,
                 sc,
                 monotonicClock = { monoMs.get() },
+                // The fake monotonic clock advances 5s per round (1000s total)
+                // to expire the fly-transition grace window, but the circuit
+                // ping timeout and watchdog silence check share that clock:
+                // under CI load a pong/ack processed a few rounds late reads
+                // as >60s of silence / 3 missed pings, the watchdog declares
+                // the circuit unresponsive, and the session leaves CONNECTED
+                // so the final halt/ticker never transmit the no-FLY
+                // AgentUpdate this test awaits. Liveness is not under test
+                // here; stretch it past the total clock advance.
+                silenceTimeoutMs = 3_600_000L,
+                pingIntervalMs = 3_600_000L,
+                pingTimeoutMs = 3_600_000L,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))

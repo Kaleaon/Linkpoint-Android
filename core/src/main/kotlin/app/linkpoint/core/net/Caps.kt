@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -200,6 +201,14 @@ class SimEvent(val message: String, val body: Map<String, Any?>)
 
 enum class EventQueueExit { CANCELLED, GONE_404, MAX_FAILURES }
 
+/** Immutable snapshot of [EventQueue] long-poll latency metrics. */
+data class EventQueuePollTelemetry(
+    val pollCount: Long = 0L,
+    val lastPollMs: Long? = null,
+    val avgPollMs: Float? = null,
+    val maxPollMs: Long? = null,
+)
+
 /**
  * Long-polls the EventQueueGet capability. Teleports, region crossings and many other messages
  * reach a viewer only this way.
@@ -220,6 +229,57 @@ class EventQueue(
     companion object {
         const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
         const val MAX_BACKOFF_MS: Long = 30_000L
+        const val MAX_ERROR_BODY_SNIPPET_CHARS: Int = 200
+
+        /**
+         * Bounded, sanitized snippet of a non-2xx event-queue response body, for
+         * transient-failure telemetry (issue #32: held HTTP 500s at ~30s could not be
+         * told apart from a long-poll expiry because the body was never read). URLs are
+         * dropped wholesale (capability URLs are bearer secrets), the shared bug-report
+         * sanitizer redacts token/seed/secret assignments, whitespace is collapsed, and
+         * the result is capped. Empty/blank bodies yield an empty suffix.
+         */
+        internal fun sanitizedErrorBodySuffix(body: ByteArray): String {
+            if (body.isEmpty()) return ""
+            val text = String(body, Charsets.UTF_8)
+            val noUrls = text.replace(Regex("""https?://\S+"""), "[REDACTED_URL]")
+            val cleaned = BugReportSanitizer.sanitize(noUrls)
+                .replace(Regex("""[\s\p{Cc}]+"""), " ")
+                .trim()
+            if (cleaned.isEmpty()) return ""
+            return " body=\"" + cleaned.take(MAX_ERROR_BODY_SNIPPET_CHARS) + "\""
+        }
+    }
+
+    private val pollCountCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pollTotalMsCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pollLastMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+    private val pollMaxMsCounter = java.util.concurrent.atomic.AtomicLong(-1L)
+
+    private fun recordPollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = pollCountCounter.incrementAndGet()
+        val _ = pollTotalMsCounter.addAndGet(clamped)
+        pollLastMsCounter.set(clamped)
+        var prev = pollMaxMsCounter.get()
+        while (clamped > prev && !pollMaxMsCounter.compareAndSet(prev, clamped)) {
+            prev = pollMaxMsCounter.get()
+        }
+    }
+
+    /** Compute an immutable snapshot of EventQueue poll count and last/avg/max latency in ms. */
+    fun pollLatencySnapshot(): EventQueuePollTelemetry {
+        val count = pollCountCounter.get()
+        if (count <= 0L) return EventQueuePollTelemetry()
+        val last = pollLastMsCounter.get().takeIf { it >= 0L }
+        val max = pollMaxMsCounter.get().takeIf { it >= 0L }
+        val avg = (pollTotalMsCounter.get().toDouble() / count.toDouble()).toFloat()
+        return EventQueuePollTelemetry(
+            pollCount = count,
+            lastPollMs = last,
+            avgPollMs = avg,
+            maxPollMs = max,
+        )
     }
 
     private fun transientBackoffMs(failures: Int): Long {
@@ -260,7 +320,6 @@ class EventQueue(
                     maxResponseBytes = maxResponseBytes,
                 )
                 val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
-                onPollElapsed(elapsedMs, r.status)
                 onStatus(r.status)
                 when {
                     r.status == 404 || r.status == 410 -> {
@@ -270,13 +329,24 @@ class EventQueue(
 
                     (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
                         // Held-poll timed out with no events; keep ack and continue.
+                        recordPollElapsed(elapsedMs)
+                        onPollElapsed(elapsedMs, r.status)
                         failures = 0
                         onPollSuccess()
                         continue
                     }
 
-                    !r.ok -> throw HttpStatusException(r.status, "Event queue answered HTTP ${r.status} after ${elapsedMs}ms")
+                    !r.ok -> {
+                        onPollElapsed(elapsedMs, r.status)
+                        throw HttpStatusException(
+                            r.status,
+                            "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
+                                sanitizedErrorBodySuffix(r.body),
+                        )
+                    }
                 }
+                recordPollElapsed(elapsedMs)
+                onPollElapsed(elapsedMs, r.status)
                 failures = 0
                 onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue

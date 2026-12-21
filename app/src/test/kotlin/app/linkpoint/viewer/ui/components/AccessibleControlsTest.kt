@@ -1090,6 +1090,110 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun statusBadgeAndTintedSurfaceColorsPassAll128ModesAcrossAllParentSurfaces() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditedModes = listOf(
+            "std" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val blendFractions = listOf(0.14f, 0.16f, 0.22f)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val ok = Color(palette.c.getValue("ok"))
+            val warn = Color(palette.c.getValue("warn"))
+            for ((modeName, layout) in auditedModes) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val parentSurfaces = listOf(
+                    "surface" to scheme.surface,
+                    "surfaceContainerLow" to scheme.surfaceContainerLow,
+                    "surfaceContainer" to scheme.surfaceContainer,
+                    "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                )
+
+                for ((surfaceName, parentSurface) in parentSurfaces) {
+                    // 1. resolveStatusBadgeColors across all tones & custom blend fractions
+                    for (tone in StatusBadgeTone.entries) {
+                        for (blend in blendFractions) {
+                            val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                                tone = tone,
+                                surface = parentSurface,
+                                surfaceVariant = scheme.surfaceVariant,
+                                onSurface = scheme.onSurface,
+                                onSurfaceVariant = scheme.onSurfaceVariant,
+                                primary = scheme.primary,
+                                error = scheme.error,
+                                ok = ok,
+                                warn = warn,
+                                outlineVariant = scheme.outlineVariant,
+                                blendFraction = blend,
+                            )
+                            val tag = "${palette.key}+$modeName/$surfaceName/badge($tone,$blend)"
+                            val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                            val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                            val borderParentRatio = ColorContrast.contrastRatio(colors.borderColor, parentSurface)
+                            val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+                            if (textRatio < ColorContrast.WCAG_AA_TEXT - 0.05) {
+                                failures += "$tag text=${"%.2f".format(textRatio)}:1"
+                            }
+                            if (iconRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag icon=${"%.2f".format(iconRatio)}:1"
+                            }
+                            if (borderParentRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag borderVsParent=${"%.2f".format(borderParentRatio)}:1"
+                            }
+                            if (borderInnerRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1"
+                            }
+                        }
+                    }
+
+                    // 2. resolveTintedSurfaceColors for multi-line / key-value telemetry tiles
+                    val semanticTints = listOf(
+                        "ok" to ok,
+                        "warn" to warn,
+                        "error" to scheme.error,
+                    )
+                    for ((tintName, tintColor) in semanticTints) {
+                        for (blend in blendFractions) {
+                            val colors = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                                parentSurface = parentSurface,
+                                tintSource = tintColor,
+                                blendFraction = blend,
+                            )
+                            val expectedBg = ColorContrast.blend(parentSurface, tintColor, blend)
+                            assertEquals(expectedBg, colors.effectiveBackground)
+                            val tag = "${palette.key}+$modeName/$surfaceName/tile($tintName,$blend)"
+                            val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                            val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                            val borderParentRatio = ColorContrast.contrastRatio(colors.borderColor, parentSurface)
+                            val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+                            if (textRatio < ColorContrast.WCAG_AA_TEXT - 0.05) {
+                                failures += "$tag text=${"%.2f".format(textRatio)}:1"
+                            }
+                            if (iconRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag icon=${"%.2f".format(iconRatio)}:1"
+                            }
+                            if (borderParentRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag borderVsParent=${"%.2f".format(borderParentRatio)}:1"
+                            }
+                            if (borderInnerRatio < ColorContrast.WCAG_AA_CHROME - 0.05) {
+                                failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected 0 contrast failures across 128 palette modes × 4 parent surfaces, got ${failures.size}:\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
@@ -1203,7 +1307,10 @@ class AccessibleControlsTest {
             ).readText()
         assertTrue(
             "ControllerMappingDiagram picker chips must use ControllerMappingAccessibility.pickerChipContentDescription",
-            diagramSrc.contains("ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)"),
+            Regex(
+                """ControllerMappingAccessibility\.pickerChipContentDescription\(\s*""" +
+                    """spec,\s*owner,\s*localizedFullName,\s*localizedCurrentlyOwner,?\s*\)""",
+            ).containsMatchIn(diagramSrc),
         )
 
         // Sub-tab and single-choice strips must wrap items in selectableGroup()

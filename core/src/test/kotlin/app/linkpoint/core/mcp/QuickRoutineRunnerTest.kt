@@ -238,4 +238,80 @@ class QuickRoutineRunnerTest {
 
         assertTrue(gate.complete(Unit))
     }
+
+    @Test
+    fun `invokes onBeforeStart before first step and skips it when rejected by single-flight`() = runTest {
+        val policy = McpPolicyController()
+        val gate = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val events = CopyOnWriteArrayList<String>()
+        val bridge = RecordingBridge { toolName, _ ->
+            events += "tool:$toolName"
+            entered.complete(Unit)
+            gate.await()
+            McpExecutionResult(text = "ok")
+        }
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val startedFirst = runner.start(
+            routine = BuiltInRoutines.PRIVACY_SHIELD,
+            scope = this,
+            onBeforeStart = { events += "before:first" },
+        )
+        assertTrue(startedFirst)
+        entered.await()
+
+        val startedSecond = runner.start(
+            routine = BuiltInRoutines.BATTERY_SAVER,
+            scope = this,
+            onBeforeStart = { events += "before:second" },
+        )
+        assertFalse("Second routine must be rejected by single-flight", startedSecond)
+
+        assertTrue(gate.complete(Unit))
+        assertEquals(listOf("before:first", "tool:configure_viewer_settings"), events)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `start with userInitiated false queues approval for ASK tools instead of auto-approving`() = runTest {
+        val policy = McpPolicyController(clock = { testScheduler.currentTime })
+        policy.setPermission("set_camera_preset", McpToolPermission.ASK)
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val routine = QuickRoutine(
+            id = "ask_test_routine",
+            name = "Ask Test",
+            summary = "Single ASK step",
+            icon = QuickRoutineIcon.PHOTO_CAMERA,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Front Camera",
+                    toolName = "set_camera_preset",
+                ),
+            ),
+        )
+
+        val started = runner.start(
+            routine = routine,
+            scope = this,
+            triggerSource = "External",
+            userInitiated = false,
+        )
+        assertTrue(started)
+        testScheduler.runCurrent()
+
+        assertTrue(
+            "Unconfirmed external trigger must not auto-execute ASK tools",
+            bridge.calls.isEmpty(),
+        )
+        assertEquals(1, policy.pendingApprovals.value.size)
+        val pendingApproval = policy.pendingApprovals.value.first()
+        assertEquals("set_camera_preset", pendingApproval.toolName)
+
+        assertTrue(policy.resolveApproval(pendingApproval.id, McpApprovalChoice.DENY))
+        testScheduler.advanceUntilIdle()
+        assertTrue(bridge.calls.isEmpty())
+        assertTrue(runner.status.value is QuickRoutineStatus.Failed)
+    }
 }

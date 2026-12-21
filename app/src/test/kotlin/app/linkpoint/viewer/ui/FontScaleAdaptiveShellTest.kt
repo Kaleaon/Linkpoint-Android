@@ -77,8 +77,8 @@ class FontScaleAdaptiveShellTest {
         for (s in scales) {
             assertEquals(
                 "Large font-scale threshold mismatch at fontScale=$s",
-                shouldCollapseHeaderActions(screenWidthDp = 600, fontScale = s),
-                shouldScrollCompactNavBar(screenWidthDp = 600, fontScale = s),
+                shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = s),
+                shouldScrollCompactNavBar(screenWidthDp = 840, fontScale = s),
             )
         }
     }

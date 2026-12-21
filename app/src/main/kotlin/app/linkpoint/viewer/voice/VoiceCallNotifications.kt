@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -603,8 +604,9 @@ object VoiceCallNotifications {
     fun buildOngoingCallStyle(
         callerName: CharSequence,
         hangUpPending: PendingIntent,
+        defaultCallerName: CharSequence = "",
     ): NotificationCompat.CallStyle {
-        val resolvedName = callerName.toString().trim().ifEmpty { "Voice Call" }
+        val resolvedName = callerName.toString().trim().ifEmpty { defaultCallerName.toString().trim() }
         val caller = Person.Builder()
             .setName(resolvedName)
             .setImportant(true)
@@ -961,13 +963,14 @@ object VoiceCallNotifications {
         callerIdRaw: String?,
         labelRaw: String?,
         isGroupCall: Boolean,
+        defaultLabel: String = "",
     ): MissedVoiceCallCallbackRequest? {
         val sessionId = sessionIdRaw?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: return null
         val callerId = callerIdRaw?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val label = labelRaw?.trim()?.takeIf { it.isNotEmpty() } ?: "Voice Call"
+        val label = labelRaw?.trim()?.takeIf { it.isNotEmpty() } ?: defaultLabel
         return MissedVoiceCallCallbackRequest(
             sessionId = sessionId,
             callerId = callerId,
@@ -1103,4 +1106,31 @@ internal fun rotateMissedCallChannel(
         }
     }
     return nextId
+}
+
+/**
+ * Handles Accept, Reject, Mute/Unmute, and Hang Up actions tapped directly from Linkpoint's
+ * incoming and active WebRTC voice call notifications.
+ */
+class VoiceCallActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val callId = intent.getStringExtra(VoiceCallNotifications.EXTRA_CALL_ID)
+        if (action == VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL && callId.isNullOrBlank()) {
+            return
+        }
+        val app = context.applicationContext as? LinkpointApp
+        val host = app?.hostOrNull
+        val dispatcher = VoiceCallActionDispatcher(
+            onAccept = { id -> host?.acceptIncomingVoiceCall(id) },
+            onReject = { id -> host?.rejectIncomingVoiceCall(id) },
+            onToggleMute = { host?.toggleVoiceMute() },
+            onHangUp = { host?.hangUpVoiceCall() },
+            onDismissIncomingNotification = { VoiceCallNotifications.dismissIncomingCall(context) },
+            onToggleSpeaker = {
+                val _ = host?.toggleVoiceSpeakerphone()
+            },
+        )
+        val _ = dispatcher.dispatch(action, callId)
+    }
 }

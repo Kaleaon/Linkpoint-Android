@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,7 +81,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -95,7 +93,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -116,10 +113,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -127,6 +126,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -151,6 +151,47 @@ internal enum class LslScriptLoadMode {
 
     /** Existing non-task script whose asset UUID is missing/masked; fail closed without boilerplate. */
     MISSING_ASSET_ERROR,
+}
+
+internal data class LslEditorSnapshot(
+    val text: String,
+    val selectionStart: Int,
+    val selectionEnd: Int,
+)
+
+internal data class LslEditHistory(
+    val undoStack: List<LslEditorSnapshot> = emptyList(),
+    val redoStack: List<LslEditorSnapshot> = emptyList(),
+    val maxEntries: Int = 64,
+) {
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    fun record(previous: LslEditorSnapshot, nextText: String): LslEditHistory {
+        if (previous.text == nextText) return this
+        val nextUndo = (undoStack + previous).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = nextUndo, redoStack = emptyList())
+    }
+
+    fun undo(current: LslEditorSnapshot): Pair<LslEditHistory, LslEditorSnapshot?> {
+        if (undoStack.isEmpty()) return this to null
+        val target = undoStack.last()
+        val nextRedo = (redoStack + current).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = undoStack.dropLast(1), redoStack = nextRedo) to target
+    }
+
+    fun redo(current: LslEditorSnapshot): Pair<LslEditHistory, LslEditorSnapshot?> {
+        if (redoStack.isEmpty()) return this to null
+        val target = redoStack.last()
+        val nextUndo = (undoStack + current).let { list ->
+            if (list.size > maxEntries) list.drop(list.size - maxEntries) else list
+        }
+        return copy(undoStack = nextUndo, redoStack = redoStack.dropLast(1)) to target
+    }
 }
 
 internal data class LslErrorLocation(
@@ -435,6 +476,119 @@ internal object LslScriptEditorLogic {
     private val WORD_LINE_COL_REGEX = Regex("""\bline\s+(\d+)\s*[:,]\s*(?:col(?:umn)?\s*)?(\d+)\b""", RegexOption.IGNORE_CASE)
     private val WORD_LINE_ONLY_REGEX = Regex("""\bline\s+(\d+)\b""", RegexOption.IGNORE_CASE)
     private val LUAU_CHUNK_LINE_COL_REGEX = Regex("""(?:\[string\s+"[^"]*"\]|[\w./-]+\.(?:luau|slua|lua)):(\d+)(?::(\d+))?:""")
+
+    private val SLUA_LOCAL_REGEX = Regex("""\blocal\s+(?:function\b|[A-Za-z_][A-Za-z0-9_]*)""")
+    private val SLUA_LL_DOT_REGEX = Regex("""\bll\.[A-Za-z_][A-Za-z0-9_]*\b""")
+    private val SLUA_COMMENT_REGEX = Regex("""(?:^|\n)\s*--""")
+    private val SLUA_FUNCTION_REGEX = Regex("""\bfunction\b""")
+    private val SLUA_THEN_REGEX = Regex("""\bthen\b""")
+    private val SLUA_END_REGEX = Regex("""\bend\b""")
+    private val SLUA_RUNTIME_REGEX = Regex("""\b(LLEvents|LLTimers)\b""")
+
+    private val LSL_DEFAULT_STATE_REGEX = Regex("""\bdefault\s*\{""")
+    private val LSL_STATE_ENTRY_REGEX = Regex("""\bstate_entry\s*\(""")
+    private val LSL_BUILTIN_CALL_REGEX = Regex("""\b(?:ll|os)[A-Z][A-Za-z0-9_]*\s*\(""")
+
+    fun insertText(
+        value: TextFieldValue,
+        insertion: String,
+        cursorOffsetWithinInsertion: Int? = null,
+    ): TextFieldValue {
+        val text = value.text
+        val start = value.selection.min.coerceIn(0, text.length)
+        val end = value.selection.max.coerceIn(start, text.length)
+        val updated = buildString(text.length - (end - start) + insertion.length) {
+            append(text, 0, start)
+            append(insertion)
+            append(text, end, text.length)
+        }
+        val caret = (start + (cursorOffsetWithinInsertion ?: insertion.length)).coerceIn(0, updated.length)
+        return TextFieldValue(text = updated, selection = TextRange(caret))
+    }
+
+    fun unindentSelection(value: TextFieldValue, indentUnit: String = "    "): TextFieldValue {
+        val text = value.text
+        if (text.isEmpty()) return value
+        val selStart = value.selection.min.coerceIn(0, text.length)
+        val selEnd = value.selection.max.coerceIn(selStart, text.length)
+        val blockStart = if (selStart == 0) {
+            0
+        } else {
+            text.lastIndexOf('\n', startIndex = selStart - 1).let { if (it < 0) 0 else it + 1 }
+        }
+        val effectiveEnd = if (selEnd > selStart && text[selEnd - 1] == '\n') selEnd - 1 else selEnd
+        val blockEnd = text.indexOf('\n', startIndex = effectiveEnd).let { if (it < 0) text.length else it }
+
+        val segment = text.substring(blockStart, blockEnd)
+        val lines = segment.split('\n')
+        var firstLineRemoved = 0
+        var totalRemoved = 0
+        val unindented = lines.mapIndexed { idx, line ->
+            val removeCount = when {
+                line.startsWith('\t') -> 1
+
+                else -> {
+                    var spaces = 0
+                    while (spaces < indentUnit.length && spaces < line.length && line[spaces] == ' ') {
+                        spaces++
+                    }
+                    spaces
+                }
+            }
+            if (idx == 0) firstLineRemoved = removeCount
+            totalRemoved += removeCount
+            line.substring(removeCount)
+        }.joinToString("\n")
+
+        if (totalRemoved == 0) return value
+
+        val updated = buildString(text.length - totalRemoved) {
+            append(text, 0, blockStart)
+            append(unindented)
+            append(text, blockEnd, text.length)
+        }
+        val offsetInFirstLine = (selStart - blockStart).coerceAtLeast(0)
+        val newStart = (selStart - minOf(offsetInFirstLine, firstLineRemoved)).coerceIn(0, updated.length)
+        val newEnd = if (selStart == selEnd) {
+            newStart
+        } else {
+            (selEnd - totalRemoved).coerceIn(newStart, updated.length)
+        }
+        return TextFieldValue(text = updated, selection = TextRange(newStart, newEnd))
+    }
+
+    /**
+     * Heuristically classifies script source or file name as LSL or SLua (Luau).
+     * Explicit `.luau` / `.slua` file suffixes always resolve to [ScriptLanguage.SLUA];
+     * explicit `.lsl` suffixes resolve to [ScriptLanguage.LSL] unless Luau markers dominate.
+     */
+    fun detectScriptLanguage(source: String, scriptName: String = ""): ScriptLanguage {
+        val lowerName = scriptName.trim().lowercase(Locale.ROOT)
+        if (lowerName.endsWith(".luau") || lowerName.endsWith(".slua")) {
+            return ScriptLanguage.SLUA
+        }
+        if (source.isBlank()) return ScriptLanguage.LSL
+
+        var sluaScore = 0
+        if (SLUA_LL_DOT_REGEX.containsMatchIn(source)) sluaScore += 3
+        if (SLUA_LOCAL_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (SLUA_COMMENT_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (SLUA_RUNTIME_REGEX.containsMatchIn(source)) sluaScore += 3
+        val hasEnd = SLUA_END_REGEX.containsMatchIn(source)
+        if (hasEnd && SLUA_FUNCTION_REGEX.containsMatchIn(source)) sluaScore += 2
+        if (hasEnd && SLUA_THEN_REGEX.containsMatchIn(source)) sluaScore += 2
+
+        var lslScore = 0
+        if (LSL_DEFAULT_STATE_REGEX.containsMatchIn(source)) lslScore += 3
+        if (LSL_STATE_ENTRY_REGEX.containsMatchIn(source)) lslScore += 2
+        if (LSL_BUILTIN_CALL_REGEX.containsMatchIn(source)) lslScore += 2
+
+        return if (sluaScore >= 2 && sluaScore > lslScore) {
+            ScriptLanguage.SLUA
+        } else {
+            ScriptLanguage.LSL
+        }
+    }
 
     fun canSave(
         saving: Boolean,
@@ -1384,6 +1538,9 @@ private fun LslScriptEditorDialogContent(
                         val lineNumbersText = remember(lineCount) {
                             (1..lineCount).joinToString("\n")
                         }
+                        val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1392,10 +1549,7 @@ private fun LslScriptEditorDialogContent(
                         ) {
                             Text(
                                 text = lineNumbersText,
-                                style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                style = editorCodeStyle.copy(
                                     fontFeatureSettings = "tnum",
                                     color = lp.mutedOnSurface,
                                 ),
@@ -1421,10 +1575,7 @@ private fun LslScriptEditorDialogContent(
                                 },
                                 readOnly = readOnly,
                                 onTextLayout = { textLayoutResult = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                textStyle = editorCodeStyle.copy(
                                     color = cs.onSurface,
                                 ),
                                 cursorBrush = SolidColor(cs.primary),
@@ -1457,7 +1608,7 @@ private fun LslScriptEditorDialogContent(
 
             if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
                 val hasErrorStatus = statusIsError || compileErrors.isNotEmpty()
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1545,7 +1696,7 @@ private fun LslScriptEditorDialogContent(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -1878,7 +2029,7 @@ private fun LslSearchAndReplaceToolbar(
                     Text(stringResource(R.string.world_lsl_script_editor_goto_action))
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
     }
 }
@@ -2246,7 +2397,7 @@ private fun ScriptSymbolAccessoryBar(
     onInsertSymbol: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     val indentCd = stringResource(R.string.world_lsl_script_editor_indent)
     val outdentCd = stringResource(R.string.world_lsl_script_editor_outdent)
     LazyRow(

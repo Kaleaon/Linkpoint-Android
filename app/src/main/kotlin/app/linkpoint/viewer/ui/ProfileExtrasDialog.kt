@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1456,7 +1458,9 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                         }
                         if (result.isSuccess) {
                             val savedId = result.getOrThrow()
-                            val title = pickTitleInput.trim().ifBlank { "My Pick" }
+                            val title = pickTitleInput.trim().ifBlank {
+                                context.getString(R.string.social_profile_pick_default_name)
+                            }
                             picks = if (picks.any { it.pickId == savedId }) {
                                 picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
                             } else {
@@ -1768,7 +1772,9 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                         }
                         if (result.isSuccess) {
                             val cid = result.getOrThrow()
-                            val title = adTitleInput.trim().ifBlank { "Classified Ad" }
+                            val title = adTitleInput.trim().ifBlank {
+                                context.getString(R.string.social_profile_classified_ad_default_title)
+                            }
                             classifieds = if (classifieds.any { it.classifiedId == cid }) {
                                 classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
                             } else {
@@ -2047,7 +2053,7 @@ private fun ProfileLocationDetailPanel(
         )
     }
     detail?.let { d ->
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2196,7 +2202,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedFlowActionRow {
         if (!isOwnProfile) {
             onSendIm?.let { imAction ->
@@ -2545,7 +2551,13 @@ private fun ProfileAboutHeader(
             }
             ThemedButton(
                 onClick = {
-                    if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
+                    if (
+                        copyTextToClipboard(
+                            context,
+                            context.getString(R.string.social_profile_resident_uuid_clip_label),
+                            residentId.toString(),
+                        )
+                    ) {
                         onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
                     } else {
                         onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)

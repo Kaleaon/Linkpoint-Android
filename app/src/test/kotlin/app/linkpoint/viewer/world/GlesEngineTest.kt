@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
@@ -16,6 +17,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.resolveRenderBackendCapabilities
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -38,6 +40,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteOrder
 import java.util.UUID
 
 /**
@@ -281,7 +284,11 @@ class GlesEngineTest {
                 }
             }
         }
-        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS", 4, sharedBlockChecks)
+        assertEquals(
+            "Expected TERRAIN, PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS",
+            6,
+            sharedBlockChecks,
+        )
         assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, SHADOW_RIGGED_MASKED, and AVATAR_SILHOUETTE to declare BoneUniforms", 4, boneBlockChecks)
     }
 
@@ -774,8 +781,9 @@ class GlesEngineTest {
                 "vec3 linearToSrgb(vec3 c)" in es3Fs,
             )
             assertTrue(
-                "${program.name} ES3 PBR branch must decode tex.rgb separately from linear uColor.rgb",
-                "vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;" in es3Fs,
+                "${program.name} ES3 PBR branch must decode linear-fallback tex.rgb separately from linear uColor.rgb",
+                "vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);" in es3Fs &&
+                    "vec3 albedoLin = texLin * uColor.rgb;" in es3Fs,
             )
             assertFalse(
                 "${program.name} ES3 PBR branch must not double-linearize base.rgb",
@@ -1105,14 +1113,31 @@ class GlesEngineTest {
             val label = if (useEs3) "ES3" else "ES2"
             val terrainFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = useEs3).fragmentSource
             assertTrue("$label TERRAIN must qualify vWorldPos", terrainFs.contains("$vIn $q vec3 vWorldPos;"))
-            assertTrue("$label TERRAIN must qualify uCameraPos", terrainFs.contains("uniform $q vec3 uCameraPos;"))
             if (useEs3) {
+                val expectedUboFields = listOf(
+                    "highp mat4 uViewProj;",
+                    "highp vec4 uCameraPosCount;",
+                    "highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES3 TERRAIN FrameUniforms must qualify world-space fields",
+                    expectedUboFields.all { it in terrainFs },
+                )
                 assertTrue(
                     "ES3 TERRAIN must qualify shadow uniforms and sampleShadowPcf in highp",
                     terrainFs.contains("uniform highp mat4 uLightViewProj;") &&
                         terrainFs.contains("uniform highp sampler2D uShadowMap;") &&
                         terrainFs.contains("uniform highp vec4 uShadowParams;") &&
                         terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)"),
+                )
+            } else {
+                val expectedEs2Uniforms = listOf(
+                    "uniform HIGHP vec3 uCameraPos;",
+                    "uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];",
+                )
+                assertTrue(
+                    "ES2 TERRAIN must qualify uCameraPos and uLightPosRange",
+                    expectedEs2Uniforms.all { it in terrainFs },
                 )
             }
         }
@@ -1670,15 +1695,11 @@ class GlesEngineTest {
                         "$label must linearize uWaterFogColor via srgbToLinear",
                         "vec3 waterFogRgb = srgbToLinear(fogColor);" in fs,
                     )
-                    if (program != GlesShaderProgramId.TERRAIN) {
-                        assertTrue(
-                            "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
-                            "highp vec4 uFogInscatterWaterKS;" in fs &&
-                                "highp vec4 uWaterFogColorDensity;" in fs,
-                        )
-                    } else {
-                        assertTrue("$label must qualify uWaterHeight as highp", "uniform highp float uWaterHeight;" in fs)
-                    }
+                    assertTrue(
+                        "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
+                        "highp vec4 uFogInscatterWaterKS;" in fs &&
+                            "highp vec4 uWaterFogColorDensity;" in fs,
+                    )
                 } else {
                     assertTrue(
                         "$label must keep sRGB waterFogRgb without srgbToLinear",
@@ -1688,5 +1709,260 @@ class GlesEngineTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun es2LitFragmentShaderFlipsBackfaceNormals() {
+        for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
+            assertTrue(
+                "${program.name} ES2 fragment shader must flip backface normals using !gl_FrontFacing",
+                es2Fs.contains("vec3 n = normalize(vNormal);\n    if (!gl_FrontFacing) n = -n;"),
+            )
+        }
+    }
+
+    @Test
+    fun glesVersionPolicyProbesElementIndexUintExtensionByWhitespaceTokens() {
+        // ES 3.0 always supports 32-bit element indices regardless of GL_EXTENSIONS string.
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 3, extensions = null))
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 3, extensions = ""))
+
+        // ES 2.0 supports 32-bit element indices only when GL_OES_element_index_uint is a distinct token.
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_element_index_uint"))
+        assertTrue(
+            GlesVersionPolicy.supportsUintIndices(
+                majorVersion = 2,
+                extensions = "GL_OES_depth24 GL_OES_element_index_uint GL_OES_rgb8_rgba8",
+            ),
+        )
+        assertTrue(
+            GlesVersionPolicy.supportsUintIndices(
+                majorVersion = 2,
+                extensions = "GL_OES_depth24\tGL_OES_element_index_uint\nGL_OES_texture_npot",
+            ),
+        )
+
+        // Substring lookalikes, missing tokens, and null/empty strings must not match.
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = null))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = ""))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_depth24 GL_OES_rgb8_rgba8"))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_element_index_uint_extra"))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "MY_GL_OES_element_index_uint"))
+        assertFalse(GlesVersionPolicy.hasExtension("GL_OES_element_index_uint", ""))
+    }
+
+    @Test
+    fun oversizedFacesUseUintIndicesWhenSupportedAndSplitInto16BitSubfacesOtherwise() {
+        val vertexCount = GlesGeometryBuilder.MAX_USHORT_VERTICES + 3 // 65,538 vertices
+        val positions = FloatArray(vertexCount * 3)
+        val normals = FloatArray(vertexCount * 3)
+        val uvs = FloatArray(vertexCount * 2)
+        for (v in 0 until vertexCount) {
+            positions[v * 3] = v.toFloat()
+            positions[v * 3 + 1] = 1f
+            positions[v * 3 + 2] = 2f
+            normals[v * 3 + 2] = 1f
+            uvs[v * 2] = 0.5f
+            uvs[v * 2 + 1] = 0.25f
+        }
+        // Build 21,846 valid disjoint triangles covering all 65,538 vertices, plus 2 invalid out-of-bounds triangles.
+        val validTriCount = vertexCount / 3
+        val indices = IntArray((validTriCount + 2) * 3)
+        for (t in 0 until validTriCount) {
+            indices[t * 3] = t * 3
+            indices[t * 3 + 1] = t * 3 + 1
+            indices[t * 3 + 2] = t * 3 + 2
+        }
+        // Append an out-of-bounds high index triangle and a negative index triangle.
+        val badBase = validTriCount * 3
+        indices[badBase] = 0
+        indices[badBase + 1] = 1
+        indices[badBase + 2] = vertexCount + 10
+        indices[badBase + 3] = -1
+        indices[badBase + 4] = 0
+        indices[badBase + 5] = 1
+
+        val face = MeshFace(
+            faceIndex = 7,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+        )
+
+        // 1. ES 2.0 with GL_OES_element_index_uint keeps a single 32-bit packed face and drops invalid triangles.
+        val packedUint = GlesGeometryBuilder.packStaticFaces(face, isEs3 = false, supportsUintIndices = true)
+        assertEquals(1, packedUint.size)
+        val uintFace = packedUint.single()
+        assertTrue("ES 2.0 with OES_element_index_uint must emit 32-bit indices", uintFace.useUintIndices)
+        assertEquals(7, uintFace.faceIndex)
+        assertEquals(vertexCount, uintFace.vertexCount)
+        assertEquals(validTriCount * 3, uintFace.indexCount)
+        val uintIdxBuf = uintFace.indexBuffer.duplicate().order(ByteOrder.nativeOrder()).asIntBuffer()
+        assertEquals(validTriCount * 3, uintIdxBuf.remaining())
+        assertEquals(vertexCount - 1, uintIdxBuf.get(validTriCount * 3 - 1))
+
+        // 2. ES 2.0 without GL_OES_element_index_uint splits into valid 16-bit sub-faces without clamping.
+        val packedShort = GlesGeometryBuilder.packStaticFaces(face, isEs3 = false, supportsUintIndices = false)
+        assertTrue("Oversized face without uint indices must split into multiple sub-faces", packedShort.size >= 2)
+        var totalSplitIndices = 0
+        var sawHighestVertexPos = false
+        val highestVertexX = (vertexCount - 1).toFloat()
+        for (sub in packedShort) {
+            assertFalse("Split sub-face must use 16-bit indices", sub.useUintIndices)
+            assertEquals("Split sub-face must preserve original faceIndex", 7, sub.faceIndex)
+            assertTrue(
+                "Split sub-face vertexCount (${sub.vertexCount}) must be <= ${GlesGeometryBuilder.MAX_USHORT_VERTICES}",
+                sub.vertexCount in 3..GlesGeometryBuilder.MAX_USHORT_VERTICES,
+            )
+            assertEquals(0, sub.indexCount % 3)
+            totalSplitIndices += sub.indexCount
+
+            val shortIdxBuf = sub.indexBuffer.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
+            assertEquals(sub.indexCount, shortIdxBuf.remaining())
+            for (k in 0 until sub.indexCount) {
+                val idx = shortIdxBuf.get(k).toInt() and 0xFFFF
+                assertTrue("Split index $idx must be within [0, ${sub.vertexCount})", idx in 0 until sub.vertexCount)
+            }
+
+            val vertFloats = sub.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val strideFloats = GlesGeometryBuilder.STATIC_STRIDE / 4
+            for (v in 0 until sub.vertexCount) {
+                if (vertFloats.get(v * strideFloats) == highestVertexX) {
+                    sawHighestVertexPos = true
+                }
+            }
+        }
+        assertEquals("Split sub-faces must preserve all valid triangles and drop invalid ones", validTriCount * 3, totalSplitIndices)
+        assertTrue("Highest vertex position must be preserved in split sub-faces", sawHighestVertexPos)
+
+        // 3. Rigged oversized face splits cleanly while preserving rigging attributes and faceIndex.
+        val skinJoints = IntArray(vertexCount * 4) { it % 4 }
+        val skinWeights = FloatArray(vertexCount * 4) { if (it % 4 == 0) 1f else 0f }
+        val riggedFace = MeshFace(
+            faceIndex = 3,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+            skinJoints = skinJoints,
+            skinWeights = skinWeights,
+        )
+        val packedRigged = GlesGeometryBuilder.packRiggedFaces(
+            riggedFace,
+            maxBoneIndex = 10,
+            isEs3 = false,
+            supportsUintIndices = false,
+        )
+        assertTrue("Oversized rigged face must split into multiple sub-faces", packedRigged.size >= 2)
+        assertEquals(validTriCount * 3, packedRigged.sumOf { it.indexCount })
+        for (sub in packedRigged) {
+            assertTrue(sub.isRigged)
+            assertFalse(sub.useUintIndices)
+            assertEquals(3, sub.faceIndex)
+            assertTrue(sub.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES)
+        }
+    }
+
+    @Test
+    fun shaderCatalogPromotesAgxStarfieldHashAndSilhouetteRevealToHighp() {
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val dialectLabel = if (useEs3) "ES3" else "ES2"
+
+            // 1. POST_BLOOM agxTone() must run in highp/HIGHP with an fp16-safe log2 floor (1e-4, not 1e-10).
+            val postFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone signature with $q",
+                "$q vec3 agxTone($q vec3 val, int look)" in postFs,
+            )
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone matrices and polynomial intermediates with $q",
+                "$q mat3 agxInset = mat3(" in postFs &&
+                    "$q mat3 agxOutset = mat3(" in postFs &&
+                    "$q float minEv = -12.47393;" in postFs &&
+                    "$q float maxEv = 4.026069;" in postFs &&
+                    "$q vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));" in postFs &&
+                    "$q vec3 x2 = v * v;" in postFs &&
+                    "$q vec3 x4 = x2 * x2;" in postFs,
+            )
+            assertFalse(
+                "POST_BLOOM $dialectLabel must not clamp agxTone input to fp16-underflowing vec3(1e-10)",
+                "vec3(1e-10)" in postFs,
+            )
+
+            // 2. AVATAR_SILHOUETTE must qualify uRevealParams with highp/HIGHP for skybox altitudes and -100000.0 sentinel.
+            val silhouetteFs =
+                GlesShaderCatalog.shaderPair(GlesShaderProgramId.AVATAR_SILHOUETTE, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must qualify uRevealParams with $q",
+                "uniform $q vec4 uRevealParams;" in silhouetteFs,
+            )
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must compare highp uRevealParams.x against -100000.0",
+                "if (uRevealParams.x > -100000.0)" in silhouetteFs,
+            )
+        }
+
+        // 3. SKY ES3 starfield hash21() and grid must be highp to avoid fp16 65504 overflow.
+        val skyEs3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
+        assertTrue(
+            "SKY ES3 must qualify hash21() signature with highp",
+            "highp float hash21(highp vec2 p)" in skyEs3Fs,
+        )
+        assertTrue(
+            "SKY ES3 must qualify starfield grid and hash result with highp",
+            "highp vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);" in skyEs3Fs &&
+                "highp float h = hash21(grid);" in skyEs3Fs,
+        )
+    }
+
+    @Test
+    fun particleShaderDeclaresLightingGlowAndCanonicalParamsAcrossEs3AndEs2() {
+        assertEquals(
+            GlesShaderCatalog.ATTR_PARTICLE_PARAMS,
+            GlesShaderCatalog.canonicalAttribLocation("aParticleParams"),
+        )
+        assertTrue("aParticleParams" in GlesShaderCatalog.requiredAttributes(GlesShaderProgramId.PARTICLE))
+
+        val es3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PARTICLE, useEs3 = true)
+        val es2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PARTICLE, useEs3 = false)
+
+        for ((label, pair) in listOf("ES3" to es3, "ES2" to es2)) {
+            assertTrue("$label VS must read aParticleParams", "aParticleParams" in pair.vertexSource)
+            assertTrue("$label VS must pass vParticleParams", "vParticleParams" in pair.vertexSource)
+            assertTrue("$label FS must evaluate directional & ambient lighting", "uAmbientColor" in pair.fragmentSource && "uLightColor" in pair.fragmentSource && "uLightDir" in pair.fragmentSource)
+            assertFalse("$label FS must not call unguarded normalize(uLightDir)", "normalize(uLightDir)" in pair.fragmentSource)
+            assertTrue(
+                "$label FS must guard length(uLightDir) against zero before dividing",
+                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource,
+            )
+            assertTrue("$label FS must skip directional/point-light evaluation when emissive >= 0.999", "if (emissive < 0.999)" in pair.fragmentSource)
+            assertTrue("$label FS must bypass lighting for emissive particles", "mix(outCol.rgb * sceneLight, outCol.rgb, emissive)" in pair.fragmentSource)
+            assertTrue("$label FS must apply uBloomStrength-aligned glow multiplier", "uBloomStrength" in pair.fragmentSource && "glow *" in pair.fragmentSource)
+        }
+
+        // ES 3.0 uses FrameUniforms UBO and evaluates local point lights.
+        assertTrue("ES3 particle VS must use FrameUniforms", "FrameUniforms" in es3.vertexSource)
+        assertTrue("ES3 particle FS must use FrameUniforms", "FrameUniforms" in es3.fragmentSource)
+        assertTrue("ES3 particle FS must evaluate local point lights", "uLightPosRange" in es3.fragmentSource && "uLightColorInt" in es3.fragmentSource && "uLightCount" in es3.fragmentSource)
+
+        // ES 2.0 declares standalone lighting and bloom uniforms without UBOs or point-light arrays.
+        assertTrue("ES2 particle FS must declare uniform vec3 uLightDir", "uniform vec3 uLightDir;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform vec3 uLightColor", "uniform vec3 uLightColor;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform vec3 uAmbientColor", "uniform vec3 uAmbientColor;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform float uBloomStrength", "uniform float uBloomStrength;" in es2.fragmentSource)
+        assertFalse("ES2 particle FS must not use uLightPosRange", "uLightPosRange" in es2.fragmentSource)
+
+        // Standard emissive and non-emissive particles both use alpha blending (GL_ONE_MINUS_SRC_ALPHA).
+        assertEquals(
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.STANDARD_PARTICLE_BLEND_DST,
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.resolveStandardParticleBlendDstFactor(emissive = true),
+        )
+        assertEquals(
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.STANDARD_PARTICLE_BLEND_DST,
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.resolveStandardParticleBlendDstFactor(emissive = false),
+        )
     }
 }

@@ -248,11 +248,13 @@ internal data class GlesOffscreenAllocationPlan(
 
 /**
  * Pure-Kotlin scene color-space routing policy for OpenGL ES 3.0:
- * - When `usePostComposite` is true, all scene passes write linear HDR radiance (`uLinearOutput = 1`,
- *   `uToneMapEnabled = 0`) into `sceneFbo` so `POST_BLOOM` performs tone mapping and `linearToSrgb`
- *   encoding exactly once when compositing to framebuffer `0`.
- * - When `usePostComposite` is false (direct-to-screen, scaled-blit, stereo, cubemap, or ES 2.0),
- *   every scene pass outputs display sRGB (`uLinearOutput = 0`, `uToneMapEnabled = 1`).
+ * - When `usePostComposite` and `isHdrColorTargetActive` are both true, all scene passes write
+ *   linear HDR radiance (`uLinearOutput = 1`, `uToneMapEnabled = 0`) into the float `sceneFbo` so
+ *   `POST_BLOOM` performs tone mapping and `linearToSrgb` encoding exactly once when compositing
+ *   to framebuffer `0`.
+ * - When `usePostComposite` is false or `isHdrColorTargetActive` is false (8-bit `GL_RGBA8`
+ *   fallback, direct-to-screen, scaled-blit, stereo, cubemap, or ES 2.0), every scene pass outputs
+ *   tone-mapped display sRGB (`uLinearOutput = 0`, `uToneMapEnabled = 1`).
  */
 internal data class GlesSceneColorSpaceMode(
     val linearOutput: Boolean,
@@ -391,6 +393,7 @@ internal class GlesPostBloomPass(
                 allocatedHdrRequested = allocatedHdrRequested,
                 depthTexAllocated = depthTexAllocated,
                 plan = plan,
+                isHdrColorTargetActive = isHdrColorTargetActive,
             )
         if (needSceneRealloc) {
             if (!allocateFbos(
@@ -409,23 +412,25 @@ internal class GlesPostBloomPass(
         } else {
             val halfW = (fboWidth / 2).coerceAtLeast(1)
             val halfH = (fboHeight / 2).coerceAtLeast(1)
-            if (plan.allocateBloomFbos && !bloomFbosAllocated) {
+            val wantHdrBloom = plan.allocateBloomFbos && isHdrColorTargetActive
+            val wantHdrDof = plan.allocateDofFbos && isHdrColorTargetActive
+            if (wantHdrBloom && !bloomFbosAllocated) {
                 if (!allocateBloomFbos(halfW, halfH, activeColorTarget)) {
                     destroyFbos()
                     fboBroken = true
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                     return false
                 }
-            } else if (!plan.allocateBloomFbos && bloomFbosAllocated) {
+            } else if (!wantHdrBloom && bloomFbosAllocated) {
                 destroyBloomFbos()
             }
-            if (plan.allocateDofFbos && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
+            if (wantHdrDof && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
                 if (!allocateDofFbos(halfW, halfH)) {
                     destroyDofFbos()
                     depthTexUnsupported = true
                     depthTexAllocated = false
                 }
-            } else if (!plan.allocateDofFbos && (dofFboA != 0 || dofFboB != 0)) {
+            } else if (!wantHdrDof && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
             }
         }
@@ -448,8 +453,8 @@ internal class GlesPostBloomPass(
         val dstW = viewportWidth.coerceAtLeast(1)
         val dstH = viewportHeight.coerceAtLeast(1)
         if (!isEs3 || sceneFbo == 0 || fboWidth <= 0 || fboHeight <= 0) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            GLES20.glViewport(0, 0, dstW, dstH)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glViewport(0, 0, dstW, dstH)
             return
         }
         // Discard sceneFbo depth before switching away from sceneFbo so TBDR GPUs skip depth writeback.
@@ -533,6 +538,10 @@ internal class GlesPostBloomPass(
         cameraTargetDistanceMeters: Float? = null,
     ) {
         if (!activeOffscreen) return
+        if (!isHdrColorTargetActive) {
+            finishAndBlitToDefault(viewportWidth = viewportWidth, viewportHeight = viewportHeight)
+            return
+        }
         activeOffscreen = false
         val dstW = viewportWidth.coerceAtLeast(1)
         val dstH = viewportHeight.coerceAtLeast(1)
@@ -552,6 +561,7 @@ internal class GlesPostBloomPass(
                 cameraNear = cameraNear,
                 cameraFar = cameraFar,
                 cameraTargetDistanceMeters = cameraTargetDistanceMeters,
+                isHdrColorTargetActive = isHdrColorTargetActive,
             )
         val halfW = (fboWidth / 2).coerceAtLeast(1)
         val halfH = (fboHeight / 2).coerceAtLeast(1)
@@ -789,9 +799,10 @@ internal class GlesPostBloomPass(
             return false
         }
         activeColorTarget = chosenColorSpec
+        val hdrActive = chosenColorSpec.isHdrFloat
 
         var depthAttached = false
-        if (wantDepthTex && isEs3 && !depthTexUnsupported) {
+        if (wantDepthTex && hdrActive && isEs3 && !depthTexUnsupported) {
             val depthTex = createDepthTextureEs3(width, height)
             if (depthTex != 0) {
                 GLES20.glFramebufferTexture2D(
@@ -854,13 +865,13 @@ internal class GlesPostBloomPass(
             }
         }
 
-        if (wantBloom) {
+        if (wantBloom && hdrActive) {
             if (!allocateBloomFbos(halfW, halfH, chosenColorSpec)) {
                 return false
             }
         }
 
-        if (depthTexAllocated) {
+        if (depthTexAllocated && hdrActive) {
             if (!allocateDofFbos(halfW, halfH)) {
                 destroyDofFbos()
                 depthTexUnsupported = true
@@ -1098,6 +1109,8 @@ internal class GlesPostBloomPass(
         depthTexAllocated = false
         allocatedHdrRequested = false
         activeOffscreen = false
+        activeColorTarget =
+            if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
         fboWidth = 0
         fboHeight = 0
     }
@@ -1131,12 +1144,24 @@ internal class GlesPostBloomPass(
             ToneMapperCurve.PBR_NEUTRAL -> TONE_MAPPER_PBR_NEUTRAL
         }
 
-        fun resolveSceneColorSpace(usePostComposite: Boolean): GlesSceneColorSpaceMode = GlesSceneColorSpaceMode(
-            linearOutput = usePostComposite,
-            directToneMap = !usePostComposite,
-            linearOutputUniform = if (usePostComposite) 1f else 0f,
-            toneMapEnabledUniform = if (usePostComposite) 0f else 1f,
-        )
+        fun resolvePostCompositeActive(
+            usingOffscreen: Boolean,
+            wantOffscreenPost: Boolean,
+            isHdrColorTargetActive: Boolean,
+        ): Boolean = usingOffscreen && wantOffscreenPost && isHdrColorTargetActive
+
+        fun resolveSceneColorSpace(
+            usePostComposite: Boolean,
+            isHdrColorTargetActive: Boolean = true,
+        ): GlesSceneColorSpaceMode {
+            val linearHdr = usePostComposite && isHdrColorTargetActive
+            return GlesSceneColorSpaceMode(
+                linearOutput = linearHdr,
+                directToneMap = !linearHdr,
+                linearOutputUniform = if (linearHdr) 1f else 0f,
+                toneMapEnabledUniform = if (linearHdr) 0f else 1f,
+            )
+        }
 
         fun needsSceneFboReallocation(
             hasSceneFbo: Boolean,
@@ -1145,11 +1170,12 @@ internal class GlesPostBloomPass(
             allocatedHdrRequested: Boolean,
             depthTexAllocated: Boolean,
             plan: GlesOffscreenAllocationPlan,
+            isHdrColorTargetActive: Boolean = true,
         ): Boolean = !hasSceneFbo ||
             plan.sceneWidth != allocatedWidth ||
             plan.sceneHeight != allocatedHeight ||
             plan.preferHdrColorTarget != allocatedHdrRequested ||
-            (plan.allocateDepthTexture && !depthTexAllocated)
+            (plan.allocateDepthTexture && isHdrColorTargetActive && !depthTexAllocated)
 
         fun resolveAllocationPlan(
             isEs3: Boolean,
@@ -1196,8 +1222,11 @@ internal class GlesPostBloomPass(
             cameraNear: Float = 0.25f,
             cameraFar: Float = 512f,
             cameraTargetDistanceMeters: Float? = null,
+            isHdrColorTargetActive: Boolean = true,
         ): GlesPostProcessUniforms {
-            val offscreen = isEs3 && !fboBroken && !batterySaverEnabled && (frame.bloomEnabled || grade.active)
+            val offscreen =
+                isEs3 && !fboBroken && !batterySaverEnabled && isHdrColorTargetActive &&
+                    (frame.bloomEnabled || grade.active)
             val bloomActive = offscreen && frame.bloomEnabled
             val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
             val resolvedFocusDistanceMeters = if (dofActive) {

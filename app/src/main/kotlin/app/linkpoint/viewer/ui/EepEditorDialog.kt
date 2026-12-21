@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,7 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -285,7 +286,8 @@ fun EepEditorDialog(
     var working by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var assetName by remember { mutableStateOf("Linkpoint Environment") }
+    val defaultAssetName = stringResource(R.string.world_eep_editor_default_asset_name)
+    var assetName by remember { mutableStateOf(defaultAssetName) }
     var saveTargetIndex by remember { mutableIntStateOf(0) } // 0 = Day Cycle, 1 = Sky, 2 = Water
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
     var showMyEnvironments by remember { mutableStateOf(false) }
@@ -442,7 +444,7 @@ fun EepEditorDialog(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         Column(
             modifier = Modifier
@@ -466,7 +468,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(starBrightness = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
                     EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
                         updateDraftAndPreview { d -> d.copy(sunlightR = it) }
@@ -490,7 +492,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
                     EepSliderRow(stringResource(R.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
                         updateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
@@ -530,7 +532,7 @@ fun EepEditorDialog(
                         updateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
                     EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
                         updateDraftAndPreview { d -> d.copy(fresnelScale = it) }
@@ -587,7 +589,7 @@ fun EepEditorDialog(
                         }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 6.dp))
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_save_settings_asset))
                     ThemedTextField(
                         value = assetName,
@@ -600,11 +602,15 @@ fun EepEditorDialog(
                             .testTag("eep_asset_name_input"),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Day Cycle", "Sky", "Water").forEachIndexed { idx, label ->
+                        listOf(
+                            R.string.enum_eep_tab_day_cycle,
+                            R.string.enum_eep_tab_sky,
+                            R.string.enum_eep_tab_water,
+                        ).forEachIndexed { idx, labelRes ->
                             ThemedChip(
                                 selected = saveTargetIndex == idx,
                                 onClick = { saveTargetIndex = idx },
-                                label = { Text(label) },
+                                label = { Text(stringResource(labelRes)) },
                             )
                         }
                     }
@@ -643,7 +649,7 @@ fun EepEditorDialog(
                                         }
                                     }
                                     val xml = EnvironmentSerializer.toSettingsAssetXml(map)
-                                    val result = host.session.saveSettingsAsset(assetName.ifBlank { "Linkpoint EEP" }, xml)
+                                    val result = host.session.saveSettingsAsset(assetName.ifBlank { defaultAssetName }, xml)
                                     statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
@@ -691,7 +697,7 @@ fun EepEditorDialog(
             }
         }
 
-        HorizontalDivider()
+        ThemedHorizontalDivider()
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),

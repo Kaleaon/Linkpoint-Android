@@ -328,7 +328,7 @@ class GlesPbrColorSpaceTest {
 
         val terrainEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true).fragmentSource
         assertTrue(terrainEs3.contains("uniform float uLinearOutput;"))
-        assertTrue(terrainEs3.contains("vec3 albedoLin = srgbToLinear(albedo);"))
+        assertTrue(terrainEs3.contains("if (useDetail > 1.5)") && terrainEs3.contains("srgbToLinear(uFogColor)"))
         assertTrue(terrainEs3.contains("if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));"))
 
         val waterEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = true).fragmentSource

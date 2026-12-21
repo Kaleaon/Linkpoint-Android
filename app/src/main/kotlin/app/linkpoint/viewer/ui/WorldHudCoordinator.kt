@@ -3,9 +3,15 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import kotlin.math.PI
+import kotlin.math.abs
 
+internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
 internal val HUD_SLOT_HORIZONTAL_GUTTER: Dp = 8.dp
 internal val HUD_MIN_TOP_BAR_HEIGHT: Dp = 58.dp
@@ -14,25 +20,34 @@ internal val HUD_HIDDEN_BOTTOM_CLEARANCE: Dp = 16.dp
 internal val HUD_MIN_TOP_END_WIDTH: Dp = 56.dp
 internal val HUD_MIN_TOP_BANNER_HEIGHT: Dp = 48.dp
 internal val HUD_COMPACT_PHONE_MAX_WIDTH: Dp = 600.dp
+internal val HUD_TABLET_MIN_WIDTH: Dp = 800.dp
 internal val HUD_SHORT_VIEWPORT_MAX_HEIGHT: Dp = 480.dp
 internal val HUD_NARROW_ACTION_STACK_MAX_WIDTH: Dp = 430.dp
 internal val HUD_COMPACT_MINIMAP_MAX_WIDTH: Dp = 420.dp
 internal val HUD_COMPACT_CHAT_BAR_MAX_WIDTH: Dp = 420.dp
+internal val HUD_CHAT_BAR_MAX_WIDTH: Dp = 680.dp
+internal val HUD_CHAT_BAR_MIN_WIDTH: Dp = 240.dp
+internal val HUD_MINIMAP_MIN_WIDTH: Dp = 120.dp
 internal val HUD_MINIMAP_COMPACT_WIDTH: Dp = 168.dp
 internal val HUD_MINIMAP_STANDARD_WIDTH: Dp = 196.dp
 internal val HUD_MINIMAP_COMPACT_CANVAS: Dp = 140.dp
 internal val HUD_MINIMAP_STANDARD_CANVAS: Dp = 160.dp
 internal val HUD_MINIMAP_MIN_CANVAS: Dp = 88.dp
-internal val HUD_MINIMAP_CHROME_HEIGHT: Dp = 96.dp
+internal val HUD_MINIMAP_CHROME_HEIGHT: Dp = 124.dp
+internal val HUD_MINIMAP_PANNED_RECENTER_HEIGHT: Dp = 54.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = 48.dp
+internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
+internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
-internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 112.dp
+internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
+internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal val HUD_PERF_OVERLAY_MAX_WIDTH: Dp = 360.dp
 internal val HUD_DOCKED_SIDE_DRAWER_WIDTH: Dp = 340.dp
 internal val HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH: Dp = 560.dp
 internal val HUD_DOCKED_SIDE_DRAWER_MARGIN: Dp = 12.dp
+internal val HUD_TOP_BANNER_MIN_CLEAR_SPAN: Dp = 200.dp
 
 /** Resolved 2D size budget for [WorldMinimapOverlay] given viewport width and open vertical gap. */
 internal data class WorldMinimapBudget(
@@ -43,31 +58,167 @@ internal data class WorldMinimapBudget(
 )
 
 /**
- * Computes the touch joystick diameter from both viewport width and viewport height.
- * Short-height viewports (`< 480.dp`, such as landscape phones) scale the joystick down
- * to [HUD_SHORT_JOYSTICK_DIAMETER] so top and bottom controls stay unobstructed.
+ * Scales an interactive HUD touch target dimension while enforcing the hard [HUD_MIN_TOUCH_TARGET]
+ * (`48.dp`) minimum floor even when a cluster is scaled down to 75%.
+ */
+internal fun computeScaledTouchTargetDp(
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    baseDp: Dp = HUD_MIN_TOUCH_TARGET,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return (baseDp.value * clampedScale).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+}
+
+/** Scales inter-item HUD cluster spacing smoothly while keeping gutters legible and non-overlapping. */
+internal fun computeScaledHudSpacingDp(
+    baseSpacing: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    minSpacing: Dp = 4.dp,
+    maxSpacing: Dp = 10.dp,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return (baseSpacing.value * clampedScale).dp.coerceIn(minSpacing, maxSpacing)
+}
+
+/**
+ * Computes the touch joystick diameter from viewport width, viewport height, and the user's
+ * 2D Movement Pad cluster scale (`0.75f..1.40f`), clamped safely against viewport bounds,
+ * edge insets, gutters, and the 48dp touch-target floor.
  */
 internal fun computeJoystickDiameter(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
-): Dp = when {
-    viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT -> HUD_SHORT_JOYSTICK_DIAMETER
-    viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH -> HUD_COMPACT_JOYSTICK_DIAMETER
-    else -> HUD_STANDARD_JOYSTICK_DIAMETER
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    extraHorizontalInsetDp: Dp = 0.dp,
+    extraBottomInsetDp: Dp = 0.dp,
+): Dp {
+    val base = when {
+        viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT -> HUD_SHORT_JOYSTICK_DIAMETER
+        viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH -> HUD_COMPACT_JOYSTICK_DIAMETER
+        else -> HUD_STANDARD_JOYSTICK_DIAMETER
+    }
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val scaled = (base.value * clampedScale).dp
+    val maxHorizontal = (
+        viewportWidthDp - (12.dp + extraHorizontalInsetDp) * 2 - HUD_SLOT_HORIZONTAL_GUTTER - 156.dp
+        ).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val maxVertical = (
+        viewportHeightDp - HUD_MIN_TOP_BAR_HEIGHT - HUD_MIN_BOTTOM_BAR_HEIGHT - HUD_SLOT_VERTICAL_GUTTER * 3 - extraBottomInsetDp - 56.dp
+        ).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val safeMax = minOf(maxHorizontal, maxVertical).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    return scaled.coerceIn(HUD_MIN_TOUCH_TARGET, safeMax)
+}
+
+/**
+ * Computes the individual D-pad button size from viewport dimensions and [scale], preserving
+ * the hard `48.dp` touch target floor while preventing the 3x3 D-pad from colliding with
+ * neighboring HUD slots.
+ */
+internal fun computeDpadButtonSizeDp(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    extraHorizontalInsetDp: Dp = 0.dp,
+    extraBottomInsetDp: Dp = 0.dp,
+): Dp {
+    val desired = computeScaledTouchTargetDp(scale = scale)
+    val maxPadWidth = (
+        viewportWidthDp - (12.dp + extraHorizontalInsetDp) * 2 - HUD_SLOT_HORIZONTAL_GUTTER - 156.dp
+        ).coerceAtLeast(152.dp)
+    val maxBtnW = ((maxPadWidth - 8.dp) / 3f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val maxPadHeight = (
+        viewportHeightDp - HUD_MIN_TOP_BAR_HEIGHT - HUD_MIN_BOTTOM_BAR_HEIGHT - HUD_SLOT_VERTICAL_GUTTER * 3 - extraBottomInsetDp - 64.dp
+        ).coerceAtLeast(152.dp)
+    val maxBtnH = ((maxPadHeight - 8.dp) / 3f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val safeMax = minOf(maxBtnW, maxBtnH).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    return desired.coerceIn(HUD_MIN_TOUCH_TARGET, safeMax)
+}
+
+/**
+ * Computes the maximum width of the Bottom Chat Bar given viewport width, [scale], and active
+ * horizontal edge insets, ensuring it stays within viewport bounds.
+ */
+internal fun computeChatBarMaxWidthDp(
+    viewportWidthDp: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    extraHorizontalInsetDp: Dp = 0.dp,
+): Dp {
+    val available = (viewportWidthDp - (8.dp + extraHorizontalInsetDp) * 2).coerceAtLeast(0.dp)
+    val base = minOf(available, HUD_CHAT_BAR_MAX_WIDTH)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val minWidth = minOf(HUD_CHAT_BAR_MIN_WIDTH, available)
+    return (base.value * clampedScale).dp.coerceIn(minWidth, available)
 }
 
 /**
  * Computes the available width inside Slot 1 (Top-Start) so overlays such as
- * [WorldPerformanceMonitorOverlay] never collide with Slot 2 (Top-End) even when
- * [McpHudKillSwitchChip] is visible on a 360dp phone.
+ * [WorldPerformanceMonitorOverlay] respect [perfOverlayScale] while never colliding with
+ * Slot 2 (Top-End) even when [McpHudKillSwitchChip] is visible on a 360dp phone.
  */
 internal fun computeTopStartAvailableWidth(
     viewportWidthDp: Dp,
     topStartEndPadding: Dp,
     startPadding: Dp = 8.dp,
-): Dp = (viewportWidthDp - startPadding - topStartEndPadding)
-    .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
-    .coerceAtMost(HUD_PERF_OVERLAY_MAX_WIDTH)
+    perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    val viewportLimit = (viewportWidthDp - startPadding - topStartEndPadding)
+        .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
+    val baseWidth = viewportLimit.coerceAtMost(HUD_PERF_OVERLAY_MAX_WIDTH)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+    return (baseWidth.value * clampedScale).dp
+        .coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, viewportLimit)
+}
+
+/** Resolved horizontal width cap and trailing end padding for [WorldTopCenterBannerSlot]. */
+internal data class TopBannerSlotLayout(
+    val maxWidthDp: Dp,
+    val endPaddingDp: Dp,
+)
+
+/**
+ * Computes the horizontal clear-span layout (`maxWidthDp` and `endPaddingDp`) for the Top-Center
+ * priority banner slot so it centers within the unoccluded horizontal span to the left of the
+ * top-right minimap or trailing docked drawer on wide viewports (`>= 600.dp`).
+ *
+ * When a full-width expanded panel reduces the clear span below [HUD_TOP_BANNER_MIN_CLEAR_SPAN],
+ * falls back to symmetric [edgeMargin] padding and [defaultMax] so safety-critical banners
+ * (such as `MCP_APPROVAL` and `AUTOPILOT`) remain readable.
+ */
+internal fun computeTopBannerSlotLayout(
+    viewportWidthDp: Dp,
+    minimapVisible: Boolean,
+    minimapWidthDp: Dp,
+    edgeMargin: Dp = 12.dp,
+    minimapEndPadding: Dp = 10.dp,
+    gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    trailingOcclusionWidthDp: Dp = 0.dp,
+): TopBannerSlotLayout {
+    val defaultMax = (viewportWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
+    val minimapOcclusion = if (minimapVisible && viewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
+        minimapEndPadding + minimapWidthDp + gutter
+    } else {
+        0.dp
+    }
+    val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
+    if (effectiveTrailingOcclusion <= 0.dp || viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
+        return TopBannerSlotLayout(
+            maxWidthDp = defaultMax,
+            endPaddingDp = edgeMargin,
+        )
+    }
+    val endPaddingDp = maxOf(edgeMargin, effectiveTrailingOcclusion)
+    val clearSpanWidth = (viewportWidthDp - edgeMargin - endPaddingDp).coerceAtLeast(0.dp)
+    if (clearSpanWidth < HUD_TOP_BANNER_MIN_CLEAR_SPAN) {
+        return TopBannerSlotLayout(
+            maxWidthDp = defaultMax,
+            endPaddingDp = edgeMargin,
+        )
+    }
+    return TopBannerSlotLayout(
+        maxWidthDp = minOf(defaultMax, clearSpanWidth),
+        endPaddingDp = endPaddingDp,
+    )
+}
 
 /**
  * Computes the maximum width for the centered Top-Center priority banner slot so it never
@@ -82,37 +233,49 @@ internal fun computeTopBannerMaxWidth(
     minimapEndPadding: Dp = 10.dp,
     gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
     trailingOcclusionWidthDp: Dp = 0.dp,
-): Dp {
-    val defaultMax = (viewportWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
-    val minimapOcclusion = if (minimapVisible && viewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
-        minimapEndPadding + minimapWidthDp + gutter
-    } else {
-        0.dp
-    }
-    val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
-    if (effectiveTrailingOcclusion <= 0.dp || viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
-        return defaultMax
-    }
-    val trailingLeft = viewportWidthDp - effectiveTrailingOcclusion
-    val halfClearSpan = (trailingLeft - viewportWidthDp * 0.5f).coerceAtLeast(0.dp)
-    return minOf(defaultMax, halfClearSpan * 2f)
-}
+): Dp = computeTopBannerSlotLayout(
+    viewportWidthDp = viewportWidthDp,
+    minimapVisible = minimapVisible,
+    minimapWidthDp = minimapWidthDp,
+    edgeMargin = edgeMargin,
+    minimapEndPadding = minimapEndPadding,
+    gutter = gutter,
+    trailingOcclusionWidthDp = trailingOcclusionWidthDp,
+).maxWidthDp
 
 /**
- * Computes the 2D minimap size budget from viewport width and open vertical gap between
- * the minimap top clearance and the bottom HUD cluster.
+ * Computes the 2D minimap size budget from viewport width, open vertical gap between
+ * the minimap top clearance and the bottom HUD cluster, and the user's [scale] multiplier.
  *
- * When [availableHeightDp] falls below [HUD_MINIMAP_MIN_CANVAS] + [HUD_MINIMAP_CHROME_HEIGHT],
+ * Accounts for [HUD_MINIMAP_CHROME_HEIGHT] (124dp: 8dp top/bottom padding, 48dp header,
+ * 48dp bottom row, and two 6dp vertical gaps) plus [HUD_MINIMAP_PANNED_RECENTER_HEIGHT]
+ * (54dp: 48dp recenter chip + 6dp gap) when [isPanned] is true.
+ *
+ * When [availableHeightDp] falls below [HUD_MINIMAP_MIN_CANVAS] + effective chrome height,
  * the minimap collapses to a compact 48dp pill so it never collides with bottom controls.
  */
 internal fun computeMinimapBudget(
     viewportWidthDp: Dp,
     availableHeightDp: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    extraHorizontalInsetDp: Dp = 0.dp,
+    isPanned: Boolean = false,
 ): WorldMinimapBudget {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val isCompactMinimap = viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH
-    val width = if (isCompactMinimap) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
-    val targetCanvas = if (isCompactMinimap) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
-    val minExpandedHeight = HUD_MINIMAP_MIN_CANVAS + HUD_MINIMAP_CHROME_HEIGHT
+    val baseWidth = if (isCompactMinimap) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val baseCanvas = if (isCompactMinimap) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+    val maxSafeWidth = minOf(
+        (viewportWidthDp - (10.dp + extraHorizontalInsetDp) * 2).coerceAtLeast(HUD_MINIMAP_MIN_WIDTH),
+        (viewportWidthDp * 0.68f).coerceAtLeast(HUD_MINIMAP_MIN_WIDTH),
+    )
+    val width = (baseWidth.value * clampedScale).dp.coerceIn(HUD_MINIMAP_MIN_WIDTH, maxSafeWidth)
+    val targetCanvas = (baseCanvas.value * clampedScale).dp.coerceIn(
+        HUD_MINIMAP_MIN_CANVAS,
+        (width - 16.dp).coerceAtLeast(HUD_MINIMAP_MIN_CANVAS),
+    )
+    val chromeHeight = HUD_MINIMAP_CHROME_HEIGHT + if (isPanned) HUD_MINIMAP_PANNED_RECENTER_HEIGHT else 0.dp
+    val minExpandedHeight = HUD_MINIMAP_MIN_CANVAS + chromeHeight
     if (availableHeightDp < minExpandedHeight) {
         return WorldMinimapBudget(
             widthDp = width,
@@ -121,22 +284,53 @@ internal fun computeMinimapBudget(
             collapsedToPill = true,
         )
     }
-    val canvas = (availableHeightDp - HUD_MINIMAP_CHROME_HEIGHT).coerceIn(HUD_MINIMAP_MIN_CANVAS, targetCanvas)
+    val canvas = (availableHeightDp - chromeHeight).coerceIn(HUD_MINIMAP_MIN_CANVAS, targetCanvas)
     return WorldMinimapBudget(
         widthDp = width,
         canvasSizeDp = canvas,
-        totalHeightDp = canvas + HUD_MINIMAP_CHROME_HEIGHT,
+        totalHeightDp = canvas + chromeHeight,
         collapsedToPill = false,
     )
 }
 
 /**
- * Models the exact width and height (in dp) of the movement pad toggle toolbar
- * (`world_movement_style_toggle`, `world_always_run_toggle`, `world_joystick_horizontal_mode_toggle`,
- * and optional `world_movement_hide_button`).
+ * Models the exact width and height (in dp) of the top-start essentials bar
+ * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
+ */
+internal fun computeTopStartBarSizeDp(
+    availableWidthDp: Float,
+    chipWidthsDp: List<Float> = DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+    chipHeightDp: Float = 48f,
+    spacingDp: Float = 6f,
+): Pair<Float, Float> {
+    if (chipWidthsDp.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    var rowCount = 1
+    var currentRowWidth = 0f
+    var maxRowWidth = 0f
+    for (chipWidth in chipWidthsDp) {
+        val nextWidth = if (currentRowWidth == 0f) chipWidth else currentRowWidth + spacingDp + chipWidth
+        if (currentRowWidth > 0f && nextWidth > availableWidthDp) {
+            maxRowWidth = maxOf(maxRowWidth, currentRowWidth)
+            rowCount++
+            currentRowWidth = chipWidth
+        } else {
+            currentRowWidth = nextWidth
+        }
+    }
+    maxRowWidth = maxOf(maxRowWidth, currentRowWidth).coerceAtMost(availableWidthDp)
+    val totalHeight = rowCount * chipHeightDp + (rowCount - 1).coerceAtLeast(0) * spacingDp
+    return maxRowWidth to totalHeight
+}
+
+/**
+ * Models the exact width and height (in dp) of the movement pad toggle toolbar.
  *
- * On narrow widths (`< 430.dp`) in joystick mode, the toolbar wraps into a compact 2-column,
- * 2-row grid (`<= 102dp` wide) so it stays within the joystick column width.
+ * On phone viewports (`< 800.dp`), joystick mode shows only the primary style toggle
+ * (`world_movement_style_toggle`, plus optional `world_movement_hide_button` in auto-hide mode)
+ * while `Always Run` and `Turn/Strafe` live in the Quick sheet and D-pad center.
+ * On tablet viewports (`>= 800.dp`), the full 3-button joystick toolbar remains visible (wrapping
+ * into a 2-column, 2-row grid if [isNarrowToolbar] is true and `buttonCount > 2`).
+ * Every button preserves the hard `48dp` minimum touch-target floor even at 75% scale.
  */
 internal fun computeMovementToolbarSizeDp(
     isNarrowToolbar: Boolean,
@@ -144,22 +338,106 @@ internal fun computeMovementToolbarSizeDp(
     autoHideWhenIdle: Boolean,
     buttonSizeDp: Float = 48f,
     spacingDp: Float = 6f,
+    isTabletViewport: Boolean = false,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxWidthDp: Float = Float.POSITIVE_INFINITY,
 ): Pair<Float, Float> {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val scaledSpacing = (spacingDp * clampedScale).coerceIn(4f, 10f)
+    val rawButtonSize = (buttonSizeDp * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
     val buttonCount = when {
         useDpad && autoHideWhenIdle -> 2
         useDpad -> 1
+        !isTabletViewport && autoHideWhenIdle -> 2
+        !isTabletViewport -> 1
         autoHideWhenIdle -> 4
         else -> 3
     }
     return if (isNarrowToolbar && !useDpad && buttonCount > 2) {
         val cols = 2
         val rows = (buttonCount + 1) / 2
-        val width = cols * buttonSizeDp + (cols - 1) * spacingDp
-        val height = rows * buttonSizeDp + (rows - 1) * spacingDp
+        val boundedBtn = if (maxWidthDp.isFinite()) {
+            ((maxWidthDp - (cols - 1) * scaledSpacing) / cols)
+                .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                .coerceAtMost(rawButtonSize)
+        } else {
+            rawButtonSize
+        }
+        val width = cols * boundedBtn + (cols - 1) * scaledSpacing
+        val height = rows * boundedBtn + (rows - 1) * scaledSpacing
         width to height
     } else {
-        val width = buttonCount * buttonSizeDp + (buttonCount - 1).coerceAtLeast(0) * spacingDp
-        width to buttonSizeDp
+        val cols = buttonCount
+        val boundedBtn = if (maxWidthDp.isFinite() && cols > 0) {
+            ((maxWidthDp - (cols - 1).coerceAtLeast(0) * scaledSpacing) / cols)
+                .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                .coerceAtMost(rawButtonSize)
+        } else {
+            rawButtonSize
+        }
+        val width = cols * boundedBtn + (cols - 1).coerceAtLeast(0) * scaledSpacing
+        width to boundedBtn
+    }
+}
+
+/**
+ * Computes the pre-measurement fallback bounding size (width, height in dp) for the movement
+ * pad column using [computeMovementToolbarSizeDp], 8dp vertical spacing, and the active pad
+ * height (`48.dp` when auto-hidden, `152.dp` for D-pad, or [joystickDiameterDp] for joystick).
+ */
+internal fun computeMovementPadFallbackSizeDp(
+    isNarrowToolbar: Boolean,
+    useDpad: Boolean,
+    autoHideWhenIdle: Boolean,
+    movementPadRevealed: Boolean,
+    joystickDiameterDp: Dp,
+    isTabletViewport: Boolean = false,
+    toolbarSpacingDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Pair<Dp, Dp> {
+    if (autoHideWhenIdle && !movementPadRevealed) {
+        return 48.dp to 48.dp
+    }
+    val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
+        isNarrowToolbar = isNarrowToolbar,
+        useDpad = useDpad,
+        autoHideWhenIdle = autoHideWhenIdle,
+        isTabletViewport = isTabletViewport,
+    )
+    val activePadSize = if (useDpad) 152.dp else joystickDiameterDp
+    return maxOf(activePadSize, toolbarWidth.dp) to (toolbarHeight.dp + toolbarSpacingDp + activePadSize)
+}
+
+/**
+ * Computes the pre-measurement fallback width (in dp) of the opposing Cam/Fly/Sit/HUD action
+ * cluster matching [WorldHudSlotLayout.solveBottomSlots].
+ */
+internal fun computeActionClusterFallbackWidthDp(
+    compactActionRows: Boolean,
+    isSeated: Boolean,
+    isGroundSitting: Boolean,
+    isFlying: Boolean,
+    hasWornHud: Boolean,
+    hudAdjustActive: Boolean = false,
+    postureExpanded: Boolean = false,
+): Dp {
+    val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
+    return if (compactActionRows) {
+        when {
+            hasWornHud && hudAdjustActive -> 166.dp
+            !isSeated && !isFlying -> 166.dp
+            !isSeated -> 158.dp
+            hasWornHud -> 162.dp
+            else -> 156.dp
+        }
+    } else {
+        when {
+            !isSeated && showSitChip && hasWornHud -> 312.dp
+            !isSeated && !isFlying && hasWornHud -> 244.dp
+            (!isSeated && showSitChip) || (showSitChip && hasWornHud) -> 228.dp
+            !isSeated && !isFlying -> 174.dp
+            !isSeated || showSitChip || hasWornHud -> 160.dp
+            else -> 96.dp
+        }
     }
 }
 
@@ -229,8 +507,10 @@ internal fun computeMinimapTopClearance(
 
 /**
  * Computes the bottom padding for the bottom-center band (seated Stand button / quick-touch toast)
- * so on narrow phones it sits in a dedicated band above both the movement pad and opposing action
- * cluster with an 8dp vertical gutter instead of colliding with them.
+ * so on compact phones — or any viewport where the centered [centerBandWidth] button lacks a
+ * [horizontalGutter] (8dp) margin from the opposing bottom clusters — it sits in a dedicated band
+ * above both the movement pad and opposing action cluster with an 8dp vertical gutter instead of
+ * colliding with them.
  */
 internal fun computeBottomCenterBandBottomPadding(
     hudBottomClearance: Dp,
@@ -240,11 +520,29 @@ internal fun computeBottomCenterBandBottomPadding(
     bottomClustersVisible: Boolean,
     minClusterHeight: Dp = 0.dp,
     gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
-): Dp = if (isCompactPhone && bottomClustersVisible) {
-    val clusterHeight = maxOf(measuredMovementPadHeight, measuredActionClusterHeight, minClusterHeight)
-    hudBottomClearance + clusterHeight + gutter
-} else {
-    hudBottomClearance
+    viewportWidthDp: Dp = Dp.Unspecified,
+    measuredMovementPadWidth: Dp = 0.dp,
+    measuredActionClusterWidth: Dp = 0.dp,
+    clusterEdgePadding: Dp = HUD_BOTTOM_CLUSTER_EDGE_PADDING,
+    centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
+    horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    trailingOcclusionWidthDp: Dp = 0.dp,
+): Dp {
+    if (!bottomClustersVisible) return hudBottomClearance
+    val lacksHorizontalClearance = if (viewportWidthDp != Dp.Unspecified) {
+        val effectiveViewportWidth = (viewportWidthDp - trailingOcclusionWidthDp).coerceAtLeast(0.dp)
+        val maxClusterExtent = clusterEdgePadding + maxOf(measuredMovementPadWidth, measuredActionClusterWidth)
+        val availableHalfSpan = effectiveViewportWidth * 0.5f - maxClusterExtent - horizontalGutter
+        availableHalfSpan < centerBandWidth * 0.5f
+    } else {
+        false
+    }
+    return if (isCompactPhone || lacksHorizontalClearance) {
+        val clusterHeight = maxOf(measuredMovementPadHeight, measuredActionClusterHeight, minClusterHeight)
+        hudBottomClearance + clusterHeight + gutter
+    } else {
+        hudBottomClearance
+    }
 }
 
 /**
@@ -315,6 +613,7 @@ internal data class WorldHudOverlayState(
     val showHoverPopover: Boolean = false,
     val hudMenuOpen: Boolean = false,
     val hudEditLayoutMode: Boolean = false,
+    val hud2dEditLayoutMode: Boolean = false,
     val diagnosticPickMode: Boolean = false,
     val chatMiniFeedExpanded: Boolean = false,
 ) {
@@ -324,12 +623,14 @@ internal data class WorldHudOverlayState(
             camControlsExpanded ||
             hudMenuOpen ||
             hudEditLayoutMode ||
+            hud2dEditLayoutMode ||
             showHoverPopover ||
             diagnosticPickMode ||
             chatMiniFeedExpanded
 
     val hasBackDismissibleOverlay: Boolean
         get() = diagnosticPickMode ||
+            hud2dEditLayoutMode ||
             hudEditLayoutMode ||
             showHoverPopover ||
             hudMenuOpen ||
@@ -394,8 +695,23 @@ internal data class WorldHudOverlayState(
         copy(chatMiniFeedExpanded = false)
     }
 
+    fun enterHud2dEditLayoutMode(): WorldHudOverlayState = copy(
+        hud2dEditLayoutMode = true,
+        hudEditLayoutMode = false,
+        activeTool = ActiveWorldTool.NONE,
+        hasSelectedPick = false,
+        camControlsExpanded = false,
+        showHoverPopover = false,
+        hudMenuOpen = false,
+        diagnosticPickMode = false,
+        chatMiniFeedExpanded = false,
+    )
+
+    fun exitHud2dEditLayoutMode(): WorldHudOverlayState = copy(hud2dEditLayoutMode = false)
+
     fun dismissTopOverlayOnBack(): WorldHudOverlayState = when {
         diagnosticPickMode -> copy(diagnosticPickMode = false)
+        hud2dEditLayoutMode -> copy(hud2dEditLayoutMode = false)
         hudEditLayoutMode -> copy(hudEditLayoutMode = false)
         showHoverPopover -> copy(showHoverPopover = false)
         hudMenuOpen -> copy(hudMenuOpen = false)
@@ -415,6 +731,7 @@ internal data class WorldHudOverlayState(
  */
 enum class TopCenterBannerKind {
     HUD_ADJUST,
+    HUD_2D_LAYOUT_EDIT,
     DIAGNOSTIC_PICK,
     MCP_APPROVAL,
     LOVENSE_CONSENT,
@@ -430,6 +747,7 @@ enum class TopCenterBannerKind {
 object WorldHudBannerQueue {
     fun selectHighestPriority(
         hudAdjustActive: Boolean = false,
+        hud2dLayoutEditActive: Boolean = false,
         diagnosticPickActive: Boolean = false,
         mcpApprovalPending: Boolean = false,
         lovenseConsentPending: Boolean = false,
@@ -441,6 +759,7 @@ object WorldHudBannerQueue {
         cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
+        hud2dLayoutEditActive -> TopCenterBannerKind.HUD_2D_LAYOUT_EDIT
         diagnosticPickActive -> TopCenterBannerKind.DIAGNOSTIC_PICK
         mcpApprovalPending -> TopCenterBannerKind.MCP_APPROVAL
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
@@ -478,6 +797,7 @@ data class WorldHudTopLayoutGeometry(
     val bannerBounds: HudRect?,
     val minimapBounds: HudRect?,
     val minimapCollapsedToPill: Boolean = false,
+    val topStartContentWidthDp: Float = topStartBounds?.width ?: 0f,
 )
 
 /** Resolved bottom-region HUD slot bounding boxes for collision verification. */
@@ -539,14 +859,21 @@ object WorldHudSlotLayout {
         zenMode: Boolean = false,
         mcpKillSwitchVisible: Boolean = false,
         mcpKillSwitchWidthDp: Float = 112f,
-        topStartContentHeightDp: Float = 48f,
+        topStartContentHeightDp: Float? = null,
         bannerActive: Boolean = false,
         bannerHeightDp: Float = 56f,
         minimapVisible: Boolean = false,
         bottomReservedHeightDp: Float? = null,
+        trailingOcclusionWidthDp: Float = 0f,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        isPanned: Boolean = false,
     ): WorldHudTopLayoutGeometry {
+        val normalizedLayout = layoutSettings.normalized()
+        val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
+        val extraTop = normalizedLayout.overlayExtraTopInsetDp.toFloat()
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
-        val edgeMargin = 8f
+        val edgeMargin = 8f + extraH
+        val topMargin = 8f + extraTop
         val topEndContentWidth = buildList {
             if (mcpKillSwitchVisible) add(mcpKillSwitchWidthDp)
             if (zenMode) {
@@ -560,41 +887,59 @@ object WorldHudSlotLayout {
         val topEndFootprintFromRight = topEndContentWidth + edgeMargin
         val topEndBounds = HudRect(
             left = (viewportWidthDp - edgeMargin - topEndContentWidth).coerceAtLeast(0f),
-            top = edgeMargin,
-            right = viewportWidthDp - edgeMargin,
-            bottom = edgeMargin + 48f,
+            top = topMargin,
+            right = (viewportWidthDp - edgeMargin).coerceAtLeast(0f),
+            bottom = topMargin + 48f,
         )
 
         val topStartEndPadding = computeHudTopStartEndPadding(
             measuredTopEndWidth = topEndFootprintFromRight.dp,
         ).value
+        val topStartAvailableWidth = (viewportWidthDp - topStartEndPadding - edgeMargin).coerceAtLeast(0f)
+        val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
+            availableWidthDp = topStartAvailableWidth,
+        )
+        val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
+        val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
         val topStartBounds = if (zenMode) {
             null
         } else {
             HudRect(
                 left = edgeMargin,
-                top = edgeMargin,
+                top = topMargin,
                 right = (viewportWidthDp - topStartEndPadding).coerceAtLeast(edgeMargin),
-                bottom = edgeMargin + topStartContentHeightDp,
+                bottom = topMargin + scaledTopContentHeight,
             )
         }
 
-        val measuredTopHudHeight = if (zenMode) 0.dp else (edgeMargin + topStartContentHeightDp).dp
-        val hudTopClearance = computeHudTopClearance(measuredTopHudHeight = measuredTopHudHeight).value
+        val measuredTopHudHeight = if (zenMode) 0.dp else (topMargin + scaledTopContentHeight).dp
+        val hudTopClearance = computeHudTopClearance(
+            measuredTopHudHeight = measuredTopHudHeight,
+            minTopBarHeight = HUD_MIN_TOP_BAR_HEIGHT + extraTop.dp,
+        ).value
 
-        val minimapWidth = if (viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH.value) {
-            HUD_MINIMAP_COMPACT_WIDTH.value
-        } else {
-            HUD_MINIMAP_STANDARD_WIDTH.value
-        }
+        val minimapBudgetPreview = computeMinimapBudget(
+            viewportWidthDp = viewportWidthDp.dp,
+            availableHeightDp = viewportHeightDp.dp,
+            scale = normalizedLayout.minimapScale,
+            extraHorizontalInsetDp = extraH.dp,
+        )
 
         val bannerBounds = if (bannerActive) {
-            val bannerWidth = computeTopBannerMaxWidth(
+            val bannerEdgeMargin = 12f
+            val bannerLayout = computeTopBannerSlotLayout(
                 viewportWidthDp = viewportWidthDp.dp,
                 minimapVisible = minimapVisible && !zenMode,
-                minimapWidthDp = minimapWidth.dp,
-            ).value
-            val bannerLeft = ((viewportWidthDp - bannerWidth) * 0.5f).coerceAtLeast(12f)
+                minimapWidthDp = minimapBudgetPreview.widthDp,
+                minimapEndPadding = (10f + extraH).dp,
+                edgeMargin = bannerEdgeMargin.dp,
+                trailingOcclusionWidthDp = trailingOcclusionWidthDp.dp,
+            )
+            val bannerWidth = bannerLayout.maxWidthDp.value
+            val clearSpanEnd = (viewportWidthDp - bannerLayout.endPaddingDp.value).coerceAtLeast(bannerEdgeMargin)
+            val clearSpanWidth = (clearSpanEnd - bannerEdgeMargin).coerceAtLeast(0f)
+            val bannerLeft = bannerEdgeMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
             HudRect(
                 left = bannerLeft,
                 top = hudTopClearance,
@@ -617,6 +962,7 @@ object WorldHudSlotLayout {
                 val bottom = solveBottomSlots(
                     viewportWidthDp = viewportWidthDp,
                     viewportHeightDp = viewportHeightDp,
+                    layoutSettings = normalizedLayout,
                 )
                 val rightBottomTop = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
                 (viewportHeightDp - rightBottomTop).coerceAtLeast(0f)
@@ -626,14 +972,17 @@ object WorldHudSlotLayout {
             val budget = computeMinimapBudget(
                 viewportWidthDp = viewportWidthDp.dp,
                 availableHeightDp = availableMinimapHeight.dp,
+                scale = normalizedLayout.minimapScale,
+                extraHorizontalInsetDp = extraH.dp,
+                isPanned = isPanned,
             )
             minimapCollapsedToPill = budget.collapsedToPill
-            val right = viewportWidthDp - 10f
+            val right = (viewportWidthDp - (10f + extraH)).coerceAtLeast(budget.widthDp.value)
             HudRect(
                 left = (right - budget.widthDp.value).coerceAtLeast(0f),
                 top = minimapTop,
-                right = right,
-                bottom = minimapTop + budget.totalHeightDp.value,
+                right = right.coerceAtMost(viewportWidthDp),
+                bottom = (minimapTop + budget.totalHeightDp.value).coerceAtMost(viewportHeightDp),
             )
         } else {
             null
@@ -645,12 +994,14 @@ object WorldHudSlotLayout {
             bannerBounds = bannerBounds,
             minimapBounds = minimapBounds,
             minimapCollapsedToPill = minimapCollapsedToPill,
+            topStartContentWidthDp = if (zenMode) 0f else computedTopStartWidth,
         )
     }
 
     /**
      * Pure JVM-testable 2D geometry solver for the bottom thumb zone (movement pad, opposing action
-     * cluster, seated Stand band, and bottom chat bar) across [ThumbstickPlacement] modes.
+     * cluster, seated Stand band, and bottom chat bar) across [ThumbstickPlacement] modes and
+     * per-cluster 2D scale factors.
      */
     fun solveBottomSlots(
         viewportWidthDp: Float,
@@ -664,108 +1015,171 @@ object WorldHudSlotLayout {
         hasWornHud: Boolean = false,
         hudAdjustActive: Boolean = false,
         chatBarVisible: Boolean = true,
+        postureExpanded: Boolean = false,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        trailingDrawerClearanceDp: Float = 0f,
     ): WorldHudBottomLayoutGeometry {
+        val normalizedLayout = layoutSettings.normalized()
+        val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
+        val extraBottom = normalizedLayout.overlayExtraBottomInsetDp.toFloat()
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
+        val isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH.value
         val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
         val slots = resolve(placement)
-        val edgePadding = 12f
-        val hudBottomClearance = if (chatBarVisible) 70f else 16f
-        val bottomY = viewportHeightDp - hudBottomClearance
+        val edgePadding = 12f + extraH
+        val endEdgePadding = maxOf(edgePadding, trailingDrawerClearanceDp)
+        val chatBarHeight = computeScaledTouchTargetDp(scale = normalizedLayout.chatBarScale).value
+        val hudBottomClearance = if (chatBarVisible) {
+            chatBarHeight + 14f + extraBottom + HUD_SLOT_VERTICAL_GUTTER.value
+        } else {
+            HUD_HIDDEN_BOTTOM_CLEARANCE.value + extraBottom
+        }
+        val bottomY = (viewportHeightDp - hudBottomClearance).coerceAtLeast(0f)
 
         val chatBarBounds = if (chatBarVisible) {
-            val chatWidth = (viewportWidthDp - 16f).coerceIn(0f, 680f)
-            val chatLeft = (viewportWidthDp - chatWidth) * 0.5f
+            val chatWidth = computeChatBarMaxWidthDp(
+                viewportWidthDp = viewportWidthDp.dp,
+                scale = normalizedLayout.chatBarScale,
+                extraHorizontalInsetDp = extraH.dp,
+            ).value
+            val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(0f)
+            val chatBottom = (viewportHeightDp - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
             HudRect(
                 left = chatLeft,
-                top = viewportHeightDp - 58f,
-                right = chatLeft + chatWidth,
-                bottom = viewportHeightDp - 6f,
+                top = (chatBottom - (chatBarHeight + 4f)).coerceAtLeast(0f),
+                right = (chatLeft + chatWidth).coerceAtMost(viewportWidthDp),
+                bottom = chatBottom.coerceAtMost(viewportHeightDp),
             )
         } else {
             null
         }
 
+        val availableHorizontalSpan = (
+            viewportWidthDp - edgePadding - endEdgePadding - HUD_SLOT_HORIZONTAL_GUTTER.value
+            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f)
+
         val joystickDiameter = computeJoystickDiameter(
             viewportWidthDp = viewportWidthDp.dp,
             viewportHeightDp = viewportHeightDp.dp,
+            scale = normalizedLayout.movementPadScale,
+            extraHorizontalInsetDp = extraH.dp,
+            extraBottomInsetDp = extraBottom.dp,
+        )
+        val joystickDiameterPx = joystickDiameter.value
+        val dpadButtonSize = computeDpadButtonSizeDp(
+            viewportWidthDp = viewportWidthDp.dp,
+            viewportHeightDp = viewportHeightDp.dp,
+            scale = normalizedLayout.movementPadScale,
+            extraHorizontalInsetDp = extraH.dp,
+            extraBottomInsetDp = extraBottom.dp,
         ).value
+        val dpadSpan = dpadButtonSize * 3f + 8f
         val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
             isNarrowToolbar = compactActionRows,
             useDpad = useDpad,
             autoHideWhenIdle = slots.autoHideWhenIdle,
+            isTabletViewport = isTabletViewport,
+            scale = normalizedLayout.movementPadScale,
+            maxWidthDp = (availableHorizontalSpan * 0.5f).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value),
         )
-        val (padWidth, padHeight) = when {
-            slots.autoHideWhenIdle && !movementPadRevealed -> 48f to 48f
-            useDpad -> maxOf(152f, toolbarWidth) to (toolbarHeight + 8f + 152f)
-            else -> maxOf(joystickDiameter, toolbarWidth) to (toolbarHeight + 8f + joystickDiameter)
+        val padToolbarSpacing = computeScaledHudSpacingDp(
+            baseSpacing = 6.dp,
+            scale = normalizedLayout.movementPadScale,
+        ).value
+        val rawPadSize = when {
+            slots.autoHideWhenIdle && !movementPadRevealed -> {
+                val revealBtn = computeScaledTouchTargetDp(scale = normalizedLayout.movementPadScale).value
+                revealBtn to revealBtn
+            }
+
+            useDpad -> maxOf(dpadSpan, toolbarWidth) to (toolbarHeight + padToolbarSpacing + dpadSpan)
+
+            else -> maxOf(joystickDiameterPx, toolbarWidth) to (toolbarHeight + padToolbarSpacing + joystickDiameterPx)
         }
 
-        // Opposing action cluster width & height
-        val showSitChip = !isGroundSitting && !isFlying
-        val (actionWidth, actionHeight) = if (compactActionRows) {
-            // Narrow phone (< 430dp): max 2 chips per row (<= 166dp wide) and worn-HUD scale/pan collapsed behind Adjust HUD
-            var rows = 1 // [Cam, Fly]
+        // Opposing action cluster width & height.
+        // When standing on the ground (!isSeated && !isFlying), Jump/Crouch/Sit collapse behind the
+        // single posture expander on the Cam/Fly row until expanded; flying expands Up/Down automatically.
+        val showVerticalRow = !isSeated && (isFlying || postureExpanded)
+        val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
+        val actionScale = normalizedLayout.actionClusterScale
+        val actionRowHeight = computeScaledTouchTargetDp(scale = actionScale).value
+        val actionRowSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionScale).value
+        val baseActionWidth = computeActionClusterFallbackWidthDp(
+            compactActionRows = compactActionRows,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            hasWornHud = hasWornHud,
+            hudAdjustActive = hudAdjustActive,
+            postureExpanded = postureExpanded,
+        ).value
+        val rawActionSize = if (compactActionRows) {
+            // Narrow phone (< 430dp): max 2-3 compact controls per row (<= 166dp wide) and worn-HUD scale/pan collapsed behind Adjust HUD
+            var rows = 1 // [Cam, Fly, Posture] when standing, [Cam, Fly] when flying, or [Cam] when seated
             if (showSitChip || hasWornHud) rows++ // [Sit, HUD]
-            if (!isSeated) rows++ // [Jump/Up, Crouch/Down]
+            if (showVerticalRow) rows++ // [Jump/Up, Crouch/Down]
             if (hasWornHud) {
                 rows++ // [Adjust HUD]
                 if (hudAdjustActive) {
                     rows += 2 // compact 2x2 scale/pan/reset rows
                 }
             }
-            val maxRowWidth = when {
-                hasWornHud && hudAdjustActive -> 166f
-
-                !isSeated -> 158f
-
-                // Jump + Crouch
-                hasWornHud -> 162f
-
-                // Cam + Fly / HUD
-                else -> 156f // Cam + Fly / Sit
-            }
-            maxRowWidth to (rows * 48f + (rows - 1).coerceAtLeast(0) * 6f)
+            val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f + actionRowSpacing)
+            scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
         } else {
-            // Wide viewport (>= 430dp): single row of Cam/Sit/Fly/HUD
+            // Wide viewport (>= 430dp): single row of Cam/Fly/Posture (+ optional Sit/HUD)
             var rows = 1
-            if (!isSeated) rows++
+            if (showVerticalRow) rows++
             if (hasWornHud) rows++
-            val wideWidth = when {
-                !isSeated && hasWornHud -> 312f
-                (!isSeated && showSitChip) || (showSitChip && hasWornHud) -> 228f
-                !isSeated || showSitChip || hasWornHud -> 160f
-                else -> 96f
-            }
-            wideWidth to (rows * 48f + (rows - 1).coerceAtLeast(0) * 6f)
+            val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+            scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
         }
+
+        // Clamp combined movement-pad + action-cluster widths against availableHorizontalSpan so they never overlap.
+        val (padWidth, actionWidth) = if (rawPadSize.first + rawActionSize.first <= availableHorizontalSpan) {
+            rawPadSize.first to rawActionSize.first
+        } else {
+            val clampedPadW = rawPadSize.first.coerceAtMost(
+                (availableHorizontalSpan - minOf(rawActionSize.first, availableHorizontalSpan * 0.5f))
+                    .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value),
+            )
+            val clampedActionW = (availableHorizontalSpan - clampedPadW)
+                .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                .coerceAtMost(rawActionSize.first)
+            clampedPadW to clampedActionW
+        }
+        val maxClusterHeight = (bottomY - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        val padHeight = rawPadSize.second.coerceAtMost(maxClusterHeight)
+        val actionHeight = rawActionSize.second.coerceAtMost(maxClusterHeight)
 
         val movementPadBounds = if (slots.movementPadHorizontalAlignment == Alignment.Start) {
             HudRect(
                 left = edgePadding,
-                top = bottomY - padHeight,
+                top = (bottomY - padHeight).coerceAtLeast(0f),
                 right = edgePadding + padWidth,
                 bottom = bottomY,
             )
         } else {
             HudRect(
-                left = viewportWidthDp - edgePadding - padWidth,
-                top = bottomY - padHeight,
-                right = viewportWidthDp - edgePadding,
+                left = (viewportWidthDp - endEdgePadding - padWidth).coerceAtLeast(0f),
+                top = (bottomY - padHeight).coerceAtLeast(0f),
+                right = viewportWidthDp - endEdgePadding,
                 bottom = bottomY,
             )
         }
 
         val actionClusterBounds = if (slots.camFlyHorizontalAlignment == Alignment.End) {
             HudRect(
-                left = viewportWidthDp - edgePadding - actionWidth,
-                top = bottomY - actionHeight,
-                right = viewportWidthDp - edgePadding,
+                left = (viewportWidthDp - endEdgePadding - actionWidth).coerceAtLeast(0f),
+                top = (bottomY - actionHeight).coerceAtLeast(0f),
+                right = viewportWidthDp - endEdgePadding,
                 bottom = bottomY,
             )
         } else {
             HudRect(
                 left = edgePadding,
-                top = bottomY - actionHeight,
+                top = (bottomY - actionHeight).coerceAtLeast(0f),
                 right = edgePadding + actionWidth,
                 bottom = bottomY,
             )
@@ -777,16 +1191,24 @@ object WorldHudSlotLayout {
             measuredActionClusterHeight = actionHeight.dp,
             isCompactPhone = isCompactPhone,
             bottomClustersVisible = true,
+            viewportWidthDp = viewportWidthDp.dp,
+            measuredMovementPadWidth = padWidth.dp,
+            measuredActionClusterWidth = actionWidth.dp,
+            clusterEdgePadding = edgePadding.dp,
+            trailingOcclusionWidthDp = trailingDrawerClearanceDp.dp,
         ).value
 
         val standButtonBounds = if (isSeated) {
             val standWidth = 128f
             val standHeight = 48f
-            val standLeft = (viewportWidthDp - standWidth) * 0.5f
-            val standBottom = viewportHeightDp - standBottomPadding
+            val innerBandWidth = (viewportWidthDp - edgePadding - endEdgePadding).coerceIn(0f, 480f)
+            val outerBandWidth = edgePadding + innerBandWidth + endEdgePadding
+            val outerBandLeft = (viewportWidthDp - outerBandWidth) * 0.5f
+            val standLeft = outerBandLeft + edgePadding + (innerBandWidth - standWidth) * 0.5f
+            val standBottom = (viewportHeightDp - standBottomPadding).coerceAtLeast(standHeight)
             HudRect(
                 left = standLeft,
-                top = standBottom - standHeight,
+                top = (standBottom - standHeight).coerceAtLeast(0f),
                 right = standLeft + standWidth,
                 bottom = standBottom,
             )
@@ -801,35 +1223,283 @@ object WorldHudSlotLayout {
             chatBarBounds = chatBarBounds,
             standButtonBottomPaddingDp = standBottomPadding,
             compactActionRows = compactActionRows,
-            joystickDiameterDp = joystickDiameter,
+            joystickDiameterDp = joystickDiameter.value,
         )
     }
 
     /**
-     * Computes default mobile HUD chrome coverage ratio for a portrait phone viewport
-     * (used by unit tests to verify the >= 85% unobstructed 3D viewport guardrail).
+     * Computes actual default mobile HUD chrome coverage ratio from real slot geometry produced by
+     * [solveTopSlots], [solveBottomSlots], and [computeMovementToolbarSizeDp].
      */
     fun defaultChromeCoverageFraction(
         viewportWidthDp: Float,
         viewportHeightDp: Float,
-        joystickDiameterDp: Float = if (viewportWidthDp < 600f) 112f else 136f,
+        joystickDiameterDp: Float? = null,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
-        // Top-start 3 pills (Voice, Quick, Tools) + Top-end 48dp Zen button
-        val topStartBarArea = 210f * 48f
-        val topEndZenArea = 48f * 48f
-        // Bottom-start circular joystick + 48dp style toggle
-        val joystickRadius = joystickDiameterDp * 0.5f
+        val top = solveTopSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val bottom = solveBottomSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
+        val topEndArea = top.topEndBounds.width * top.topEndBounds.height
+        val resolvedJoystickDiameter = joystickDiameterDp ?: bottom.joystickDiameterDp
+        val joystickRadius = resolvedJoystickDiameter * 0.5f
         val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
-        val styleToggleArea = 48f * 48f
-        // Bottom-end compact Cam + Fly pills
-        val camFlyArea = 132f * 48f
-        // Bottom-center persistent chat bar
-        val chatBarWidth = (viewportWidthDp - 16f).coerceAtLeast(0f).coerceAtMost(680f)
-        val chatBarArea = chatBarWidth * 48f
-        val totalChromeArea = topStartBarArea + topEndZenArea + joystickArea + styleToggleArea + camFlyArea + chatBarArea
+        val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = bottom.compactActionRows,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            isTabletViewport = viewportWidthDp >= HUD_TABLET_MIN_WIDTH.value,
+        )
+        val toolbarArea = toolbarWidth * toolbarHeight
+        val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
+        val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
+        val totalChromeArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Computes the unobstructed full-width vertical center fraction between the bottom edge of the
+     * top HUD bar and the highest edge of the bottom HUD clusters.
+     */
+    fun openVerticalCenterFraction(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+    ): Float {
+        if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 0f
+        val top = solveTopSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val bottom = solveBottomSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val topBottomEdge = maxOf(top.topStartBounds?.bottom ?: 0f, top.topEndBounds.bottom)
+        val bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+        return ((bottomTopEdge - topBottomEdge).coerceAtLeast(0f) / viewportHeightDp).coerceIn(0f, 1f)
+    }
+
+    /** Input dimensions and optional custom normalized position for a 2D HUD cluster. */
+    data class Hud2dClusterLayoutSpec(
+        val clusterId: Hud2dClusterId,
+        val widthDp: Float,
+        val heightDp: Float,
+        val customPosition: Hud2dClusterPosition? = null,
+    )
+
+    /** Resolved safe-area clamped bounding box for a 2D HUD cluster. */
+    data class Hud2dResolvedClusterPlacement(
+        val clusterId: Hud2dClusterId,
+        val bounds: HudRect,
+        val snappedPosition: Hud2dClusterPosition,
+        val isCustom: Boolean,
+    )
+
+    /**
+     * Computes the draggable safe-area rectangle (in dp) for 2D HUD clusters inside the viewport,
+     * applying edge insets from [HudOverlayLayoutSettings].
+     */
+    fun compute2dSafeArea(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        minEdgeMarginDp: Float = 8f,
+    ): HudRect {
+        val safeW = viewportWidthDp.coerceAtLeast(1f)
+        val safeH = viewportHeightDp.coerceAtLeast(1f)
+        val n = layoutSettings.normalized()
+        val padH = (minEdgeMarginDp + n.overlayExtraHorizontalInsetDp.toFloat()).coerceAtMost(safeW * 0.4f)
+        val padTop = (minEdgeMarginDp + n.overlayExtraTopInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        val padBottom = (minEdgeMarginDp + n.overlayExtraBottomInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        return HudRect(
+            left = padH,
+            top = padTop,
+            right = (safeW - padH).coerceAtLeast(padH + 1f),
+            bottom = (safeH - padBottom).coerceAtLeast(padTop + 1f),
+        )
+    }
+
+    /**
+     * Default normalized `[0f, 1f]` grid coordinates for each 2D HUD cluster, preserving
+     * [ThumbstickPlacement] bottom-corner mirroring when no custom position is saved.
+     */
+    fun defaultClusterPosition(
+        clusterId: Hud2dClusterId,
+        thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    ): Hud2dClusterPosition {
+        val slots = resolve(thumbstickPlacement)
+        return when (clusterId) {
+            Hud2dClusterId.TOP_ESSENTIALS -> Hud2dClusterPosition(0f, 0f)
+
+            Hud2dClusterId.PERF_LAG -> Hud2dClusterPosition(0f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MINIMAP -> Hud2dClusterPosition(1f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MOVEMENT_PAD -> if (slots.movementPadHorizontalAlignment == Alignment.End) {
+                Hud2dClusterPosition(1f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            } else {
+                Hud2dClusterPosition(0f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            }
+
+            Hud2dClusterId.ACTION_CLUSTER -> if (slots.camFlyHorizontalAlignment == Alignment.Start) {
+                Hud2dClusterPosition(0f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            } else {
+                Hud2dClusterPosition(1f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+            }
+
+            Hud2dClusterId.CHAT_BAR -> Hud2dClusterPosition(0.5f, 1f)
+        }
+    }
+
+    /**
+     * Converts a cluster's top-left dp offset inside the viewport into normalized `[0f, 1f]`
+     * safe-area coordinates, optionally snapping to the configured grid subdivisions.
+     */
+    fun normalizedPositionFromOffset(
+        topLeftXDp: Float,
+        topLeftYDp: Float,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        safeArea: HudRect,
+        snapToGrid: Boolean = true,
+        gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+        gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    ): Hud2dClusterPosition {
+        val effectiveW = clusterWidthDp.coerceIn(0f, safeArea.width)
+        val effectiveH = clusterHeightDp.coerceIn(0f, safeArea.height)
+        val travelX = (safeArea.width - effectiveW).coerceAtLeast(0f)
+        val travelY = (safeArea.height - effectiveH).coerceAtLeast(0f)
+        val normX = if (travelX > 0.5f && topLeftXDp.isFinite()) {
+            ((topLeftXDp - safeArea.left) / travelX).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val normY = if (travelY > 0.5f && topLeftYDp.isFinite()) {
+            ((topLeftYDp - safeArea.top) / travelY).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val clamped = Hud2dClusterPosition(normX, normY).clamped()
+        return if (snapToGrid) clamped.snapped(gridColumns, gridRows) else clamped
+    }
+
+    /**
+     * Projects a normalized `[0f, 1f]` position into clamped dp bounds strictly inside [safeArea],
+     * clearing [protectedTopEndBounds] (Top-End Zen toggle / MCP Kill Switch) whenever possible.
+     */
+    fun resolveClusterBounds(
+        position: Hud2dClusterPosition,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        safeArea: HudRect,
+        protectedTopEndBounds: HudRect? = null,
+        gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    ): HudRect {
+        val clampedPos = position.clamped()
+        val effectiveW = clusterWidthDp.coerceIn(0f, safeArea.width)
+        val effectiveH = clusterHeightDp.coerceIn(0f, safeArea.height)
+        val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+        val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+        var left = (safeArea.left + clampedPos.x * (maxLeft - safeArea.left)).coerceIn(safeArea.left, maxLeft)
+        var top = (safeArea.top + clampedPos.y * (maxTop - safeArea.top)).coerceIn(safeArea.top, maxTop)
+        var rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+
+        if (protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) {
+            val shiftedLeft = protectedTopEndBounds.left - gutterDp - effectiveW
+            val shiftedDown = protectedTopEndBounds.bottom + gutterDp
+            if (shiftedLeft >= safeArea.left) {
+                left = shiftedLeft.coerceIn(safeArea.left, maxLeft)
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            } else if (shiftedDown <= maxTop) {
+                top = shiftedDown.coerceIn(safeArea.top, maxTop)
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            } else {
+                // Tight viewport fallback: push as far below Top-End as fits inside safeArea.
+                top = maxTop
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            }
+        }
+        return rect
+    }
+
+    /**
+     * Pure JVM geometry solver for all 2D HUD clusters with custom or default normalized grid
+     * coordinates. Guarantees zero off-screen clipping across portrait phone, landscape phone,
+     * and tablet viewports, protects Top-End controls, and resolves pairwise overlaps cleanly.
+     */
+    fun solve2dClusterLayout(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        clusters: List<Hud2dClusterLayoutSpec>,
+        layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
+        thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+        protectedTopEndBounds: HudRect? = null,
+        gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+    ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
+        val safeArea = compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            layoutSettings = layoutSettings,
+        )
+        val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
+        val placedRects = ArrayList<HudRect>(clusters.size)
+
+        for (spec in clusters) {
+            val isCustom = spec.customPosition != null
+            val pos = (spec.customPosition ?: defaultClusterPosition(spec.clusterId, thumbstickPlacement)).clamped()
+            var rect = resolveClusterBounds(
+                position = pos,
+                clusterWidthDp = spec.widthDp,
+                clusterHeightDp = spec.heightDp,
+                safeArea = safeArea,
+                protectedTopEndBounds = protectedTopEndBounds,
+                gutterDp = gutterDp,
+            )
+
+            // Deterministically resolve overlaps against already-placed clusters while staying inside safeArea.
+            val effectiveW = rect.width
+            val effectiveH = rect.height
+            val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
+            val maxTop = (safeArea.bottom - effectiveH).coerceAtLeast(safeArea.top)
+            for (existing in placedRects) {
+                if (!rect.overlaps(existing)) continue
+                val candidates = listOf(
+                    HudRect(rect.left, existing.bottom + gutterDp, rect.left + effectiveW, existing.bottom + gutterDp + effectiveH),
+                    HudRect(rect.left, existing.top - gutterDp - effectiveH, rect.left + effectiveW, existing.top - gutterDp),
+                    HudRect(existing.right + gutterDp, rect.top, existing.right + gutterDp + effectiveW, rect.top + effectiveH),
+                    HudRect(existing.left - gutterDp - effectiveW, rect.top, existing.left - gutterDp, rect.top + effectiveH),
+                )
+                val best = candidates.firstOrNull { candidate ->
+                    candidate.left >= safeArea.left - 0.5f &&
+                        candidate.right <= safeArea.right + 0.5f &&
+                        candidate.top >= safeArea.top - 0.5f &&
+                        candidate.bottom <= safeArea.bottom + 0.5f &&
+                        (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                        placedRects.none { it.overlaps(candidate) }
+                }
+                if (best != null) {
+                    val clampedLeft = best.left.coerceIn(safeArea.left, maxLeft)
+                    val clampedTop = best.top.coerceIn(safeArea.top, maxTop)
+                    rect = HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+                }
+            }
+
+            placedRects.add(rect)
+            resolved[spec.clusterId] = Hud2dResolvedClusterPlacement(
+                clusterId = spec.clusterId,
+                bounds = rect,
+                snappedPosition = pos.snapped(),
+                isCustom = isCustom,
+            )
+        }
+        return resolved
     }
 }
 
@@ -1059,4 +1729,83 @@ internal fun computeWorldActionSheetMaxHeight(windowHeight: Dp): Dp = if (window
         .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
 } else {
     420.dp
+}
+
+internal const val ANALOG_TURN_THRESHOLD = 0.01f
+
+internal fun analogTurnDirection(turnRate: Float): Int = when {
+    turnRate > ANALOG_TURN_THRESHOLD -> 1
+    turnRate < -ANALOG_TURN_THRESHOLD -> -1
+    else -> 0
+}
+
+/**
+ * Persists accumulated decoupled avatar yaw across 16ms/33ms control ticks in [WorldScreen]
+ * so intermediate ticks between 96ms simulator dispatches are never discarded, and discrete
+ * turn pulses apply deltas without zeroing active forward/strafe/vertical movement.
+ */
+internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
+    var yaw: Float = CameraRig.wrapAngle(initialYaw)
+        private set
+    private var lastSyncedSessionYaw: Float = yaw
+    private var hasUnflushedDelta: Boolean = false
+
+    fun reset(sessionBodyYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(sessionBodyYaw)
+        yaw = wrapped
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    fun applyPulse(deltaYaw: Float, sessionBodyYaw: Float): Float {
+        syncExternalIfChanged(sessionBodyYaw)
+        if (deltaYaw != 0f) {
+            yaw = CameraRig.wrapAngle(yaw + deltaYaw)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun step(
+        sessionBodyYaw: Float,
+        coupled: Boolean,
+        activeTurnRate: Float,
+        turnSpeedRadPerSec: Float,
+        dt: Float,
+        decoupledTurnActive: Boolean,
+    ): Float {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        val externalChanged = abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f
+        if (coupled || externalChanged) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+            return yaw
+        }
+        if (!decoupledTurnActive && !hasUnflushedDelta) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            return yaw
+        }
+        if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD) {
+            yaw = CameraRig.wrapAngle(yaw + activeTurnRate * turnSpeedRadPerSec * dt)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun onDispatched(dispatchedYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(dispatchedYaw)
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    private fun syncExternalIfChanged(sessionBodyYaw: Float) {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        if (abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+        }
+    }
 }

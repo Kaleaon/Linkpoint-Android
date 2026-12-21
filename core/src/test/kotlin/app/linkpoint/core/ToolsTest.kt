@@ -30,14 +30,24 @@ class ToolsTest {
         assertEquals(4, MapTiles.around(0, 0, 1).size)
         assertEquals("Moderate", MapTiles.ratingName(21))
         assertEquals("Unknown", MapTiles.ratingName(null))
+        assertEquals(RegionRatingKind.GENERAL, MapTiles.ratingKind(13))
+        assertEquals(RegionRatingKind.MODERATE, MapTiles.ratingKind(21))
+        assertEquals(RegionRatingKind.ADULT, MapTiles.ratingKind(42))
+        assertEquals(RegionRatingKind.OFFLINE, MapTiles.ratingKind(254))
+        assertEquals(RegionRatingKind.WATER, MapTiles.ratingKind(255))
+        assertEquals(RegionRatingKind.UNKNOWN, MapTiles.ratingKind(null))
+        assertEquals(RegionRatingKind.UNKNOWN, MapTiles.ratingKind(99))
     }
 
     @Test fun linksAreValidated() {
         assertEquals("https://t.me/some_user", (Contacts.normalizeLink(LinkService.TELEGRAM, "@some_user") as LinkResult.Ok).link.url)
-        assertTrue(Contacts.normalizeLink(LinkService.TELEGRAM, "ab") is LinkResult.Error)
+        assertEquals(LinkResult.Error(LinkValidationError.INVALID_TELEGRAM_USERNAME), Contacts.normalizeLink(LinkService.TELEGRAM, "ab"))
         assertNull((Contacts.normalizeLink(LinkService.DISCORD, "some.name") as LinkResult.Ok).link.url)
-        assertTrue(Contacts.normalizeLink(LinkService.WEB, "javascript:alert(1)") is LinkResult.Error)
-        assertTrue(Contacts.normalizeLink(LinkService.WEB, "https://user:pw@example.com") is LinkResult.Error)
+        assertEquals(LinkResult.Error(LinkValidationError.UNSUPPORTED_WEB_SCHEME), Contacts.normalizeLink(LinkService.WEB, "javascript:alert(1)"))
+        assertEquals(LinkResult.Error(LinkValidationError.URL_CREDENTIALS_NOT_ALLOWED), Contacts.normalizeLink(LinkService.WEB, "https://user:pw@example.com"))
+        assertEquals(LinkResult.Error(LinkValidationError.EMPTY_VALUE), Contacts.normalizeLink(LinkService.DISCORD, "   "))
+        assertEquals(LinkResult.Error(LinkValidationError.INVALID_DISCORD_IDENTIFIER), Contacts.normalizeLink(LinkService.DISCORD, "https://discord.gg/!"))
+        assertEquals(LinkResult.Error(LinkValidationError.INVALID_WEB_ADDRESS), Contacts.normalizeLink(LinkService.WEB, "https://"))
         assertEquals("example.com/a", (Contacts.normalizeLink(LinkService.WEB, "example.com/a") as LinkResult.Ok).link.label)
     }
 

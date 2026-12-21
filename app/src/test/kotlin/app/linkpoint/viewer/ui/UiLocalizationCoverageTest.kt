@@ -642,6 +642,55 @@ class UiLocalizationCoverageTest {
         return if (i > start) src.slice(start until i).trim() else ""
     }
 
+    private fun isInsideStringLiteral(src: String, index: Int): Boolean {
+        var i = 0
+        var inStr = false
+        var inTriple = false
+        while (i < index && i < src.length) {
+            when {
+                inTriple -> {
+                    if (src.startsWith("\"\"\"", i)) {
+                        inTriple = false
+                        i += 3
+                    } else {
+                        i++
+                    }
+                }
+
+                inStr -> {
+                    when {
+                        src[i] == '\\' -> i += 2
+
+                        src[i] == '"' -> {
+                            inStr = false
+                            i++
+                        }
+
+                        src[i] == '\n' -> {
+                            inStr = false
+                            i++
+                        }
+
+                        else -> i++
+                    }
+                }
+
+                src.startsWith("\"\"\"", i) -> {
+                    inTriple = true
+                    i += 3
+                }
+
+                src[i] == '"' -> {
+                    inStr = true
+                    i++
+                }
+
+                else -> i++
+            }
+        }
+        return inStr || inTriple
+    }
+
     internal fun findWrapperAndAccessibilityHardcodedLiterals(src: String): Map<String, List<String>> {
         val hits = linkedMapOf<String, MutableList<String>>()
         for (spec in monitoredWrapperSpecs) {
@@ -663,12 +712,19 @@ class UiLocalizationCoverageTest {
             }
         }
         for (match in generateSequence(semanticsPropertyAssignRegex.find(src)) { it.next() }) {
+            // Skip matches inside string literals (e.g. MCP error messages that
+            // embed "contentDescription=${...}" as diagnostic text, not semantics).
+            if (isInsideStringLiteral(src, match.range.first)) continue
             val prefixStart = (match.range.first - 20).coerceAtLeast(0)
             val prefix = src.slice(prefixStart until match.range.first)
             if (valVarDeclPrefixRegex.find(prefix) != null) continue
             val prop = match.groupValues[1]
             val expr = extractAssignedExpression(src, match.range.last + 1)
-            val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
+            // A literal equal to the property name is an argument-key lookup
+            // (e.g. argNonBlank("contentDescription")), not user-facing text.
+            val badLiterals = extractStringLiterals(expr)
+                .filter { it != prop }
+                .filter(::isNonExemptEnglishLiteral)
             if (badLiterals.isNotEmpty()) {
                 hits.getOrPut(prop) { mutableListOf() } += badLiterals.first()
             }
@@ -2534,6 +2590,7 @@ class UiLocalizationCoverageTest {
 
         val stateViolations = mutableListOf<String>()
         val elvisViolations = mutableListOf<String>()
+        val rawCoreResultFieldViolations = mutableListOf<String>()
         val kotlinFiles = uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mcp") }
             .sortedBy { it.path }
@@ -2543,6 +2600,7 @@ class UiLocalizationCoverageTest {
             val source = readUtf8(file)
             stateViolations += findHardcodedUiStateNoticeViolations(relative, source)
             elvisViolations += findHardcodedElvisFallbackViolations(relative, source)
+            rawCoreResultFieldViolations += findRawCoreResultFieldReads(relative, source)
         }
 
         assertTrue(
@@ -2556,6 +2614,91 @@ class UiLocalizationCoverageTest {
                 "Move user-facing fallbacks to strings_*.xml and use stringResource / getString / UiText.\n" +
                 elvisViolations.joinToString("\n"),
             elvisViolations.isEmpty(),
+        )
+        assertTrue(
+            "Found viewer/ui reads of raw .message/.reason on typed :core result models. " +
+                "Use formatLocalized() / toUiText() from LocalizedCoreMessages.kt instead.\n" +
+                rawCoreResultFieldViolations.joinToString("\n"),
+            rawCoreResultFieldViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun voiceAndAudioControllersRespectAppLocaleAndAvoidHardcodedEnglishFallbacks() {
+        val localeDefaultRegex = Regex("""\bLocale\.getDefault\s*\(""")
+        val fallbackBlockLiteralRegex = Regex("""\.(?:ifBlank|ifEmpty)\s*\{\s*"([^"\n$]+)"\s*\}""")
+        val defaultLabelConstRegex = Regex("""\bDEFAULT_[A-Z0-9_]*LABEL\b[^=\n]*=\s*"([^"\n$]+)"""")
+        val scannedDirs = listOf(
+            "viewer/voice" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/voice"),
+            "viewer/audio" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio"),
+        )
+        val localeViolations = mutableListOf<String>()
+        val fallbackViolations = mutableListOf<String>()
+
+        for ((prefix, dir) in scannedDirs) {
+            assertTrue("Directory must exist: ${dir.path}", dir.isDirectory)
+            val kotlinFiles = dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in kotlinFiles) {
+                val relative = "$prefix/${file.relativeTo(dir).path.replace('\\', '/')}"
+                val rawSource = readUtf8(file)
+                val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+
+                var localeMatch = localeDefaultRegex.find(codeOnly)
+                while (localeMatch != null) {
+                    var lineNumber = 1
+                    for (i in 0 until localeMatch.range.first) {
+                        if (codeOnly[i] == '\n') lineNumber++
+                    }
+                    localeViolations += "$relative:$lineNumber: Locale.getDefault()"
+                    localeMatch = localeMatch.next()
+                }
+
+                if (relative != "viewer/audio/SoundRadar.kt") {
+                    fallbackViolations += findHardcodedElvisFallbackViolations(relative, rawSource)
+                }
+
+                var blockMatch = fallbackBlockLiteralRegex.find(codeOnly)
+                while (blockMatch != null) {
+                    val literal = blockMatch.groupValues[1]
+                    if (literal.firstOrNull()?.isUpperCase() == true && isNonExemptEnglishLiteral(literal)) {
+                        var lineNumber = 1
+                        for (i in 0 until blockMatch.range.first) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        fallbackViolations += "$relative:$lineNumber: fallback literal \"$literal\""
+                    }
+                    blockMatch = blockMatch.next()
+                }
+
+                var constMatch = defaultLabelConstRegex.find(codeOnly)
+                while (constMatch != null) {
+                    val literal = constMatch.groupValues[1]
+                    if (isNonExemptEnglishLiteral(literal)) {
+                        var lineNumber = 1
+                        for (i in 0 until constMatch.range.first) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        fallbackViolations += "$relative:$lineNumber: DEFAULT_*_LABEL = \"$literal\""
+                    }
+                    constMatch = constMatch.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden Locale.getDefault() calls in viewer/voice or viewer/audio. " +
+                "Use AppLocaleController.resolveEffectiveLocale / resolveEffectiveLanguageTag instead.\n" +
+                localeViolations.joinToString("\n"),
+            localeViolations.isEmpty(),
+        )
+        assertTrue(
+            "Found hardcoded English fallback labels in viewer/voice or viewer/audio. " +
+                "Resolve user-facing labels from strings*.xml via LocalizedContextProvider.\n" +
+                fallbackViolations.joinToString("\n"),
+            fallbackViolations.isEmpty(),
         )
     }
 
@@ -2763,5 +2906,309 @@ class UiLocalizationCoverageTest {
             ),
         )
         assertEquals(emptyList<String>(), syntheticGood)
+    }
+
+    @Test
+    fun chatIntelligenceEnginesAvoidHardcodedEnglishAndHaveFull11LocaleCatalogCoverage() {
+        val viewerChatDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/chat")
+        val coreChatDir = File(resolveAppFile(".."), "core/src/main/kotlin/app/linkpoint/core/chat").canonicalFile
+        assertTrue("viewer/chat directory must exist: ${viewerChatDir.path}", viewerChatDir.isDirectory)
+        assertTrue("core/chat directory must exist: ${coreChatDir.path}", coreChatDir.isDirectory)
+
+        val forbiddenChatUiLiterals = listOf(
+            "\"Mention from ",
+            "\"Location/TP from ",
+            "\"TP/Location from ",
+            "\"Question from ",
+            "\"Resident\"",
+            "\"On my way!\"",
+            "\"Send TP please\"",
+            "\"Be there in a min\"",
+            "\"Sending TP now\"",
+            "\"Just landed\"",
+            "\"Hey! How's it going?\"",
+            "\"Hi there!\"",
+            "\"Hey! Good to see you\"",
+            "\"You're welcome!\"",
+            "\"Anytime!\"",
+            "\"Happy to help\"",
+            "\"No rush!\"",
+            "\"Sounds good, see you soon\"",
+            "\"Okay, take your time\"",
+            "\"Ready!\"",
+            "\"See you soon!\"",
+            "\"Sounds good\"",
+            "\"Yes, I'm here!\"",
+            "\"One sec, checking\"",
+            "\"Sounds good!\"",
+            "\"Let me check\"",
+            "\"Not right now, sorry\"",
+            "\"Got it, thanks!\"",
+            "\"On my way\"",
+            " speakers\"",
+            " unread (",
+        )
+
+        val violations = mutableListOf<String>()
+        for ((prefix, dir) in listOf("viewer/chat" to viewerChatDir, "core/chat" to coreChatDir)) {
+            val files = dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in files) {
+                val relative = "$prefix/${file.relativeTo(dir).path.replace('\\', '/')}"
+                val source = readUtf8(file)
+                violations += findManualEnglishPluralViolations(relative, source)
+                if (".setLanguage(SummarizerOptions.Language.ENGLISH)" in source) {
+                    violations += "$relative: hardcoded .setLanguage(SummarizerOptions.Language.ENGLISH)"
+                }
+                for (literal in forbiddenChatUiLiterals) {
+                    if (literal in source) {
+                        violations += "$relative: hardcoded English UI literal $literal"
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Found hardcoded English Chat Intelligence literals or locked GenAI English language:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+
+        // Verify all Chat Intelligence semantic string and plural keys exist across all 11 locale catalogs.
+        val expectedStrings = setOf(
+            "chat_ai_catchup_line",
+            "chat_ai_digest_bullet_mention",
+            "chat_ai_digest_bullet_question",
+            "chat_ai_digest_bullet_speaker_turn",
+            "chat_ai_digest_bullet_teleport",
+            "chat_ai_digest_bullet_teleport_region",
+            "chat_ai_resident_fallback",
+            "chat_ai_smart_reply_anytime",
+            "chat_ai_smart_reply_be_there_in_a_min",
+            "chat_ai_smart_reply_got_it_thanks",
+            "chat_ai_smart_reply_happy_to_help",
+            "chat_ai_smart_reply_hey_good_to_see_you",
+            "chat_ai_smart_reply_hey_hows_it_going",
+            "chat_ai_smart_reply_hi_there",
+            "chat_ai_smart_reply_just_landed",
+            "chat_ai_smart_reply_let_me_check",
+            "chat_ai_smart_reply_no_rush",
+            "chat_ai_smart_reply_not_right_now_sorry",
+            "chat_ai_smart_reply_okay_take_your_time",
+            "chat_ai_smart_reply_on_my_way",
+            "chat_ai_smart_reply_on_my_way_excl",
+            "chat_ai_smart_reply_one_sec_checking",
+            "chat_ai_smart_reply_ready",
+            "chat_ai_smart_reply_see_you_soon",
+            "chat_ai_smart_reply_send_tp_please",
+            "chat_ai_smart_reply_sending_tp_now",
+            "chat_ai_smart_reply_sounds_good",
+            "chat_ai_smart_reply_sounds_good_excl",
+            "chat_ai_smart_reply_sounds_good_see_you_soon",
+            "chat_ai_smart_reply_yes_im_here",
+            "chat_ai_smart_reply_youre_welcome",
+        )
+        val expectedPlurals = setOf(
+            "chat_ai_catchup_questions",
+            "chat_ai_catchup_speakers",
+            "chat_ai_catchup_unread",
+            "chat_ai_digest_mentions_badge",
+            "chat_ai_digest_slurls_badge",
+        )
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        for (localeDirName in allLocaleDirs) {
+            val socialXml = File(resDir, "$localeDirName/strings_social.xml")
+            assertTrue("Missing $localeDirName/strings_social.xml", socialXml.isFile)
+            val doc = factory.newDocumentBuilder().parse(socialXml)
+            val foundStrings = HashSet<String>()
+            val foundPlurals = HashSet<String>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                val name = node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> {
+                        val _ = foundStrings.add(name)
+                    }
+
+                    "plurals" -> {
+                        val _ = foundPlurals.add(name)
+                    }
+                }
+            }
+            val missingStrings = expectedStrings - foundStrings
+            val missingPlurals = expectedPlurals - foundPlurals
+            assertTrue(
+                "Missing Chat Intelligence strings in $localeDirName/strings_social.xml: $missingStrings",
+                missingStrings.isEmpty(),
+            )
+            assertTrue(
+                "Missing Chat Intelligence plurals in $localeDirName/strings_social.xml: $missingPlurals",
+                missingPlurals.isEmpty(),
+            )
+        }
+    }
+
+    private val rawCoreResultFieldRegex = Regex(
+        """\b(?:AppearanceSyncState\.(?:Uploading|Baking|Succeeded|Failed)\s*\)\??\.message""" +
+            """|AvatarHealthActionResult\s*\)\??\.message""" +
+            """|LinkResult\.Error\s*\)\??\.message""" +
+            """|SaveOutfitResult\.Failed\s*\)\??\.reason""" +
+            """|BuyObjectResult\.InvalidSale\s*\)\??\.reason)\b""",
+    )
+
+    private fun findRawCoreResultFieldReads(relativePath: String, source: String): List<String> {
+        val hits = mutableListOf<String>()
+        val matches = generateSequence(rawCoreResultFieldRegex.find(source)) { it.next() }
+        for (match in matches) {
+            hits += "$relativePath: ${match.value}"
+        }
+        return hits
+    }
+
+    @Test
+    fun typedCoreResultModelsExposeTypedReasonsAndAllLocaleKeysExist() {
+        fun fieldNames(clazz: Class<*>): Set<String> = clazz.declaredFields.map { it.name }.toSet()
+
+        // 1. AppearanceSyncState carries typed stages/outcomes/failureReason instead of raw message: String.
+        assertTrue("stage" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Uploading::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Uploading::class.java))
+        assertTrue("stage" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Baking::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Baking::class.java))
+        assertTrue("outcome" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Succeeded::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Succeeded::class.java))
+        assertTrue("failureReason" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Failed::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.model.AppearanceSyncState.Failed::class.java))
+
+        // 2. AvatarHealthActionResult carries typed AvatarHealthOutcome instead of raw message: String.
+        assertTrue("outcome" in fieldNames(app.linkpoint.core.AvatarHealthActionResult::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.AvatarHealthActionResult::class.java))
+
+        // 3. LinkResult.Error carries typed LinkValidationError instead of raw message: String.
+        assertTrue("error" in fieldNames(app.linkpoint.core.tools.LinkResult.Error::class.java))
+        assertFalse("message" in fieldNames(app.linkpoint.core.tools.LinkResult.Error::class.java))
+
+        // 4. SaveOutfitResult.Failed carries typed SessionNoticeReason instead of raw reason: String.
+        assertTrue("failureReason" in fieldNames(app.linkpoint.core.model.SaveOutfitResult.Failed::class.java))
+        assertFalse("reason" in fieldNames(app.linkpoint.core.model.SaveOutfitResult.Failed::class.java))
+
+        // 5. BuyObjectResult.InvalidSale carries typed InvalidObjectSaleReason instead of raw reason: String.
+        assertTrue("saleReason" in fieldNames(app.linkpoint.core.model.BuyObjectResult.InvalidSale::class.java))
+        assertFalse("reason" in fieldNames(app.linkpoint.core.model.BuyObjectResult.InvalidSale::class.java))
+
+        // 6. All required string & plural keys for the 5 typed result models exist in default + all 10 shipped locales.
+        val requiredStrings = setOf(
+            "core_appearance_upload_shape",
+            "core_appearance_save_new_shape",
+            "core_appearance_upload_wearable",
+            "core_appearance_save_new_wearable",
+            "core_appearance_bake_requesting",
+            "core_appearance_bake_syncing_shape",
+            "core_appearance_bake_in_progress",
+            "core_appearance_success_synced_to_grid",
+            "core_appearance_success_baked_on_grid",
+            "core_appearance_success_synced_body_shape",
+            "core_appearance_success_saved_and_synced_shape",
+            "core_appearance_success_saved_new_shape_baked",
+            "core_appearance_success_saved_new_shape_synced",
+            "core_appearance_success_saved_body_shape",
+            "core_appearance_success_saved_and_equipped_new_shape",
+            "core_appearance_success_saved_wearable",
+            "core_appearance_success_saved_wearable_copy_baked",
+            "core_appearance_failed_not_connected",
+            "core_appearance_failed_rlva_shape_restricted",
+            "core_appearance_failed_worn_shape_metadata_unavailable",
+            "core_appearance_failed_worn_shape_no_modify",
+            "core_appearance_failed_shape_uploaded_bake_failed",
+            "core_appearance_failed_wearable_uploaded_bake_failed",
+            "core_appearance_failed_grid_bake_http",
+            "core_appearance_failed_grid_bake_request",
+            "core_appearance_failed_grid_bake_request_detail",
+            "core_appearance_failed_legacy_bake",
+            "core_appearance_failed_legacy_bake_detail",
+            "core_appearance_failed_shape_sync",
+            "core_appearance_failed_shape_sync_detail",
+            "core_appearance_failed_save_shape",
+            "core_appearance_failed_save_shape_detail",
+            "core_appearance_failed_save_new_shape",
+            "core_appearance_failed_save_new_shape_detail",
+            "core_appearance_failed_save_wearable",
+            "core_appearance_failed_save_wearable_detail",
+            "core_appearance_failed_save_wearable_copy",
+            "core_appearance_failed_save_wearable_copy_detail",
+            "core_avatar_health_offline",
+            "core_avatar_health_offline_local_reset",
+            "core_avatar_health_no_animation_selected",
+            "core_avatar_health_stopped_and_revoked",
+            "core_avatar_health_stopped_single_animation",
+            "core_avatar_health_stopped_single_animation_revoked",
+            "core_avatar_health_requested_appearance_update",
+            "core_avatar_health_full_reset_complete",
+            "core_contact_link_error_empty_value",
+            "core_contact_link_error_invalid_telegram",
+            "core_contact_link_error_invalid_discord",
+            "core_contact_link_error_invalid_web_address",
+            "core_contact_link_error_unsupported_web_scheme",
+            "core_contact_link_error_url_credentials_not_allowed",
+            "core_buy_object_invalid_sale",
+        )
+        val requiredPlurals = setOf(
+            "core_avatar_health_stopped_active_animations",
+            "core_avatar_health_stopped_animations_clause",
+            "core_avatar_health_revoked_objects_clause",
+            "core_avatar_health_refreshed_attachments",
+        )
+        val resDir = resolveAppFile("src/main/res")
+        val localeDirs = listOf("values") + listOf(
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in localeDirs) {
+            val xmlFile = File(File(resDir, dirName), "strings.xml")
+            assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val stringKeys = mutableSetOf<String>()
+            val pluralKeys = mutableSetOf<String>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                when (node.tagName) {
+                    "string" -> stringKeys += node.getAttribute("name")
+                    "plurals" -> pluralKeys += node.getAttribute("name")
+                }
+            }
+            for (key in requiredStrings - stringKeys) {
+                missing += "$dirName/strings.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredPlurals - pluralKeys) {
+                missing += "$dirName/strings.xml missing <plurals name=\"$key\">"
+            }
+        }
+        assertEquals("Missing localized keys for typed :core result models", emptyList<String>(), missing)
     }
 }

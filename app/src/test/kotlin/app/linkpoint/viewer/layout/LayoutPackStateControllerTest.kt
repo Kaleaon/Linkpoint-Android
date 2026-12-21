@@ -168,6 +168,37 @@ class LayoutPackStateControllerTest {
         // Verify persisted map carries zen=true and paletteKey=amber.
         assertEquals("true", Prefs(sp).layoutPackOverrides["layout.zen"])
         assertEquals("amber", Prefs(sp).layoutPackOverrides["layout.paletteKey"])
+
+        // Simulate cold restart and verify Zen mode is restored without being overwritten.
+        val restartedPrefs = Prefs(sp)
+        val restarted = LayoutPackStateController(
+            initialPackKey = "terminal",
+            initialPaletteKey = "amber",
+            loadOverrides = { restartedPrefs.layoutPackOverrides },
+            saveOverrides = { restartedPrefs.layoutPackOverrides = it },
+            initialViewport = viewport,
+        )
+        assertTrue(restarted.layoutState.value.zen)
+
+        // Verify settings backup export/import + reloadFromStore preserves layout.zen=true.
+        val backup = restartedPrefs.exportSettingsBackup(appVersion = "test")
+        val targetSp = LayoutTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(
+            document = backup,
+            selectedCategories = setOf(app.linkpoint.viewer.data.SettingsCategory.APPEARANCE_UI),
+            syncActiveGridCacheKey = false,
+        )
+        val restoredController = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { targetPrefs.layoutPackOverrides },
+            saveOverrides = { targetPrefs.layoutPackOverrides = it },
+            initialViewport = viewport,
+        )
+        val reloaded = restoredController.reloadFromStore("terminal", "amber")
+        assertTrue(reloaded.zen)
+        assertTrue(restoredController.layoutState.value.zen)
     }
 
     @Test

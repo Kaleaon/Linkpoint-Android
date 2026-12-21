@@ -39,6 +39,8 @@ class MockGrid(
     initialUdpBurstDropCount: Int = 0,
     /** Optional filter restricting burst drops to specific UDP message IDs (empty = drop any inbound packet). */
     @Volatile var burstDropMessageIds: Set<Int> = emptySet(),
+    /** Optional deterministic seeded mobile network fault profile (null = zero-impairment loopback default). */
+    networkFaultProfile: MockNetworkFaultProfile? = null,
     regionCount: Int = MockMultiRegionCatalog.DEFAULT_REGION_COUNT,
 ) : AutoCloseable {
     val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
@@ -155,8 +157,29 @@ class MockGrid(
 
     private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(initialUdpBurstDropCount.coerceAtLeast(0))
 
-    /** Total inbound UDP packets dropped by the burst-loss injector. */
+    /** Total inbound UDP packets dropped by the burst-loss injector or active fault profile. */
     val droppedUdpPacketsCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Total outbound (server-to-client) UDP packets dropped by the active fault profile. */
+    val droppedDownlinkUdpPacketsCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Total HTTP capability response bytes delayed by the active fault profile's bandwidth throttler. */
+    val throttledHttpBytesTotal = java.util.concurrent.atomic.AtomicLong()
+
+    /** Last UDP delay (ms) injected by the active fault profile or fixed [udpDelayMs]. */
+    val lastInjectedUdpDelayMs = java.util.concurrent.atomic.AtomicLong()
+
+    /** Last HTTP capability delay (ms) injected by the active fault profile or fixed [httpCapabilityDelayMs]. */
+    val lastInjectedHttpDelayMs = java.util.concurrent.atomic.AtomicLong()
+
+    @Volatile private var faultEngine: DeterministicFaultEngine? = networkFaultProfile?.let { DeterministicFaultEngine(it) }
+
+    /** Active deterministic seeded mobile network fault profile (`null` = zero-impairment default). */
+    var networkFaultProfile: MockNetworkFaultProfile?
+        get() = faultEngine?.profile
+        set(value) {
+            faultEngine = value?.let { DeterministicFaultEngine(it) }
+        }
 
     /** Alias for [droppedUdpPacketsCount] for callers tracking dropped packets via [dropNextUdpPackets]. */
     val udpDroppedPackets: java.util.concurrent.atomic.AtomicInteger
@@ -244,10 +267,18 @@ class MockGrid(
     )
 
     @Volatile var currentBalance: Int = 1234
-    data class RecordedTransfer(val sourceId: UUID, val destId: UUID, val amount: Int, val transactionType: Int, val description: String)
+    data class RecordedTransfer(
+        val sourceId: UUID,
+        val destId: UUID,
+        val amount: Int,
+        val transactionType: Int,
+        val description: String,
+        val flags: Int = 0,
+    )
     val moneyTransfers = java.util.concurrent.CopyOnWriteArrayList<RecordedTransfer>()
     val payPriceConfigs = java.util.concurrent.ConcurrentHashMap<UUID, Pair<Int, List<Int>>>()
     val objectMetadata = java.util.concurrent.ConcurrentHashMap<UUID, Triple<UUID, String, String>>()
+    val objectGroupIds = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
 
     companion object {
         val TEX_CHECKER = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000001")
@@ -508,9 +539,21 @@ class MockGrid(
     }
 
     private fun reply(ex: HttpExchange, status: Int, type: String, body: ByteArray) {
-        val capDelayMs = httpCapabilityDelayMs
-        if (capDelayMs > 0L && ex.requestURI.path != "/login") {
-            sleep(capDelayMs)
+        val faultDelayMs = if (ex.requestURI.path != "/login") {
+            faultEngine?.let { engine ->
+                val decision = engine.nextHttpDecision(body.size)
+                if (body.isNotEmpty() && engine.profile.bandwidthBytesPerSec > 0L) {
+                    val _ = throttledHttpBytesTotal.addAndGet(body.size.toLong())
+                }
+                decision.delayMs
+            } ?: 0L
+        } else {
+            0L
+        }
+        val totalCapDelayMs = (httpCapabilityDelayMs + faultDelayMs).coerceAtLeast(0L)
+        if (totalCapDelayMs > 0L && ex.requestURI.path != "/login") {
+            lastInjectedHttpDelayMs.set(totalCapDelayMs)
+            sleep(totalCapDelayMs)
         }
         _activityVersion.update { it + 1L }
         try {
@@ -600,11 +643,18 @@ class MockGrid(
     /** Send a raw UDP message from the mock simulator to the connected viewer. */
     fun sendPacket(id: Int, body: ByteArray, reliable: Boolean = false) = send(Outgoing(id, body, reliable))
 
-    private fun send(m: Outgoing, dest: java.net.SocketAddress? = client) {
+    private fun send(m: Outgoing, dest: java.net.SocketAddress? = client, extraDelayMs: Long = 0L) {
         val c = dest ?: return
         val b = PacketCodec.encode(seq.incrementAndGet(), if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
-        val delayMs = udpDelayMs
+        val downlinkDecision = faultEngine?.nextDownlinkDecision(b.size, messageId = m.id)
+        if (downlinkDecision != null && downlinkDecision.drop) {
+            val _ = droppedDownlinkUdpPacketsCount.incrementAndGet()
+            _activityVersion.update { it + 1L }
+            return
+        }
+        val delayMs = (udpDelayMs + (downlinkDecision?.delayMs ?: 0L) + extraDelayMs).coerceAtLeast(0L)
         if (delayMs > 0L) {
+            lastInjectedUdpDelayMs.set(delayMs)
             try {
                 val _ = getOrCreateUdpDelayExecutor().schedule(
                     {
@@ -624,7 +674,7 @@ class MockGrid(
         } catch (_: java.io.IOException) { }
     }
 
-    private fun send(id: Int, body: ByteArray, dest: java.net.SocketAddress? = client) = send(Outgoing(id, body, false), dest)
+    private fun send(id: Int, body: ByteArray, dest: java.net.SocketAddress? = client, extraDelayMs: Long = 0L) = send(Outgoing(id, body, false), dest, extraDelayMs = extraDelayMs)
 
     private fun udpLoop() {
         val buf = ByteArray(2048)
@@ -654,9 +704,16 @@ class MockGrid(
                     _activityVersion.update { it + 1L }
                     continue
                 }
+                val uplinkDecision = faultEngine?.nextUplinkDecision(dp.length)
+                if (uplinkDecision != null && uplinkDecision.drop) {
+                    val _ = droppedUdpPacketsCount.incrementAndGet()
+                    _activityVersion.update { it + 1L }
+                    continue
+                }
+                val uplinkDelayMs = uplinkDecision?.delayMs ?: 0L
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
-                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender)
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender, extraDelayMs = uplinkDelayMs)
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
                         if (teleportArrivalPending) {
@@ -1082,7 +1139,8 @@ class MockGrid(
 
                             else -> Triple(FRIEND, "Mock Vendor", "Scripted vendor")
                         }
-                        val groupId = if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
+                        val groupId = objectGroupIds[objectId]
+                            ?: if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
                         val w = WireWriter()
                             .u32(reqFlags)
                             .uuid(objectId)
@@ -1099,13 +1157,13 @@ class MockGrid(
                         r.uuid() // AgentID, SessionID
                         val sourceId = r.uuid()
                         val destId = r.uuid()
-                        r.u8() // Flags
+                        val flags = r.u8() // Flags
                         val amount = r.s32()
                         r.u8()
                         r.u8() // AggregatePermNextOwner, AggregatePermInventory
                         val txType = r.s32()
                         val desc = r.str1()
-                        moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc)
+                        moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc, flags)
                         val txId = UUID.randomUUID()
                         if (amount in 1..currentBalance) {
                             currentBalance -= amount
@@ -1250,7 +1308,7 @@ class MockGrid(
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(p.body).u8()
-                        send(Messages.completePingCheck(pingId), sender)
+                        send(Messages.completePingCheck(pingId), sender, extraDelayMs = uplinkDelayMs)
                     }
 
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray(), sender)

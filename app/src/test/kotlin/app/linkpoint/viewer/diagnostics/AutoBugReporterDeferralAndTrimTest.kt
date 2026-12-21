@@ -1,0 +1,322 @@
+package app.linkpoint.viewer.diagnostics
+
+import android.content.SharedPreferences
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutoBugReporterDeferralAndTrimTest {
+    private class SimpleInMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = synchronized(data) { LinkedHashMap(data) }
+
+        override fun getString(key: String?, defValue: String?): String? = synchronized(data) { (data[key] as? String) ?: defValue }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = synchronized(data) { (data[key] as? Set<String>)?.toMutableSet() ?: defValues }
+
+        override fun getInt(key: String?, defValue: Int): Int = synchronized(data) { (data[key] as? Int) ?: defValue }
+
+        override fun getLong(key: String?, defValue: Long): Long = synchronized(data) { (data[key] as? Long) ?: defValue }
+
+        override fun getFloat(key: String?, defValue: Float): Float = synchronized(data) { (data[key] as? Float) ?: defValue }
+
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = synchronized(data) { (data[key] as? Boolean) ?: defValue }
+
+        override fun contains(key: String?): Boolean = synchronized(data) { data.containsKey(key) }
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val staged = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                if (value == null) {
+                    removals += key
+                } else {
+                    removals -= key
+                    staged[key] = value
+                }
+            }
+
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (values == null) {
+                    removals += key
+                } else {
+                    removals -= key
+                    staged[key] = values.toSet()
+                }
+            }
+
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun remove(key: String): SharedPreferences.Editor = apply {
+                staged.remove(key)
+                removals += key
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+                staged.clear()
+                removals.clear()
+            }
+
+            private fun flush() {
+                synchronized(data) {
+                    if (clearAll) data.clear()
+                    removals.forEach { data.remove(it) }
+                    data.putAll(staged)
+                }
+            }
+
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
+
+            override fun apply() {
+                flush()
+            }
+        }
+
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+    }
+
+    @Test
+    fun deferredStartupSkipsDiskHydrationSessionContextAndUploadUntilInteractiveActivation() {
+        val reportsDir = Files.createTempDirectory("bug-reporter-deferred-activation").toFile()
+        try {
+            val prefs = Prefs(SimpleInMemorySharedPreferences()).apply {
+                bugUploadEndpoint = "https://example.invalid/report"
+                bugAutoUploadEnabled = true
+            }
+            val seedDispatcher = StandardTestDispatcher()
+            val seeder = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = seedDispatcher,
+            )
+            val seeded = seeder.captureException(
+                throwable = IllegalStateException("Prior run crash"),
+                severity = BugReportSeverity.FATAL_CRASH,
+                title = "Prior run crash",
+                syncToDisk = true,
+            )
+            assertNotNull(seeded)
+            // Remove .session_context so we can verify deferred startup does not create it.
+            val sessionContextFile = File(reportsDir, ".session_context")
+            val _ = sessionContextFile.delete()
+            assertFalse(sessionContextFile.exists())
+
+            val uploads = AtomicInteger(0)
+            val deferredDispatcher = StandardTestDispatcher()
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                reportUploader = { _, _, _ ->
+                    val _ = uploads.incrementAndGet()
+                    200
+                },
+                ioDispatcher = deferredDispatcher,
+                deferStartupActivation = true,
+            )
+
+            // Routine breadcrumbs during headless wake stay in memory without writing .session_context.
+            reporter.recordBreadcrumb("widget", "Refreshed glance widget")
+            reporter.noteCurrentScreen("Widget")
+            deferredDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("Deferred startup must not load reports from disk", 0, reporter.diskLoadCount.get())
+            assertTrue("Deferred startup must leave _reports empty", reporter.reports.value.isEmpty())
+            assertFalse("Deferred startup must not write .session_context", sessionContextFile.exists())
+            assertEquals("Deferred startup must not trigger launch auto-upload", 0, uploads.get())
+            assertFalse("Deferred startup must not initialize uploadHttpClient", reporter.isUploadHttpClientInitialized)
+            assertTrue(
+                "In-memory lifecycle and widget breadcrumbs must still be recorded",
+                reporter.recentBreadcrumbs().any { it.message == "Refreshed glance widget" },
+            )
+
+            // Interactive activation is idempotent and runs hydration, session context persist, and launch upload.
+            reporter.activateInteractiveSession()
+            reporter.activateInteractiveSession()
+            deferredDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("Interactive activation must hydrate from disk exactly once", 1, reporter.diskLoadCount.get())
+            assertEquals(1, reporter.reports.value.size)
+            assertTrue("Interactive activation must persist .session_context", sessionContextFile.isFile)
+            assertEquals("Interactive activation must run launch auto-upload", 1, uploads.get())
+            assertEquals(BugReportStatus.SENT, reporter.reports.value.single().status)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun fatalCrashStillPersistsSessionContextSynchronouslyBeforeInteractiveActivation() {
+        val reportsDir = Files.createTempDirectory("bug-reporter-headless-fatal").toFile()
+        try {
+            val prefs = Prefs(SimpleInMemorySharedPreferences())
+            val dispatcher = StandardTestDispatcher()
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = dispatcher,
+                deferStartupActivation = true,
+            )
+            reporter.recordBreadcrumb("headless", "Handling reminder broadcast")
+            dispatcher.scheduler.advanceUntilIdle()
+
+            val sessionContextFile = File(reportsDir, ".session_context")
+            assertFalse("Routine breadcrumb must not write .session_context before activation", sessionContextFile.exists())
+
+            reporter.createUncaughtExceptionHandler(null)
+                .uncaughtException(Thread("main"), IllegalStateException("Headless fatal crash"))
+
+            assertTrue("Fatal crash path must still persist .session_context synchronously", sessionContextFile.isFile)
+            assertNotNull("Fatal crash must still set pendingCrashPrompt", reporter.pendingCrashPrompt.value)
+            val jsonFiles = reportsDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty()
+            assertEquals("Fatal crash JSON must be persisted synchronously", 1, jsonFiles.size)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun trimMemoryReleasesHydratedReportsOnNormalAndAggressivePreservesPromptAndReloadsOnAccess() {
+        val reportsDir = Files.createTempDirectory("bug-reporter-trim-reload").toFile()
+        try {
+            val prefs = Prefs(SimpleInMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+            }
+            val dispatcher = StandardTestDispatcher()
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = dispatcher,
+            )
+            dispatcher.scheduler.advanceUntilIdle()
+
+            val fatal = reporter.captureException(
+                throwable = IllegalStateException("Crash to preserve"),
+                severity = BugReportSeverity.FATAL_CRASH,
+                title = "Crash to preserve",
+                syncToDisk = true,
+            )
+            assertNotNull(fatal)
+            assertEquals(1, reporter.reports.value.size)
+            assertEquals(fatal!!.id, reporter.pendingCrashPrompt.value?.id)
+            assertEquals(1, reporter.diskLoadCount.get())
+
+            // MODERATE trim retains hydrated reports and never forces uploadHttpClient init.
+            reporter.trimMemory(MemoryTrimTier.MODERATE)
+            assertEquals(1, reporter.reports.value.size)
+            assertEquals(fatal.id, reporter.pendingCrashPrompt.value?.id)
+            assertFalse(reporter.isUploadHttpClientInitialized)
+
+            // NORMAL trim releases _reports in RAM, preserves _pendingCrashPrompt and disk files.
+            reporter.trimMemory(MemoryTrimTier.NORMAL)
+            assertTrue("NORMAL trim must release hydrated _reports from RAM", reporter.reports.value.isEmpty())
+            assertEquals("NORMAL trim must preserve _pendingCrashPrompt", fatal.id, reporter.pendingCrashPrompt.value?.id)
+            assertTrue("NORMAL trim must preserve report JSON on disk", File(reportsDir, "${fatal.id}.json").isFile)
+            assertFalse("NORMAL trim must not force uploadHttpClient init", reporter.isUploadHttpClientInitialized)
+
+            // Lazy UI hydration reloads from disk cleanly.
+            reporter.ensureReportsHydratedAsync()
+            dispatcher.scheduler.advanceUntilIdle()
+            assertEquals(2, reporter.diskLoadCount.get())
+            assertEquals(1, reporter.reports.value.size)
+            assertEquals(fatal.id, reporter.reports.value.single().id)
+
+            // AGGRESSIVE trim releases _reports again; explicit read (snapshotReports) reloads from disk.
+            reporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertTrue("AGGRESSIVE trim must release hydrated _reports from RAM", reporter.reports.value.isEmpty())
+            assertEquals("AGGRESSIVE trim must preserve _pendingCrashPrompt", fatal.id, reporter.pendingCrashPrompt.value?.id)
+
+            val snapshot = reporter.snapshotReports()
+            assertEquals(3, reporter.diskLoadCount.get())
+            assertEquals(1, snapshot.reports.size)
+            assertEquals(fatal.id, snapshot.reports.single().id)
+            assertEquals(1, reporter.reports.value.size)
+
+            // Another trim followed by uploadPendingReportsNow() reloads from disk before uploading.
+            reporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertTrue(reporter.reports.value.isEmpty())
+            val uploadDispatcher = StandardTestDispatcher()
+            val uploadCalls = AtomicInteger(0)
+            val uploadPrefs = Prefs(SimpleInMemorySharedPreferences()).apply {
+                bugUploadEndpoint = "https://example.invalid/report"
+                bugAutoUploadEnabled = false
+            }
+            val deferredUploader = AutoBugReporter(
+                context = null,
+                prefs = uploadPrefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                reportUploader = { _, _, _ ->
+                    val _ = uploadCalls.incrementAndGet()
+                    200
+                },
+                ioDispatcher = uploadDispatcher,
+                deferStartupActivation = true,
+            )
+            assertEquals(0, deferredUploader.diskLoadCount.get())
+            var batch: AutoBugReporter.UploadBatchResult? = null
+            runTest(uploadDispatcher) {
+                batch = deferredUploader.uploadPendingReportsNow()
+            }
+            assertEquals(1, deferredUploader.diskLoadCount.get())
+            assertEquals(1, batch!!.sent)
+            assertEquals(1, uploadCalls.get())
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+}

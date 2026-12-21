@@ -28,7 +28,9 @@ class ChatTranslationUiContractTest {
     @Test
     fun chatScreenWiresAutoTranslateChipsInlineFooterAndOutgoingPreview() {
         val source = readUiSource("ChatScreen.kt")
-        assertTrue(source.contains("AutoTranslateHeaderChip"))
+        // Declutter slice 3: local auto-translate lives in the chrome overflow
+        // menu (same testTag) instead of a permanent header chip.
+        assertTrue(source.contains("OverflowMenuAction"))
         assertTrue(source.contains("local_chat_auto_translate_chip"))
         assertTrue(source.contains("im_auto_translate_chip"))
         assertTrue(source.contains("group_auto_translate_chip"))

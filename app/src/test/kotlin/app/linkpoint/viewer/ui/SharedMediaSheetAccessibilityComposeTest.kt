@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1081,5 +1082,57 @@ class SharedMediaSheetAccessibilityComposeTest {
         assertEquals(expectedUv.x, hit.uv.x, 1e-6f)
         assertEquals(expectedUv.y, hit.uv.y, 1e-6f)
         assertEquals(expectedUv.z, hit.uv.z, 1e-6f)
+    }
+
+    @Test
+    fun videoOverlayRendersTitleScrubberAndTimestampsWithAccessibleSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "https://example.com/sample.mp4",
+            currentUrl = "https://example.com/sample.mp4",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("shared_media_scrubber").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("shared_media_video_overlay")
+            .assertExists()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shared_media_video_overlay_content")
+            .assertExists()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shared_media_video_title")
+            .assertExists()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shared_media_scrubber")
+            .assertExists()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionContains("Media playback position")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "00:00 of 00:00"))
+        val _ = composeRule.onNodeWithTag("shared_media_video_timestamps")
+            .assertExists()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shared_media_video_position")
+            .assertExists()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shared_media_video_duration")
+            .assertExists()
+            .assertIsDisplayed()
     }
 }

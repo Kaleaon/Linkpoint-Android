@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,12 +36,17 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionFlagKind
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
@@ -57,10 +61,10 @@ internal data class WorldMapSimInfoSnapshot(
     val isCurrentRegion: Boolean,
     val isOnline: Boolean,
     val access: Int?,
-    val maturityLabel: String,
+    val maturityKind: RegionRatingKind,
     val residentCount: Int?,
     val waterHeightLabel: String,
-    val regionFlags: List<String>,
+    val regionFlags: List<RegionFlagKind>,
     val agentDots: List<MapItemInfo>,
     val mapItems: List<MapItemInfo>,
 )
@@ -92,7 +96,7 @@ internal object WorldMapSimInfoFormatter {
             ?: "—"
 
         val access = block?.access ?: selectedTarget?.access ?: if (isCurrent) currentRegion.access else null
-        val maturityLabel = MapTiles.ratingName(access)
+        val maturityKind = MapTiles.ratingKind(access)
 
         val itemsByType = mapItemsByRegion[handle].orEmpty()
         val agentDots = itemsByType[MapItemType.AGENT_LOCATIONS].orEmpty()
@@ -109,7 +113,7 @@ internal object WorldMapSimInfoFormatter {
             ?: if (isCurrent) currentRegion.waterHeight?.toInt() else null
         val waterHeightLabel = waterHeightMeters?.let { "$it m" } ?: "—"
 
-        val decodedFlags = block?.regionFlags?.let { MapTiles.decodeRegionFlags(it) }.orEmpty()
+        val decodedFlags = block?.regionFlags?.let { MapTiles.decodeRegionFlagKinds(it) }.orEmpty()
 
         val notableItems = ArrayList<MapItemInfo>()
         for (type in listOf(
@@ -144,7 +148,7 @@ internal object WorldMapSimInfoFormatter {
             isCurrentRegion = isCurrent,
             isOnline = isOnline,
             access = access,
-            maturityLabel = maturityLabel,
+            maturityKind = maturityKind,
             residentCount = residentCount,
             waterHeightLabel = waterHeightLabel,
             regionFlags = decodedFlags,
@@ -161,6 +165,38 @@ internal object WorldMapSimInfoFormatter {
     )
 }
 
+/** Localized region-rating label; English resources are byte-identical to core labels. */
+@Composable
+internal fun localizedRegionRatingLabel(kind: RegionRatingKind): String = stringResource(
+    when (kind) {
+        RegionRatingKind.GENERAL -> R.string.world_map_sim_rating_general
+        RegionRatingKind.MODERATE -> R.string.world_map_sim_rating_moderate
+        RegionRatingKind.ADULT -> R.string.world_map_sim_rating_adult
+        RegionRatingKind.OFFLINE -> R.string.world_map_sim_status_offline
+        RegionRatingKind.WATER -> R.string.world_map_sim_status_water
+        RegionRatingKind.UNKNOWN -> R.string.world_map_sim_rating_unknown
+    },
+)
+
+/** Localized region-flag chip label; English resources are byte-identical to core labels. */
+@Composable
+internal fun localizedRegionFlagLabel(kind: RegionFlagKind): String = stringResource(
+    when (kind) {
+        RegionFlagKind.DAMAGE -> R.string.world_map_sim_flag_damage
+        RegionFlagKind.ALLOW_LANDMARK -> R.string.world_map_sim_flag_allow_landmark
+        RegionFlagKind.ALLOW_SET_HOME -> R.string.world_map_sim_flag_allow_set_home
+        RegionFlagKind.FIXED_SUN -> R.string.world_map_sim_flag_fixed_sun
+        RegionFlagKind.NO_COLLISIONS -> R.string.world_map_sim_flag_no_collisions
+        RegionFlagKind.NO_SCRIPTS -> R.string.world_map_sim_flag_no_scripts
+        RegionFlagKind.NO_PHYSICS -> R.string.world_map_sim_flag_no_physics
+        RegionFlagKind.SANDBOX -> R.string.world_map_sim_flag_sandbox
+        RegionFlagKind.NO_FLY -> R.string.world_map_sim_flag_no_fly
+        RegionFlagKind.DIRECT_TP -> R.string.world_map_sim_flag_direct_tp
+        RegionFlagKind.NO_PUSH -> R.string.world_map_sim_flag_no_push
+        RegionFlagKind.VOICE -> R.string.world_map_sim_flag_voice
+    },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorldMapSimInfoCard(
@@ -174,13 +210,12 @@ internal fun WorldMapSimInfoCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val statusText = when {
         snapshot.isOnline -> stringResource(R.string.world_map_sim_status_online)
         snapshot.access == 254 -> stringResource(R.string.world_map_sim_status_offline)
         else -> stringResource(R.string.world_map_sim_status_water)
     }
-    val statusColor = if (snapshot.isOnline) lp.ok else cs.error
+    val statusTone = if (snapshot.isOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR
 
     Surface(
         modifier = modifier
@@ -234,8 +269,12 @@ internal fun WorldMapSimInfoCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SimInfoBadge(label = statusText, containerColor = statusColor.copy(alpha = 0.16f), contentColor = statusColor)
-                SimInfoBadge(label = snapshot.maturityLabel, containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
+                ThemedStatusBadge(
+                    label = statusText,
+                    tone = statusTone,
+                    surface = cs.surfaceContainer,
+                )
+                SimInfoBadge(label = localizedRegionRatingLabel(snapshot.maturityKind), containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
                 SimInfoBadge(
                     label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it).asString() } ?: "—",
                     containerColor = cs.surfaceContainerHigh,
@@ -261,7 +300,7 @@ internal fun WorldMapSimInfoCard(
                 ) {
                     for (flag in snapshot.regionFlags) {
                         SimInfoBadge(
-                            label = flag,
+                            label = localizedRegionFlagLabel(flag),
                             containerColor = cs.surfaceContainerHighest,
                             contentColor = cs.onSurfaceVariant,
                         )
@@ -270,7 +309,7 @@ internal fun WorldMapSimInfoCard(
             }
 
             // Map items (Telehubs, Infohubs, Events, Popular/Classifieds)
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
                 text = stringResource(R.string.world_map_sim_items_heading),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),

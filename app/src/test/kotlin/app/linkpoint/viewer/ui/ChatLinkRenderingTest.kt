@@ -27,13 +27,13 @@ class ChatLinkRenderingTest {
 
         assertTrue(chatSrc.contains("LinkifiedMessageText("))
         assertTrue(chatSrc.contains("host.handleViewerUri"))
-        assertTrue(chatSrc.contains("host.session.chatUnreadState.collectAsState()"))
+        assertTrue(chatSrc.contains("host.session.chatUnreadState.collectAsStateWithLifecycle()"))
         assertTrue(chatSrc.contains("semantics(mergeDescendants = true)"))
 
         assertTrue(worldChatSrc.contains("LinkifiedMessageText("))
         assertTrue(worldChatSrc.contains("host.handleViewerUri"))
 
-        assertTrue(rootSrc.contains("session.chatUnreadState.collectAsState()"))
+        assertTrue(rootSrc.contains("session.chatUnreadState.collectAsStateWithLifecycle()"))
         assertTrue(rootSrc.contains("rememberShellDestinationBadges(session = session)"))
 
         assertTrue(hostSrc.contains("fun openWebLinkCaution(url: String"))

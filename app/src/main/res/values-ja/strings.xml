@@ -50,6 +50,71 @@
     <string name="chat_link_open_copy_menu_a11y">コピーオプションを開く</string>
     <string name="chat_logs_channels_more_cd">その他のログチャンネル (%1$d)</string>
     <string name="contacts_open_link_failed">このリンクを開けるアプリがありません。</string>
+    <string name="core_appearance_bake_in_progress">アピアランスをベイク中…</string>
+    <string name="core_appearance_bake_requesting">グリッドのアピアランスベイクを要求中…</string>
+    <string name="core_appearance_bake_syncing_shape">ボディシェイプをグリッドと同期中…</string>
+    <string name="core_appearance_failed_grid_bake_http">グリッドベイクに失敗しました（HTTP %1$d）</string>
+    <string name="core_appearance_failed_grid_bake_request">グリッドベイク要求に失敗しました</string>
+    <string name="core_appearance_failed_grid_bake_request_detail">グリッドベイク要求に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_legacy_bake">レガシーアピアランスベイクに失敗しました</string>
+    <string name="core_appearance_failed_legacy_bake_detail">レガシーアピアランスベイクに失敗しました: %1$s</string>
+    <string name="core_appearance_failed_not_connected">グリッドに接続されていません</string>
+    <string name="core_appearance_failed_rlva_shape_restricted">シェイプの編集はRLVaによって制限されています。</string>
+    <string name="core_appearance_failed_save_new_shape">新しいシェイプの保存に失敗しました</string>
+    <string name="core_appearance_failed_save_new_shape_detail">新しいシェイプの保存に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_save_shape">シェイプの保存に失敗しました</string>
+    <string name="core_appearance_failed_save_shape_detail">シェイプの保存に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_save_wearable">ウェアラブルの保存に失敗しました</string>
+    <string name="core_appearance_failed_save_wearable_copy">ウェアラブルのコピーの保存に失敗しました</string>
+    <string name="core_appearance_failed_save_wearable_copy_detail">ウェアラブルのコピーの保存に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_save_wearable_detail">ウェアラブルの保存に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_shape_sync">シェイプの同期に失敗しました</string>
+    <string name="core_appearance_failed_shape_sync_detail">シェイプの同期に失敗しました: %1$s</string>
+    <string name="core_appearance_failed_shape_uploaded_bake_failed">シェイプはアップロードされましたが、グリッドの再ベイクに失敗しました</string>
+    <string name="core_appearance_failed_wearable_uploaded_bake_failed">ウェアラブルはアップロードされましたが、グリッドの再ベイクに失敗しました</string>
+    <string name="core_appearance_failed_worn_shape_metadata_unavailable">装着中のシェイプのメタデータを読み込めませんでした — 代わりに新規保存を使用してください</string>
+    <string name="core_appearance_failed_worn_shape_no_modify">装着中のシェイプは編集不可です — 代わりに新規保存を使用してください</string>
+    <string name="core_appearance_save_new_shape">新しいシェイプをインベントリに保存中…</string>
+    <string name="core_appearance_save_new_wearable">新しい%1$sを保存中…</string>
+    <string name="core_appearance_success_baked_on_grid">アピアランスをグリッドでベイクしました</string>
+    <string name="core_appearance_success_saved_and_equipped_new_shape">新しいシェイプ「%1$s」を保存して装着しました</string>
+    <string name="core_appearance_success_saved_and_synced_shape">シェイプを保存してグリッドと同期しました</string>
+    <string name="core_appearance_success_saved_body_shape">ボディシェイプ「%1$s」を保存してグリッドと同期しました</string>
+    <string name="core_appearance_success_saved_new_shape_baked">新しいシェイプ「%1$s」を保存してグリッドでベイクしました</string>
+    <string name="core_appearance_success_saved_new_shape_synced">新しいシェイプ「%1$s」を保存してグリッドと同期しました</string>
+    <string name="core_appearance_success_saved_wearable">%1$s「%2$s」を保存しました</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">コピー「%1$s」を保存してグリッドでベイクしました</string>
+    <string name="core_appearance_success_synced_body_shape">ボディシェイプをグリッドと同期しました</string>
+    <string name="core_appearance_success_synced_to_grid">アピアランスをグリッドと同期しました</string>
+    <string name="core_appearance_upload_shape">シェイプをグリッドへアップロード中…</string>
+    <string name="core_appearance_upload_wearable">%1$sをアップロード中…</string>
+    <string name="core_avatar_health_full_reset_complete">アバターの完全リセットが完了しました。</string>
+    <string name="core_avatar_health_no_animation_selected">アニメーションが選択されていません。</string>
+    <string name="core_avatar_health_offline">オフライン — 先にリージョンへ接続してください。</string>
+    <string name="core_avatar_health_offline_local_reset">オフライン — ローカルアバターのスケルトンをリセットしました。</string>
+    <plurals name="core_avatar_health_refreshed_attachments">
+        <item quantity="other">装着中のアタッチメントを%1$d個更新しました。</item>
+    </plurals>
+    <string name="core_avatar_health_requested_appearance_update">アバターのアピアランス更新を要求しました。</string>
+    <plurals name="core_avatar_health_revoked_objects_clause">
+        <item quantity="other">%1$d個のオブジェクトから権限を取り消しました</item>
+    </plurals>
+    <plurals name="core_avatar_health_stopped_active_animations">
+        <item quantity="other">アクティブなアニメーションを%1$d件停止しました。</item>
+    </plurals>
+    <string name="core_avatar_health_stopped_and_revoked">%1$sおよび%2$s。</string>
+    <plurals name="core_avatar_health_stopped_animations_clause">
+        <item quantity="other">アニメーションを%1$d件停止し</item>
+    </plurals>
+    <string name="core_avatar_health_stopped_single_animation">アニメーションを停止しました。</string>
+    <string name="core_avatar_health_stopped_single_animation_revoked">アニメーションを停止し、発信元オブジェクトの権限を取り消しました。</string>
+    <string name="core_buy_object_invalid_sale">このオブジェクトは有効な販売設定になっていません。</string>
+    <string name="core_contact_link_error_empty_value">値を入力してください</string>
+    <string name="core_contact_link_error_invalid_discord">Discordのユーザー名または招待リンクを入力してください</string>
+    <string name="core_contact_link_error_invalid_telegram">Telegramユーザー名は5〜32文字の英数字または_で入力してください</string>
+    <string name="core_contact_link_error_invalid_web_address">有効なWebアドレスを入力してください</string>
+    <string name="core_contact_link_error_unsupported_web_scheme">Webリンクは http:// または https:// で始まる必要があります</string>
+    <string name="core_contact_link_error_url_credentials_not_allowed">認証情報が埋め込まれたURLは許可されていません</string>
     <string name="core_disconnect_capabilities_expired">リージョンセッションが期限切れです（機能エンドポイントが HTTP 404/410 を返しました）</string>
     <string name="core_disconnect_capabilities_unreachable">リージョン機能に接続できません</string>
     <string name="core_disconnect_capabilities_unreachable_detail">リージョン機能に接続できません (%1$s)</string>
@@ -654,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">譲渡不可 — 共有不可</string>
     <string name="inventory_action_share_disabled_trash">共有する前にゴミ箱を移動</string>
     <string name="inventory_action_share_subtitle">友人や近隣の住民に送る</string>
+    <string name="inventory_asset_type_folder_link">フォルダーリンク</string>
+    <string name="inventory_asset_type_item_with_code">アイテム (%1$d)</string>
+    <string name="inventory_asset_type_link">リンク</string>
+    <string name="inventory_asset_type_link_suffix">%1$sリンク</string>
     <string name="inventory_attach_failed">%1$s を装着できませんでした。もう一度お試しください。</string>
     <string name="inventory_bulk_delete">削除</string>
     <plurals name="inventory_bulk_delete_body">
@@ -712,7 +781,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">リンクとして貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_cd">%1$sを%2$sに貼り付け</string>
+    <string name="inventory_clipboard_paste_failed">貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_link_cd">%1$sへのリンクを%2$sに貼り付け</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
@@ -835,6 +906,8 @@
     <string name="inventory_share_empty_search">ディレクトリを検索するには2文字以上入力するか、下に住人のUUIDを入力してください。</string>
     <string name="inventory_share_empty_search_no_matches">検索に一致する住人がいません。</string>
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
+    <string name="inventory_share_friend_status_offline">オフライン</string>
+    <string name="inventory_share_friend_status_online">オンライン</string>
     <string name="inventory_share_nocopy_body">「%1$s」はコピーされていません。%2$sに送ると、在庫から永久に削除されます。</string>
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
@@ -1088,6 +1161,7 @@
     <string name="offline_grid_reset_password_btn">パスワードをリセット</string>
     <string name="outfits_action_add_count">追加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">操作は RLVa により制限されています。</string>
+    <string name="outfits_action_edit_tags">タグを編集</string>
     <string name="outfits_action_failed">アウトフィット操作に失敗しました。</string>
     <string name="outfits_action_mandatory_body_part">必須の %1$s は代替なしで外せません。</string>
     <string name="outfits_action_mandatory_body_part_generic">必須のボディパーツは代替なしで外せません。</string>
@@ -1143,6 +1217,19 @@
     <string name="outfits_save_in_place_cd">現在のアウトフィットに変更を保存</string>
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
+    <string name="outfits_tag_editor_add_cd">タグを追加</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">%1$d / %2$d 件のタグ</item>
+    </plurals>
+    <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
+    <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
+    <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>
+    <string name="outfits_tag_editor_title">%1$s のタグ</string>
+    <string name="outfits_tag_facet_body">ボディ</string>
+    <string name="outfits_tag_facet_brand">ブランド</string>
+    <string name="outfits_tag_facet_head">ヘッド</string>
+    <string name="outfits_tag_facet_style">スタイル</string>
+    <string name="outfits_tag_filter_all">すべてのタグ</string>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
@@ -1389,6 +1476,7 @@
     <string name="settings_local_region_clipboard_login_url_label">ローカルリージョンのログインURL</string>
     <string name="settings_local_region_entity_invite_code">招待コード</string>
     <string name="settings_local_region_entity_login_url">ログインURL</string>
+    <string name="shell_more_back_cd">戻る</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
@@ -1477,6 +1565,13 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">端末にテキスト読み上げエンジンがありません。Android の設定で音声サービスをインストールまたは有効にしてください。</string>
     <string name="sound_spoken_readout_unmute_chip">ミュート解除</string>
     <string name="sound_spoken_readout_volume_label">読み上げ音量</string>
+    <string name="spoken_readout_dialog_choices_inline">選択肢：%1$s。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">%2$sなど%1$d件の選択肢があります。</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">スクリプトオブジェクト</string>
+    <string name="spoken_readout_dialog_header">%1$sからのダイアログ。</string>
+    <string name="spoken_readout_dialog_text_reply_requested">テキストでの返信が求められています。</string>
     <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="system_dialog_block_object">オブジェクトをブロック</string>
     <string name="system_dialog_block_owner">所有者をブロック</string>
@@ -1540,6 +1635,8 @@
     <string name="thumbnail_status_synced">%1$s のサムネイルを同期しました。</string>
     <string name="thumbnail_status_update_failed">%1$s のサムネイルを更新できませんでした: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">このリージョンではテクスチャアップロード機能を利用できません。</string>
+    <string name="thumbnail_upload_asset_description">%1$sのサムネイル</string>
+    <string name="thumbnail_upload_asset_name">%1$s サムネイル</string>
     <string name="thumbnail_upload_confirm_balance">残高: L$%1$d · 残り: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">このサムネイルテクスチャを Second Life にアップロードするには L$%1$d かかります。アップロードしてビューワー間で同期するには確認してください。</string>
     <string name="thumbnail_upload_confirm_body_free">このサムネイルテクスチャのアップロードは無料（L$0）です。アップロードしてビューワー間で同期するには確認してください。</string>
@@ -1646,6 +1743,12 @@
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
+    <string name="uri_routine_confirm_run">ルーチンを実行</string>
+    <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">送信元: %1$s</string>
+    <string name="uri_routine_confirm_title">ルーチンを実行しますか？</string>
+    <string name="uri_routine_confirm_unknown_body">\"%1$s\" に一致する保存済みルーチンはありません（送信元: %2$s）。</string>
     <string name="voice_action_busy_calling">音声通話に接続中…</string>
     <string name="voice_action_busy_moderating">音声モデレーションを更新中…</string>
     <string name="voice_action_busy_switching">音声チャンネルを更新中…</string>
@@ -1658,6 +1761,7 @@
     <string name="voice_active_channel">アクティブボイスコール</string>
     <string name="voice_call_accept_failed">音声通話に応答できませんでした。もう一度お試しください。</string>
     <string name="voice_call_decline_failed">音声通話を拒否できませんでした。もう一度お試しください。</string>
+    <string name="voice_call_default_label">音声通話</string>
     <string name="voice_call_start_failed">音声通話を開始できませんでした。もう一度お試しください。</string>
     <string name="voice_error_listen_only_fallback">マイク入力を利用できないため、聞き専モードのままになりました。マイク権限または他の音声アプリを確認してもう一度お試しください。</string>
     <string name="voice_error_missing_call_capability">このリージョンでは音声通話がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -112,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -401,6 +401,9 @@ fun PostCrashLoginBanner(
 ) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val allReports by host.bugReporter.reports.collectAsState()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     val crashReport = pendingCrash ?: remember(allReports) {
@@ -572,6 +575,7 @@ fun DiagnosticsAndBugReportsContent(
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
+        host.bugReporter.ensureReportsHydratedAsync()
         while (true) {
             telemetryNowMs = System.currentTimeMillis()
             kotlinx.coroutines.delay(1_000L)
@@ -794,7 +798,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_capture_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_save_title),
                         summary = stringResource(R.string.shell_bug_report_auto_save_summary),
@@ -802,7 +806,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_save_downloads_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_upload_title),
                         summary = stringResource(R.string.shell_bug_report_auto_upload_summary),
@@ -990,7 +994,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { includeFull3dScene = it },
                         modifier = Modifier.testTag("manual_bug_include_scene_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_attach_snapshot_title),
                         summary = if (activeSnapshot != null) {
@@ -2128,6 +2132,7 @@ fun MeshAssetIntegrityScannerPanel(
                     Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
                 ThemedButton(
+                    enabled = summary.flaggedCount > 0,
                     onClick = {
                         val created = ensureCapturedScanReport()
                         if (created != null) {
@@ -2147,7 +2152,7 @@ fun MeshAssetIntegrityScannerPanel(
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
                 ThemedButton(
-                    enabled = !uploadingReports,
+                    enabled = !uploadingReports && summary.flaggedCount > 0,
                     onClick = {
                         val created = ensureCapturedScanReport()
                         if (created != null) {
@@ -2269,7 +2274,7 @@ private fun MeshAssetReportRow(
                 color = if (report.isHealthy) extra.ok else cs.error,
             )
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 val extraMeshDetail = (
                     report.bindShapeDeterminant?.let {
                         " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
@@ -2303,7 +2308,7 @@ private fun MeshAssetReportRow(
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
-                    val faceFlagged = f.hasReversedNormals || f.hasInvertedUvs
+                    val faceFlagged = f.hasReversedNormals || f.zeroOrNaNNormalCount > 0 || f.nonFiniteOrExtremeUvCount > 0
                     val faceStatusPrefix = stringResource(
                         if (faceFlagged) R.string.shell_bug_report_face_flagged_prefix else R.string.shell_bug_report_face_ok_prefix,
                     )

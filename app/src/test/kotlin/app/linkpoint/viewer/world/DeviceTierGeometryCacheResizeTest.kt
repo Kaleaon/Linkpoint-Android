@@ -27,7 +27,8 @@ class DeviceTierGeometryCacheResizeTest {
             vramBudgetMb = 256,
             deviceTier = DeviceTier.STANDARD,
         )
-        assertEquals(76L * MIB, standardBudget.totalGpuGeometryCacheBytes)
+        // 6 GiB mid-tier: 448 MiB effective heap scales geometry caches by 0.875 (76 -> 66.5 MiB).
+        assertEquals(133L * MIB / 2L, standardBudget.totalGpuGeometryCacheBytes)
 
         val primCache = BoundedGpuGeometryCache<Int, FakeGpuGeometry>(
             maxEntries = standardBudget.gpuPrimCacheEntries,
@@ -100,7 +101,7 @@ class DeviceTierGeometryCacheResizeTest {
         val activeSet = setOf(activePrim, activeFoliage, activeMesh, activeRigged, activeSculpt)
         val constrainedBudget = recomputeMemoryBudgetForDeviceTier(standardBudget, nextTier!!)
         assertEquals(DeviceTier.CONSTRAINED, constrainedBudget.deviceTier)
-        assertTrue(constrainedBudget.totalGpuGeometryCacheBytes < 76L * MIB)
+        assertTrue(constrainedBudget.totalGpuGeometryCacheBytes < standardBudget.totalGpuGeometryCacheBytes)
 
         resizeAndSweepGpuGeometryCaches(
             budget = constrainedBudget,
@@ -180,11 +181,12 @@ class DeviceTierGeometryCacheResizeTest {
             estimateFaceBytes = FakeGpuGeometry::estimatedBytes,
         )
 
-        // Fill foliageCache near STANDARD (4 MiB) using only active entries (exceeds CONSTRAINED 3 MiB).
-        val activeFoliage = (0 until 4).map { idx ->
-            FakeGpuGeometry(1024L * 1024L).also { foliageCache.put(idx, listOf(it)) }
+        // Fill foliageCache to the 6 GiB STANDARD ceiling (3.5 MiB) using only
+        // active entries (exceeds the CONSTRAINED 3 MiB ceiling).
+        val activeFoliage = (0 until 7).map { idx ->
+            FakeGpuGeometry(512L * 1024L).also { foliageCache.put(idx, listOf(it)) }
         }
-        assertEquals(4L * MIB, foliageCache.totalEstimatedBytes)
+        assertEquals(7L * MIB / 2L, foliageCache.totalEstimatedBytes)
 
         resizeAndSweepGpuGeometryCaches(
             budget = constrainedBudget,
@@ -197,7 +199,7 @@ class DeviceTierGeometryCacheResizeTest {
         ) { it.destroyed = true }
 
         assertEquals(constrainedBudget.gpuFoliageCacheBytes, foliageCache.maxEstimatedBytes)
-        assertEquals(4L * MIB, foliageCache.totalEstimatedBytes)
+        assertEquals(7L * MIB / 2L, foliageCache.totalEstimatedBytes)
         assertTrue("Active foliage entries must stay alive while still drawn", activeFoliage.none { it.destroyed })
 
         // Once those foliage entries leave the active set, resize + sweep evicts and destroys the excess.

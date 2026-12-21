@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,6 +86,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
@@ -112,6 +111,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -136,6 +136,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -561,25 +562,25 @@ fun ParcelAdminScreen(host: ViewerHost) {
     LocalRecompositionObserver.current?.invoke("ParcelAdminScreen")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val capabilities by host.session.capabilities.collectAsState()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
     val hasParcelPropertiesUpdateCap = !capabilities["ParcelPropertiesUpdate"].isNullOrBlank()
-    val parcel by host.session.parcel.collectAsState()
-    val sessionState by host.session.state.collectAsState()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val region by host.session.region.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val estateCovenant by host.session.estateCovenant.collectAsState()
-    val allowedList by host.session.parcelAllowedList.collectAsState()
-    val bannedList by host.session.parcelBannedList.collectAsState()
-    val parcelExperiences by host.session.parcelExperiences.collectAsState()
-    val objectOwners by host.session.parcelObjectOwners.collectAsState()
-    val audioState by host.parcelAudio.state.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val allowedList by host.session.parcelAllowedList.collectAsStateWithLifecycle()
+    val bannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
+    val parcelExperiences by host.session.parcelExperiences.collectAsStateWithLifecycle()
+    val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+    val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PARCEL] ?: "general"
     val activeTab = when (activeSubView) {
         "media" -> ParcelAdminTab.MEDIA
@@ -696,7 +697,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+        val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
+        val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -1820,20 +1822,20 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
-            ParcelFlags.ALLOW_FLY to "Allow Flying",
-            ParcelFlags.ALLOW_TERRAFORM to "Allow Edit Terrain",
-            ParcelFlags.CREATE_OBJECTS to "Allow Anyone to Build",
-            ParcelFlags.CREATE_GROUP_OBJECTS to "Allow Group to Build",
-            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to "Allow Object Entry",
-            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to "Allow Group Object Entry",
-            ParcelFlags.ALLOW_OTHER_SCRIPTS to "Allow Scripts (Everyone)",
-            ParcelFlags.ALLOW_GROUP_SCRIPTS to "Allow Group Scripts",
-            ParcelFlags.ALLOW_LANDMARK to "Allow Creating Landmarks",
-            ParcelFlags.ALLOW_VOICE_CHAT to "Enable Parcel Voice",
-            ParcelFlags.RESTRICT_PUSHOBJECT to "Restrict Push",
-            ParcelFlags.ALLOW_DAMAGE to "Allow Damage (Combat)",
-            ParcelFlags.USE_ACCESS_LIST to "Restrict Access to Allowed List",
-            ParcelFlags.USE_BAN_LIST to "Enforce Ban List",
+            ParcelFlags.ALLOW_FLY to stringResource(R.string.world_parcel_flag_allow_fly),
+            ParcelFlags.ALLOW_TERRAFORM to stringResource(R.string.world_parcel_flag_allow_terraform),
+            ParcelFlags.CREATE_OBJECTS to stringResource(R.string.world_parcel_flag_create_objects),
+            ParcelFlags.CREATE_GROUP_OBJECTS to stringResource(R.string.world_parcel_flag_create_group_objects),
+            ParcelFlags.ALLOW_ALL_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_all_object_entry),
+            ParcelFlags.ALLOW_GROUP_OBJECT_ENTRY to stringResource(R.string.world_parcel_flag_allow_group_object_entry),
+            ParcelFlags.ALLOW_OTHER_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_other_scripts),
+            ParcelFlags.ALLOW_GROUP_SCRIPTS to stringResource(R.string.world_parcel_flag_allow_group_scripts),
+            ParcelFlags.ALLOW_LANDMARK to stringResource(R.string.world_parcel_flag_allow_landmark),
+            ParcelFlags.ALLOW_VOICE_CHAT to stringResource(R.string.world_parcel_flag_allow_voice_chat),
+            ParcelFlags.RESTRICT_PUSHOBJECT to stringResource(R.string.world_parcel_flag_restrict_pushobject),
+            ParcelFlags.ALLOW_DAMAGE to stringResource(R.string.world_parcel_flag_allow_damage),
+            ParcelFlags.USE_ACCESS_LIST to stringResource(R.string.world_parcel_flag_use_access_list),
+            ParcelFlags.USE_BAN_LIST to stringResource(R.string.world_parcel_flag_use_ban_list),
         )
     for ((bit, label) in flagDefs) {
         val checked = (activeDraft.flags and bit) != 0L
@@ -2510,9 +2512,9 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback =
                         AsyncActionFeedback.Success(
                             if (banTargetToConfirm.clearManualInputs) {
-                                "Requested adding resident to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested)
                             } else {
-                                "Requested adding ${banTargetToConfirm.displayName} to Ban list."
+                                ctx.getString(R.string.settings_parcel_admin_ban_requested_named, banTargetToConfirm.displayName)
                             },
                         )
                 } else {
@@ -2810,7 +2812,7 @@ private fun ParcelObjectsSection(
         Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
     }
 
-    HorizontalDivider(color = cs.outlineVariant)
+    ThemedHorizontalDivider()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedButton(
             onClick = onRequestReturnOthers,
@@ -3063,12 +3065,12 @@ internal fun ParcelBoundsSelectorSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val groups by host.session.groups.collectAsState()
-    val estateCovenant by host.session.estateCovenant.collectAsState()
-    val parcelOverlay by host.session.parcelOverlay.collectAsState()
-    val terrainTile by host.terrainTileBitmap.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -3895,7 +3897,7 @@ private fun ParcelAccessResidentSuggestions(
     onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
     val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions =
         remember(
@@ -3953,7 +3955,7 @@ private fun ParcelAccessResidentSuggestions(
                                 ).distinctBy { it.agentId },
                         )
                     ) {
-                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                        onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
                     } else {
                         onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
                     }
@@ -3980,7 +3982,7 @@ private fun ParcelBoundsAvatarMarkerOverlay(
     avatarColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val agentPositionState = agentPositionFlow.collectAsState()
+    val agentPositionState = agentPositionFlow.collectAsStateWithLifecycle()
     Canvas(modifier = modifier) {
         val canvasW = size.width
         val canvasH = size.height
@@ -4043,7 +4045,7 @@ private fun ParcelTextureSelectorRow(
     onClear: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val inventory by host.session.inventory.collectAsState()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val validTextureId = textureId?.takeUnless { it == Messages.NULL_UUID }
     val inventoryName = remember(inventory.items, validTextureId) {
         validTextureId?.let { id ->
@@ -4281,7 +4283,7 @@ private fun ParcelMediaConfigCard(
                     enabled = canManage,
                     modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_parcel_admin_media_loop),
                     checked = draft.mediaLoop,

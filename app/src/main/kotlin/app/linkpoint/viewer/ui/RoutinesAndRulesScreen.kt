@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -99,7 +98,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -287,6 +288,7 @@ fun RoutinesAndRulesDialog(
             onDeleteRule = host::deleteAutomationRule,
             onUndoBanner = host::undoLastAutomationExecution,
             onDismissBanner = host::dismissAutomationBanner,
+            onResetKillSwitch = host::resetMcpKillSwitch,
             showTopBar = false,
         )
     }
@@ -324,6 +326,7 @@ fun RoutinesAndRulesContent(
     availableOutfits: List<RoutineOutfitOption> = emptyList(),
     availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
+    onResetKillSwitch: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val screenContext = LocalContext.current
@@ -451,8 +454,9 @@ fun RoutinesAndRulesContent(
             )
 
             if (killSwitchEngaged) {
+                val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
                 Surface(
-                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                    color = errorColors.container,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                     modifier = Modifier
@@ -460,12 +464,37 @@ fun RoutinesAndRulesContent(
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
                         .testTag("automation_kill_switch_banner"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.quick_routines_kill_switch_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quick_routines_kill_switch_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = errorColors.content,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onResetKillSwitch != null) {
+                            ThemedButton(
+                                onClick = onResetKillSwitch,
+                                variant = ThemedButtonVariant.TEXT,
+                                colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("automation_kill_switch_reset_button"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_routines_reset_kill_switch_button),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -565,7 +594,7 @@ fun RoutinesAndRulesContent(
                                 onDelete = { pendingDeleteRoutine = routine },
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
 
                     // Built-in routines (runnable and duplicatable as custom)

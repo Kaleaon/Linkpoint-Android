@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
@@ -53,7 +53,9 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
@@ -101,9 +103,12 @@ internal fun SaveOutfitDialogHost(
                 try {
                     val result = host.session.saveCurrentOutfitResult(outfitName)
                     val savedFolderId = extractSavedOutfitFolderId(result)
-                    if (saveThumb && pendingThumb != null && savedFolderId != null) {
+                    if (savedFolderId != null) {
                         withContext(Dispatchers.IO) {
-                            val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
+                            if (saveThumb && pendingThumb != null) {
+                                val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
+                            }
+                            val _ = host.captureOutfitAppearanceSnapshot(savedFolderId)
                         }
                     }
                     onStatus(
@@ -398,11 +403,7 @@ internal fun AppearanceSyncStatusBanner(
         is AppearanceSyncState.Idle -> Unit
 
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
-            val statusMessage = if (syncState is AppearanceSyncState.Uploading) {
-                syncState.message
-            } else {
-                (syncState as AppearanceSyncState.Baking).message
-            }
+            val statusMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainer,
@@ -432,17 +433,18 @@ internal fun AppearanceSyncStatusBanner(
         }
 
         is AppearanceSyncState.Succeeded -> {
+            val successMessage = syncState.formatLocalized()
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .linkpointPoliteStatus(syncState.message, mergeDescendants = true)
+                    .linkpointPoliteStatus(successMessage, mergeDescendants = true)
                     .testTag("bom_rebake_success_banner"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
                 Text(
-                    text = syncState.message,
+                    text = successMessage,
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.primary,
                 )
@@ -450,6 +452,7 @@ internal fun AppearanceSyncStatusBanner(
         }
 
         is AppearanceSyncState.Failed -> {
+            val failedMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
@@ -463,7 +466,7 @@ internal fun AppearanceSyncStatusBanner(
                 ) {
                     Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
                     Text(
-                        text = syncState.message,
+                        text = failedMessage,
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onErrorContainer,
                         modifier = Modifier.weight(1f).linkpointPoliteStatus(),
@@ -481,6 +484,18 @@ internal fun AppearanceSyncStatusBanner(
     }
 }
 
+internal fun resolveBomAttachmentFaceCount(
+    obj: SimObject,
+    peekMeshFaceCount: ((UUID) -> Int?)?,
+): Int? {
+    val sculpt = obj.sculpt
+    if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+        val meshFaceCount = peekMeshFaceCount?.invoke(sculpt.assetId) ?: return null
+        return obj.resolvedFaceCount(meshFaceCount)
+    }
+    return obj.resolvedFaceCount()
+}
+
 /**
  * Resolve hidden classic avatar slots for [attachments] using both legacy `TextureEntry` faces
  * and glTF PBR `BASE_COLOR` textures / material overrides (matching `SharedAvatarPoseCoordinator`).
@@ -489,6 +504,7 @@ internal fun resolveBomHiddenClassicSlots(
     attachments: List<SimObject>,
     scene: SceneStore,
     peekBaseColorMaterial: (UUID) -> UUID?,
+    faceCountLookup: ((SimObject) -> Int?)? = null,
 ): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
     attachments = attachments,
     baseColorResolver = { obj, faceIndex ->
@@ -499,16 +515,19 @@ internal fun resolveBomHiddenClassicSlots(
                 ?.let(peekBaseColorMaterial)
     },
     hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
+    faceCountLookup = faceCountLookup,
 )
 
 internal fun resolveBomHiddenClassicSlots(
     attachments: List<SimObject>,
     scene: SceneStore,
     materials: MaterialFetcher,
+    meshes: MeshFetcher? = null,
 ): Set<Int> = resolveBomHiddenClassicSlots(
     attachments = attachments,
     scene = scene,
     peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
+    faceCountLookup = meshes?.let { m -> { obj -> resolveBomAttachmentFaceCount(obj, m::peekFaceCount) } },
 )
 
 @Composable
@@ -520,24 +539,26 @@ fun BomWearablesStatusCard(
     showSyncBanner: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val inv by host.session.inventory.collectAsState()
-    val liveWearables by host.session.wornWearables.collectAsState()
-    val syncState by host.session.appearanceSyncState.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val liveWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
 
     val selfId = host.session.selfId
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val materialRevision by host.materials.completionRevision.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
+    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val selfAttachments = remember(selfId, structuralRevision, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.bodyAttachmentsOf(me.localId)
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
             materials = host.materials,
+            meshes = host.meshes,
         )
     }
     val wearableEntries = remember(wornItems, inv, liveWearables) {

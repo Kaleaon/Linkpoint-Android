@@ -40,11 +40,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
@@ -155,7 +158,7 @@ internal fun PipBoyConsoleShell(
                         color = cs.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -201,7 +204,7 @@ internal fun PipBoyConsoleShell(
                         }
                     }
                 }
-                VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
             }
 
             ShellScaffoldFrame(
@@ -215,7 +218,7 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier.background(cs.surface),
                     ) {
                         // Top phosphor bezel hairline + status row
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                         ShellHeaderRow(
                             state = state,
                             titleText = "[ ${state.title} ]",
@@ -297,7 +300,7 @@ internal fun PipBoyConsoleShell(
                                 }
                             }
                         } else {
-                            HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                         }
                     }
                 },
@@ -310,7 +313,7 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                     ) {
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -495,7 +498,7 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = cs.primary,
                 )
-                HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
@@ -540,7 +543,7 @@ internal fun StargateCommandShell(
                     }
                 }
             }
-            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
         }
 
         ShellScaffoldFrame(
@@ -588,7 +591,7 @@ internal fun StargateCommandShell(
                         titleLetterSpacing = 1.4.sp,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
                     )
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
                 }
             },
             bottomBar = {
@@ -600,7 +603,7 @@ internal fun StargateCommandShell(
                     shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_stargate_dock"),
                 ) {
-                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -719,9 +722,14 @@ internal fun LiquidGlassShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = look.panelBorder
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
 
     Row(
@@ -746,7 +754,6 @@ internal fun LiquidGlassShell(
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
                         )
-                        .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -834,7 +841,6 @@ internal fun LiquidGlassShell(
                                     alpha = 0.80f,
                                     refractionStrength = 1.0f,
                                 )
-                                .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                                 .testTag("shell_liquid_glass_topbar"),
                         ) {
                             ShellHeaderRow(
@@ -865,8 +871,7 @@ internal fun LiquidGlassShell(
                                 cornerRadius = layout.cornerLarge,
                                 alpha = 0.82f,
                                 refractionStrength = 1.1f,
-                            )
-                            .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape),
+                            ),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -1022,7 +1027,7 @@ internal fun M3ExpressiveShell(
                 }
             }
             if (chromeBorder != null) {
-                VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth)
             }
         }
 

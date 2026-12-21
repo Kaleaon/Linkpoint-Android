@@ -2,6 +2,7 @@ package app.linkpoint.viewer.search
 
 import android.content.Context
 import android.os.Build
+import androidx.appsearch.app.AppSearchSchema
 import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadataCodec
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -79,7 +81,10 @@ class AppSearchIndexManagerRobolectricTest {
                         true
                     } else {
                         doc.propertyNames.any { prop ->
-                            doc.getPropertyString(prop)?.lowercase(Locale.ROOT)?.contains(q) == true
+                            val singleMatch = doc.getPropertyString(prop)?.lowercase(Locale.ROOT)?.contains(q) == true
+                            val arrayMatch = doc.getPropertyStringArray(prop)
+                                ?.any { it.lowercase(Locale.ROOT).contains(q) } == true
+                            singleMatch || arrayMatch
                         }
                     }
                 }
@@ -500,5 +505,68 @@ class AppSearchIndexManagerRobolectricTest {
         // Subsequent clearGrid for the other grid succeeds using the scope discovered during the initial scan.
         assertTrue(manager.clearGrid("agni"))
         assertTrue("Other grid docs must be purged on subsequent clearGrid", manager.search("", accountScope = otherScope).isEmpty())
+    }
+
+    @Test
+    fun outfitAppSearchSchemaAndDocumentsIndexNormalizedTagsAndSupportPrefixSearch() = runBlocking {
+        val request = AppSearchSchemaConfig.buildSetSchemaRequest(displayBySystem = true)
+        assertTrue("SetSchemaRequest must retain forceOverride=true", request.isForceOverride)
+        val outfitSchema = request.schemas.first { it.schemaType == AppSearchNamespaces.SCHEMA_OUTFIT }
+        val tagsProperty = outfitSchema.properties
+            .filterIsInstance<AppSearchSchema.StringPropertyConfig>()
+            .firstOrNull { it.name == "tags" }
+        assertTrue("LinkpointOutfit schema must expose an indexed 'tags' property", tagsProperty != null)
+        assertEquals(
+            AppSearchSchema.StringPropertyConfig.INDEXING_TYPE_PREFIXES,
+            tagsProperty!!.indexingType,
+        )
+
+        val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
+        val manager = AppSearchIndexManager(
+            context = null,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+
+        val outfitA = UUID.randomUUID()
+        val outfitB = UUID.randomUUID()
+        val longTag = "SuperLongBrandTagNameExceeding32Chars"
+        val excessTags = (1..20).map { "Tag$it" }
+        assertTrue(
+            manager.syncOutfits(
+                accountScope = "agni_tags",
+                outfits = listOf(
+                    OutfitIndexEntry(
+                        folderId = outfitA,
+                        name = "Club Look",
+                        itemCount = 8,
+                        pinned = true,
+                        tags = listOf("Maitreya", "  maitreya  ", longTag) + excessTags,
+                    ),
+                    OutfitIndexEntry(
+                        folderId = outfitB,
+                        name = "Beach Look",
+                        itemCount = 4,
+                        pinned = false,
+                        tags = listOf("Legacy", "Swimwear"),
+                    ),
+                ),
+            ),
+        )
+
+        val maitreyaHits = manager.search("mait", accountScope = "agni_tags", limit = 10)
+            .filter { it.schemaType == AppSearchNamespaces.SCHEMA_OUTFIT }
+        assertEquals(1, maitreyaHits.size)
+        assertEquals(outfitA.toString(), maitreyaHits.single().id)
+
+        val storedTags = maitreyaHits.single().getPropertyStringArray("tags")?.toList().orEmpty()
+        assertEquals(OutfitTag.MAX_TAGS_PER_OUTFIT, storedTags.size)
+        assertEquals("Maitreya", storedTags.first())
+        assertEquals(longTag.take(OutfitTag.MAX_TAG_LENGTH), storedTags[1])
+
+        val legacyHits = manager.search("swim", accountScope = "agni_tags", limit = 10)
+            .filter { it.schemaType == AppSearchNamespaces.SCHEMA_OUTFIT }
+        assertEquals(1, legacyHits.size)
+        assertEquals(outfitB.toString(), legacyHits.single().id)
     }
 }

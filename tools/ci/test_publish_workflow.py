@@ -830,7 +830,19 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         steps = json.loads(proc.stdout)
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        expected_key = "gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}"
+
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1, "Expected exactly one setup-gradle step")
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build job must set setup-gradle cache-read-only: true",
+        )
 
         restore_steps = [
             s for s in steps
@@ -845,7 +857,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
         ]
         self.assertEqual(len(restore_steps), 1, "Expected exactly one build-cache-1 restore step")
-        self.assertEqual(len(save_steps), 1, "Expected exactly one build-cache-1 save step")
+        self.assertEqual(len(save_steps), 0, "publish.yml build job must not save build-cache-1")
 
         # Must not use combined actions/cache@ for build-cache-1 or cache .gradle/configuration-cache.
         for step in steps:
@@ -864,28 +876,67 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             )
 
         restore = restore_steps[0]
-        save = save_steps[0]
         self.assertEqual(restore.get("id"), "restore-build-cache")
         self.assertEqual(restore["with"]["key"], expected_key)
-        self.assertEqual(save["with"]["key"], expected_key)
 
         restore_keys = [line.strip() for line in restore["with"]["restore-keys"].splitlines() if line.strip()]
         self.assertEqual(
             restore_keys,
             [
-                "gradle-build-cache-v2-${{ runner.os }}-release-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-lint-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-test-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
         )
 
-        save_if = str(save.get("if") or "")
-        self.assertIn("always()", save_if)
-        self.assertIn("!cancelled()", save_if)
-        self.assertIn("github.event_name != 'pull_request'", save_if)
-        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
+        ccache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.cache/ccache"
+        ]
+        ccache_saves = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.cache/ccache"
+        ]
+        self.assertEqual(len(ccache_restores), 1, "Expected exactly one ccache restore step")
+        self.assertEqual(len(ccache_saves), 1, "Expected exactly one ccache save step")
+        expected_ccache_key = (
+            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
+            "${{ hashFiles('app/src/main/cpp/**') }}"
+        )
+        self.assertEqual(ccache_restores[0].get("id"), "restore-ccache")
+        self.assertEqual(ccache_restores[0]["with"]["key"], expected_ccache_key)
+        self.assertEqual(ccache_saves[0]["with"]["key"], expected_ccache_key)
+        self.assertIn(
+            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
+            str(ccache_restores[0]["with"].get("restore-keys") or ""),
+        )
+        ccache_save_if = str(ccache_saves[0].get("if") or "")
+        self.assertIn("success()", ccache_save_if)
+        self.assertNotIn("always()", ccache_save_if)
+        self.assertIn("github.event_name != 'pull_request'", ccache_save_if)
+        self.assertIn("steps.restore-ccache.outcome == 'success'", ccache_save_if)
+        self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", ccache_save_if)
+
+        setup_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")]
+        self.assertEqual(len(setup_runs), 1)
+        self.assertIn("CCACHE_DIR=", setup_runs[0])
+        self.assertIn("CCACHE_MAXSIZE=", setup_runs[0])
+        self.assertIn("CCACHE_COMPRESS=1", setup_runs[0])
+
+        gradle_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
+        self.assertEqual(len(gradle_runs), 1)
+        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_runs[0])
+        self.assertIn("--dependency-verification=strict", gradle_runs[0])
+
+        stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
+        self.assertEqual(len(stats_steps), 1)
+        stats_if = str(stats_steps[0].get("if") or "")
+        self.assertIn("always()", stats_if)
+        self.assertIn("!cancelled()", stats_if)
+        self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
 
     def test_wear_metadata_verification_attest_subjects_and_release_notes(self) -> None:
         run_number = 225
@@ -1044,6 +1095,29 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 path,
                 "publish.yml build-wear job runs with production signing secrets and must not cache .gradle/configuration-cache",
             )
+
+        setup_gradle_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1)
+        self.assertIs(
+            setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
+            True,
+            "publish.yml build-wear job must set setup-gradle cache-read-only: true",
+        )
+        wear_build_cache_saves = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(
+            len(wear_build_cache_saves),
+            0,
+            "publish.yml build-wear job must not save build-cache-1",
+        )
 
     def test_build_and_release_jobs_target_production_release_environment(self) -> None:
         ruby_script = (

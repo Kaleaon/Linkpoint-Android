@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -373,7 +373,8 @@ internal fun BatchTeleportConfirmDialog(
     onConfirm: (message: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var message by remember(setName) { mutableStateOf("Join me") }
+    val defaultMessage = stringResource(R.string.social_teleport_default_offer_message)
+    var message by remember(setName, defaultMessage) { mutableStateOf(defaultMessage) }
     val previewNames = remember(recipients) {
         val shown = recipients.take(5).map { resolveDisplayName(it) }
         val extra = recipients.size - shown.size
@@ -432,9 +433,12 @@ internal fun BatchTeleportConfirmDialog(
     }
 }
 
-internal enum class TeleportMessageMode(val defaultMessage: String) {
-    OFFER("Join me"),
-    REQUEST("Could you send me a teleport?"),
+internal enum class TeleportMessageMode(
+    val defaultMessage: String,
+    @StringRes val defaultMessageRes: Int,
+) {
+    OFFER("Join me", R.string.social_teleport_default_offer_message),
+    REQUEST("Could you send me a teleport?", R.string.social_teleport_default_request_message),
 }
 
 internal data class PendingTeleportPrompt(
@@ -489,7 +493,8 @@ internal fun TeleportMessageDialog(
     busyExemptFriendsFromTpDecline: Boolean? = null,
     onBusyExemptFriendsFromTpDeclineChange: ((Boolean) -> Unit)? = null,
 ) {
-    var message by remember(recipientName, mode) { mutableStateOf(mode.defaultMessage) }
+    val defaultMessage = stringResource(mode.defaultMessageRes)
+    var message by remember(recipientName, mode, defaultMessage) { mutableStateOf(defaultMessage) }
     val cs = MaterialTheme.colorScheme
     val fallbackRecipient = stringResource(R.string.social_people_resident_fallback)
     val resolvedRecipient = recipientName.ifBlank { fallbackRecipient }
@@ -523,7 +528,7 @@ internal fun TeleportMessageDialog(
             ThemedButton(
                 onClick = {
                     val resolved = truncateTeleportMessageUtf8(message.trim())
-                        .ifBlank { mode.defaultMessage }
+                        .ifBlank { defaultMessage }
                     onConfirm(resolved)
                 },
                 modifier = Modifier
@@ -768,7 +773,7 @@ internal fun ContactSetsManagerContent(
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (sets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_empty),
@@ -1058,7 +1063,7 @@ internal fun ContactSetsManagerContent(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 if (friends.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_members_empty),
@@ -1163,7 +1168,7 @@ internal fun FriendAliasAndSetsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_alias_section))
         if (resolved.hasAlias && !friend.name.isNullOrBlank()) {
             Text(
@@ -1210,7 +1215,7 @@ internal fun FriendAliasAndSetsSection(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_title))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

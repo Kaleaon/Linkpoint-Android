@@ -96,6 +96,24 @@ class MultiTeleportPssSoakInstrumentationTest {
         val leakEval = MemorySoakEvaluator.evaluatePlateau(leakingSamples, ceiling)
         assertFalse("Simulated GPU/native leak must fail plateau evaluation", leakEval.passed)
 
+        // Native+graphics ceiling breach must fail even when total PSS is flat and below maxTotalPssKb.
+        val overNativeGraphicsKb = (ceiling.maxNativeAndGraphicsPssKb + 4_096L).toInt()
+        val nativeCeilingSamples = List(8) { idx ->
+            PssMemorySample(
+                label = "Native Ceiling %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 16_384,
+                nativePssKb = overNativeGraphicsKb,
+                graphicsPssKb = 0,
+                totalPssKb = overNativeGraphicsKb + 16_384,
+            )
+        }
+        val nativeCeilingEval = MemorySoakEvaluator.evaluatePlateau(nativeCeilingSamples, ceiling)
+        assertFalse(
+            "Native+graphics PSS above ceiling must fail plateau evaluation",
+            nativeCeilingEval.passed,
+        )
+
         // Simulated bypassed trim: residency and PSS unchanged.
         val preTrim = leakingSamples.last()
         val bypassedEval = MemorySoakEvaluator.evaluateTrimReclamation(
@@ -690,15 +708,21 @@ class MultiTeleportPssSoakInstrumentationTest {
         scenario: ActivityScenario<MainActivity>,
         action: () -> Unit,
     ) {
+        // Bounded main-thread hop: scenario.onActivity waits for main-thread
+        // idle, which never arrives while the GLES renderer posts continuous
+        // frame callbacks and can wedge inside eglSwapBuffers on SwiftShader
+        // (observed 2026-12-21: 45+ minutes at trim-ui-hidden). Handler.post
+        // queues behind the current frame; the latch bounds the wait so a
+        // wedged main thread fails labelled instead of eating the job timeout.
         val latch = CountDownLatch(1)
-        scenario.onActivity {
+        val _ = android.os.Handler(android.os.Looper.getMainLooper()).post {
             try {
                 action()
             } finally {
                 latch.countDown()
             }
         }
-        assertTrue("Timed out dispatching trim on main thread", latch.await(10, TimeUnit.SECONDS))
+        assertTrue("Timed out dispatching trim on main thread", latch.await(30, TimeUnit.SECONDS))
     }
 
     private fun waitForRegionSettled(

@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -119,6 +120,71 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.BEVEL, 6.dp))
         assertEquals(6.dp, resolveShellChromeElevation(ShadowPolicy.ELEVATED, 6.dp))
 
+        // Active shader-backed surfaces suppress drop shadow elevation; disabled glass or non-shader surfaces preserve it.
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 4.dp,
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            4.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 4.dp,
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            6.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.ELEVATED,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.STANDARD,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.NONE,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = ShadowPolicy.BEVEL,
+                cardElevation = 6.dp,
+                surfaceTreatment = SurfaceTreatment.GLOSS,
+                glassEnabled = false,
+            ),
+        )
+
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
@@ -230,7 +296,7 @@ class ShellErgonomicsAndA11yContractTest {
         val requiredRootWiring =
             listOf(
                 "rememberShellDestinationBadges(session = session)",
-                "host.layoutState.collectAsState()",
+                "host.layoutState.collectAsStateWithLifecycle()",
                 "LpLayoutModel.geometryFor(",
                 "layout = LocalLinkpointLayout.current",
                 "look = LocalLinkpointLook.current",
@@ -599,6 +665,30 @@ class ShellErgonomicsAndA11yContractTest {
         assertNull(
             "ParcelAudioBar.kt must not call HorizontalDivider without explicit thickness",
             Regex("""HorizontalDivider\s*\(\s*color\s*=""").find(audioBarSrc),
+        )
+
+        // 9. LiquidGlassShell does not chain duplicate trailing .border(...) modifiers onto .themedLiquidGlass(...) containers
+        //    and passes surfaceTreatment + glassEnabled into resolveShellChromeElevation alongside FrutigerAeroShell and ParcelAudioBar.
+        val liquidGlassBody = sliceFunction(designPackSrc, "internal fun LiquidGlassShell(")
+        assertNull(
+            "LiquidGlassShell must not chain a trailing .border(...) after .themedLiquidGlass(...)",
+            Regex("""\.themedLiquidGlass\([^)]*\)\s*\.border\(""").find(liquidGlassBody),
+        )
+        assertTrue(
+            "LiquidGlassShell must pass look.surfaceTreatment to resolveShellChromeElevation",
+            "surfaceTreatment = look.surfaceTreatment" in liquidGlassBody &&
+                "LocalGlassEffectsEnabled.current" in liquidGlassBody,
+        )
+        val frutigerBody = sliceFunction(classicSrc, "internal fun FrutigerAeroShell(")
+        assertTrue(
+            "FrutigerAeroShell must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
+            "surfaceTreatment = look.surfaceTreatment" in frutigerBody &&
+                "glassEnabled = glassEnabled" in frutigerBody,
+        )
+        assertTrue(
+            "ParcelAudioBar.kt must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
+            "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
+                "glassEnabled = glassEnabled" in audioBarSrc,
         )
     }
 }

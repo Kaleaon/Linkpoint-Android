@@ -75,6 +75,31 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
+    private val selfTintedSemanticFillRegex = Regex(
+        """\b(?:lp\.(?:ok|warn)|cs\.error)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+    private val inlineSelfTintedFillExemptionRegex = Regex("""//\s*guardrail-allow-self-tinted-fill:\s*\S+""")
+    private val borderAssignmentLineRegex = Regex("""\b(?:val|var)\s+[A-Za-z0-9_]*[Bb]order[A-Za-z0-9_]*\s*=|\bborder\s*=""")
+    private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
+    private val selfTintedSemanticFillHelperExemptFiles = setOf(
+        "components/AccessibleControls.kt",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still contain raw `.copy(alpha = ...)` fills on
+     * `lp.ok`, `lp.warn`, or `cs.error` (or 2D canvas parcel fills). Remove entries as files are
+     * migrated to `AccessibleControlsDefaults.resolveStatusBadgeColors` /
+     * `resolveTintedSurfaceColors`; do not add new files here.
+     */
+    private val legacySelfTintedSemanticFillExemptFiles = setOf(
+        "AssetUploadPreviewCards.kt",
+        "ChatScreen.kt",
+        "ConnectedSessionActions.kt",
+        "CustomThemeStudioSection.kt",
+        "MeshUploadDialog.kt",
+        "ParcelAdminScreen.kt",
+        "WorldMinimapOverlay.kt",
+    )
     private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.border\s*\(""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
@@ -166,6 +191,7 @@ class UiSemanticTokenGuardrailTest {
     private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
     private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_.])Surface\s*\(""")
     private val rawBorderStrokeCallRegex = Regex("""(?<![A-Za-z0-9_.])BorderStroke\s*\(""")
+    private val rawDividerCallRegex = Regex("""(?<![A-Za-z0-9_.])(?:HorizontalDivider|VerticalDivider)\s*\(""")
     private val declarationLineRegex = Regex(
         """^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b""",
     )
@@ -173,6 +199,8 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
+    private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -214,14 +242,12 @@ class UiSemanticTokenGuardrailTest {
         "EventReminderDialog.kt",
         "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
-        "GesturesScreen.kt",
         "GraphicsSettingsSection.kt",
         "GridSearchScreen.kt",
         "GridSplashPanel.kt",
         "GroupLandAndMoneyTab.kt",
         "GroupListSortFilter.kt",
         "HelpAndGridStatusScreen.kt",
-        "HudOverlayLayoutControls.kt",
         "InboundShareDestinationSheet.kt",
         "InventoryAssetPickerSheet.kt",
         "InventoryDialogs.kt",
@@ -329,6 +355,14 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
+     * Core chrome wrapper files permitted to call raw Material 3 `HorizontalDivider` /
+     * `VerticalDivider`.
+     */
+    private val coreDividerWrapperFiles = setOf(
+        "components/ThemedControls.kt",
+    )
+
+    /**
      * Ratcheted legacy allowlist of UI files outside [coreChromeWrapperFiles] that still call raw
      * `Surface(` (including inline shapes, indirect shape variables, and default-shape calls),
      * mapped to their exact observed occurrence count. Migrate these incrementally to
@@ -376,7 +410,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 3,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 2,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 11,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -494,7 +527,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupAdminPanels.kt" to 2,
         "GroupLandAndMoneyTab.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 2,
-        "HudOverlayLayoutControls.kt" to 1,
         "InboundShareDestinationSheet.kt" to 1,
         "InfoScreens.kt" to 8,
         "InventoryAssetPickerSheet.kt" to 3,
@@ -576,6 +608,19 @@ class UiSemanticTokenGuardrailTest {
      * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
     private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
+
+    private val literalCornerRadiusCallRegex = Regex(
+        """\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)""",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still pass literal `<n>.dp.toPx()` arguments to
+     * Canvas `CornerRadius(...)` instead of reading `LocalLinkpointLayout.current` corner tokens
+     * (which breaks sharp `0.dp` packs such as Metro, Windows 95, Swiss Grid, and Brutalist).
+     */
+    private val legacyLiteralCornerRadiusAllowlist = mapOf(
+        "ControllerMappingDiagram.kt" to 1,
+    )
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
@@ -1753,6 +1798,142 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private fun isInsideBorderVariableDeclaration(
+        lines: List<String>,
+        startLineIdx: Int,
+    ): Boolean {
+        if (borderAssignmentLineRegex.find(lines[startLineIdx]) != null) return true
+        val lookbackStart = (startLineIdx - 6).coerceAtLeast(0)
+        for (idx in startLineIdx - 1 downTo lookbackStart) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.isEmpty() || trimmed == "}") break
+            if (borderAssignmentLineRegex.find(trimmed) != null) return true
+        }
+        return false
+    }
+
+    private fun findSelfTintedSemanticFillViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        if (relPath in selfTintedSemanticFillHelperExemptFiles) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val borderRanges = findBalancedParenCallRanges(code, borderLineRegex)
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(selfTintedSemanticFillRegex.find(code)) { it.next() }.forEach { match ->
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
+            if (alpha >= 1.0f) return@forEach
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (iconTintAssignmentLineRegex.find(lines[startLineIdx]) != null) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            val hasExemption = (startLineIdx..endLineIdx).any { lineIdx ->
+                inlineSelfTintedFillExemptionRegex.find(lines[lineIdx]) != null
+            }
+            if (hasExemption) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiScreenUsesUnguardedSelfTintedSemanticFills() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val matchedLegacyFiles = mutableSetOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val fileViolations = findSelfTintedSemanticFillViolations(relPath, readSourceLines(file))
+            if (relPath in legacySelfTintedSemanticFillExemptFiles) {
+                if (fileViolations.isNotEmpty()) {
+                    matchedLegacyFiles += relPath
+                }
+            } else {
+                violations += fileViolations
+            }
+        }
+
+        val staleLegacyFiles = (legacySelfTintedSemanticFillExemptFiles - matchedLegacyFiles).sorted()
+        assertTrue(
+            "Found unguarded raw .copy(alpha = ...) self-tinted semantic fills (lp.ok, lp.warn, cs.error) " +
+                "under viewer/ui/ (route through AccessibleControlsDefaults.resolveStatusBadgeColors / " +
+                "resolveTintedSurfaceColors, ThemedStatusBadge, or add a documented " +
+                "'// guardrail-allow-self-tinted-fill: <reason>' exemption):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Stale entries in legacySelfTintedSemanticFillExemptFiles (remove migrated files to ratchet): " +
+                staleLegacyFiles.joinToString(", "),
+            staleLegacyFiles.isEmpty(),
+        )
+    }
+
+    @Test
+    fun selfTintedSemanticFillGuardrailRejectsUnguardedFillsAndAllowsSafeOrExemptedUsages() {
+        val sampleLines = listOf(
+            "val a = lp.ok.copy(alpha = 0.14f)",
+            "val b = lp.warn.copy(alpha = 0.22f)",
+            "val c = cs.error.copy(alpha = 0.16f)",
+            "val d = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill:",
+            "val e = lp.ok.copy(alpha = 1.0f)",
+            "val f = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill: custom canvas tint",
+            "val g = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f))",
+            "val h = Modifier.border(1.dp, lp.warn.copy(alpha = 0.55f))",
+            "val borderColor = if (ok) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant",
+            "val statusBorder = when {",
+            "    isError -> cs.error.copy(alpha = 0.45f)",
+            "    else -> cs.outlineVariant",
+            "}",
+            "Icon(imageVector = Icons.Filled.Error, contentDescription = null, tint = cs.error.copy(alpha = 0.8f))",
+            "// lp.ok.copy(alpha = 0.14f) in comment",
+            "val i = cs.error.copy(",
+            "    alpha = 0.14f,",
+            ")",
+            "val j = lp.ok.copy( // guardrail-allow-self-tinted-fill: explicit composited contrast",
+            "    alpha = 0.16f,",
+            ")",
+            "/*",
+            "val k = lp.warn.copy(alpha = 0.18f)",
+            "*/",
+        )
+        val violations = findSelfTintedSemanticFillViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 5 unexempted self-tinted semantic fill violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: val a = lp.ok.copy(alpha = 0.14f)",
+                "SampleScreen.kt:2: val b = lp.warn.copy(alpha = 0.22f)",
+                "SampleScreen.kt:3: val c = cs.error.copy(alpha = 0.16f)",
+                "SampleScreen.kt:4: val d = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill:",
+                "SampleScreen.kt:16: val i = cs.error.copy(",
+            ),
+            violations,
+        )
+        assertEquals(
+            "Shared contrast helper file should be exempt",
+            emptyList<String>(),
+            findSelfTintedSemanticFillViolations("components/AccessibleControls.kt", sampleLines),
+        )
+    }
+
     @Test
     fun noUiScreenCallsRawSnackbarHostOutsideUndoSnackbar() {
         val uiDir = resolveUiDir()
@@ -1817,6 +1998,96 @@ class UiSemanticTokenGuardrailTest {
             }
         }
         return hits
+    }
+
+    private fun countRawDividerCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
+            generateSequence(rawDividerCallRegex.find(line)) { it.next() }.forEach {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun evaluateRawDividerGuardrail(
+        files: List<Pair<String, List<String>>>,
+        wrappers: Set<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val seenFiles = mutableSetOf<String>()
+
+        for ((relPath, lines) in files) {
+            seenFiles += relPath
+            if (relPath in wrappers) continue
+            val hits = countRawDividerCalls(lines)
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo (unlisted raw divider call): $trimmed"
+            }
+        }
+
+        for (wrapperPath in wrappers) {
+            if (wrapperPath !in seenFiles) {
+                violations += "$wrapperPath: stale coreDividerWrapperFiles entry (file not found under viewer/ui/)"
+            }
+        }
+
+        return violations
+    }
+
+    private fun countLiteralCornerRadiusCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
+            generateSequence(literalCornerRadiusCallRegex.find(line)) { it.next() }.forEach {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun evaluateLiteralCornerRadiusGuardrail(
+        files: List<Pair<String, List<String>>>,
+        allowlist: Map<String, Int>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, lines) in files) {
+            val hits = countLiteralCornerRadiusCalls(lines)
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = allowlist[relPath]
+            if (ceiling == null) {
+                for ((lineNo, trimmed) in hits) {
+                    violations += "$relPath:$lineNo (unlisted literal CornerRadius(<n>.dp.toPx()) call): $trimmed"
+                }
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: literal CornerRadius(<n>.dp.toPx()) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in allowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralCornerRadiusAllowlist entry " +
+                    "(0 remaining literal CornerRadius(<n>.dp.toPx()) calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralCornerRadiusAllowlist cap " +
+                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        return violations
     }
 
     @Test
@@ -1906,6 +2177,119 @@ class UiSemanticTokenGuardrailTest {
                 "(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current border tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noNewRawDividerCallsOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateRawDividerGuardrail(
+            files = files,
+            wrappers = coreDividerWrapperFiles,
+        )
+
+        assertTrue(
+            "Found raw HorizontalDivider(/VerticalDivider( calls outside core divider wrappers " +
+                "(use ThemedHorizontalDivider or ThemedVerticalDivider instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDividerGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
+        val syntheticFiles = listOf(
+            "components/ThemedControls.kt" to listOf(
+                "HorizontalDivider(thickness = effectiveThickness, color = effectiveColor)",
+                "VerticalDivider(thickness = effectiveThickness, color = effectiveColor)",
+            ),
+            "components/ThemedToolChrome.kt" to listOf(
+                "ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)",
+            ),
+            "NewFeatureScreen.kt" to listOf(
+                "ThemedHorizontalDivider()",
+                "ThemedVerticalDivider()",
+                "// HorizontalDivider() in line comment",
+                "* VerticalDivider() in KDoc",
+                "/* HorizontalDivider() in block comment */",
+                "HorizontalDivider(color = cs.outlineVariant)",
+                "VerticalDivider(color = cs.outlineVariant)",
+            ),
+        )
+        val violations = evaluateRawDividerGuardrail(
+            files = syntheticFiles,
+            wrappers = coreDividerWrapperFiles + "components/MissingWrapper.kt",
+        )
+        assertTrue(
+            "Expected synthetic raw HorizontalDivider call violation, got: $violations",
+            violations.any { it.startsWith("NewFeatureScreen.kt:6 (unlisted raw divider call)") },
+        )
+        assertTrue(
+            "Expected synthetic raw VerticalDivider call violation, got: $violations",
+            violations.any { it.startsWith("NewFeatureScreen.kt:7 (unlisted raw divider call)") },
+        )
+        assertTrue(
+            "Expected stale coreDividerWrapperFiles entry violation, got: $violations",
+            violations.any { it.startsWith("components/MissingWrapper.kt: stale coreDividerWrapperFiles entry") },
+        )
+        assertTrue(
+            "Expected exactly 3 violations (2 synthetic raw calls + 1 stale wrapper entry), got: $violations",
+            violations.size == 3,
+        )
+    }
+
+    @Test
+    fun noNewLiteralCornerRadiusCallsOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = files,
+            allowlist = legacyLiteralCornerRadiusAllowlist,
+        )
+
+        assertTrue(
+            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
+                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
+        val syntheticFiles = listOf(
+            "NewCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(cornerRad, cornerRad)",
+                "val circle = CornerRadius(moveSize * 0.5f, moveSize * 0.5f)",
+                "// CornerRadius(6.dp.toPx(), 6.dp.toPx()) in line comment",
+                "* CornerRadius(4.dp.toPx(), 4.dp.toPx()) in KDoc",
+                "/* CornerRadius(3.dp.toPx(), 3.dp.toPx()) in block comment */",
+                "val hardcoded = CornerRadius(6.dp.toPx(), 6.dp.toPx())",
+            ),
+            "MigratedCanvasOverlay.kt" to listOf(
+                "val r = CornerRadius(frameCornerDp.toPx(), frameCornerDp.toPx())",
+            ),
+        )
+        val violations = evaluateLiteralCornerRadiusGuardrail(
+            files = syntheticFiles,
+            allowlist = mapOf("MigratedCanvasOverlay.kt" to 2),
+        )
+        assertTrue(
+            "Expected synthetic literal CornerRadius violation, got: $violations",
+            violations.any { it.startsWith("NewCanvasOverlay.kt:6 (unlisted literal CornerRadius(<n>.dp.toPx()) call)") },
+        )
+        assertTrue(
+            "Expected stale allowlist entry violation for MigratedCanvasOverlay.kt, got: $violations",
+            violations.any { it.startsWith("MigratedCanvasOverlay.kt: stale legacyLiteralCornerRadiusAllowlist entry") },
+        )
+        assertTrue(
+            "Expected exactly 2 violations (1 synthetic literal call + 1 stale allowlist entry), got: $violations",
+            violations.size == 2,
         )
     }
 
@@ -2110,6 +2494,92 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
             zeroPaddingViolations.size == 2,
+        )
+    }
+
+    private fun findHardcodedFontSizeViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(hardcodedFontSizeRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+
+            val checkFrom = (startLineIdx - 1).coerceAtLeast(0)
+            val exempted = (checkFrom..endLineIdx).any { lineIdx ->
+                inlineFontSizeExemptionRegex.find(lines[lineIdx]) != null
+            }
+            if (!exempted && reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiFileHardcodesLiteralSpFontSize() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findHardcodedFontSizeViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found hardcoded literal `.sp` fontSize override(s) under viewer/ui/ " +
+                "(use MaterialTheme.typography semantic tokens so layout packs and Large Type scale consistently, " +
+                "or document a justified exception with `// guardrail-allow-hardcoded-font-size: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedFontSizeGuardrailRejectsLiteralsAndAllowsTokensDynamicAndExemptions() {
+        val sampleLines = listOf(
+            "Text(\"Retry\", fontSize = 12.sp)",
+            "val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+            "Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+            "Text(\"Exempt same line\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size: custom bitmap metric",
+            "// guardrail-allow-hardcoded-font-size: intentional optical alignment",
+            "Text(\"Exempt prev line\", fontSize = 16.sp)",
+            "Text(\"Dynamic lockup\", fontSize = titleSp.sp)",
+            "Text(\"Semantic token\", style = MaterialTheme.typography.labelMedium)",
+            "// Text(\"Commented out\", fontSize = 12.sp)",
+            "* KDoc example: fontSize = 13.sp",
+            "/* Block comment: fontSize = 15.sp */",
+            "/*",
+            "Text(\"Multiline block\", fontSize = 18.sp)",
+            "*/",
+            "val multiLine = TextStyle(",
+            "    fontSize =",
+            "        13.sp,",
+            ")",
+        )
+        val violations = findHardcodedFontSizeViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 4 unexempted hardcoded fontSize violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: Text(\"Retry\", fontSize = 12.sp)",
+                "SampleScreen.kt:2: val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+                "SampleScreen.kt:3: Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+                "SampleScreen.kt:16: fontSize =",
+            ),
+            violations,
         )
     }
 }

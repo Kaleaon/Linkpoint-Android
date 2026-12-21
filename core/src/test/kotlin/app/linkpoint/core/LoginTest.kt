@@ -13,6 +13,9 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -680,7 +683,7 @@ class LoginTest {
 
         val http =
             FakeHttp { url, _ ->
-                if (url == "http://craft-example.org:8002/get_grid_info") {
+                if (url == "https://craft-example.org:8002/get_grid_info") {
                     ok(gridXml)
                 } else {
                     HttpResponse(404, ByteArray(0))
@@ -693,7 +696,7 @@ class LoginTest {
         assertEquals("https://login.craft-example.org:8002/", resolved.loginUrl)
         assertEquals("https://craft-example.org/welcome", resolved.splashUrl)
         assertEquals("https://craft-example.org/destinations", resolved.destinationsUrl)
-        assertEquals("http://craft-example.org:8002/get_grid_info", resolved.gridInfoUrl)
+        assertEquals("https://craft-example.org:8002/get_grid_info", resolved.gridInfoUrl)
 
         // Nickname-only XML uses gridnick when gridname is absent, and rejects DOCTYPE/HTML payloads.
         val nickOnly =
@@ -723,8 +726,95 @@ class LoginTest {
         assertEquals("My Standalone", customLabeled.label)
 
         // Pasting a /get_grid_info URL directly strips the suffix when falling back to loginUrl.
-        val fromGridInfoUrl = LoginClient.resolveCustomGrid(http, "http://hg.example.org:8002/get_grid_info")
-        assertEquals("http://hg.example.org:8002/", fromGridInfoUrl.loginUrl)
+        val fromGridInfoUrl = LoginClient.resolveCustomGrid(http, "https://hg.example.org:8002/get_grid_info")
+        assertEquals("https://hg.example.org:8002/", fromGridInfoUrl.loginUrl)
+    }
+
+    @Test fun customGridEnforcesStrictHttpsOrLoopbackBeforeProbing() = runBlocking {
+        val http = FakeHttp { _, _ -> error("HTTP probe must not run for non-loopback cleartext HTTP") }
+        for (cleartextRemote in listOf(
+            "http://grid.example.org:8002/",
+            "http://192.168.1.42:9000/login",
+            "http://10.0.0.15:8002/",
+            "http://172.16.0.10:8002/get_grid_info",
+        )) {
+            val err = assertThrows("Expected rejection for $cleartextRemote", IllegalArgumentException::class.java) {
+                runBlocking { LoginClient.resolveCustomGrid(http, cleartextRemote) }
+            }
+            val msg = err.message.orEmpty()
+            assertTrue("Expected HTTPS guidance in error for $cleartextRemote, got: $msg", msg.contains("HTTPS", ignoreCase = true))
+            assertTrue("Expected loopback tunnel guidance in error for $cleartextRemote, got: $msg", msg.contains("loopback", ignoreCase = true))
+        }
+        assertTrue("Expected zero HTTP requests for rejected cleartext URLs", http.requests.isEmpty())
+
+        // Loopback hosts remain allowed over cleartext HTTP for local development and tunneled sessions.
+        val loopbackHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+        for (loopbackUrl in listOf(
+            "http://localhost:9000/login",
+            "http://127.0.0.1:9000/login",
+            "http://[::1]:9000/login",
+            "http://10.0.2.2:9000/login",
+        )) {
+            val resolved = LoginClient.resolveCustomGrid(loopbackHttp, loopbackUrl)
+            assertEquals(loopbackUrl, resolved.loginUrl)
+        }
+        assertEquals(4, loopbackHttp.requests.size)
+
+        // Bare remote hostname defaults to HTTPS and probes /get_grid_info over HTTPS.
+        val bareHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+        val bareResolved = LoginClient.resolveCustomGrid(bareHttp, "grid.example.com")
+        assertEquals("https://grid.example.com/", bareResolved.loginUrl)
+        assertEquals("https://grid.example.com/get_grid_info", bareHttp.requests.single().first)
+    }
+
+    @Test fun parseGridInfoRejectsNonLoopbackCleartextLinksAndAllowsHttpsOrLoopback() {
+        val mixedXml =
+            """
+                <gridinfo>
+                    <gridnick>mixed</gridnick>
+                    <gridname>Mixed Links Grid</gridname>
+                    <login>https://mixed.example.org:8002/</login>
+                    <welcome>http://mixed.example.org/welcome</welcome>
+                    <destination>http://192.168.1.50/destinations</destination>
+                    <economy>http://mixed.example.org/economy</economy>
+                    <register>http://mixed.example.org/register</register>
+                    <password>http://mixed.example.org/password</password>
+                    <help>http://mixed.example.org/help</help>
+                </gridinfo>
+            """.trimIndent()
+        val parsed = LoginClient.parseGridInfoXml(mixedXml)
+        assertNotNull(parsed)
+        assertEquals("", parsed!!.splashUrl)
+        assertEquals("", parsed.destinationsUrl)
+        assertEquals("", parsed.registerUrl)
+        assertEquals("", parsed.passwordUrl)
+        assertEquals("", parsed.helpUrl)
+
+        val liveInfo = GridInfoClient.parseOpenSimGridInfo(mixedXml, "Mixed")
+        assertEquals("", liveInfo.welcomeUrl)
+        assertEquals("", liveInfo.economyUrl)
+        assertEquals("", liveInfo.registerUrl)
+        assertEquals("", liveInfo.passwordUrl)
+        assertEquals("", liveInfo.helpUrl)
+
+        val loopbackXml =
+            """
+                <gridinfo>
+                    <gridnick>localdev</gridnick>
+                    <welcome>http://127.0.0.1:9000/welcome</welcome>
+                    <destination>http://localhost:9000/destinations</destination>
+                    <register>http://10.0.2.2:9000/register</register>
+                    <password>http://[::1]:9000/password</password>
+                    <help>https://help.example.org/support</help>
+                </gridinfo>
+            """.trimIndent()
+        val loopbackParsed = LoginClient.parseGridInfoXml(loopbackXml)
+        assertNotNull(loopbackParsed)
+        assertEquals("http://127.0.0.1:9000/welcome", loopbackParsed!!.splashUrl)
+        assertEquals("http://localhost:9000/destinations", loopbackParsed.destinationsUrl)
+        assertEquals("http://10.0.2.2:9000/register", loopbackParsed.registerUrl)
+        assertEquals("http://[::1]:9000/password", loopbackParsed.passwordUrl)
+        assertEquals("https://help.example.org/support", loopbackParsed.helpUrl)
     }
 
     @Test fun customGridRejectsInvalidSchemesAndMalformedUris() = runBlocking {
@@ -1234,7 +1324,9 @@ class LoginTest {
         // Explicit default ports are stripped on their matching schemes.
         assertEquals("http://grid.example.org/", LoginClient.normalizeLoginUri("http://grid.example.org:80/"))
         assertEquals("http://grid.example.org/", LoginClient.normalizeLoginUri("http://grid.example.org:80"))
-        assertEquals("http://grid.example.org/", LoginClient.normalizeLoginUri("grid.example.org:80"))
+        assertEquals("https://grid.example.org/", LoginClient.normalizeLoginUri("grid.example.org"))
+        assertEquals("https://grid.example.org/", LoginClient.normalizeLoginUri("grid.example.org:443"))
+        assertEquals("https://grid.example.org:80/", LoginClient.normalizeLoginUri("grid.example.org:80"))
         assertEquals("http://grid.example.org/login", LoginClient.normalizeLoginUri("HTTP://Grid.Example.Org:80/login"))
         assertEquals("https://grid.example.org/", LoginClient.normalizeLoginUri("https://grid.example.org:443/"))
         assertEquals("https://grid.example.org/", LoginClient.normalizeLoginUri("https://grid.example.org:443"))
@@ -1307,5 +1399,34 @@ class LoginTest {
         assertEquals("http://dup.example.org/", decodedDups[0].loginUrl)
         assertEquals("custom-dup-cross", decodedDups[1].key)
         assertEquals("http://dup.example.org:443/", decodedDups[1].loginUrl)
+    }
+
+    @Test
+    fun resolveCustomGridPropagatesCancellationExceptionWithoutFallback() = runBlocking {
+        val probeStarted = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<HttpResponse>()
+        var resolvedGrid: Grid? = null
+        val http = FakeHttp { _, _ ->
+            val _ = probeStarted.complete(Unit)
+            neverCompletes.await()
+        }
+
+        val deferred = async {
+            LoginClient.resolveCustomGrid(http, "https://slow.grid.example:8002/", "Slow Grid").also {
+                resolvedGrid = it
+            }
+        }
+        probeStarted.await()
+        deferred.cancel()
+
+        var caughtCancellation = false
+        try {
+            val _ = deferred.await()
+            fail("Expected CancellationException when custom grid probe is cancelled")
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue(caughtCancellation)
+        assertNull("Cancelled probe must not fall back to a resolved Grid", resolvedGrid)
     }
 }

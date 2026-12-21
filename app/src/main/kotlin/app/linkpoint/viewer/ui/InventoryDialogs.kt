@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -145,22 +145,24 @@ internal fun ResidentPickerDialog(
     val query = searchQuery.trim()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
+    val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, activeLocaleTags, defaultLocale) {
+        remember(friends, knownNames, query, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
             friends
                 .map { f ->
                     val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
                     val status =
                         when (f.online) {
-                            true -> "Online"
-                            false -> "Offline"
+                            true -> friendOnlineLabel
+                            false -> friendOfflineLabel
                             null -> "—"
                         }
                     ShareRecipientOption(id = f.id, displayName = name, subtitle = status)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
-                    compareByDescending<ShareRecipientOption> { it.subtitle == "Online" }
+                    compareByDescending<ShareRecipientOption> { it.subtitle == friendOnlineLabel }
                         .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
                         .thenBy { it.id },
                 )
@@ -431,7 +433,7 @@ internal fun ResidentPickerDialog(
                 }
             }
             if (selectedTab == 2) {
-                HorizontalDivider()
+                ThemedHorizontalDivider()
                 ThemedTextField(
                     value = uuidFallback,
                     onValueChange = { uuidFallback = it },
@@ -779,7 +781,7 @@ internal fun InventoryPropertiesSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${InventoryActionLogic.assetTypeLabel(inv, item)} · ${inv.folderBreadcrumb(item.parentId)}",
+                    text = "${InventoryActionLogic.assetTypeLabel(inv, item, context)} · ${inv.folderBreadcrumb(item.parentId)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -808,7 +810,7 @@ internal fun InventoryPropertiesSheet(
                 }
             }
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_creator), value = creatorName)
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_owner), value = ownerName)
@@ -832,7 +834,7 @@ internal fun InventoryPropertiesSheet(
                     .testTag("inventory_properties_description_input"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_next_owner),
@@ -881,7 +883,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_next_transfer"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_group_everyone),
@@ -906,7 +908,7 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.testTag("inventory_prop_everyone_copy"),
             )
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_for_sale),
@@ -953,27 +955,29 @@ internal fun InventoryPropertiesSheet(
                 )
             }
 
-            HorizontalDivider()
+            ThemedHorizontalDivider()
 
             Text(
                 text = stringResource(R.string.inventory_properties_identifiers),
                 style = MaterialTheme.typography.titleSmall,
             )
+            val creatorUuidLabel = stringResource(R.string.inventory_properties_creator_uuid)
             PropertyIdentifierRow(
-                label = stringResource(R.string.inventory_properties_creator_uuid),
+                label = creatorUuidLabel,
                 value = creatorUuidDisplay,
                 copyTestTag = "inventory_properties_copy_creator_uuid",
                 onCopy = if (creatorUuidDisplay != "—") {
-                    { copyUuidToClipboard("Creator UUID", creatorUuidDisplay) }
+                    { copyUuidToClipboard(creatorUuidLabel, creatorUuidDisplay) }
                 } else {
                     null
                 },
             )
+            val itemUuidLabel = stringResource(R.string.inventory_properties_item_uuid)
             PropertyIdentifierRow(
-                label = stringResource(R.string.inventory_properties_item_uuid),
+                label = itemUuidLabel,
                 value = itemUuidDisplay,
                 copyTestTag = "inventory_properties_copy_item_uuid",
-                onCopy = { copyUuidToClipboard("Item UUID", itemUuidDisplay) },
+                onCopy = { copyUuidToClipboard(itemUuidLabel, itemUuidDisplay) },
             )
             val assetOrTargetUuidLabel = stringResource(
                 if (item.isLink) {

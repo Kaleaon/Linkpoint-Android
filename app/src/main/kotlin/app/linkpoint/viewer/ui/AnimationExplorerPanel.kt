@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +51,9 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -98,6 +100,7 @@ fun AnimationExplorerPanel(
         }
     }
 
+    val context = LocalContext.current
     val unknownSourceLabel = stringResource(R.string.world_animation_explorer_unknown_source)
     val previewingTemplate = stringResource(R.string.world_animation_explorer_status_previewing)
     val previewStoppedMsg = stringResource(R.string.world_animation_explorer_status_preview_stopped)
@@ -217,7 +220,7 @@ fun AnimationExplorerPanel(
             statusMessage = if (res.success) {
                 stoppedTemplate.format(row.sourceName)
             } else {
-                res.message
+                res.formatLocalized(context)
             }
         },
         onStopAndRevoke = { row ->
@@ -230,7 +233,7 @@ fun AnimationExplorerPanel(
             } else if (res.success) {
                 stoppedTemplate.format(row.sourceName)
             } else {
-                res.message
+                res.formatLocalized(context)
             }
         },
         onBlacklist = { row ->
@@ -353,7 +356,7 @@ internal fun AnimationExplorerPanelContent(
                 .testTag("animation_explorer_hide_owned_toggle"),
         )
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Scrollable list of animation rows
         if (visibleRows.isEmpty()) {
@@ -387,7 +390,7 @@ internal fun AnimationExplorerPanelContent(
                         onStopAndRevoke = { onStopAndRevoke(row) },
                         onBlacklist = { onBlacklist(row) },
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
@@ -400,7 +403,7 @@ internal fun AnimationExplorerPanelContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     Text(
                         text = displayStatus,
                         style = MaterialTheme.typography.labelSmall,

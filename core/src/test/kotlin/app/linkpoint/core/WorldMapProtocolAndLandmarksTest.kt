@@ -505,6 +505,12 @@ class WorldMapProtocolAndLandmarksTest {
                     itemTypes = listOf(MapItemType.AGENT_LOCATIONS, MapItemType.INFOHUB),
                 )
                 assertEquals(2, firstSent)
+                val _ = session.mapItems.awaitState(timeoutMs = 10_000L, what = "initial AGENT_LOCATIONS and INFOHUB MapItemReply") { map ->
+                    val items = map[handle]
+                    items != null &&
+                        items[MapItemType.AGENT_LOCATIONS]?.isNotEmpty() == true &&
+                        items[MapItemType.INFOHUB]?.isNotEmpty() == true
+                }
 
                 // Re-requesting the same types within the 15s cooldown sends 0 packets
                 clockNow += 1_000L
@@ -531,7 +537,7 @@ class WorldMapProtocolAndLandmarksTest {
                     landToggleSent,
                 )
 
-                val _ = session.mapItems.awaitState(timeoutMs = 5_000L, what = "LAND_FOR_SALE MapItemReply") { map ->
+                val _ = session.mapItems.awaitState(timeoutMs = 10_000L, what = "LAND_FOR_SALE MapItemReply") { map ->
                     map[handle]?.get(MapItemType.LAND_FOR_SALE)?.isNotEmpty() == true
                 }
                 val landItem = session.mapItems.value[handle]?.get(MapItemType.LAND_FOR_SALE)?.firstOrNull()

@@ -62,14 +62,116 @@ class WorldHudSlotArchitectureTest {
     }
 
     @Test
-    fun defaultMobileHudChromeCoverageStaysWithinFifteenPercentOnStandardPhone() {
-        val coverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
+    fun defaultMobileHudChromeCoverageStaysWithinBudgetAcrossPhoneProfiles() {
+        val standardPhone = WorldHudSlotLayout.defaultChromeCoverageFraction(
             viewportWidthDp = 390f,
             viewportHeightDp = 844f,
         )
         assertTrue(
-            "Expected default HUD chrome coverage <= 15% on 390x844dp phone, got ${coverage * 100f}%",
-            coverage <= 0.15f,
+            "Expected default HUD chrome coverage <= 15% on 390x844dp phone, got ${standardPhone * 100f}%",
+            standardPhone <= 0.15f,
+        )
+        val standardCenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+        )
+        assertTrue(
+            "Expected open vertical center > 60% on 390x844dp phone, got ${standardCenterOpen * 100f}%",
+            standardCenterOpen > 0.60f,
+        )
+
+        val compactPhone = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 360f,
+            viewportHeightDp = 640f,
+        )
+        assertTrue(
+            "Expected default HUD chrome coverage <= 22% on 360x640dp phone, got ${compactPhone * 100f}%",
+            compactPhone <= 0.22f,
+        )
+
+        val landscapePhone = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 720f,
+            viewportHeightDp = 360f,
+        )
+        assertTrue(
+            "Expected default HUD chrome coverage <= 26% on 720x360dp landscape phone, got ${landscapePhone * 100f}%",
+            landscapePhone <= 0.26f,
+        )
+        val landscapeCenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 720f,
+            viewportHeightDp = 360f,
+        )
+        assertTrue(
+            "Expected open vertical center > 25% on 720x360dp landscape phone, got ${landscapeCenterOpen * 100f}%",
+            landscapeCenterOpen > 0.25f,
+        )
+    }
+
+    @Test
+    fun consolidatedDefaultSlotsRenderSingleRowChromeAndExpandOnFlightOrPostureToggle() {
+        val top390 = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 390f, viewportHeightDp = 844f)
+        val topStart390 = requireNotNull(top390.topStartBounds)
+        assertEquals(
+            "Default top-start essentials row on 390x844dp must stay single-row (48dp tall)",
+            48f,
+            topStart390.height,
+            1e-3f,
+        )
+
+        val (phoneToolbarW, phoneToolbarH) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            isTabletViewport = false,
+        )
+        assertEquals("Phone default joystick toolbar must show only 1 style button (48dp wide)", 48f, phoneToolbarW, 1e-3f)
+        assertEquals("Phone default joystick toolbar must be single-row (48dp tall)", 48f, phoneToolbarH, 1e-3f)
+
+        val (tabletToolbarW, tabletToolbarH) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            isTabletViewport = true,
+        )
+        assertTrue("Tablet joystick toolbar must preserve full 3-button row", tabletToolbarW > phoneToolbarW)
+        assertEquals(48f, tabletToolbarH, 1e-3f)
+
+        val standingDefault = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            isSeated = false,
+            isFlying = false,
+            postureExpanded = false,
+        )
+        assertEquals(
+            "Default bottom-end action cluster on 390x844dp standing phone must be single-row (48dp tall)",
+            48f,
+            standingDefault.actionClusterBounds.height,
+            1e-3f,
+        )
+
+        val flyingAutoExpanded = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            isSeated = false,
+            isFlying = true,
+            postureExpanded = false,
+        )
+        assertTrue(
+            "Flying must automatically expand Up/Down controls above the Cam/Fly row",
+            flyingAutoExpanded.actionClusterBounds.height > standingDefault.actionClusterBounds.height,
+        )
+
+        val postureExpanded = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            isSeated = false,
+            isFlying = false,
+            postureExpanded = true,
+        )
+        assertTrue(
+            "Expanding posture trigger must reveal Jump/Crouch/Sit rows",
+            postureExpanded.actionClusterBounds.height > standingDefault.actionClusterBounds.height,
         )
     }
 
@@ -228,7 +330,7 @@ class WorldHudSlotArchitectureTest {
         // D-pad center slot replaces empty 48dp Spacer with Always Run toggle wired to session.
         assertTrue(
             "WorldScreen must collect host.session.alwaysRun",
-            src.contains("host.session.alwaysRun.collectAsState()"),
+            src.contains("host.session.alwaysRun.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "WorldScreen must wire AlwaysRunToggleButton to host.session.setAlwaysRun",
@@ -272,16 +374,36 @@ class WorldHudSlotArchitectureTest {
     }
 
     @Test
-    fun quickPrefsDrawerMirrorsJoystickHorizontalModeWithoutDuplicatingAlwaysRun() {
-        val src = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+    fun progressiveDisclosureClustersExposeTwoTapAccessToSecondaryControls() {
+        val quickPrefsSrc = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val voiceSrc = appSource("app/linkpoint/viewer/ui/VoiceUi.kt")
+        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+
         assertTrue(
             "QuickPrefsDrawer must expose Joystick Horizontal Mode chips",
-            src.contains("quick_prefs_joystick_horizontal_") &&
-                src.contains("host.setJoystickHorizontalMode("),
+            "quick_prefs_joystick_horizontal_" in quickPrefsSrc &&
+                "host.setJoystickHorizontalMode(" in quickPrefsSrc,
         )
-        assertFalse(
-            "QuickPrefsDrawer must not duplicate Always Run toggle",
-            src.contains("setAlwaysRun") || src.contains("world_always_run_toggle"),
+        assertTrue(
+            "QuickPrefsDrawer must expose Always Run toggle for 2-tap access from Quick chip",
+            "quick_prefs_always_run" in quickPrefsSrc &&
+                "host.session.setAlwaysRun(" in quickPrefsSrc,
+        )
+        assertTrue(
+            "QuickPrefsDrawer must expose Master Audio Mute toggle for 2-tap access",
+            "quick_prefs_audio_master_mute" in quickPrefsSrc,
+        )
+        assertTrue(
+            "VoiceControlsSheet must expose Master Audio Mute toggle for 2-tap access from Voice chip",
+            "voice_master_audio_mute" in voiceSrc,
+        )
+        assertTrue(
+            "World Tools sheet must expose Live Face toggle chip for 2-tap access from Tools chip",
+            "world_tools_live_face_chip" in worldSrc,
+        )
+        assertTrue(
+            "WorldCamFlyActionCluster must expose world_posture_toggle expander for Jump/Crouch/Sit",
+            "world_posture_toggle" in worldSrc,
         )
     }
 }

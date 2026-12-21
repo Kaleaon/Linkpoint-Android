@@ -361,6 +361,27 @@ class WaterMaterialDriver(
     }
 
     /**
+     * Detach [waterLitMi] from [entity] (switching back to unlit [waterMi] with `receiveShadows(false)`
+     * when above water) and destroy the `water_lit.mat` [MaterialInstance] so [Materials] can safely
+     * unload `water_lit` on a runtime downgrade to `DeviceTier.CONSTRAINED`.
+     *
+     * Must run on the Filament main thread. Returns `true` when [waterLitMi] was destroyed.
+     */
+    fun detachAndDestroyLitMaterial(entity: Int): Boolean {
+        val litMi = waterLitMi ?: return false
+        waterLitMi = null
+        val decision = shadowState.updateLitMaterialAvailability(
+            hasLitMaterial = false,
+            isUnderwater = frameState.underwaterApplied,
+        )
+        applyShadowDecision(entity, decision)
+        if (safeMaterialNativeObject(litMi) != 0L) {
+            engine.destroyMaterialInstance(litMi)
+        }
+        return true
+    }
+
+    /**
      * Enable or disable Filament directional CSM shadow reception on [entity].
      * When enabled (and `water_lit.mat` is loaded), switches the above-water surface to [waterLitMi]
      * and sets `RenderableManager.setReceiveShadows(inst, true)`. Falls back to unlit [waterMi] with

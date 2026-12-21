@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
@@ -211,5 +212,113 @@ class McpRelayProtocolTest {
 
         val metadataIp = McpRelayProtocol.validateRelayUrl("wss://169.254.169.254/relay", EndpointPolicy.ALLOW_LOCAL)
         assertTrue("Expected link-local metadata IP blocked even under ALLOW_LOCAL", metadataIp is McpUrlValidation.Invalid)
+    }
+
+    @Test
+    fun `ignores relay_peer and non-JSON-RPC control frames without emitting -32600 while preserving malformed JSON-RPC errors`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val token = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = token, port = 0).use { server ->
+            val relayPeerFrame = """{"type":"relay_peer","peer":"app","online":true}"""
+            val relayStatusFrame = """{"type":"relay_status","connected":true}"""
+
+            // Both authenticated-socket modes (unenveloped allowed or disallowed) must ignore relay_peer with NoReply.
+            assertEquals(
+                McpRelayFrameOutcome.NoReply,
+                McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = relayPeerFrame,
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = true,
+                ),
+            )
+            assertEquals(
+                McpRelayFrameOutcome.NoReply,
+                McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = relayPeerFrame,
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = false,
+                ),
+            )
+            assertEquals(
+                McpRelayFrameOutcome.NoReply,
+                McpRelayProtocol.handleIncomingRelayFrame(
+                    rawText = relayStatusFrame,
+                    server = server,
+                    allowUnenvelopedOnAuthenticatedSocket = true,
+                ),
+            )
+
+            // Feeding relay_peer directly to McpLocalServer.processJsonRpc also returns null (no -32600 error).
+            assertNull(server.processJsonRpc(relayPeerFrame, "Internet WSS Relay"))
+
+            // Keepalive ping still responds with pong.
+            val pingOutcome = McpRelayProtocol.handleIncomingRelayFrame(
+                rawText = """{"type":"ping"}""",
+                server = server,
+                allowUnenvelopedOnAuthenticatedSocket = true,
+            )
+            assertTrue(pingOutcome is McpRelayFrameOutcome.ReplyText)
+            assertEquals("""{"type":"pong"}""", (pingOutcome as McpRelayFrameOutcome.ReplyText).text)
+
+            // Genuine malformed JSON-RPC requests still return -32600 Invalid Request: missing method.
+            val malformedPayloads = listOf(
+                """{"jsonrpc":"2.0","id":1}""",
+                """{"jsonrpc":"2.0"}""",
+                """{}""",
+                """{"jsonrpc":"2.0","type":"relay_peer"}""",
+            )
+            for (bad in malformedPayloads) {
+                val directResp = server.processJsonRpc(bad, "TestClient")
+                assertNotNull("Expected -32600 error response for $bad", directResp)
+                val parsed = Json.parseToJsonElement(directResp!!).jsonObject
+                assertEquals(
+                    "Expected -32600 for $bad",
+                    -32600,
+                    parsed["error"]?.jsonObject?.get("code")?.jsonPrimitive?.content?.toInt(),
+                )
+            }
+
+            assertEquals(0, bridge.executedTools.size)
+        }
+    }
+
+    @Test
+    fun `url validation failures carry a typed reason kind with the English seam intact`() {
+        fun kindOf(validation: McpUrlValidation): McpUrlValidationReason? {
+            assertTrue("Expected Invalid, got $validation", validation is McpUrlValidation.Invalid)
+            return (validation as McpUrlValidation.Invalid).kind
+        }
+        assertEquals(McpUrlValidationReason.RELAY_EMPTY, kindOf(McpRelayProtocol.validateRelayUrl("")))
+        assertEquals(McpUrlValidationReason.RELAY_SCHEME, kindOf(McpRelayProtocol.validateRelayUrl("https://relay.example.com")))
+        assertEquals(
+            McpUrlValidationReason.RELAY_CREDENTIALS,
+            kindOf(McpRelayProtocol.validateRelayUrl("wss://user:pass@relay.example.com")),
+        )
+        assertEquals(
+            McpUrlValidationReason.RELAY_PLAIN_WS,
+            kindOf(McpRelayProtocol.validateRelayUrl("ws://relay.example.com/mcp")),
+        )
+        assertEquals(
+            McpUrlValidationReason.BLOCKED_METADATA_HOST,
+            kindOf(McpRelayProtocol.validateRelayUrl("wss://169.254.169.254/relay")),
+        )
+        val blocked = McpRelayProtocol.validateRelayUrl("wss://127.0.0.1:8443/relay")
+        assertEquals(McpUrlValidationReason.BLOCKED_NON_PUBLIC_HOST, kindOf(blocked))
+        assertTrue((blocked as McpUrlValidation.Invalid).detail!!.contains("127.0.0.1"))
+        assertEquals(McpUrlValidationReason.PUBLIC_EMPTY, kindOf(McpRelayProtocol.validatePublicEndpointUrl("")))
+        assertEquals(
+            McpUrlValidationReason.PUBLIC_SCHEME,
+            kindOf(McpRelayProtocol.validatePublicEndpointUrl("ftp://mcp.example.com")),
+        )
+        assertEquals(
+            McpUrlValidationReason.PUBLIC_PLAIN_HTTP,
+            kindOf(McpRelayProtocol.validatePublicEndpointUrl("http://mcp.example.com")),
+        )
+        assertEquals(
+            "Enter a wss:// WebSocket relay URL.",
+            (McpRelayProtocol.validateRelayUrl("") as McpUrlValidation.Invalid).reason,
+        )
     }
 }

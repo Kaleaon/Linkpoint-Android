@@ -999,12 +999,14 @@ private fun OfferSheetContent(
         }
         when (offer) {
             is PendingOffer.InventoryOffer -> {
+                val assetTypeLabel =
+                    stringResource(NotecardReaderLogic.typeLabelResForAssetType(offer.assetType))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = offer.text.ifBlank { offer.assetTypeLabel },
+                        text = offer.text.ifBlank { assetTypeLabel },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
@@ -1016,7 +1018,7 @@ private fun OfferSheetContent(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
-                            text = offer.assetTypeLabel,
+                            text = assetTypeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )

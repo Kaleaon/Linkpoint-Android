@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -71,13 +72,16 @@ fun QuickPrefsDrawer(
     hasGyroSensor: Boolean = true,
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
+    onEdit2dHudLayout: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -98,6 +102,9 @@ fun QuickPrefsDrawer(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsState()
@@ -136,7 +143,7 @@ fun QuickPrefsDrawer(
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Unified Privacy Shield one-tap toggle
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_privacy_section))
@@ -153,22 +160,44 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.testTag("quick_prefs_privacy_shield"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Global HUD Overlays Scaling & Viewport Edge Padding
             ThemedSectionTitle(stringResource(R.string.hud_layout_section_title))
             HudOverlayLayoutControls(
                 settings = hudOverlayLayout,
                 onGlobalScaleChange = host::setGlobalHudScale,
+                onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
+                onMovementPadScaleChange = host::setHudMovementPadScale,
+                onActionClusterScaleChange = host::setHudActionClusterScale,
+                onChatBarScaleChange = host::setHudChatBarScale,
+                onMinimapScaleChange = host::setHudMinimapScale,
+                onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
                 onHorizontalPaddingChange = host::setHudHorizontalPadding,
                 onTopPaddingChange = host::setHudTopPadding,
                 onBottomPaddingChange = host::setHudBottomPadding,
                 onSelectPreset = host::applyHudPaddingPreset,
                 onReset = host::resetHudOverlayLayoutSettings,
+                onEdit2dLayout = {
+                    onClose()
+                    if (onEdit2dHudLayout != null) {
+                        onEdit2dHudLayout()
+                    } else {
+                        host.requestHud2dEditLayoutMode()
+                    }
+                },
                 tagPrefix = "quick_prefs_hud_layout",
+                visibility = hudClusterVisibility,
+                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                onMiniMapVisibleChange = host::setMiniMapVisible,
+                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                onShowAllClusters = host::showAllHudClusters,
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Presence quick bar
             ThemedSectionTitle(stringResource(R.string.automation_step_presence))
@@ -196,7 +225,7 @@ fun QuickPrefsDrawer(
                     .testTag("quick_prefs_presence_auto_response"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Camera Motion (Handheld Gyroscope Look + Recenter)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
@@ -247,7 +276,7 @@ fun QuickPrefsDrawer(
                 modifier = constraintsRowModifier.testTag("quick_prefs_disable_camera_constraints"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Audio & Chimes quick mute controls
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
@@ -309,7 +338,7 @@ fun QuickPrefsDrawer(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Thumbstick Placement (Left / Right / Auto-Hide)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
@@ -357,6 +386,16 @@ fun QuickPrefsDrawer(
                 }
             }
 
+            // Always Run toggle (2-tap access from Quick HUD chip)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_always_run),
+                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+                checked = alwaysRun,
+                enabled = rlvaCanAlwaysRun,
+                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+                modifier = Modifier.testTag("quick_prefs_always_run"),
+            )
+
             // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
             ThemedFlowActionRow(
@@ -375,7 +414,7 @@ fun QuickPrefsDrawer(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // EEP Sky Quick Presets
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_sky_lighting))
@@ -408,14 +447,23 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_my_environments"),
                 )
-                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
+                for (
+                (preset, presetLabelRes) in listOf(
+                    "Region" to R.string.world_quick_prefs_sky_preset_region,
+                    "Midday" to R.string.world_quick_prefs_sky_preset_midday,
+                    "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
+                    "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
+                    "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
+                    "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
+                )
+                ) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
-                        label = { Text(preset) },
+                        label = { Text(stringResource(presetLabelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
@@ -429,7 +477,7 @@ fun QuickPrefsDrawer(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             // Graphics & Performance Sliders
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
@@ -480,7 +528,7 @@ fun QuickPrefsDrawer(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_labels_section))
             val labelsHiddenByPrivacyShield = privacyShield.isActive
@@ -509,7 +557,7 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_parcel_section))
             ThemedSwitchRow(
@@ -549,7 +597,7 @@ fun QuickPrefsDrawer(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
 
             ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
             ThemedSwitchRow(

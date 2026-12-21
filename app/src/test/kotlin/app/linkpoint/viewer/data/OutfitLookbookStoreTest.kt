@@ -597,4 +597,115 @@ class OutfitLookbookStoreTest {
         assertTrue(store.perGridBytesOnDisk().isEmpty())
         assertEquals(0L, store.totalBytesOnDisk())
     }
+
+    @Test
+    fun cachedOutfitMetadataCodecDecodesLegacyEntriesAndRoundTripsBoundedNormalizedTags() {
+        val legacyTwoColId = UUID.randomUUID()
+        val legacyThreeColId = UUID.randomUUID()
+        val legacyDecoded = CachedOutfitMetadataCodec.decode(
+            listOf(
+                "$legacyTwoColId|Legacy Two Col",
+                "$legacyThreeColId|Legacy Three Col|14",
+            ).joinToString("\n"),
+        )
+        val byId = legacyDecoded.associateBy { it.folderId }
+        assertEquals("Legacy Two Col", byId[legacyTwoColId]?.name)
+        assertNull(byId[legacyTwoColId]?.itemCount)
+        assertTrue(byId[legacyTwoColId]?.tags.orEmpty().isEmpty())
+        assertEquals("Legacy Three Col", byId[legacyThreeColId]?.name)
+        assertEquals(14, byId[legacyThreeColId]?.itemCount)
+        assertTrue(byId[legacyThreeColId]?.tags.orEmpty().isEmpty())
+
+        val taggedId = UUID.randomUUID()
+        val specialTag = OutfitTag.normalize(OutfitTagFacet.BRAND, "A|B,C:D\\E")!!
+        val longTag = OutfitTag.normalize(OutfitTagFacet.STYLE, "ThisStyleTagExceedsThirtyTwoCharactersLimit")!!
+        assertEquals(OutfitTag.MAX_TAG_LENGTH, longTag.value.length)
+
+        val duplicateAndExcess = buildList {
+            add(specialTag)
+            add(OutfitTag.normalize(OutfitTagFacet.BRAND, "  a|b,c:d\\e  ")!!) // case/whitespace duplicate
+            add(longTag)
+            for (i in 1..20) {
+                add(OutfitTag.normalize(OutfitTagFacet.BODY, "Body $i")!!)
+            }
+        }
+        val encoded = CachedOutfitMetadataCodec.encode(
+            listOf(
+                CachedOutfitMetadata(
+                    folderId = taggedId,
+                    name = "Tagged | Outfit",
+                    itemCount = 9,
+                    tags = duplicateAndExcess,
+                ),
+            ),
+        )
+        val roundTripped = CachedOutfitMetadataCodec.decode(encoded).single()
+        assertEquals(taggedId, roundTripped.folderId)
+        assertEquals("Tagged | Outfit", roundTripped.name)
+        assertEquals(9, roundTripped.itemCount)
+        assertEquals(OutfitTag.MAX_TAGS_PER_OUTFIT, roundTripped.tags.size)
+        assertEquals(specialTag, roundTripped.tags.first())
+        assertEquals(longTag, roundTripped.tags[1])
+    }
+
+    @Test
+    fun outfitTagsPersistPerAccountSurviveMetadataSyncAndCleanUpOnAccountAndGridRemoval() {
+        val customGrid = Grid(
+            key = "custom_tags_grid",
+            label = "Tags Grid",
+            loginUrl = "https://tags.example.test/login",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Tagged Alice")
+        val customScope = prefs.canonicalAccountScope(customGrid.key, "Tagged Bob")
+        val outfitA = UUID.randomUUID()
+        val outfitB = UUID.randomUUID()
+
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = Grid.AGNI.key,
+                gridLabel = Grid.AGNI.label,
+                residentName = "Tagged Alice",
+            ),
+        )
+
+        val aliceTags = listOf(
+            OutfitTag(OutfitTagFacet.BODY, "Maitreya"),
+            OutfitTag(OutfitTagFacet.HEAD, "Lelutka"),
+            OutfitTag(OutfitTagFacet.STYLE, "Cyberpunk"),
+        )
+        val bobTags = listOf(
+            OutfitTag(OutfitTagFacet.BODY, "Legacy"),
+            OutfitTag(OutfitTagFacet.BRAND, "Addams"),
+        )
+
+        val savedAlice = store.saveOutfitTags(agniScope, outfitA, aliceTags, fallbackName = "Neon Look")
+        assertEquals(aliceTags, savedAlice)
+        val _ = store.saveOutfitTags(customScope, outfitB, bobTags, fallbackName = "Studio Look")
+
+        assertEquals(aliceTags, store.loadOutfitTags(agniScope)[outfitA])
+        assertNull(store.loadOutfitTags(agniScope)[outfitB])
+        assertEquals(bobTags, store.loadOutfitTags(customScope)[outfitB])
+
+        // Syncing updated folder name & item count from inventory preserves existing manual tags.
+        val synced = store.syncOutfitMetadataPreservingTags(
+            agniScope,
+            listOf(CachedOutfitMetadata(folderId = outfitA, name = "Neon Look v2", itemCount = 15)),
+        )
+        assertEquals("Neon Look v2", synced.single().name)
+        assertEquals(15, synced.single().itemCount)
+        assertEquals(aliceTags, synced.single().tags)
+
+        val offlineAlice = store.loadOfflineOutfits(agniScope).single()
+        assertEquals(aliceTags, offlineAlice.tags)
+
+        // Account removal clears Alice's tags while keeping Bob's intact.
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Tagged Alice")
+        assertTrue(store.loadOutfitTags(agniScope).isEmpty())
+        assertEquals(bobTags, store.loadOutfitTags(customScope)[outfitB])
+
+        // Grid removal clears custom grid tags as well.
+        val _ = prefs.removeCustomGrid(customGrid.key)
+        assertTrue(store.loadOutfitTags(customScope).isEmpty())
+    }
 }

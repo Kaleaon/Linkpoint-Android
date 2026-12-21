@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -103,10 +103,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -332,7 +334,7 @@ internal fun OfflineCompanionHubScreen(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
 
             Box(
                 modifier = Modifier
@@ -1220,6 +1222,8 @@ private fun OfflineOutfitsTab(
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var pinnedOnly by rememberSaveable(account.canonicalScope) { mutableStateOf(false) }
     var outfitStatus by remember(account.canonicalScope) { mutableStateOf<OfflineChatStatus?>(null) }
+    var selectedDressingRoomOutfit by remember(account.canonicalScope) { mutableStateOf<OfflineOutfitEntry?>(null) }
+    var lookbookRefreshRevision by remember(account.canonicalScope) { mutableIntStateOf(0) }
 
     val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
     val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
@@ -1242,7 +1246,7 @@ private fun OfflineOutfitsTab(
         initialValue = null,
         key1 = account.canonicalScope,
         key2 = activeLocaleTags,
-        key3 = defaultLocale,
+        key3 = Pair(defaultLocale, lookbookRefreshRevision),
     ) {
         value = withContext(Dispatchers.IO) {
             host.outfitLookbookStore.loadOfflineOutfits(
@@ -1253,13 +1257,21 @@ private fun OfflineOutfitsTab(
     }
 
     val allOutfits = outfits.orEmpty()
+    var selectedTag by remember(account.canonicalScope) { mutableStateOf<OutfitTag?>(null) }
+    val availableTags = remember(allOutfits) {
+        collectDistinctOutfitTags(allOutfits.map { it.tags })
+    }
+    val effectiveSelectedTag = remember(selectedTag, availableTags) {
+        selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
+    }
     val pinnedCount = remember(allOutfits) { allOutfits.count { it.isPinned } }
-    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle) {
+    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag) {
         OfflineCompanionHubLogic.filterOutfits(
             entries = allOutfits,
             query = searchQuery,
             pinnedOnly = pinnedOnly,
             fallbackTitle = fallbackTitle,
+            selectedTag = effectiveSelectedTag,
         )
     }
 
@@ -1323,6 +1335,13 @@ private fun OfflineOutfitsTab(
                     .testTag("offline_hub_outfits_filter_pinned"),
             )
         }
+
+        OutfitTagFilterChipsRow(
+            availableTags = availableTags,
+            selectedTag = effectiveSelectedTag,
+            onSelectTag = { selectedTag = it },
+            testTagPrefix = "offline_hub_outfits",
+        )
 
         outfitStatus?.let { currentStatus ->
             if (currentStatus.isError) {
@@ -1397,7 +1416,9 @@ private fun OfflineOutfitsTab(
                             accountScope = account.canonicalScope,
                             entry = entry,
                             fallbackTitle = fallbackTitle,
+                            thumbnailRevision = lookbookRefreshRevision,
                             isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
+                            onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
                             onWearOnNextLogin = {
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
@@ -1430,6 +1451,45 @@ private fun OfflineOutfitsTab(
             }
         }
     }
+
+    selectedDressingRoomOutfit?.let { previewEntry ->
+        val previewTitle = previewEntry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
+        OfflineDressingRoomSheet(
+            host = host,
+            account = account,
+            entry = previewEntry,
+            fallbackTitle = fallbackTitle,
+            isQueuedForNextLogin = previewEntry.folderId in queuedOutfitFolderIds,
+            onQueueForNextLogin = {
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        host.offlineOutboxStore.enqueueOutfitEquip(
+                            accountScope = account.canonicalScope,
+                            folderId = previewEntry.folderId,
+                            outfitTitle = previewTitle,
+                            replace = true,
+                        )
+                    }
+                    outfitStatus = when (result) {
+                        is OfflineOutboxResult.Ok -> OfflineChatStatus(
+                            message = context.getString(
+                                R.string.offline_outbox_outfit_queued_status,
+                                previewTitle,
+                            ),
+                            isError = false,
+                        )
+
+                        is OfflineOutboxResult.Error -> OfflineChatStatus(
+                            message = formatOfflineOutboxError(context, result.code, result.detail),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+            onThumbnailSaved = { lookbookRefreshRevision += 1 },
+            onDismiss = { selectedDressingRoomOutfit = null },
+        )
+    }
 }
 
 @Composable
@@ -1438,7 +1498,9 @@ private fun OfflineOutfitCard(
     accountScope: String,
     entry: OfflineOutfitEntry,
     fallbackTitle: String,
+    thumbnailRevision: Int,
     isQueuedForNextLogin: Boolean,
+    onOpenDressingRoom: () -> Unit,
     onWearOnNextLogin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1447,7 +1509,7 @@ private fun OfflineOutfitCard(
         initialValue = null,
         key1 = accountScope,
         key2 = entry.folderId,
-        key3 = entry.hasThumbnail,
+        key3 = Pair(entry.hasThumbnail, thumbnailRevision),
     ) {
         value = if (entry.hasThumbnail) {
             withContext(Dispatchers.IO) {
@@ -1479,22 +1541,34 @@ private fun OfflineOutfitCard(
                     .background(cs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                if (imageBitmap != null) {
-                    Image(
-                        bitmap = imageBitmap,
-                        contentDescription = displayTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Checkroom,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .testTag("offline_hub_outfit_fallback_icon_${entry.folderId}"),
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .audioClickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.offline_dressing_room_open_preview_cd, displayTitle),
+                            onClick = onOpenDressingRoom,
+                        )
+                        .testTag("offline_hub_outfit_preview_${entry.folderId}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (imageBitmap != null) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = displayTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Checkroom,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .testTag("offline_hub_outfit_fallback_icon_${entry.folderId}"),
+                        )
+                    }
                 }
                 if (entry.isPinned) {
                     Surface(
@@ -1551,6 +1625,10 @@ private fun OfflineOutfitCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutfitTagBadgesRow(
+                    tags = entry.tags,
+                    modifier = Modifier.testTag("offline_hub_outfit_tags_${entry.folderId}"),
+                )
                 val wearActionLabel = stringResource(
                     if (isQueuedForNextLogin) {
                         R.string.offline_hub_outfits_queued_next_login

@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +65,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpBridgeService
 import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -82,8 +82,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -259,7 +261,7 @@ fun McpControlCenterScreen(
                                             stringResource(
                                                 R.string.settings_mcp_control_center_status_running_relay,
                                                 stringResource(st.scope.labelRes()),
-                                                relayState.statusText,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
                                             )
                                         } else {
                                             stringResource(
@@ -384,7 +386,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -394,7 +398,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         validation is McpUrlValidation.Valid -> {
@@ -451,7 +455,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -461,11 +467,14 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         else -> {
-                                            stringResource(R.string.shell_mcp_relay_status_format, relayState.statusText)
+                                            stringResource(
+                                                R.string.shell_mcp_relay_status_format,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
+                                            )
                                         }
                                     },
                                 )
@@ -494,7 +503,7 @@ fun McpControlCenterScreen(
                         }
                     }
 
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     Text(
                         text = stringResource(

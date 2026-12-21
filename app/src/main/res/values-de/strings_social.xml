@@ -7,6 +7,24 @@
     <string name="chat_action_back_cd">Rücken</string>
     <string name="chat_action_block">Blockieren</string>
     <string name="chat_action_unblock">Entsperrung</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d Frage</item>
+        <item quantity="other">%1$d Fragen</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d Sprecher</item>
+        <item quantity="other">%1$d Sprecher</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d ungelesen (%2$s)</item>
+        <item quantity="other">%1$d ungelesen (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Erwähnung von %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Frage von %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">TP/Ort von %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Ort/TP von %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Zusammenfassung einklappen</string>
     <string name="chat_ai_digest_dismiss_cd">Zusammenfassung schließen</string>
     <string name="chat_ai_digest_expand_cd">Zusammenfassung ausklappen</string>
@@ -26,6 +44,31 @@
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">Geteilte SLURLs</string>
+    <string name="chat_ai_resident_fallback">Bewohner</string>
+    <string name="chat_ai_smart_reply_anytime">Jederzeit!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">Bin gleich da</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">Verstanden, danke!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Helfe gern</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">Hey! Schön, dich zu sehen</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">Hey! Wie geht\'s?</string>
+    <string name="chat_ai_smart_reply_hi_there">Hallo!</string>
+    <string name="chat_ai_smart_reply_just_landed">Gerade angekommen</string>
+    <string name="chat_ai_smart_reply_let_me_check">Ich schaue nach</string>
+    <string name="chat_ai_smart_reply_no_rush">Keine Eile!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Gerade nicht, sorry</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">Alles klar, lass dir Zeit</string>
+    <string name="chat_ai_smart_reply_on_my_way">Bin unterwegs</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">Bin unterwegs!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">Moment, ich schaue nach</string>
+    <string name="chat_ai_smart_reply_ready">Bereit!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">Bis gleich!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Schick bitte einen TP</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">Sende TP jetzt</string>
+    <string name="chat_ai_smart_reply_sounds_good">Klingt gut</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">Klingt gut!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Klingt gut, bis bald</string>
+    <string name="chat_ai_smart_reply_yes_im_here">Ja, ich bin da!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">Gern geschehen!</string>
     <string name="chat_ai_thread_opt_out">KI-Hilfe in diesem Chat pausieren</string>
     <string name="chat_ai_thread_resume">KI-Hilfe in diesem Chat fortsetzen</string>
     <string name="chat_ai_tier_aicore">KI-Zusammenfassung auf dem Gerät</string>
@@ -191,6 +234,15 @@
     <string name="inventory_create_new_script">Neues Skript</string>
     <string name="inventory_create_upload_local_asset">Lokales Asset hochladen</string>
     <string name="inventory_create_wearable_notice">„%1$s“ erstellt.</string>
+    <string name="inventory_demo_filter_chip">Demo-Artikel</string>
+    <string name="inventory_demo_filter_toggle">Nur Demos</string>
+    <string name="inventory_demo_trash_action">Demos löschen (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">%1$d Demo-Eintrag in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
+        <item quantity="other">%1$d Demo-Einträge in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">In den Papierkorb</string>
+    <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
@@ -403,6 +455,7 @@
     <string name="social_calendar_error_minutes_required">Gib eine Dauer in Minuten ein.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Verwende das Format 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Gib einen Veranstaltungstitel ein.</string>
+    <string name="social_calendar_save_event_chooser_title">Ereignis speichern</string>
     <string name="social_chat_accept">Annehmen</string>
     <string name="social_chat_announce_incoming_conference_message_from">Eingehende Konferenznachricht von %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Eingehend von %1$s: %2$s</string>
@@ -802,7 +855,6 @@
     <string name="social_inventory_complete_failed">%1$s konnte nicht abgeschlossen werden</string>
     <string name="social_inventory_notecard_load_failed">Notizkarte konnte nicht geladen werden.</string>
     <string name="social_inventory_notecard_no_asset_id">Diese eingebettete Notizkarte hat keine lesbare Asset-ID.</string>
-    <string name="social_inventory_save_outfit_failed">Outfit konnte nicht gespeichert werden.</string>
     <string name="social_inventory_save_outfit_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um ein Outfit zu speichern.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Outfit \"%1$s\" gespeichert (%2$d Objekt)</item>
@@ -868,6 +920,7 @@
     <string name="social_people_detail_section_moderation">Moderation</string>
     <string name="social_people_detail_section_social">Sozial</string>
     <string name="social_people_detail_section_utilities">Werkzeuge</string>
+    <string name="social_people_follow">Folgen</string>
     <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
     <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
     <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
@@ -921,6 +974,7 @@
     <string name="social_people_save_contact">Speichern Sie Kontakt</string>
     <string name="social_people_saved_contact">Gerettet</string>
     <string name="social_people_see_online">Siehe Online</string>
+    <string name="social_people_status_unknown">Status unbekannt</string>
     <string name="social_people_stop">Stoppen</string>
     <string name="social_people_tap_radar_teleport">Radar tippen: Teleportieren</string>
     <string name="social_people_tap_radar_walk_to">Radar tippen: Hingehen</string>
@@ -999,6 +1053,7 @@
     <string name="social_profile_card_groups">Gruppen</string>
     <string name="social_profile_card_rezzed">Erstellt</string>
     <string name="social_profile_card_second_life">2. Leben</string>
+    <string name="social_profile_classified_ad_default_title">Kleinanzeige</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Automatisch verlängern"</string>
     <string name="social_profile_classified_details">Kleinanzeigendetails</string>
     <string name="social_profile_classified_err_invalid_fee">Gib eine ganzzahlige Gebühr von mindestens L$ 0 ein.</string>
@@ -1117,6 +1172,7 @@
     <string name="social_profile_no_description">(Keine Beschreibung)</string>
     <string name="social_profile_notes_private_hint">Private Notizen im Grid gespeichert (nur für dich sichtbar)</string>
     <string name="social_profile_notes_unsaved">Ungespeicherte Änderungen · nur für dich sichtbar</string>
+    <string name="social_profile_pick_default_name">Meine Wahl</string>
     <string name="social_profile_pick_detail_failed">Details für %1$s konnten nicht geladen werden.</string>
     <string name="social_profile_pick_details">Favoritendetails</string>
     <string name="social_profile_pick_fallback_name">Empfehlung</string>
@@ -1136,6 +1192,7 @@
     <string name="social_profile_request_tp_failed">Teleport-Anfrage konnte nicht gesendet werden.</string>
     <string name="social_profile_request_tp_sent">Teleport-Anfrage an %1$s gesendet.</string>
     <string name="social_profile_resident_profile">Bewohnerprofil</string>
+    <string name="social_profile_resident_uuid_clip_label">Bewohner-UUID</string>
     <string name="social_profile_save_pick">Favorit speichern</string>
     <string name="social_profile_share_profile">Profil teilen</string>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
@@ -1279,6 +1336,7 @@
     <string name="social_rlva_guard_touch_max">Berühren ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objekt</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa-Einschränkung aktiv</string>
+    <string name="social_script_caution_announcement">%1$s von %2$s, Eigentümer %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Das Erteilen der Abbuchungsberechtigung erlaubt diesem Skript, ohne erneute Nachfrage L$ von deinem Konto abzubuchen. Erlaube dies nur Objekten vertrauenswürdiger Eigentümer.</string>
     <string name="social_script_caution_debit_title">Skript erlauben, L$ abzubuchen?</string>
     <string name="social_script_caution_elevated_body">Dieses Skript fordert erweiterte Berechtigungen an (%1$s). Erlaube dies nur, wenn du dem Objekt und seinem Eigentümer vertraust.</string>
@@ -1293,6 +1351,8 @@
     <string name="social_social_and_rlva_requests">Anfragen: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">Die RestrainedLove API (RLVa) ist standardmäßig deaktiviert. Aktivieren Sie sie unter Einstellungen → Erweitert &amp; Sicherheit, wenn Sie RLVa-fähige Anhänge verwenden.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa ist aktiv. Es gibt derzeit keine Objekte, die Ihrem Betrachter Beschränkungen auferlegen.</string>
+    <string name="social_teleport_default_offer_message">Komm zu mir</string>
+    <string name="social_teleport_default_request_message">Kannst du mir einen Teleport schicken?</string>
     <string name="social_teleport_dialog_friend_policy_title">Eingehende Freundes-Teleports</string>
     <string name="social_teleport_dialog_offer_helper">Leer lassen, um \'Join me\' zu senden (max. 254 Bytes)</string>
     <string name="social_teleport_dialog_recipient">An: %1$s</string>

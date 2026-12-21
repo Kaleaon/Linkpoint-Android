@@ -18,18 +18,107 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
+ * Structured semantic wardrobe facet for manual outfit tagging.
+ */
+enum class OutfitTagFacet(val key: String) {
+    BODY("body"),
+    HEAD("head"),
+    BRAND("brand"),
+    STYLE("style"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String): OutfitTagFacet? = when (raw.trim().lowercase(Locale.ROOT)) {
+            "body" -> BODY
+            "head" -> HEAD
+            "brand" -> BRAND
+            "style" -> STYLE
+            else -> null
+        }
+    }
+}
+
+/**
+ * Normalized manual wardrobe tag assigned to a saved outfit under a specific [OutfitTagFacet].
+ */
+data class OutfitTag(
+    val facet: OutfitTagFacet,
+    val value: String,
+) {
+    /** Canonical `<facet>:<value>` wire and search form. */
+    val formatted: String get() = "${facet.key}:$value"
+
+    /** Case-folded canonical key for deduplication and stable UI test tags. */
+    val canonicalKey: String get() = "${facet.key}:${value.lowercase(Locale.ROOT)}"
+
+    /** Case-insensitive match helper against a trimmed search needle. */
+    fun matchesQuery(needle: String): Boolean {
+        if (needle.isEmpty()) return true
+        return value.contains(needle, ignoreCase = true) ||
+            facet.key.contains(needle, ignoreCase = true) ||
+            formatted.contains(needle, ignoreCase = true)
+    }
+
+    /** Case-insensitive equality on facet and normalized value. */
+    fun matchesTag(other: OutfitTag): Boolean = facet == other.facet && value.equals(other.value, ignoreCase = true)
+
+    companion object {
+        const val MAX_TAGS_PER_OUTFIT = 16
+        const val MAX_TAG_LENGTH = 32
+        private val WHITESPACE_RUN = Regex("""\s+""")
+
+        /**
+         * Normalizes a single tag value (trims, collapses internal whitespace, caps length to
+         * [MAX_TAG_LENGTH]) and returns `null` if blank.
+         */
+        fun normalize(facet: OutfitTagFacet, rawValue: String): OutfitTag? {
+            val cleaned = rawValue
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .trim()
+                .replace(WHITESPACE_RUN, " ")
+                .take(MAX_TAG_LENGTH)
+                .trim()
+            if (cleaned.isEmpty()) return null
+            return OutfitTag(facet = facet, value = cleaned)
+        }
+
+        /**
+         * Normalizes, deduplicates case-insensitively per `(facet, value)`, and bounds [tags]
+         * to [MAX_TAGS_PER_OUTFIT] entries.
+         */
+        fun normalizeList(tags: List<OutfitTag>): List<OutfitTag> {
+            if (tags.isEmpty()) return emptyList()
+            val out = ArrayList<OutfitTag>(min(tags.size, MAX_TAGS_PER_OUTFIT))
+            val seen = HashSet<Pair<OutfitTagFacet, String>>()
+            for (tag in tags) {
+                if (out.size >= MAX_TAGS_PER_OUTFIT) break
+                val normalized = normalize(tag.facet, tag.value) ?: continue
+                val key = normalized.facet to normalized.value.lowercase(Locale.ROOT)
+                if (seen.add(key)) {
+                    out += normalized
+                }
+            }
+            return out
+        }
+    }
+}
+
+/**
  * Compact per-account outfit metadata persisted during connected sessions so offline lookbook
- * browsing can display readable outfit titles and item counts without live inventory access.
+ * browsing can display readable outfit titles, item counts, and semantic tags without live
+ * inventory access.
  */
 data class CachedOutfitMetadata(
     val folderId: UUID,
     val name: String,
     val itemCount: Int? = null,
+    val tags: List<OutfitTag> = emptyList(),
 )
 
 /**
- * Read-only offline lookbook entry combining cached outfit metadata, pinned status, and local
- * WebP thumbnail availability for a single account scope.
+ * Read-only offline lookbook entry combining cached outfit metadata, pinned status, semantic tags,
+ * and local WebP thumbnail availability for a single account scope.
  */
 data class OfflineOutfitEntry(
     val folderId: UUID,
@@ -37,6 +126,8 @@ data class OfflineOutfitEntry(
     val itemCount: Int?,
     val isPinned: Boolean,
     val hasThumbnail: Boolean,
+    val hasAppearanceSnapshot: Boolean = false,
+    val tags: List<OutfitTag> = emptyList(),
 )
 
 /**
@@ -82,6 +173,54 @@ object CachedOutfitMetadataCodec {
         return sb.toString()
     }
 
+    private fun escTagValue(s: String): String = s
+        .replace("\\", "\\\\")
+        .replace("|", "\\p")
+        .replace(",", "\\c")
+        .replace(":", "\\k")
+        .replace("\r", "")
+        .replace("\n", "")
+
+    private fun unescTagValue(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    '\\' -> sb.append('\\')
+                    'p' -> sb.append('|')
+                    'c' -> sb.append(',')
+                    'k' -> sb.append(':')
+                    else -> sb.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun encodeTags(tags: List<OutfitTag>): String = OutfitTag.normalizeList(tags)
+        .joinToString(",") { tag -> "${tag.facet.key}:${escTagValue(tag.value)}" }
+
+    private fun decodeTags(raw: String?): List<OutfitTag> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val parsed = ArrayList<OutfitTag>()
+        for (token in raw.split(',')) {
+            if (token.isBlank()) continue
+            val sep = token.indexOf(':')
+            if (sep <= 0 || sep >= token.length - 1) continue
+            val facet = OutfitTagFacet.fromKey(token.substring(0, sep)) ?: continue
+            val value = unescTagValue(token.substring(sep + 1))
+            val normalized = OutfitTag.normalize(facet, value) ?: continue
+            parsed += normalized
+        }
+        return OutfitTag.normalizeList(parsed)
+    }
+
     fun encode(entries: List<CachedOutfitMetadata>): String = entries
         .asSequence()
         .mapNotNull(::sanitize)
@@ -89,7 +228,12 @@ object CachedOutfitMetadataCodec {
         .take(MAX_CACHED_OUTFITS)
         .joinToString("\n") { entry ->
             val countStr = entry.itemCount?.coerceAtLeast(0)?.toString().orEmpty()
-            "${entry.folderId}|${esc(entry.name)}|$countStr"
+            val tagsStr = encodeTags(entry.tags)
+            if (tagsStr.isEmpty()) {
+                "${entry.folderId}|${esc(entry.name)}|$countStr"
+            } else {
+                "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr"
+            }
         }
 
     fun decode(raw: String?): List<CachedOutfitMetadata> {
@@ -103,8 +247,15 @@ object CachedOutfitMetadataCodec {
             val folderId = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
             val name = unesc(parts[1]).trim()
             val itemCount = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
-            val sanitized = sanitize(CachedOutfitMetadata(folderId = folderId, name = name, itemCount = itemCount))
-                ?: continue
+            val tags = decodeTags(parts.getOrNull(3))
+            val sanitized = sanitize(
+                CachedOutfitMetadata(
+                    folderId = folderId,
+                    name = name,
+                    itemCount = itemCount,
+                    tags = tags,
+                ),
+            ) ?: continue
             if (seen.add(sanitized.folderId)) {
                 out += sanitized
                 if (out.size >= MAX_CACHED_OUTFITS) break
@@ -120,6 +271,7 @@ object CachedOutfitMetadataCodec {
             folderId = entry.folderId,
             name = cleanName,
             itemCount = entry.itemCount?.coerceAtLeast(0),
+            tags = OutfitTag.normalizeList(entry.tags),
         )
     }
 }
@@ -167,13 +319,13 @@ class OutfitLookbookStore(
         }
     }
 
-    /** Total bytes currently occupied by persisted `.webp` outfit thumbnails across all accounts. */
+    /** Total bytes currently occupied by persisted `.webp` thumbnails and `.appearance.json` snapshots across all accounts. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
-        collectAllThumbnailsLocked().sumOf { it.sizeBytes }
+        collectAllManagedFilesLocked().sumOf { it.sizeBytes }
     }
 
     /**
-     * Per-grid bytes currently occupied by persisted `.webp` outfit thumbnails, grouping
+     * Per-grid bytes currently occupied by persisted lookbook files, grouping
      * `<safeGrid>` and `<safeGrid>_<accountHash>` directories by canonical grid scope.
      */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
@@ -181,7 +333,7 @@ class OutfitLookbookStore(
         val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
         val byGrid = LinkedHashMap<String, Long>()
         for (dir in accountDirs) {
-            val bytes = collectThumbnailsInAccountDirLocked(dir).sumOf { it.sizeBytes }
+            val bytes = collectManagedFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
             if (bytes > 0L) {
                 val gridKey = gridKeyForAccountDirName(dir.name)
                 byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
@@ -191,20 +343,22 @@ class OutfitLookbookStore(
     }
 
     /**
-     * Reclaims up to [bytesToFree] bytes of cached `.webp` outfit thumbnails, evicting oldest
-     * unpinned thumbnails first and preserving pinned favorites longest.
+     * Reclaims up to [bytesToFree] bytes of cached lookbook thumbnails and appearance snapshots,
+     * evicting oldest unpinned files first and preserving pinned favorites longest.
      */
     fun reclaimBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         return synchronized(lock) {
-            val candidates = collectAllThumbnailsLocked().sortedWith(EVICTION_COMPARATOR)
+            val candidates = collectAllManagedFilesLocked().sortedWith(EVICTION_COMPARATOR)
             if (candidates.isEmpty()) return@synchronized PurgeResult()
             var filesRemoved = 0
             var bytesFreed = 0L
             for (entry in candidates) {
                 if (bytesFreed >= bytesToFree) break
                 if (runCatching { entry.file.delete() }.getOrDefault(false)) {
-                    deleteSidecarForWebp(entry.file)
+                    if (entry.kind == ManagedFileKind.THUMBNAIL) {
+                        deleteSidecarForWebp(entry.file)
+                    }
                     filesRemoved++
                     bytesFreed += entry.sizeBytes
                     pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = null)
@@ -224,6 +378,89 @@ class OutfitLookbookStore(
         accountScope: String,
         folderId: UUID,
     ): File = File(accountDirectory(accountScope), "$folderId.asset_id")
+
+    fun appearanceSnapshotFile(
+        accountScope: String,
+        folderId: UUID,
+    ): File = File(accountDirectory(accountScope), "$folderId$APPEARANCE_SNAPSHOT_SUFFIX")
+
+    fun hasAppearanceSnapshot(
+        accountScope: String,
+        folderId: UUID,
+    ): Boolean = appearanceSnapshotFile(accountScope, folderId).isFile
+
+    /**
+     * Atomically persists [snapshot] under [accountScope] and enforces per-account and global
+     * lookbook storage caps.
+     */
+    fun saveAppearanceSnapshot(
+        accountScope: String,
+        snapshot: OutfitAppearanceSnapshot,
+    ): Boolean {
+        val encoded = OutfitAppearanceSnapshotCodec.encode(snapshot).toByteArray(Charsets.UTF_8)
+        if (encoded.isEmpty()) return false
+        return synchronized(lock) {
+            val dir = accountDirectory(accountScope)
+            if (!dir.exists() && !dir.mkdirs()) return@synchronized false
+            val target = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX")
+            val tmp = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX.tmp")
+            val written = runCatching {
+                tmp.writeBytes(encoded)
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(encoded)
+                    val _ = tmp.delete()
+                }
+                true
+            }.getOrElse {
+                val _ = tmp.delete()
+                false
+            }
+            if (written) {
+                enforceLimitsLocked(targetAccountDir = dir, protectedFile = target)
+            }
+            written
+        }
+    }
+
+    /** Loads the persisted [OutfitAppearanceSnapshot] for ([accountScope], [folderId]), or `null`. */
+    fun loadAppearanceSnapshot(
+        accountScope: String,
+        folderId: UUID,
+    ): OutfitAppearanceSnapshot? {
+        val file = appearanceSnapshotFile(accountScope, folderId)
+        if (!file.isFile) return null
+        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+        return OutfitAppearanceSnapshotCodec.decode(raw)
+    }
+
+    /** Deletes the persisted [OutfitAppearanceSnapshot] for ([accountScope], [folderId]), if present. */
+    fun deleteAppearanceSnapshot(
+        accountScope: String,
+        folderId: UUID,
+    ): Boolean = synchronized(lock) {
+        val file = appearanceSnapshotFile(accountScope, folderId)
+        val deleted = if (file.exists()) file.delete() else false
+        if (deleted) {
+            pruneEmptyAccountDirLocked(file.parentFile, protectedDir = null)
+        }
+        deleted
+    }
+
+    /** Returns folder UUIDs for all persisted appearance snapshots currently stored under [accountScope]. */
+    fun listAppearanceSnapshotFolderIds(accountScope: String): Set<UUID> {
+        val dir = accountDirectory(accountScope)
+        if (!dir.isDirectory) return emptySet()
+        val files = dir.listFiles() ?: return emptySet()
+        val ids = LinkedHashSet<UUID>()
+        for (file in files) {
+            if (!file.isFile) continue
+            val name = file.name
+            if (!name.endsWith(APPEARANCE_SNAPSHOT_SUFFIX, ignoreCase = true)) continue
+            val stem = name.dropLast(APPEARANCE_SNAPSHOT_SUFFIX.length)
+            runCatching { UUID.fromString(stem) }.getOrNull()?.let { ids.add(it) }
+        }
+        return ids
+    }
 
     fun hasThumbnail(
         accountScope: String,
@@ -438,6 +675,76 @@ class OutfitLookbookStore(
         prefs.saveCachedOutfitMetadata(sanitizeScope(accountScope), entries)
     }
 
+    /**
+     * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
+     * user-authored [OutfitTag]s stored for matching outfit folder IDs.
+     */
+    fun syncOutfitMetadataPreservingTags(
+        accountScope: String,
+        entries: List<CachedOutfitMetadata>,
+    ): List<CachedOutfitMetadata> {
+        val scope = sanitizeScope(accountScope)
+        val existingTagsById = prefs.loadCachedOutfitMetadata(scope)
+            .associate { it.folderId to it.tags }
+        val merged = entries.map { entry ->
+            val tags = if (entry.tags.isNotEmpty()) {
+                OutfitTag.normalizeList(entry.tags)
+            } else {
+                existingTagsById[entry.folderId].orEmpty()
+            }
+            entry.copy(tags = tags)
+        }
+        prefs.saveCachedOutfitMetadata(scope, merged)
+        return merged
+    }
+
+    /** Loads all persisted outfit tags keyed by outfit folder UUID for [accountScope]. */
+    fun loadOutfitTags(accountScope: String): Map<UUID, List<OutfitTag>> {
+        val scope = sanitizeScope(accountScope)
+        val out = LinkedHashMap<UUID, List<OutfitTag>>()
+        for (meta in prefs.loadCachedOutfitMetadata(scope)) {
+            if (meta.tags.isNotEmpty()) {
+                out[meta.folderId] = meta.tags
+            }
+        }
+        return out
+    }
+
+    /**
+     * Replaces the manual semantic [tags] for [folderId] under [accountScope], preserving its
+     * cached outfit name and item count (or creating a metadata entry using [fallbackName] if
+     * not yet cached). Returns the normalized persisted tag list.
+     */
+    fun saveOutfitTags(
+        accountScope: String,
+        folderId: UUID,
+        tags: List<OutfitTag>,
+        fallbackName: String? = null,
+    ): List<OutfitTag> {
+        val scope = sanitizeScope(accountScope)
+        val normalized = OutfitTag.normalizeList(tags)
+        val existing = prefs.loadCachedOutfitMetadata(scope).toMutableList()
+        val idx = existing.indexOfFirst { it.folderId == folderId }
+        if (idx >= 0) {
+            existing[idx] = existing[idx].copy(tags = normalized)
+            prefs.saveCachedOutfitMetadata(scope, existing)
+        } else {
+            val cleanName = fallbackName?.trim().orEmpty()
+            if (cleanName.isNotEmpty()) {
+                existing.add(
+                    CachedOutfitMetadata(
+                        folderId = folderId,
+                        name = cleanName,
+                        itemCount = null,
+                        tags = normalized,
+                    ),
+                )
+                prefs.saveCachedOutfitMetadata(scope, existing)
+            }
+        }
+        return normalized
+    }
+
     /** Returns folder UUIDs for all local WebP thumbnail files currently stored under [accountScope]. */
     fun listThumbnailFolderIds(accountScope: String): Set<UUID> {
         val dir = accountDirectory(accountScope)
@@ -454,17 +761,19 @@ class OutfitLookbookStore(
         return ids
     }
 
-    /** Returns `true` if [accountScope] has any local outfit thumbnail, pinned ID, or metadata entry. */
+    /** Returns `true` if [accountScope] has any local outfit thumbnail, snapshot, pinned ID, or metadata entry. */
     fun hasAnyOfflineOutfits(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         if (prefs.loadPinnedOutfitIds(scope).isNotEmpty()) return true
         if (prefs.loadCachedOutfitMetadata(scope).isNotEmpty()) return true
-        return listThumbnailFolderIds(scope).isNotEmpty()
+        if (listThumbnailFolderIds(scope).isNotEmpty()) return true
+        return listAppearanceSnapshotFolderIds(scope).isNotEmpty()
     }
 
     /**
      * Loads read-only offline outfit entries for [accountScope] combining cached metadata, pinned
-     * status, and local WebP thumbnails, sorted with pinned favorites first.
+     * status, local WebP thumbnails, and persisted appearance snapshots, sorted with pinned
+     * favorites first.
      */
     fun loadOfflineOutfits(
         accountScope: String,
@@ -475,9 +784,11 @@ class OutfitLookbookStore(
         val metadataList = prefs.loadCachedOutfitMetadata(scope)
         val metadataById = metadataList.associateBy { it.folderId }
         val thumbnailIds = listThumbnailFolderIds(scope)
+        val snapshotIds = listAppearanceSnapshotFolderIds(scope)
         val allIds = LinkedHashSet<UUID>()
         allIds.addAll(metadataById.keys)
         allIds.addAll(thumbnailIds)
+        allIds.addAll(snapshotIds)
         allIds.addAll(pinnedIds)
         if (allIds.isEmpty()) return emptyList()
         val entries = allIds.map { id ->
@@ -488,18 +799,21 @@ class OutfitLookbookStore(
                 itemCount = meta?.itemCount,
                 isPinned = id in pinnedIds,
                 hasThumbnail = id in thumbnailIds,
+                hasAppearanceSnapshot = id in snapshotIds,
+                tags = meta?.tags.orEmpty(),
             )
         }
         return sortOfflineOutfitsWithPinnedFirst(entries, locale = locale)
     }
 
-    /** Deletes the thumbnail file, pinned favorite entry, and cached metadata for [folderId]. */
+    /** Deletes the thumbnail file, appearance snapshot, pinned favorite entry, and cached metadata for [folderId]. */
     fun deleteOutfit(
         accountScope: String,
         folderId: UUID,
     ): Set<UUID> {
         val scope = sanitizeScope(accountScope)
         val _ = deleteThumbnail(scope, folderId)
+        val _ = deleteAppearanceSnapshot(scope, folderId)
         val existingMeta = prefs.loadCachedOutfitMetadata(scope)
         if (existingMeta.any { it.folderId == folderId }) {
             prefs.saveCachedOutfitMetadata(scope, existingMeta.filterNot { it.folderId == folderId })
@@ -559,24 +873,40 @@ class OutfitLookbookStore(
     private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
         ?: GridCacheKey.sanitize(dirName)
 
-    private data class ThumbnailEntry(
+    private enum class ManagedFileKind {
+        THUMBNAIL,
+        APPEARANCE_SNAPSHOT,
+    }
+
+    private data class ManagedLookbookFile(
         val file: File,
+        val kind: ManagedFileKind,
         val sizeBytes: Long,
         val lastModifiedMs: Long,
         val isPinned: Boolean,
     )
 
-    private fun collectThumbnailsInAccountDirLocked(accountDir: File): List<ThumbnailEntry> {
+    private fun collectManagedFilesInAccountDirLocked(accountDir: File): List<ManagedLookbookFile> {
         if (!accountDir.isDirectory) return emptyList()
         val files = accountDir.listFiles() ?: return emptyList()
         val pinnedIds = prefs.loadPinnedOutfitIds(accountDir.name)
-        val entries = ArrayList<ThumbnailEntry>()
+        val entries = ArrayList<ManagedLookbookFile>()
         for (file in files) {
-            if (!file.isFile || !file.name.endsWith(".webp", ignoreCase = true)) continue
-            val folderId = runCatching { UUID.fromString(file.name.dropLast(5)) }.getOrNull()
+            if (!file.isFile) continue
+            val name = file.name
+            val (kind, stem) = when {
+                name.endsWith(".webp", ignoreCase = true) -> ManagedFileKind.THUMBNAIL to name.dropLast(5)
+
+                name.endsWith(APPEARANCE_SNAPSHOT_SUFFIX, ignoreCase = true) ->
+                    ManagedFileKind.APPEARANCE_SNAPSHOT to name.dropLast(APPEARANCE_SNAPSHOT_SUFFIX.length)
+
+                else -> continue
+            }
+            val folderId = runCatching { UUID.fromString(stem) }.getOrNull()
             entries.add(
-                ThumbnailEntry(
+                ManagedLookbookFile(
                     file = file,
+                    kind = kind,
                     sizeBytes = file.length().coerceAtLeast(0L),
                     lastModifiedMs = file.lastModified(),
                     isPinned = folderId != null && folderId in pinnedIds,
@@ -586,12 +916,12 @@ class OutfitLookbookStore(
         return entries
     }
 
-    private fun collectAllThumbnailsLocked(): List<ThumbnailEntry> {
+    private fun collectAllManagedFilesLocked(): List<ManagedLookbookFile> {
         if (!rootDir.isDirectory) return emptyList()
         val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
-        val all = ArrayList<ThumbnailEntry>()
+        val all = ArrayList<ManagedLookbookFile>()
         for (dir in accountDirs) {
-            all.addAll(collectThumbnailsInAccountDirLocked(dir))
+            all.addAll(collectManagedFilesInAccountDirLocked(dir))
         }
         return all
     }
@@ -606,7 +936,7 @@ class OutfitLookbookStore(
         }
         val protectedDir = protectedFile?.parentFile
 
-        // 1. Per-account thumbnail file cap (oldest unpinned first, pinned preserved longest).
+        // 1. Per-account file caps for thumbnails and appearance snapshots (oldest unpinned first).
         if (effectiveMaxFilesPerAccount > 0) {
             val dirsToCheck = if (targetAccountDir != null) {
                 listOf(targetAccountDir)
@@ -614,16 +944,21 @@ class OutfitLookbookStore(
                 rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
             }
             for (dir in dirsToCheck) {
-                val entries = collectThumbnailsInAccountDirLocked(dir)
-                var remainingCount = entries.size
-                if (remainingCount <= effectiveMaxFilesPerAccount) continue
-                for (entry in entries.sortedWith(EVICTION_COMPARATOR)) {
-                    if (remainingCount <= effectiveMaxFilesPerAccount) break
-                    val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
-                    if (protectedPath != null && entryPath == protectedPath) continue
-                    if (runCatching { entry.file.delete() }.getOrDefault(false)) {
-                        deleteSidecarForWebp(entry.file)
-                        remainingCount--
+                val allDirEntries = collectManagedFilesInAccountDirLocked(dir)
+                for (kind in ManagedFileKind.entries) {
+                    val entries = allDirEntries.filter { it.kind == kind }
+                    var remainingCount = entries.size
+                    if (remainingCount <= effectiveMaxFilesPerAccount) continue
+                    for (entry in entries.sortedWith(EVICTION_COMPARATOR)) {
+                        if (remainingCount <= effectiveMaxFilesPerAccount) break
+                        val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+                        if (protectedPath != null && entryPath == protectedPath) continue
+                        if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                            if (entry.kind == ManagedFileKind.THUMBNAIL) {
+                                deleteSidecarForWebp(entry.file)
+                            }
+                            remainingCount--
+                        }
                     }
                 }
                 pruneEmptyAccountDirLocked(dir, protectedDir = protectedDir)
@@ -632,7 +967,7 @@ class OutfitLookbookStore(
 
         // 2. Global byte cap across all accounts (oldest unpinned first, pinned preserved longest).
         if (effectiveMaxTotalBytes > 0L) {
-            val allEntries = collectAllThumbnailsLocked()
+            val allEntries = collectAllManagedFilesLocked()
             var totalBytes = allEntries.sumOf { it.sizeBytes }
             if (totalBytes > effectiveMaxTotalBytes) {
                 for (entry in allEntries.sortedWith(EVICTION_COMPARATOR)) {
@@ -640,7 +975,9 @@ class OutfitLookbookStore(
                     val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
                     if (protectedPath != null && entryPath == protectedPath) continue
                     if (runCatching { entry.file.delete() }.getOrDefault(false)) {
-                        deleteSidecarForWebp(entry.file)
+                        if (entry.kind == ManagedFileKind.THUMBNAIL) {
+                            deleteSidecarForWebp(entry.file)
+                        }
                         totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
                         pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = protectedDir)
                     }
@@ -664,6 +1001,7 @@ class OutfitLookbookStore(
         const val MAX_THUMB_WIDTH = 256
         const val MAX_THUMB_HEIGHT = 320
         const val THUMB_QUALITY = 80
+        const val APPEARANCE_SNAPSHOT_SUFFIX = ".appearance.json"
         private const val LOCAL_PROVENANCE_MARKER = "local"
         private const val LOCAL_PROVENANCE_PREFIX = "local:"
 
@@ -698,7 +1036,7 @@ class OutfitLookbookStore(
             return OutfitThumbnailProvenance.Synced(syncedId)
         }
 
-        private val EVICTION_COMPARATOR = compareBy<ThumbnailEntry> { it.isPinned }
+        private val EVICTION_COMPARATOR = compareBy<ManagedLookbookFile> { it.isPinned }
             .thenBy { it.lastModifiedMs }
             .thenBy { it.file.absolutePath }
 

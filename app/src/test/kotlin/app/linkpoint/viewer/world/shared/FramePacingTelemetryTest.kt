@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,9 +19,14 @@ class FramePacingTelemetryTest {
         assertEquals(0f, snap.p50FrameMs, 1e-4f)
         assertEquals(0f, snap.p95FrameMs, 1e-4f)
         assertEquals(0f, snap.p99FrameMs, 1e-4f)
+        assertEquals(0f, snap.cpuFrameMs, 1e-4f)
+        assertEquals(0f, snap.gpuFrameMs, 1e-4f)
         assertEquals(0, snap.jankFrames)
+        assertEquals(0f, snap.jankPercent, 1e-4f)
         assertEquals(0f, snap.uiToSwapMs, 1e-4f)
         assertFalse(snap.frameMetricsActive)
+        assertNull(snap.uiFrameTelemetry)
+        assertNull(telemetry.toUiDiagnosticsTelemetry())
         assertEquals(0f, snap.syncPhaseMs, 1e-4f)
         assertEquals(0f, snap.avatarSkinPhaseMs, 1e-4f)
         assertEquals(0f, snap.uiPhaseMs, 1e-4f)
@@ -51,6 +58,8 @@ class FramePacingTelemetryTest {
                 textureBytes = 64L * 1024L * 1024L,
                 geometryBytes = 24L * 1024L * 1024L,
                 shadowBufferBytes = 12L * 1024L * 1024L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = 4_000_000L,
             )
         }
 
@@ -60,7 +69,10 @@ class FramePacingTelemetryTest {
         assertEquals(50f, snap.p50FrameMs, 0.01f)
         assertEquals(95f, snap.p95FrameMs, 0.01f)
         assertEquals(99f, snap.p99FrameMs, 0.01f)
+        assertEquals(6.0f, snap.cpuFrameMs, 0.01f)
+        assertEquals(4.0f, snap.gpuFrameMs, 0.01f)
         assertEquals(80, snap.jankFrames)
+        assertEquals(80.0f, snap.jankPercent, 0.01f)
         assertEquals(2.0f, snap.syncPhaseMs, 0.01f)
         assertEquals(3.0f, snap.avatarSkinPhaseMs, 0.01f)
         assertEquals(1.0f, snap.uiPhaseMs, 0.01f)
@@ -124,11 +136,10 @@ class FramePacingTelemetryTest {
     }
 
     @Test
-    fun `frame metrics overrides render loop fallback when fresh and falls back when stale`() {
-        val staleTimeoutNs = 2_000_000_000L
-        val telemetry = FramePacingTelemetry(windowSize = 20, frameMetricsStaleTimeoutNanos = staleTimeoutNs)
+    fun `fresh frame metrics never overwrite 3d render loop metrics and populate separate uiFrameTelemetry`() {
+        val telemetry = FramePacingTelemetry(windowSize = 20)
 
-        // Populate render loop fallback with 20ms frames.
+        // Populate 3D render loop with 20ms frames (7ms CPU / 5ms GPU, 0 jank).
         repeat(10) {
             telemetry.recordRenderLoopFrame(
                 frameDurationNanos = 20_000_000L,
@@ -142,10 +153,14 @@ class FramePacingTelemetryTest {
                 textureBytes = 10L * 1024L * 1024L,
                 geometryBytes = 5L * 1024L * 1024L,
                 shadowBufferBytes = 1L * 1024L * 1024L,
+                cpuWorkNanos = 7_000_000L,
+                gpuWaitNanos = 5_000_000L,
             )
         }
+        val beforeUiSnap = telemetry.snapshot(nowNanos = 10_000_000_000L)
+        assertNull(beforeUiSnap.uiFrameTelemetry)
 
-        // Feed fresh FrameMetrics samples at t = 10s with 12ms frames and 9ms UI-to-swap.
+        // Feed fresh Activity window FrameMetrics samples at t = 10s with 12ms/30ms UI frames and 9ms UI-to-swap.
         val sampleTimeNs = 10_000_000_000L
         repeat(5) { idx ->
             telemetry.recordFrameMetricsSample(
@@ -153,24 +168,68 @@ class FramePacingTelemetryTest {
                 uiToSwapNanos = 9_000_000L,
                 jank = idx == 4,
                 sampleTimestampNanos = sampleTimeNs,
+                cpuDurationNanos = 4_000_000L,
+                gpuDurationNanos = 8_000_000L,
             )
         }
 
-        // Within stale timeout (t = 11s): FrameMetrics is active.
-        val freshSnap = telemetry.snapshot(nowNanos = sampleTimeNs + 1_000_000_000L)
-        assertTrue(freshSnap.frameMetricsActive)
-        assertEquals(5, freshSnap.sampleCount)
-        assertEquals(12f, freshSnap.p50FrameMs, 0.01f)
-        assertEquals(30f, freshSnap.p99FrameMs, 0.01f)
-        assertEquals(1, freshSnap.jankFrames)
-        assertEquals(9f, freshSnap.uiToSwapMs, 0.01f)
+        // Even immediately after fresh FrameMetrics samples arrive (within 1s), 3D viewport metrics stay invariant.
+        val afterUiSnap = telemetry.snapshot(nowNanos = sampleTimeNs + 1_000_000_000L)
+        assertEquals(beforeUiSnap.sampleCount, afterUiSnap.sampleCount)
+        assertEquals(beforeUiSnap.p50FrameMs, afterUiSnap.p50FrameMs, 0.01f)
+        assertEquals(beforeUiSnap.p95FrameMs, afterUiSnap.p95FrameMs, 0.01f)
+        assertEquals(beforeUiSnap.p99FrameMs, afterUiSnap.p99FrameMs, 0.01f)
+        assertEquals(beforeUiSnap.cpuFrameMs, afterUiSnap.cpuFrameMs, 0.01f)
+        assertEquals(beforeUiSnap.gpuFrameMs, afterUiSnap.gpuFrameMs, 0.01f)
+        assertEquals(beforeUiSnap.jankFrames, afterUiSnap.jankFrames)
+        assertEquals(beforeUiSnap.jankPercent, afterUiSnap.jankPercent, 0.01f)
+        assertEquals(20f, afterUiSnap.p50FrameMs, 0.01f)
+        assertEquals(7f, afterUiSnap.cpuFrameMs, 0.01f)
+        assertEquals(5f, afterUiSnap.gpuFrameMs, 0.01f)
+        assertEquals(0, afterUiSnap.jankFrames)
+        assertEquals(10, afterUiSnap.sampleCount)
 
-        // Past stale timeout (t = 13s): automatically falls back to render-loop timestamps.
-        val staleSnap = telemetry.snapshot(nowNanos = sampleTimeNs + staleTimeoutNs + 1_000_000L)
-        assertFalse(staleSnap.frameMetricsActive)
-        assertEquals(10, staleSnap.sampleCount)
-        assertEquals(20f, staleSnap.p50FrameMs, 0.01f)
-        assertEquals(0f, staleSnap.uiToSwapMs, 0.01f)
+        // Compose/Activity HWUI metrics are exposed separately via uiFrameTelemetry.
+        assertTrue(afterUiSnap.frameMetricsActive)
+        assertEquals(9f, afterUiSnap.uiToSwapMs, 0.01f)
+        val ui = afterUiSnap.uiFrameTelemetry
+        assertNotNull(ui)
+        assertEquals(5, ui!!.sampleCount)
+        assertEquals(12f, ui.p50FrameMs, 0.01f)
+        assertEquals(30f, ui.p95FrameMs, 0.01f)
+        assertEquals(30f, ui.p99FrameMs, 0.01f)
+        assertEquals(4f, ui.cpuFrameMs, 0.01f)
+        assertEquals(8f, ui.gpuFrameMs, 0.01f)
+        assertEquals(9f, ui.uiToSwapMs, 0.01f)
+        assertEquals(1, ui.jankFrames)
+        assertEquals(20f, ui.jankPercent, 0.01f)
+
+        // Diagnostics exports keep 3D frameTelemetry and Compose uiFrameTelemetry cleanly separated.
+        val diag3d = telemetry.toDiagnosticsTelemetry(
+            fps = 50,
+            targetFps = 60,
+            meanFrameMs = 20.0f,
+            snapshot = afterUiSnap,
+        )
+        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP, diag3d.source)
+        assertEquals(20f, diag3d.p50FrameMs, 0.01f)
+        assertEquals(7f, diag3d.cpuFrameMs, 0.01f)
+        assertEquals(5f, diag3d.gpuFrameMs, 0.01f)
+        assertEquals(0f, diag3d.uiToSwapMs, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP, diag3d.gpuDurationSource)
+
+        val diagUi = telemetry.toUiDiagnosticsTelemetry(snapshot = afterUiSnap)
+        assertNotNull(diagUi)
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, diagUi!!.source)
+        assertEquals(12f, diagUi.p50FrameMs, 0.01f)
+        assertEquals(30f, diagUi.p99FrameMs, 0.01f)
+        assertEquals(4f, diagUi.cpuFrameMs, 0.01f)
+        assertEquals(8f, diagUi.gpuFrameMs, 0.01f)
+        assertEquals(9f, diagUi.uiToSwapMs, 0.01f)
+        assertEquals(1, diagUi.jankFrames)
+        assertEquals(5, diagUi.sampleCount)
+        assertEquals(20f, diagUi.jankPercent, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, diagUi.gpuDurationSource)
     }
 
     @Test
@@ -191,7 +250,10 @@ class FramePacingTelemetryTest {
         )
         assertEquals(1, diag.sampleCount)
         assertEquals(1, diag.jankFrames)
-        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK, diag.source)
+        assertEquals(100f, diag.jankPercent, 0.01f)
+        assertEquals(4.0f, diag.cpuFrameMs, 0.01f)
+        assertEquals(0f, diag.gpuFrameMs, 0.01f)
+        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP, diag.source)
         assertEquals(128, diag.nativePssMb)
         assertEquals(96, diag.graphicsPssMb)
         assertEquals(320, diag.totalPssMb)
@@ -200,7 +262,242 @@ class FramePacingTelemetryTest {
         telemetry.resetWindow()
         val afterReset = telemetry.snapshot()
         assertEquals(0, afterReset.sampleCount)
+        assertEquals(0f, afterReset.jankPercent, 1e-4f)
+        assertEquals(0f, afterReset.cpuFrameMs, 1e-4f)
+        assertEquals(0f, afterReset.gpuFrameMs, 1e-4f)
         assertEquals(128, afterReset.nativePssMb)
         assertEquals(96, afterReset.graphicsPssMb)
+    }
+
+    @Test
+    fun `window frame metrics bridge captures GPU_DURATION on API 31+ and ignores it on API 30`() {
+        val metrics = mapOf(
+            android.view.FrameMetrics.TOTAL_DURATION to 16_000_000L,
+            android.view.FrameMetrics.INPUT_HANDLING_DURATION to 500_000L,
+            android.view.FrameMetrics.ANIMATION_DURATION to 500_000L,
+            android.view.FrameMetrics.LAYOUT_MEASURE_DURATION to 1_000_000L,
+            android.view.FrameMetrics.DRAW_DURATION to 2_000_000L,
+            android.view.FrameMetrics.SYNC_DURATION to 1_000_000L,
+            android.view.FrameMetrics.COMMAND_ISSUE_DURATION to 1_500_000L,
+            android.view.FrameMetrics.SWAP_BUFFERS_DURATION to 1_500_000L,
+            WindowFrameMetricsBridge.GPU_DURATION_METRIC_ID to 7_500_000L,
+            WindowFrameMetricsBridge.DEADLINE_METRIC_ID to 16_666_666L,
+        )
+        val sampleTimeNs = 10_000_000_000L
+
+        val telemetryApi31 = FramePacingTelemetry(windowSize = 16)
+        val bridgeApi31 = WindowFrameMetricsBridge(telemetry = telemetryApi31, sdkInt = android.os.Build.VERSION_CODES.S) { 60f }
+        bridgeApi31.handleFrameMetrics(
+            getMetric = { key -> metrics[key] ?: -1L },
+            sampleTimestampNanos = sampleTimeNs,
+        )
+        val snap31 = telemetryApi31.snapshot(nowNanos = sampleTimeNs + 100_000_000L)
+        assertEquals(0, snap31.gpuDurationSampleCount)
+        assertNull(snap31.gpuDurationMeanMs)
+        assertNull(snap31.gpuDurationSource)
+        val ui31 = snap31.uiFrameTelemetry
+        assertNotNull(ui31)
+        assertEquals(1, ui31!!.gpuDurationSampleCount)
+        assertEquals(7.5f, ui31.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(7.5f, ui31.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(7.5f, ui31.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, ui31.gpuDurationSource)
+
+        val telemetryApi30 = FramePacingTelemetry(windowSize = 16)
+        val bridgeApi30 = WindowFrameMetricsBridge(telemetry = telemetryApi30, sdkInt = android.os.Build.VERSION_CODES.R) { 60f }
+        bridgeApi30.handleFrameMetrics(
+            getMetric = { key -> metrics[key] ?: -1L },
+            sampleTimestampNanos = sampleTimeNs,
+        )
+        val snap30 = telemetryApi30.snapshot(nowNanos = sampleTimeNs + 100_000_000L)
+        assertEquals(0, snap30.gpuDurationSampleCount)
+        assertNull(snap30.gpuDurationMeanMs)
+        val ui30 = snap30.uiFrameTelemetry
+        assertNotNull(ui30)
+        assertEquals(0, ui30!!.gpuDurationSampleCount)
+        assertNull(ui30.gpuDurationMeanMs)
+        assertNull(ui30.gpuDurationSource)
+    }
+
+    @Test
+    fun `GPU duration keeps 3d render loop and window frame metrics separated and wraps ring buffer`() {
+        val telemetry = FramePacingTelemetry(windowSize = 20)
+
+        // Populate 20 render-loop GPU wait samples: 1ms..20ms.
+        for (i in 1..20) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = i * 1_000_000L,
+                drawCalls = 100,
+                triangleCount = 50_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                gpuWaitNanos = i * 1_000_000L,
+            )
+        }
+        val loopSnap = telemetry.snapshot(nowNanos = 5_000_000_000L)
+        assertEquals(20, loopSnap.gpuDurationSampleCount)
+        assertEquals(10.5f, loopSnap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(10.0f, loopSnap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(19.0f, loopSnap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP, loopSnap.gpuDurationSource)
+        assertNull(loopSnap.uiFrameTelemetry)
+
+        // Feed fresh FrameMetrics GPU samples at t = 10s: 4, 5, 6, 7, 12 ms -> mean 6.8ms, p50 6ms, p95 12ms.
+        val sampleTimeNs = 10_000_000_000L
+        for (ms in listOf(4L, 5L, 6L, 7L, 12L)) {
+            telemetry.recordFrameMetricsSample(
+                totalDurationNanos = 16_000_000L,
+                uiToSwapNanos = 8_000_000L,
+                jank = false,
+                sampleTimestampNanos = sampleTimeNs,
+                gpuDurationNanos = ms * 1_000_000L,
+            )
+        }
+        // 3D diagnostics GPU telemetry remains SurfaceView render-loop GPU wait.
+        val diag3d = telemetry.toDiagnosticsTelemetry(
+            fps = 60,
+            targetFps = 60,
+            meanFrameMs = 16.0f,
+            nowNanos = sampleTimeNs + 500_000_000L,
+        )
+        assertEquals(20, diag3d.gpuDurationSampleCount)
+        assertEquals(10.5f, diag3d.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(10.0f, diag3d.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(19.0f, diag3d.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP, diag3d.gpuDurationSource)
+
+        // UI diagnostics GPU telemetry reports Activity window FrameMetrics separately.
+        val diagUi = telemetry.toUiDiagnosticsTelemetry(nowNanos = sampleTimeNs + 500_000_000L)
+        assertNotNull(diagUi)
+        assertEquals(5, diagUi!!.gpuDurationSampleCount)
+        assertEquals(6.8f, diagUi.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(6.0f, diagUi.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(12.0f, diagUi.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, diagUi.gpuDurationSource)
+
+        // Overwrite render-loop GPU ring buffer with 20 smooth 3ms samples -> old 20ms spikes evicted.
+        repeat(20) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 3_000_000L,
+                drawCalls = 100,
+                triangleCount = 50_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                gpuWaitNanos = 3_000_000L,
+            )
+        }
+        val wrappedSnap = telemetry.snapshot(nowNanos = sampleTimeNs + 2_000_000_000L)
+        assertEquals(3.0f, wrappedSnap.gpuDurationP95Ms!!, 0.01f)
+
+        telemetry.resetWindow()
+        val resetSnap = telemetry.snapshot(nowNanos = sampleTimeNs + 3_000_000_000L)
+        assertEquals(0, resetSnap.gpuDurationSampleCount)
+        assertNull(resetSnap.gpuDurationMeanMs)
+        assertNull(resetSnap.gpuDurationSource)
+        assertNull(resetSnap.uiFrameTelemetry)
+    }
+
+    @Test
+    fun `frame metrics API 31 GPU duration derives UI CPU split without contaminating 3d render loop`() {
+        val telemetry = FramePacingTelemetry(windowSize = 20)
+
+        // Populate 3D render loop with 7ms CPU / 5ms GPU.
+        repeat(4) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 12_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 100,
+                triangleCount = 20_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 7_000_000L,
+                gpuWaitNanos = 5_000_000L,
+            )
+        }
+
+        // Verify WindowFrameMetricsBridge helper clamping (GPU > total clamps CPU to 0).
+        assertEquals(
+            6_000_000L,
+            WindowFrameMetricsBridge.deriveCpuDurationNanos(
+                totalDurationNanos = 15_000_000L,
+                gpuDurationNanos = 9_000_000L,
+            ),
+        )
+        assertEquals(
+            0L,
+            WindowFrameMetricsBridge.deriveCpuDurationNanos(
+                totalDurationNanos = 10_000_000L,
+                gpuDurationNanos = 14_000_000L,
+            ),
+        )
+        assertEquals(
+            FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            WindowFrameMetricsBridge.sanitizeGpuDurationNanos(-1L),
+        )
+
+        // FrameMetrics sample without GPU_DURATION (API 29-30): 3D stays 7ms/5ms, UI CPU/GPU stays 0ms.
+        val t0 = 10_000_000_000L
+        telemetry.recordFrameMetricsSample(
+            totalDurationNanos = 16_000_000L,
+            uiToSwapNanos = 11_000_000L,
+            jank = false,
+            sampleTimestampNanos = t0,
+        )
+        val preS = telemetry.snapshot(nowNanos = t0 + 100_000_000L)
+        assertTrue(preS.frameMetricsActive)
+        assertEquals(7.0f, preS.cpuFrameMs, 0.01f)
+        assertEquals(5.0f, preS.gpuFrameMs, 0.01f)
+        assertEquals(0f, preS.jankPercent, 0.01f)
+        assertEquals(0f, preS.uiFrameTelemetry!!.cpuFrameMs, 0.01f)
+        assertEquals(0f, preS.uiFrameTelemetry.gpuFrameMs, 0.01f)
+        assertEquals(11.0f, preS.uiFrameTelemetry.uiToSwapMs, 0.01f)
+
+        // FrameMetrics sample with API 31+ GPU_DURATION populates UI CPU/GPU split and jankPercent separately.
+        telemetry.resetWindow()
+        val sampleTs = 20_000_000_000L
+        repeat(4) { idx ->
+            val totalNs = 16_000_000L
+            val gpuNs = 10_000_000L
+            val cpuNs = WindowFrameMetricsBridge.deriveCpuDurationNanos(totalNs, gpuNs)
+            telemetry.recordFrameMetricsSample(
+                totalDurationNanos = totalNs,
+                uiToSwapNanos = 8_000_000L,
+                jank = idx == 0,
+                sampleTimestampNanos = sampleTs,
+                cpuDurationNanos = cpuNs,
+                gpuDurationNanos = gpuNs,
+            )
+        }
+        val api31Snap = telemetry.snapshot(nowNanos = sampleTs + 500_000_000L)
+        assertTrue(api31Snap.frameMetricsActive)
+        assertEquals(0, api31Snap.sampleCount)
+        assertEquals(0f, api31Snap.cpuFrameMs, 0.01f)
+        assertEquals(0f, api31Snap.gpuFrameMs, 0.01f)
+        val uiSnap = api31Snap.uiFrameTelemetry!!
+        assertEquals(6.0f, uiSnap.cpuFrameMs, 0.01f)
+        assertEquals(10.0f, uiSnap.gpuFrameMs, 0.01f)
+        assertEquals(25.0f, uiSnap.jankPercent, 0.01f)
+
+        val diagUi = telemetry.toUiDiagnosticsTelemetry(nowNanos = sampleTs + 500_000_000L)!!
+        assertEquals(6.0f, diagUi.cpuFrameMs, 0.01f)
+        assertEquals(10.0f, diagUi.gpuFrameMs, 0.01f)
+        assertEquals(25.0f, diagUi.jankPercent, 0.01f)
     }
 }

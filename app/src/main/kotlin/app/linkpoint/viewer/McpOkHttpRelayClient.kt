@@ -7,6 +7,10 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -27,12 +31,63 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 
+/**
+ * Typed relay status so consumers can localize it; the relay client has no
+ * Context. [englishText] preserves the historical English [McpRelayConnectionState.statusText]
+ * seam for tests/logs. [Detail] carries an already-formatted, pre-localized
+ * message (the off-scope label) shown as-is.
+ */
+sealed interface McpRelayStatus {
+    fun englishText(): String
+
+    data object Off : McpRelayStatus {
+        override fun englishText(): String = "Off"
+    }
+
+    data object Connecting : McpRelayStatus {
+        override fun englishText(): String = "Connecting to internet relay\u2026"
+    }
+
+    data object Connected : McpRelayStatus {
+        override fun englishText(): String = "Connected via encrypted WSS relay"
+    }
+
+    data object Disconnected : McpRelayStatus {
+        override fun englishText(): String = "Disconnected"
+    }
+
+    data class ClosedRetry(val code: Int, val delaySec: Long) : McpRelayStatus {
+        override fun englishText(): String = "Relay closed ($code) \u00b7 retry in ${delaySec}s"
+    }
+
+    data class ReconnectingRetry(val detail: String, val delaySec: Long) : McpRelayStatus {
+        override fun englishText(): String = "Reconnecting ($detail)\u2026 \u00b7 retry in ${delaySec}s"
+    }
+
+    data object TokenTooShort : McpRelayStatus {
+        override fun englishText(): String = "Relay registration token must be at least 16 characters."
+    }
+
+    data object TokenMatchesBearer : McpRelayStatus {
+        override fun englishText(): String = "Relay registration token must be separate from the local MCP Bearer token."
+    }
+
+    data class Validation(val invalid: McpUrlValidation.Invalid) : McpRelayStatus {
+        override fun englishText(): String = invalid.reason
+    }
+
+    data class Detail(val text: String) : McpRelayStatus {
+        override fun englishText(): String = text
+    }
+}
+
 /** Live connection state for Linkpoint's outbound Internet WSS MCP Relay client. */
 data class McpRelayConnectionState(
     val active: Boolean = false,
     val connected: Boolean = false,
     val relayUrl: String = "",
     val statusText: String = "Off",
+    val status: McpRelayStatus = McpRelayStatus.Off,
 )
 
 /**
@@ -75,25 +130,27 @@ class McpOkHttpRelayClient(
     fun start() {
         val trimmedRelayToken = relayRegistrationToken.trim()
         if (trimmedRelayToken.length < 16) {
-            val reason = "Relay registration token must be at least 16 characters."
+            val reason = McpRelayStatus.TokenTooShort.englishText()
             onStateChanged(
                 McpRelayConnectionState(
                     active = false,
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
+                    status = McpRelayStatus.TokenTooShort,
                 ),
             )
             throw IllegalArgumentException(reason)
         }
         if (mcpServer.matchesBearerToken(trimmedRelayToken)) {
-            val reason = "Relay registration token must be separate from the local MCP Bearer token."
+            val reason = McpRelayStatus.TokenMatchesBearer.englishText()
             onStateChanged(
                 McpRelayConnectionState(
                     active = false,
                     connected = false,
                     relayUrl = rawRelayUrl,
                     statusText = reason,
+                    status = McpRelayStatus.TokenMatchesBearer,
                 ),
             )
             throw IllegalArgumentException(reason)
@@ -106,6 +163,7 @@ class McpOkHttpRelayClient(
                         connected = false,
                         relayUrl = rawRelayUrl,
                         statusText = validation.reason,
+                        status = McpRelayStatus.Validation(validation),
                     ),
                 )
                 throw IllegalArgumentException(validation.reason)
@@ -148,7 +206,8 @@ class McpOkHttpRelayClient(
                 active = true,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "Connecting to internet relay…",
+                statusText = McpRelayStatus.Connecting.englishText(),
+                status = McpRelayStatus.Connecting,
             ),
         )
         val request = buildHandshakeRequest(validatedUrl)
@@ -166,7 +225,8 @@ class McpOkHttpRelayClient(
                             active = true,
                             connected = true,
                             relayUrl = validatedUrl,
-                            statusText = "Connected via encrypted WSS relay",
+                            statusText = McpRelayStatus.Connected.englishText(),
+                            status = McpRelayStatus.Connected,
                         ),
                     )
                     // Send hello frame without credentials (registration verified at upgrade; requests verified per-envelope)
@@ -177,6 +237,10 @@ class McpOkHttpRelayClient(
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (closed.get()) return
+                    // Relay control frames (e.g. {"type":"relay_peer",...} peer
+                    // connect/disconnect notices) are not JSON-RPC: consume them here
+                    // instead of forwarding to the dispatcher, which answered -32600.
+                    if (isRelayControlFrame(text)) return
                     workerPool.execute {
                         val outcome = McpRelayProtocol.handleIncomingRelayFrame(
                             rawText = text,
@@ -206,7 +270,7 @@ class McpOkHttpRelayClient(
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(1000, null)
                     if (!closed.get()) {
-                        scheduleReconnect("Relay closed ($code)")
+                        scheduleReconnect { delaySec -> McpRelayStatus.ClosedRetry(code, delaySec) }
                     }
                 }
 
@@ -214,22 +278,24 @@ class McpOkHttpRelayClient(
                     if (closed.get()) return
                     val codeMsg = response?.code?.let { "HTTP $it" } ?: (t::class.simpleName ?: "Network error")
                     val _ = runCatching { Log.w(TAG, "MCP relay connection interrupted: $codeMsg") }
-                    scheduleReconnect("Reconnecting ($codeMsg)…")
+                    scheduleReconnect { delaySec -> McpRelayStatus.ReconnectingRetry(codeMsg, delaySec) }
                 }
             },
         )
     }
 
-    private fun scheduleReconnect(status: String) {
+    private fun scheduleReconnect(statusForDelay: (Long) -> McpRelayStatus) {
         if (closed.get()) return
         val attempt = reconnectAttempt.incrementAndGet().coerceAtMost(5)
         val delaySec = (1L shl (attempt - 1)).coerceIn(2L, 30L)
+        val status = statusForDelay(delaySec)
         onStateChanged(
             McpRelayConnectionState(
                 active = true,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "$status · retry in ${delaySec}s",
+                statusText = status.englishText(),
+                status = status,
             ),
         )
         val _ = runCatching {
@@ -253,13 +319,34 @@ class McpOkHttpRelayClient(
                 active = false,
                 connected = false,
                 relayUrl = validatedUrl,
-                statusText = "Disconnected",
+                statusText = McpRelayStatus.Disconnected.englishText(),
+                status = McpRelayStatus.Disconnected,
             ),
         )
     }
 
     companion object {
         private const val TAG = "McpOkHttpRelay"
+
+        /**
+         * True for non-JSON-RPC relay control frames: a JSON object carrying a `type`
+         * discriminator but no `jsonrpc`/`method` (direct JSON-RPC), no `payload`
+         * (bearer envelope), and no `bearerToken`. `ping` is excluded because the core
+         * relay protocol answers it with `pong`.
+         */
+        internal fun isRelayControlFrame(rawText: String): Boolean {
+            val root = try {
+                Json.parseToJsonElement(rawText) as? JsonObject
+            } catch (_: Exception) {
+                null
+            } ?: return false
+            val frameType = (root["type"] as? JsonPrimitive)?.contentOrNull
+            if (frameType.isNullOrBlank() || frameType == "ping") return false
+            return "jsonrpc" !in root &&
+                "method" !in root &&
+                "payload" !in root &&
+                "bearerToken" !in root
+        }
 
         internal fun defaultClient(endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY): OkHttpClient {
             val policyDns = object : Dns {

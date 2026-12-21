@@ -50,6 +50,71 @@
     <string name="chat_link_open_copy_menu_a11y">打开复制选项</string>
     <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
     <string name="contacts_open_link_failed">没有可用于打开此链接的应用。</string>
+    <string name="core_appearance_bake_in_progress">正在烘焙外观…</string>
+    <string name="core_appearance_bake_requesting">正在请求网格外观烘焙…</string>
+    <string name="core_appearance_bake_syncing_shape">正在将体型同步至网格…</string>
+    <string name="core_appearance_failed_grid_bake_http">网格烘焙失败（HTTP %1$d）</string>
+    <string name="core_appearance_failed_grid_bake_request">网格烘焙请求失败</string>
+    <string name="core_appearance_failed_grid_bake_request_detail">网格烘焙请求失败：%1$s</string>
+    <string name="core_appearance_failed_legacy_bake">旧版外观烘焙失败</string>
+    <string name="core_appearance_failed_legacy_bake_detail">旧版外观烘焙失败：%1$s</string>
+    <string name="core_appearance_failed_not_connected">未连接到网格</string>
+    <string name="core_appearance_failed_rlva_shape_restricted">体型编辑受 RLVa 限制。</string>
+    <string name="core_appearance_failed_save_new_shape">保存新体型失败</string>
+    <string name="core_appearance_failed_save_new_shape_detail">保存新体型失败：%1$s</string>
+    <string name="core_appearance_failed_save_shape">保存体型失败</string>
+    <string name="core_appearance_failed_save_shape_detail">保存体型失败：%1$s</string>
+    <string name="core_appearance_failed_save_wearable">保存穿戴物失败</string>
+    <string name="core_appearance_failed_save_wearable_copy">保存穿戴物副本失败</string>
+    <string name="core_appearance_failed_save_wearable_copy_detail">保存穿戴物副本失败：%1$s</string>
+    <string name="core_appearance_failed_save_wearable_detail">保存穿戴物失败：%1$s</string>
+    <string name="core_appearance_failed_shape_sync">体型同步失败</string>
+    <string name="core_appearance_failed_shape_sync_detail">体型同步失败：%1$s</string>
+    <string name="core_appearance_failed_shape_uploaded_bake_failed">体型已上传，但网格重新烘焙失败</string>
+    <string name="core_appearance_failed_wearable_uploaded_bake_failed">穿戴物已上传，但网格重新烘焙失败</string>
+    <string name="core_appearance_failed_worn_shape_metadata_unavailable">无法加载当前穿戴体型的元数据 — 请改用“另存为新项”</string>
+    <string name="core_appearance_failed_worn_shape_no_modify">当前穿戴的体型不可修改 — 请改用“另存为新项”</string>
+    <string name="core_appearance_save_new_shape">正在将新体型保存至库存…</string>
+    <string name="core_appearance_save_new_wearable">正在保存新的%1$s…</string>
+    <string name="core_appearance_success_baked_on_grid">外观已在网格烘焙完成</string>
+    <string name="core_appearance_success_saved_and_equipped_new_shape">已保存并穿戴新体型“%1$s”</string>
+    <string name="core_appearance_success_saved_and_synced_shape">体型已保存并同步至网格</string>
+    <string name="core_appearance_success_saved_body_shape">体型“%1$s”已保存并同步至网格</string>
+    <string name="core_appearance_success_saved_new_shape_baked">已保存新体型“%1$s”并在网格烘焙完成</string>
+    <string name="core_appearance_success_saved_new_shape_synced">已保存新体型“%1$s”并同步至网格</string>
+    <string name="core_appearance_success_saved_wearable">已保存%1$s“%2$s”</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">已保存副本“%1$s”并在网格烘焙完成</string>
+    <string name="core_appearance_success_synced_body_shape">体型已同步至网格</string>
+    <string name="core_appearance_success_synced_to_grid">外观已同步至网格</string>
+    <string name="core_appearance_upload_shape">正在将体型上传至网格…</string>
+    <string name="core_appearance_upload_wearable">正在上传%1$s…</string>
+    <string name="core_avatar_health_full_reset_complete">化身完全重置已完成。</string>
+    <string name="core_avatar_health_no_animation_selected">未选择动画。</string>
+    <string name="core_avatar_health_offline">离线 — 请先连接到区域。</string>
+    <string name="core_avatar_health_offline_local_reset">离线 — 已重置本地化身骨骼。</string>
+    <plurals name="core_avatar_health_refreshed_attachments">
+        <item quantity="other">已刷新 %1$d 个已穿戴附着物。</item>
+    </plurals>
+    <string name="core_avatar_health_requested_appearance_update">已请求更新化身外观。</string>
+    <plurals name="core_avatar_health_revoked_objects_clause">
+        <item quantity="other">撤销了 %1$d 个物体的权限</item>
+    </plurals>
+    <plurals name="core_avatar_health_stopped_active_animations">
+        <item quantity="other">已停止 %1$d 个活动动画。</item>
+    </plurals>
+    <string name="core_avatar_health_stopped_and_revoked">%1$s并%2$s。</string>
+    <plurals name="core_avatar_health_stopped_animations_clause">
+        <item quantity="other">已停止 %1$d 个动画</item>
+    </plurals>
+    <string name="core_avatar_health_stopped_single_animation">已停止动画。</string>
+    <string name="core_avatar_health_stopped_single_animation_revoked">已停止动画并撤销来源物体的权限。</string>
+    <string name="core_buy_object_invalid_sale">此物体未以有效方式上架出售。</string>
+    <string name="core_contact_link_error_empty_value">请输入内容</string>
+    <string name="core_contact_link_error_invalid_discord">请输入 Discord 用户名或邀请链接</string>
+    <string name="core_contact_link_error_invalid_telegram">Telegram 用户名必须为 5–32 个字母、数字或 _</string>
+    <string name="core_contact_link_error_invalid_web_address">请输入有效的网址</string>
+    <string name="core_contact_link_error_unsupported_web_scheme">网页链接必须以 http:// 或 https:// 开头</string>
+    <string name="core_contact_link_error_url_credentials_not_allowed">不允许包含嵌入凭据的 URL</string>
     <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
     <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
@@ -654,6 +719,10 @@
     <string name="inventory_action_share_disabled_no_transfer">不可转让——不能共享</string>
     <string name="inventory_action_share_disabled_trash">共享前退出回收站</string>
     <string name="inventory_action_share_subtitle">寄给朋友或附近居民</string>
+    <string name="inventory_asset_type_folder_link">文件夹链接</string>
+    <string name="inventory_asset_type_item_with_code">物品 (%1$d)</string>
+    <string name="inventory_asset_type_link">链接</string>
+    <string name="inventory_asset_type_link_suffix">%1$s链接</string>
     <string name="inventory_attach_failed">无法附加 %1$s，请重试。</string>
     <string name="inventory_bulk_delete">删除</string>
     <plurals name="inventory_bulk_delete_body">
@@ -712,7 +781,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件物品</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">无法粘贴为链接</string>
     <string name="inventory_clipboard_paste_cd">将%1$s粘贴到%2$s</string>
+    <string name="inventory_clipboard_paste_failed">无法粘贴</string>
     <string name="inventory_clipboard_paste_link_cd">将指向%1$s的链接粘贴到%2$s</string>
     <string name="inventory_clipboard_pasted">已将“%1$s”粘贴到%2$s。</string>
     <string name="inventory_clipboard_pasted_link">已将指向“%1$s”的链接粘贴到%2$s。</string>
@@ -835,6 +906,8 @@
     <string name="inventory_share_empty_search">请输入至少 2 个字符以搜索目录，或在下方输入居民 UUID。</string>
     <string name="inventory_share_empty_search_no_matches">没有匹配您搜索的居民。</string>
     <string name="inventory_share_failed">无法共享项目 。</string>
+    <string name="inventory_share_friend_status_offline">离线</string>
+    <string name="inventory_share_friend_status_online">在线</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
     <string name="inventory_share_nocopy_confirm">给定项目</string>
     <string name="inventory_share_nocopy_title">没有复制品吗?</string>
@@ -1088,6 +1161,7 @@
     <string name="offline_grid_reset_password_btn">重置密码</string>
     <string name="outfits_action_add_count">添加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">此操作受 RLVa 限制。</string>
+    <string name="outfits_action_edit_tags">编辑标签</string>
     <string name="outfits_action_failed">装扮操作失败。</string>
     <string name="outfits_action_mandatory_body_part">没有替代项时无法移除必需的 %1$s。</string>
     <string name="outfits_action_mandatory_body_part_generic">没有替代项时无法移除必需的身体部位。</string>
@@ -1143,6 +1217,19 @@
     <string name="outfits_save_in_place_cd">将更改保存到当前服装</string>
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
+    <string name="outfits_tag_editor_add_cd">添加标签</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="other">%1$d / %2$d 个标签</item>
+    </plurals>
+    <string name="outfits_tag_editor_empty">暂无标签。请在上方选择分类并添加标签。</string>
+    <string name="outfits_tag_editor_placeholder">例如：Maitreya、EvoX、Addams、休闲</string>
+    <string name="outfits_tag_editor_remove_cd">移除标签 %1$s</string>
+    <string name="outfits_tag_editor_title">%1$s 的标签</string>
+    <string name="outfits_tag_facet_body">身体</string>
+    <string name="outfits_tag_facet_brand">品牌</string>
+    <string name="outfits_tag_facet_head">头部</string>
+    <string name="outfits_tag_facet_style">风格</string>
+    <string name="outfits_tag_filter_all">所有标签</string>
     <string name="outfits_update_in_place_fallback_success">已更新当前服装</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
@@ -1389,6 +1476,7 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shell_more_back_cd">返回</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
@@ -1477,6 +1565,13 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">设备上没有可用的文字转语音引擎。请在 Android 设置中安装或启用语音服务以使用通勤语音朗读。</string>
     <string name="sound_spoken_readout_unmute_chip">取消静音</string>
     <string name="sound_spoken_readout_volume_label">朗读音量</string>
+    <string name="spoken_readout_dialog_choices_inline">选项：%1$s。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">共 %1$d 个选项，包括 %2$s。</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">脚本物体</string>
+    <string name="spoken_readout_dialog_header">来自 %1$s 的对话框。</string>
+    <string name="spoken_readout_dialog_text_reply_requested">需要文本回复。</string>
     <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="system_dialog_block_object">屏蔽物体</string>
     <string name="system_dialog_block_owner">屏蔽所有者</string>
@@ -1540,6 +1635,8 @@
     <string name="thumbnail_status_synced">已同步 %1$s 的缩略图。</string>
     <string name="thumbnail_status_update_failed">无法更新 %1$s 的缩略图：%2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">此区域不可用纹理上传功能。</string>
+    <string name="thumbnail_upload_asset_description">%1$s 的缩略图</string>
+    <string name="thumbnail_upload_asset_name">%1$s 缩略图</string>
     <string name="thumbnail_upload_confirm_balance">余额：L$%1$d · 剩余：L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">将此缩略图纹理上传到 Second Life 需要花费 L$%1$d。确认即可上传并在各客户端间同步。</string>
     <string name="thumbnail_upload_confirm_body_free">上传此缩略图纹理免费（L$0）。确认即可上传并在各客户端间同步。</string>
@@ -1646,6 +1743,12 @@
     <string name="uri_parcel_inspector_no_description">无所描述.</string>
     <string name="uri_parcel_inspector_title">路径信息</string>
     <string name="uri_parcel_inspector_unavailable">无法装入 Parcel 细节 。</string>
+    <string name="uri_routine_confirm_body">运行由 %1$s 触发的此例程前请先确认：</string>
+    <string name="uri_routine_confirm_run">运行例程</string>
+    <string name="uri_routine_confirm_steps_header">步骤 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">来源：%1$s</string>
+    <string name="uri_routine_confirm_title">运行例程？</string>
+    <string name="uri_routine_confirm_unknown_body">没有与\"%1$s\"匹配的已保存例程（来源：%2$s）。</string>
     <string name="voice_action_busy_calling">正在连接语音通话…</string>
     <string name="voice_action_busy_moderating">正在更新语音管理状态…</string>
     <string name="voice_action_busy_switching">正在更新语音频道…</string>
@@ -1658,6 +1761,7 @@
     <string name="voice_active_channel">活动语音呼叫</string>
     <string name="voice_call_accept_failed">无法接听语音通话，请重试。</string>
     <string name="voice_call_decline_failed">无法拒接语音通话，请重试。</string>
+    <string name="voice_call_default_label">语音通话</string>
     <string name="voice_call_start_failed">无法发起语音通话，请重试。</string>
     <string name="voice_error_listen_only_fallback">麦克风采集不可用，语音保持在仅收听模式。请检查麦克风权限或音频应用后重试。</string>
     <string name="voice_error_missing_call_capability">当前区域不支持语音通话。请前往支持语音的区域后重试。</string>

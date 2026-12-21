@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -91,6 +90,8 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -567,7 +568,10 @@ internal fun ChangeThumbnailSheet(
         inlineIsError = false
         scope.launch {
             try {
-                val uploadName = "${target.name.take(48)} Thumbnail"
+                val uploadName = ctx.getString(
+                    R.string.thumbnail_upload_asset_name,
+                    target.name.take(48),
+                )
                 val j2cBytes = withContext(Dispatchers.Default) {
                     encodeThumbnailBitmapToJ2c(captured)
                 }
@@ -576,7 +580,10 @@ internal fun ChangeThumbnailSheet(
                 } else {
                     host.session.requestTextureUploadQuote(
                         name = uploadName,
-                        description = "Thumbnail for ${target.name}",
+                        description = ctx.getString(
+                            R.string.thumbnail_upload_asset_description,
+                            target.name,
+                        ),
                     )
                 }
                 inlineStatus = null
@@ -742,7 +749,7 @@ internal fun ChangeThumbnailSheet(
                 modifier = Modifier.testTag("change_thumbnail_pick_inventory"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             ChangeThumbnailActionRow(
                 icon = Icons.Filled.PhotoCamera,
@@ -760,7 +767,7 @@ internal fun ChangeThumbnailSheet(
             )
 
             if (target.isOutfitFolder) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 ChangeThumbnailActionRow(
                     icon = Icons.Filled.Smartphone,
