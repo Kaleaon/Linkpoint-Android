@@ -2125,6 +2125,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl copiada: %1$s</string>
+    <string name="world_map_destination_invalid">Insira um nome de região válido, Região/x/y/z ou uma SLurl</string>
     <string name="world_map_destination_label">Destino: %1$s</string>
     <string name="world_map_enter_valid_destination">Digite um nome de região válido, Região/x/y/z ou SLurl</string>
     <string name="world_map_find">Encontrar</string>

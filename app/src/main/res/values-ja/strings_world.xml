@@ -1999,6 +1999,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl をコピーしました: %1$s</string>
+    <string name="world_map_destination_invalid">有効なリージョン名、Region/x/y/z、またはSLurlを入力してください</string>
     <string name="world_map_destination_label">目的地: %1$s</string>
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
