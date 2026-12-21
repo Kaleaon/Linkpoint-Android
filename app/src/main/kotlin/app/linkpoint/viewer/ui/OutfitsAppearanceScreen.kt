@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1303,7 +1302,6 @@ private enum class QuickStripAction {
     DETACH_ALL_ATTACHMENTS,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -2464,7 +2462,6 @@ private fun OutfitsAndWornFolderActionDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CurrentlyWornHeaderSection(
     isSearchActive: Boolean,
@@ -2520,7 +2517,6 @@ private fun CurrentlyWornHeaderSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveOutfitHeroCard(
     host: ViewerHost,
@@ -2799,7 +2795,6 @@ private fun WornGroupPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WornAttachmentRowCard(
     entry: MergedWornAttachment,
@@ -3168,8 +3163,10 @@ private fun CurrentlyWornWearableRow(
     val slotSubtitle =
         when {
             isRequiredBodyPart -> stringResource(R.string.outfits_worn_required_body_part, slotLabel)
+
             slotLayers.size > 1 && layerIndex >= 0 ->
                 stringResource(R.string.outfits_worn_layer, slotLabel, layerIndex + 1)
+
             else -> slotLabel
         }
     ThemedSurface(
@@ -3235,7 +3232,6 @@ private fun CurrentlyWornWearableRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedOutfitLookbookCard(
     host: ViewerHost,

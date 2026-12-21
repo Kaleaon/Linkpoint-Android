@@ -246,7 +246,6 @@ fun TeleportModalSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeleportModalSheetContent(
     teleport: TeleportSessionState,

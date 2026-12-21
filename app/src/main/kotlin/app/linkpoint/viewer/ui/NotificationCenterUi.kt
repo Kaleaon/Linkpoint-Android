@@ -11,7 +11,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -246,7 +245,6 @@ fun NotificationBellButton(
  * or elevated transfer (`0x80000`). Defaults visual emphasis to `Deny` with error-container styling
  * and logs the user's decision into nearby chat via `ViewerSession.answerScriptPermission`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScriptCautionModal(
     prompt: ScriptPermissionPrompt,
@@ -889,7 +887,6 @@ fun LoadUrlCautionModal(
  * interactive cards for debit warnings, web links, offers, script dialogs, and simulator alerts,
  * plus dismissed/archived history and `Clear Read`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationCenterDrawer(
     host: ViewerHost,
@@ -1231,7 +1228,6 @@ fun NotificationCenterDrawer(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotificationCard(
     host: ViewerHost,
@@ -1929,7 +1925,6 @@ private fun NotificationRegionRestartEvacuationHost(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScriptPermissionNotificationActions(
     host: ViewerHost,

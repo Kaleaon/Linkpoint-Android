@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -3062,7 +3061,6 @@ internal fun parcelCanvasPointToRegionMeters(
     return rx to ry
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParcelBoundsSelectorSection(
     host: ViewerHost,

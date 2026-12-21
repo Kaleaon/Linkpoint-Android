@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -131,7 +130,6 @@ internal fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color =
  * matching, whole-word boundaries, watched channel scopes, themed highlight accent, live preview,
  * and dedicated Keyword Alerts notification tone controls.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KeywordAlertsSettingsPanel(
     host: ViewerHost,
@@ -863,7 +861,6 @@ internal fun NotificationsSettingsPanel(
  * Top-level Connection & Background settings panel exposing auto-reconnect, Wi-Fi keep-awake,
  * and Android battery optimization status with ON_RESUME refresh.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConnectionSettingsPanel(
     host: ViewerHost,

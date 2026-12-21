@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -339,7 +338,6 @@ internal enum class CacheSectionMode {
     CACHE,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageAndCacheSettingsItems(
     host: ViewerHost,
     mode: CacheSectionMode = CacheSectionMode.ALL,
@@ -640,7 +638,6 @@ private fun sharedContributorLabel(contributorId: String): String = when (contri
             .ifBlank { stringResource(R.string.settings_cache_shared_unknown_contributor_label) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CacheUsageOverviewSection(
     overview: CacheOverview,
@@ -678,7 +675,6 @@ private fun CacheUsageOverviewSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CacheBudgetAndLocationControls(
     host: ViewerHost,
@@ -1088,7 +1084,6 @@ private fun CacheSharedAppStoragePanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CacheBackgroundMaintenancePanel(
     host: ViewerHost,

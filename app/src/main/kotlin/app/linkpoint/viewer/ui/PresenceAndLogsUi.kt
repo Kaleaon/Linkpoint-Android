@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -369,7 +368,6 @@ fun PresenceQuickStatusMenu(
  * and granular Online IM auto-responses). All controls commit atomically on Save, and unsaved edits
  * prompt for discard confirmation before dismissing.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PresenceSettingsDialog(
     host: ViewerHost,
@@ -1331,7 +1329,6 @@ fun ChatLogHistorySheet(
  * across all 8 Linkpoint layout packs so residents can change status or swap alts without
  * digging into Settings or More.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AltAccountSwitcherDialog(
     host: ViewerHost,

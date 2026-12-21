@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -400,7 +399,6 @@ internal fun resolveLinksetRootHit(
  * distance, and grouped Primary, Build & Inventory, and Danger & Moderation actions (or
  * Interact and Moderation sections for avatars), adapting to all 8 Layout Packs.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorldActionSheet(
     host: ViewerHost,
@@ -1908,7 +1906,6 @@ private fun DetailRow(
 /**
  * Accessible modal Object Details dialog shared with the nearby Objects screen.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ObjectDetailsDialog(
     host: ViewerHost,

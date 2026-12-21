@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -294,7 +293,6 @@ fun AutoPilotFloatingChip(
  * Single bottom-aligned overlay host consolidating all six Second Life system moments without
  * shifting or shrinking the 3D Filament viewport.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SystemDialogSheetHost(
     host: ViewerHost,
@@ -919,7 +917,6 @@ private fun SimulatorAlertSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OfferSheetContent(
     host: ViewerHost,
@@ -1211,7 +1208,6 @@ private fun OfferSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScriptPermissionSheetContent(
     host: ViewerHost,
@@ -1348,7 +1344,6 @@ internal fun ScriptPermissionSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExperiencePermissionSheetContent(
     host: ViewerHost,
@@ -1525,7 +1520,6 @@ internal fun ExperiencePermissionSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScriptDialogSheetContent(
     host: ViewerHost,

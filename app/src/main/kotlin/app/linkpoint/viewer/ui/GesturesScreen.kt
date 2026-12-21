@@ -904,7 +904,6 @@ private fun InventoryGestureRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GesturesBulkActionBar(
     selectedCount: Int,

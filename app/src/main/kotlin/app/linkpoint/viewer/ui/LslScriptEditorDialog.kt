@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -2033,7 +2032,6 @@ private fun LslSearchAndReplaceToolbar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LslFindSection(
     host: ViewerHost,
@@ -2186,7 +2184,6 @@ private fun LslFindSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LslReplaceSection(
     host: ViewerHost,

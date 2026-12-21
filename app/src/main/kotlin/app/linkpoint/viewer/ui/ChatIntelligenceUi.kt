@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -499,7 +498,6 @@ internal fun SmartReplyChipStrip(
  * Chat Settings panel for on-device AI catch-up digests, smart replies, governance, and
  * per-thread opt-out management.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatIntelligenceSettingsPanel(
     host: ViewerHost,
