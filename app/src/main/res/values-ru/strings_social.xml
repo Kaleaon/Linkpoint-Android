@@ -1465,6 +1465,8 @@
     <string name="social_social_and_rlva_requests">Запросы: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) отключён по умолчанию. Включите его в Настройки → Расширенные и безопасность, если используете RLVa-предметы.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa активен. Сейчас ни один объект не накладывает ограничений на клиент.</string>
+    <string name="social_teleport_default_offer_message">Присоединяйся ко мне</string>
+    <string name="social_teleport_default_request_message">Не мог бы ты отправить мне телепорт?</string>
     <string name="social_teleport_dialog_friend_policy_title">Входящие телепорты от друзей</string>
     <string name="social_teleport_dialog_offer_helper">Оставьте пустым для отправки \'Join me\' (макс. 254 байта)</string>
     <string name="social_teleport_dialog_recipient">Кому: %1$s</string>
