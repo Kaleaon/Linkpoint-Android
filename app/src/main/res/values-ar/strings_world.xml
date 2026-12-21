@@ -1764,6 +1764,14 @@
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
     <string name="world_chat_channel_label">القناة %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">القسمة على صفر</string>
+    <string name="world_chat_error_calc_expected_number">كان من المتوقع رقم</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">التعبير متداخل بعمق شديد</string>
+    <string name="world_chat_error_calc_invalid_number">رقم غير صالح</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">قوس الإغلاق مفقود</string>
+    <string name="world_chat_error_calc_result_not_finite">النتيجة ليست منتهية</string>
+    <string name="world_chat_error_calc_unexpected_character">حرف غير متوقع \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">نهاية غير متوقعة للتعبير</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
     <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>

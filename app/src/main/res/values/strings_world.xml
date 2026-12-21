@@ -1544,6 +1544,14 @@
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
+    <string name="world_chat_error_calc_expected_number">Expected a number</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">Expression is too deeply nested</string>
+    <string name="world_chat_error_calc_invalid_number">Invalid number</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Missing closing parenthesis</string>
+    <string name="world_chat_error_calc_result_not_finite">Result is not finite</string>
+    <string name="world_chat_error_calc_unexpected_character">Unexpected character \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Unexpected end of expression</string>
     <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
     <string name="world_chat_error_command_failed">Command failed</string>
     <string name="world_chat_error_invalid_expression">Invalid expression: %1$s</string>
