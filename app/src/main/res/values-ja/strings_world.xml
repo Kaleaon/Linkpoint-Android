@@ -1942,6 +1942,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">経過時間不明</string>
+    <string name="world_lag_meter_bottleneck_badge">ボトルネック</string>
+    <string name="world_lag_meter_bottleneck_state">主なラグのボトルネック</string>
     <string name="world_lag_meter_cause_client_high_vram">クライアントラグ: グラフィックメモリ使用量が高いです。画質またはアバター複雑度を下げてください。</string>
     <string name="world_lag_meter_cause_client_loading_assets">クライアントラグ: テクスチャとメッシュを読み込み中です。少し待つか描画距離を下げてください。</string>
     <string name="world_lag_meter_cause_client_low_fps">クライアントラグ: 端末のフレームレートが低下しています。描画距離や影を下げてみてください。</string>
@@ -1978,6 +1980,10 @@
     <string name="world_lag_meter_section_network">ネットワーク</string>
     <string name="world_lag_meter_section_simulator">シミュレーター</string>
     <string name="world_lag_meter_server_chip">サーバー %1$s</string>
+    <string name="world_lag_meter_severity_critical">重大</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">不明</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>

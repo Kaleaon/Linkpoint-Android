@@ -2015,6 +2015,8 @@
     <string name="world_lag_meter_age_minutes">%1$dm ago</string>
     <string name="world_lag_meter_age_seconds">%1$ds ago</string>
     <string name="world_lag_meter_age_unknown">age unknown</string>
+    <string name="world_lag_meter_bottleneck_badge">Bottleneck</string>
+    <string name="world_lag_meter_bottleneck_state">Primary lag bottleneck</string>
     <string name="world_lag_meter_cause_client_high_vram">Client lag: high graphics memory usage; lower graphics quality or avatar complexity.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Client lag: loading textures and meshes; wait a moment or reduce draw distance.</string>
     <string name="world_lag_meter_cause_client_low_fps">Client lag: low device frame rate; try reducing draw distance or shadows.</string>
@@ -2052,6 +2054,10 @@
     <string name="world_lag_meter_section_network">Network</string>
     <string name="world_lag_meter_section_simulator">Simulator</string>
     <string name="world_lag_meter_server_chip">Server %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critical</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Unknown</string>
+    <string name="world_lag_meter_severity_warning">Warning</string>
     <string name="world_lag_meter_sim_counts">Agents %1$s · Scripts %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · Dilation %2$s · Physics %3$s</string>
     <string name="world_lag_meter_status_healthy">All systems normal.</string>

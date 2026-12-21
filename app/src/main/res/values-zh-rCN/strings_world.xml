@@ -1942,6 +1942,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分钟前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">时间未知</string>
+    <string name="world_lag_meter_bottleneck_badge">瓶颈</string>
+    <string name="world_lag_meter_bottleneck_state">主要延迟瓶颈</string>
     <string name="world_lag_meter_cause_client_high_vram">客户端延迟：显存占用过高；请降低画质或化身复杂度。</string>
     <string name="world_lag_meter_cause_client_loading_assets">客户端延迟：正在加载贴图和网格；请稍候或降低视距。</string>
     <string name="world_lag_meter_cause_client_low_fps">客户端延迟：设备帧率偏低；请尝试降低视距或阴影。</string>
@@ -1978,6 +1980,10 @@
     <string name="world_lag_meter_section_network">网络</string>
     <string name="world_lag_meter_section_simulator">模拟器</string>
     <string name="world_lag_meter_server_chip">服务器 %1$s</string>
+    <string name="world_lag_meter_severity_critical">严重</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">未知</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>

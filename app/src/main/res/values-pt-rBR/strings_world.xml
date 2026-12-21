@@ -2084,6 +2084,8 @@
     <string name="world_lag_meter_age_minutes">há %1$dm</string>
     <string name="world_lag_meter_age_seconds">há %1$ds</string>
     <string name="world_lag_meter_age_unknown">idade desconhecida</string>
+    <string name="world_lag_meter_bottleneck_badge">Gargalo</string>
+    <string name="world_lag_meter_bottleneck_state">Principal gargalo de lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag do cliente: uso alto de memória gráfica; reduza a qualidade ou complexidade de avatares.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag do cliente: carregando texturas e malhas; aguarde ou reduza a distância de visão.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag do cliente: baixa taxa de quadros; tente reduzir a distância de visão ou sombras.</string>
@@ -2122,6 +2124,10 @@
     <string name="world_lag_meter_section_network">Rede</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_severity_critical">Crítico</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Desconhecido</string>
+    <string name="world_lag_meter_severity_warning">Aviso</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Roteiros %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim qps %1$s · Dilatação %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos os sistemas normais.</string>

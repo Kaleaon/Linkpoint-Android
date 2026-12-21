@@ -2084,6 +2084,8 @@
     <string name="world_lag_meter_age_minutes">il y a %1$d min</string>
     <string name="world_lag_meter_age_seconds">il y a %1$d s</string>
     <string name="world_lag_meter_age_unknown">âge inconnu</string>
+    <string name="world_lag_meter_bottleneck_badge">Goulot</string>
+    <string name="world_lag_meter_bottleneck_state">Principal goulot d\'étranglement</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag client : mémoire graphique élevée ; réduisez la qualité ou la complexité des avatars.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag client : chargement des textures et maillages ; patientez ou réduisez la distance d\'affichage.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag client : cadence d\'images faible ; réduisez la distance d\'affichage ou les ombres.</string>
@@ -2122,6 +2124,10 @@
     <string name="world_lag_meter_section_network">Réseau</string>
     <string name="world_lag_meter_section_simulator">Simulateur</string>
     <string name="world_lag_meter_server_chip">Serveur %1$s</string>
+    <string name="world_lag_meter_severity_critical">Critique</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Inconnu</string>
+    <string name="world_lag_meter_severity_warning">Avertissement</string>
     <string name="world_lag_meter_sim_counts">Avatars %1$s · Scripts actifs %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim i/s %1$s · Dilatation %2$s · Physique %3$s</string>
     <string name="world_lag_meter_status_healthy">Tous les systèmes sont normaux.</string>
