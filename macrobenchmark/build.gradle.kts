@@ -63,6 +63,33 @@ android {
             }
         }
     }
+
+    // Keep strict lint settings aligned with :app and :wear. Note: AGP 9.5.3's
+    // LintTaskManager.createLintTasks returns early for com.android.test modules
+    // (componentType.isForTesting), so AGP does not register :macrobenchmark:lintBenchmark;
+    // strict enforcement relies on Kotlin -Werror/-Xreturn-value-checker=check,
+    // :macrobenchmark:checkBenchmarkAarMetadata, :macrobenchmark:assembleBenchmark,
+    // and repo guardrails, while this block + limiter remain ready if AGP enables lint.
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        informational += "LintBaseline"
+        informational += "ObsoleteLintCustomCheck"
+        error += "LintBaselineFixed"
+    }
+}
+
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registrations.findByName("appLintAnalysisLimiter")?.service
+        ?: gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+            maxParallelUsages.set(1)
+        }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
 }
 
 androidComponents {
