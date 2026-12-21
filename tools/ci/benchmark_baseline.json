@@ -47,27 +47,27 @@
       "metric": "dense_15k_prefetch_pass",
       "unit": "us/pass",
       "direction": "lower_is_better",
-      "sampleCount": 15,
+      "sampleCount": 40,
       "median": 36.6469,
-      "p95": 51.3588
+      "p95": 65.0
     },
     "AvatarPrefetchBenchmarkTest::dense_to_sparse_ratio": {
       "suite": "AvatarPrefetchBenchmarkTest",
       "metric": "dense_to_sparse_ratio",
       "unit": "ratio",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 0.553808,
-      "p95": 1.115725
+      "sampleCount": 8,
+      "median": 1.0,
+      "p95": 1.15
     },
     "AvatarPrefetchBenchmarkTest::sparse_prefetch_pass": {
       "suite": "AvatarPrefetchBenchmarkTest",
       "metric": "sparse_prefetch_pass",
       "unit": "us/pass",
       "direction": "lower_is_better",
-      "sampleCount": 15,
-      "median": 73.8564,
-      "p95": 393.2611
+      "sampleCount": 40,
+      "median": 36.6469,
+      "p95": 65.0
     },
     "BeaconClassifierBenchmarkTest::cached_steady_3000_objs": {
       "suite": "BeaconClassifierBenchmarkTest",

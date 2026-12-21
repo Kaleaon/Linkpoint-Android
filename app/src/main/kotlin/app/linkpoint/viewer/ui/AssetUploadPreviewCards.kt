@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,8 +68,10 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -223,7 +224,7 @@ internal fun ColladaToGltfPipelineCard(
             }
 
             if (isCollada && rawByteSize > 0) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSwitchRow(
                     title = stringResource(R.string.world_upload_convert_z_up_title),
                     summary = stringResource(R.string.world_upload_convert_z_up_summary),
@@ -295,7 +296,7 @@ internal fun ColladaToGltfPipelineCard(
 
             meshInspection?.let { mesh ->
                 val conv = mesh.conversionResult
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.world_upload_section_geometry_telemetry))
 
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -612,7 +613,7 @@ internal fun NonMeshAssetInspectionCard(
                             ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
                     )
                     if (inspection.isBvhSource && onBvhOptionsChanged != null) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         Text(
                             text = stringResource(R.string.commerce_upload_animation_priority_range),
                             style = MaterialTheme.typography.labelSmall,
@@ -742,9 +743,8 @@ internal fun NonMeshAssetInspectionCard(
                         ) {
                             Text(
                                 text = inspection.previewSnippet,
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 6,
