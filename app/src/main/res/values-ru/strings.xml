@@ -1899,6 +1899,10 @@
     <string name="system_dialog_unblock_object">Разблокировать объект</string>
     <string name="system_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="system_dialog_unknown_fallback">Неизвестно</string>
+    <string name="teleport_milestone_state_completed">Завершено</string>
+    <string name="teleport_milestone_state_failed">Не удалось</string>
+    <string name="teleport_milestone_state_in_progress">Выполняется</string>
+    <string name="teleport_milestone_state_pending">Ожидает</string>
     <string name="thumbnail_clear_confirm_action">Очистить миниатюру</string>
     <string name="thumbnail_clear_confirm_body">Удалить текущую миниатюру для %1$s? Это действие нельзя отменить.</string>
     <string name="thumbnail_clear_confirm_title">Очистить миниатюру?</string>
