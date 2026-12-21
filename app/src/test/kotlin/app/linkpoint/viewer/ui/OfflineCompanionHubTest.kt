@@ -22,9 +22,13 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -92,6 +96,43 @@ class OfflineCompanionHubTest {
         assertEquals(
             host.prefs.canonicalAccountScope(Grid.ADITI.key, "Bob Resident"),
             options[1].canonicalScope,
+        )
+        assertEquals(Grid.AGNI.key, options[0].gridCacheKey)
+        assertEquals(Grid.ADITI.key, options[1].gridCacheKey)
+    }
+
+    @Test
+    fun accountOptionsPreserveRawCustomGridKeyAndPopulateCanonicalGridCacheKey() {
+        val customGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://nebula.opensim.example:8002/",
+                gridNick = "Nebula OpenSim",
+            ),
+            label = "Nebula OpenSim",
+            loginUrl = "http://nebula.opensim.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        val customGrids = host.prefs.loadCustomGrids()
+        val expectedCanonical = GridCacheKey.fromGrid(customGrid)
+        assertFalse(customGrid.key == expectedCanonical)
+
+        val profile = SavedAccountProfile(customGrid.key, customGrid.label, "Nova Resident")
+        val options = OfflineCompanionHubLogic.buildAccountOptions(
+            savedAccounts = listOf(profile),
+            currentGridKey = customGrid.key,
+            currentResidentName = "Nova Resident",
+            customGrids = customGrids,
+            canonicalScopeResolver = { gridKey, name -> host.prefs.canonicalAccountScope(gridKey, name, customGrids) },
+            gridCacheKeyResolver = { gridKey -> host.prefs.canonicalGridCacheKey(gridKey, customGrids) },
+        )
+
+        assertEquals(1, options.size)
+        val option = options.single()
+        assertEquals(customGrid.key, option.gridKey)
+        assertEquals(expectedCanonical, option.gridCacheKey)
+        assertEquals(
+            host.prefs.canonicalAccountScope(customGrid.key, "Nova Resident", customGrids),
+            option.canonicalScope,
         )
     }
 
@@ -816,6 +857,105 @@ class OfflineCompanionHubTest {
         awaitComposeCondition {
             composeRule.onAllNodesWithTag("offline_dressing_room_sheet").fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test
+    fun customGridDressingRoomResolvesLegacyRawKeyAndKeepsRawGridKeyForLoginHandoff() {
+        val customGrid = Grid(
+            key = LoginClient.customGridKey(
+                loginUrl = "http://aurora.opensim.example:8002/",
+                gridNick = "Aurora OpenSim",
+            ),
+            label = "Aurora OpenSim",
+            loginUrl = "http://aurora.opensim.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        val loadedGrids = host.prefs.loadCustomGrids()
+        host.customGrids.value = loadedGrids
+
+        val customAccount = SavedAccountProfile(customGrid.key, customGrid.label, "Aurora Resident", lastLoginMs = 300L)
+        val _ = host.prefs.upsertSavedAccount(customAccount)
+        host.savedAccounts.value = host.prefs.loadSavedAccounts()
+
+        val canonicalGridKey = GridCacheKey.fromGrid(customGrid)
+        val accountScope = host.prefs.canonicalAccountScope(customGrid.key, "Aurora Resident", loadedGrids)
+        val outfitId = UUID.randomUUID()
+        val cachedTexId = UUID.randomUUID()
+
+        val rgba = ByteArray(4 * 4 * 4) { 0x55.toByte() }
+        val j2kBytes = J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = rgba).bytes
+        val _ = host.caches.switchGrid(canonicalGridKey)
+        host.caches.textures.put("tex_$cachedTexId", j2kBytes)
+        val _ = host.caches.switchGrid(Grid.AGNI.key)
+        assertEquals(Grid.AGNI.key, host.caches.activeGridKey())
+
+        host.outfitLookbookStore.saveOutfitMetadata(
+            accountScope,
+            listOf(CachedOutfitMetadata(outfitId, "Aurora Gala", 3)),
+        )
+        assertTrue(
+            host.outfitLookbookStore.saveAppearanceSnapshot(
+                accountScope,
+                OutfitAppearanceSnapshot(
+                    folderId = outfitId,
+                    gridKey = customGrid.key,
+                    capturedAtMs = 1_700_000_000_000L,
+                    avatarId = UUID.randomUUID(),
+                    avatarScale = SnapshotVec3(0.45f, 0.6f, 1.82f),
+                    hoverHeight = SnapshotVec3(0f, 0f, 0f),
+                    visualParams = byteArrayOf(10, 20, 30),
+                    bakedSlotTextures = mapOf(AvatarTextureSlots.HEAD_BAKED to cachedTexId),
+                ),
+            ),
+        )
+        host.prefs.saveCachedFavoriteLandmarks(
+            gridKey = customGrid.key,
+            residentName = "Aurora Resident",
+            landmarks = listOf(CachedFavoriteLandmark("Aurora Plaza", "AuroraMain", 128, 128, 25)),
+        )
+
+        var handedOffAccount: OfflineHubAccountOption? = null
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = customGrid.key,
+                    currentResidentName = "Aurora Resident",
+                    onConnectAndTeleport = { account, _ -> handedOffAccount = account },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_hub_tab_outfits").performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_hub_outfit_preview_$outfitId").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_hub_outfit_preview_$outfitId").performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_dressing_room_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_title")
+            .assertIsDisplayed()
+            .assert(hasText("Aurora Gala"))
+        // Active grid cache must remain untouched while inspecting an inactive custom grid partition.
+        assertEquals(Grid.AGNI.key, host.caches.activeGridKey())
+
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_close").performScrollTo().performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_dressing_room_sheet").fetchSemanticsNodes().isEmpty()
+        }
+
+        // Verify landmark Connect & Teleport handoff keeps raw Grid.key while exposing canonical gridCacheKey.
+        val _ = composeRule.onNodeWithTag("offline_hub_tab_landmarks").performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_hub_favorite_AuroraMain_connect_teleport").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_hub_favorite_AuroraMain_connect_teleport").performClick()
+        awaitComposeCondition { handedOffAccount != null }
+        val resolvedAccount = requireNotNull(handedOffAccount)
+        assertEquals(customGrid.key, resolvedAccount.gridKey)
+        assertEquals(canonicalGridKey, resolvedAccount.gridCacheKey)
     }
 
     private fun awaitComposeCondition(predicate: () -> Boolean) {

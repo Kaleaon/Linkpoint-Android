@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Editar rutina</string>
     <string name="automation_builder_new_title">Nueva rutina</string>
     <string name="automation_builtin_routines_heading">Rutinas integradas</string>
+    <string name="automation_camera_preset_reset">Restablecer</string>
     <string name="automation_cancel_button">Cancelar</string>
     <string name="automation_cancel_edit_button">Cancelar edición</string>
     <string name="automation_cooldown_section_title">Tiempo de espera</string>
@@ -1921,6 +1922,7 @@
     <string name="world_gestures_deactivate_cd">Desactivar %1$s</string>
     <string name="world_gestures_disabled_banner">Los gestos están silenciados. Los disparadores de chat y la reproducción están pausados mientras tus gestos activos siguen guardados.</string>
     <string name="world_gestures_done_selecting">Listo</string>
+    <string name="world_gestures_enable_action">Activar gestos</string>
     <string name="world_gestures_enabled_label">Gestos activados</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
     <string name="world_gestures_filter_active_only">Solo activos</string>
@@ -2080,6 +2082,8 @@
     <string name="world_lag_meter_age_minutes">hace %1$dm</string>
     <string name="world_lag_meter_age_seconds">hace %1$ds</string>
     <string name="world_lag_meter_age_unknown">antigüedad desconocida</string>
+    <string name="world_lag_meter_bottleneck_badge">Cuello</string>
+    <string name="world_lag_meter_bottleneck_state">Principal cuello de botella de lag</string>
     <string name="world_lag_meter_cause_client_high_vram">Lag del cliente: uso alto de memoria gráfica; reduce la calidad o complejidad de avatares.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Lag del cliente: cargando texturas y mallas; espera o reduce la distancia de dibujo.</string>
     <string name="world_lag_meter_cause_client_low_fps">Lag del cliente: baja velocidad de fotogramas; intenta reducir la distancia de dibujo o sombras.</string>
@@ -2118,6 +2122,10 @@
     <string name="world_lag_meter_section_network">Red</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_severity_critical">Crítico</string>
+    <string name="world_lag_meter_severity_normal">Normal</string>
+    <string name="world_lag_meter_severity_unknown">Desconocido</string>
+    <string name="world_lag_meter_severity_warning">Advertencia</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Guiones %2$s</string>
     <string name="world_lag_meter_sim_summary">Sim IPS %1$s · Dilatación %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos los sistemas normales.</string>
@@ -2456,6 +2464,7 @@
     <string name="world_minimap_track">Rastrear</string>
     <string name="world_minimap_waypoint_label">Minimapa</string>
     <string name="world_minimap_world_map">Mapa del mundo</string>
+    <string name="world_mouselook_click_to_recapture">Haz clic en la vista para recapturar el ratón</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
     <string name="world_nearby_resident">Residente cercano</string>
@@ -2889,6 +2898,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto mientras el Escudo de privacidad está activo (se conserva tu preferencia)</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
     <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suprimir todos los paquetes LookAt salientes</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">No enviar objetivos LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Emitir un enfoque frontal neutro de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Ocultar LookAt a los demás</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Excluir tu propia retícula de cámara</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Ocultar retícula propia</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Proyectar marcadores de enfoque de avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Mostrar retículas LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Dibujar líneas discontinuas desde avatares cercanos</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Mostrar líneas de objetivo</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Mostrar nombres de residentes en las retículas</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Mostrar nombres de avatares</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complejidad máxima de avatar</string>
     <string name="world_quick_prefs_panel_title">Preferencias rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
@@ -2900,6 +2921,7 @@
     <string name="world_quick_prefs_property_lines">Límites de propiedad</string>
     <string name="world_quick_prefs_reset_0_00m">Restablecer 0,00 m</string>
     <string name="world_quick_prefs_sky_lighting">Cielo e iluminación</string>
+    <string name="world_quick_prefs_sky_preset_custom">Personalizado</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Hora dorada</string>
     <string name="world_quick_prefs_sky_preset_midday">Mediodía</string>
     <string name="world_quick_prefs_sky_preset_midnight">Medianoche</string>

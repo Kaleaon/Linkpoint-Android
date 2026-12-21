@@ -27,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -312,7 +313,7 @@ class DiagnosticsTelemetryUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h900dp")
+    @Config(qualifiers = "w840dp-h900dp-land")
     fun breakdownSectionUsesTwoColumnsOnWideViewportAndDashFallbacksWhenOffline() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

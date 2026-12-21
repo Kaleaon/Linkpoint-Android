@@ -1034,7 +1034,7 @@ class InventoryPushAndFetchRefreshTest {
     }
 
     @Test
-    fun copyTaskInventoryToFolderInvalidatesSourceTaskInventoryCacheAndMarksDestFolderStale(): Unit = runBlocking {
+    fun copyTaskInventoryToFolderRetainsCacheSchedulesRefreshAndMarksDestFolderStale(): Unit = runBlocking {
         val sim = FakeSim()
         val seedUrl = "https://fake.local/seed"
         val fetchCapUrl = "https://fake.local/fetch-descendents"
@@ -1114,34 +1114,28 @@ class InventoryPushAndFetchRefreshTest {
             }
             assertTrue(sourceFullId in session.taskInventories.value)
             assertTrue(sourceFullId in session.taskInventoryStates.value)
+            sim.packets.clear()
 
-            val taskInventoryRequestsBefore =
-                sim.received.count { it == Msg.RequestTaskInventory }
             session.copyTaskInventoryToFolder(
                 localId = sourceLocalId,
                 folderId = notecardsId,
                 itemId = UUID.randomUUID(),
             )
 
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventories",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventories",
                 sourceFullId in session.taskInventories.value,
             )
-            assertFalse(
-                "copyTaskInventoryToFolder must remove source object from taskInventoryStates",
+            assertTrue(
+                "copyTaskInventoryToFolder must retain source object in taskInventoryStates",
                 sourceFullId in session.taskInventoryStates.value,
             )
             assertFalse(
                 "copyTaskInventoryToFolder must still mark destination folder stale",
                 notecardsId in session.inventory.value.loaded,
             )
-
-            // The invalidated contents list must be refilled by a delayed
-            // RequestTaskInventory refresh (not left blank, and not requested
-            // immediately enough to race MoveTaskInventory processing).
-            val _ = sim.awaitState(what = "delayed RequestTaskInventory refresh") { s ->
-                val count = s.received.count { it == Msg.RequestTaskInventory }
-                if (count > taskInventoryRequestsBefore) count else null
+            val _ = sim.awaitState(what = "debounced RequestTaskInventory after copy") { f ->
+                f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
             }
         } finally {
             session.logout()

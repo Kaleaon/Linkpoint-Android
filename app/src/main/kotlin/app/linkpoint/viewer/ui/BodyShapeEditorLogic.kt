@@ -7,6 +7,36 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import java.util.UUID
+import kotlin.math.roundToInt
+
+/** Per-slider before/after preview entry for an XML shape import. */
+data class ShapeSliderDiff(
+    val spec: ShapeSliderSpec,
+    val beforeNormalized: Float,
+    val afterNormalized: Float,
+    val importedFloat: Float,
+) {
+    val beforePercent: Int
+        get() = (beforeNormalized * 100f).roundToInt().coerceIn(0, 100)
+
+    val afterPercent: Int
+        get() = (afterNormalized * 100f).roundToInt().coerceIn(0, 100)
+}
+
+/** Parsed diff summary rendered in the Import Shape Preview modal bottom sheet. */
+data class ShapeImportDiffPreview(
+    val fileName: String,
+    val archetypeName: String?,
+    val importedParams: Map<Int, Float>,
+    val changedByCategory: Map<String, List<ShapeSliderDiff>>,
+    val totalChangedCount: Int,
+    val unchangedCount: Int,
+    val skippedNonShapeCount: Int,
+    val sexChanges: Boolean,
+    val beforeIsMale: Boolean,
+    val afterIsMale: Boolean,
+    val wornShapeModifiable: Boolean,
+)
 
 /** Pending navigation or reset action paused by the unsaved-changes confirmation dialog. */
 sealed class PendingShapeLeaveAction {
@@ -243,6 +273,123 @@ object BodyShapeEditorLogic {
         bodyShapeTabIndex: Int,
         hasUnsavedChanges: Boolean,
     ): Boolean = currentTab == bodyShapeTabIndex && targetTab != bodyShapeTabIndex && hasUnsavedChanges
+
+    /** Check whether the currently worn shape can be overwritten in place on the grid. */
+    fun isWornShapeModifiable(
+        activeWearable: LLWearable?,
+        sessionCanModify: Boolean,
+    ): Boolean = sessionCanModify && (activeWearable?.permissions?.isModifiable != false)
+
+    /** Build a safe default `.xml` export filename from the currently worn shape name. */
+    fun defaultExportFileName(shapeName: String?): String {
+        val sanitized = shapeName
+            ?.trim()
+            ?.replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            ?.trim('_', '.')
+            ?.take(48)
+            .orEmpty()
+        val stem = sanitized.ifEmpty { "my_shape" }
+        return if (stem.endsWith(".xml", ignoreCase = true)) stem else "$stem.xml"
+    }
+
+    /**
+     * Build a structured before/after diff preview comparing [currentParams] against
+     * [importedParams] grouped by canonical [VisualParams.SHAPE_CATEGORIES] order.
+     */
+    fun buildImportDiffPreview(
+        fileName: String,
+        archetypeName: String?,
+        currentParams: ByteArray,
+        importedParams: Map<Int, Float>,
+        skippedNonShapeCount: Int = 0,
+        wornShapeModifiable: Boolean = true,
+    ): ShapeImportDiffPreview {
+        val grouped = LinkedHashMap<String, MutableList<ShapeSliderDiff>>()
+        var totalChanged = 0
+        var unchanged = 0
+        val slidersByCategory = VisualParams.EDITABLE_SLIDERS.groupBy { it.category }
+        val orderedCategories = buildList {
+            for (cat in VisualParams.SHAPE_CATEGORIES) {
+                if (cat in slidersByCategory) add(cat)
+            }
+            for (cat in slidersByCategory.keys) {
+                if (cat !in this) add(cat)
+            }
+        }
+
+        for (category in orderedCategories) {
+            val specs = slidersByCategory[category].orEmpty()
+            for (spec in specs) {
+                val beforeNormalized = VisualParams.readSlider(currentParams, spec)
+                val beforeByte = (beforeNormalized * 255f).roundToInt().coerceIn(0, 255)
+                val importedFloat = importedParams[spec.id]
+                if (importedFloat == null || !importedFloat.isFinite()) {
+                    unchanged++
+                    continue
+                }
+                val clampedFloat = importedFloat.coerceIn(spec.valueMin, spec.valueMax)
+                val afterNormalized = VisualParams.wearableFloatToNormalized(spec, clampedFloat)
+                val afterByte = (afterNormalized * 255f).roundToInt().coerceIn(0, 255)
+                if (beforeByte != afterByte) {
+                    grouped.getOrPut(category) { ArrayList() }.add(
+                        ShapeSliderDiff(
+                            spec = spec,
+                            beforeNormalized = beforeNormalized,
+                            afterNormalized = afterNormalized,
+                            importedFloat = clampedFloat,
+                        ),
+                    )
+                    totalChanged++
+                } else {
+                    unchanged++
+                }
+            }
+        }
+
+        val beforeIsMale = VisualParams.isMaleAvatar(currentParams)
+        val maleParamId = VisualParams.EDITABLE_SLIDERS
+            .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
+            ?.id ?: 80
+        val importedMale = importedParams[maleParamId]
+        val afterIsMale = if (importedMale != null && importedMale.isFinite()) {
+            importedMale >= 0.5f
+        } else {
+            beforeIsMale
+        }
+
+        return ShapeImportDiffPreview(
+            fileName = fileName.ifBlank { "shape.xml" },
+            archetypeName = archetypeName,
+            importedParams = importedParams,
+            changedByCategory = grouped.mapValues { (_, list) -> list.toList() },
+            totalChangedCount = totalChanged,
+            unchangedCount = unchanged,
+            skippedNonShapeCount = skippedNonShapeCount,
+            sexChanges = beforeIsMale != afterIsMale,
+            beforeIsMale = beforeIsMale,
+            afterIsMale = afterIsMale,
+            wornShapeModifiable = wornShapeModifiable,
+        )
+    }
+
+    /**
+     * Filter [preview]'s imported parameter map down to only the changed sliders belonging to
+     * [selectedCategories]. Unchecked categories are omitted so their sliders stay unchanged.
+     */
+    fun filterImportedParamsByCategories(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>,
+    ): Map<Int, Float> {
+        if (selectedCategories.isEmpty()) return emptyMap()
+        val filtered = LinkedHashMap<Int, Float>()
+        for ((category, diffs) in preview.changedByCategory) {
+            if (category !in selectedCategories) continue
+            for (diff in diffs) {
+                filtered[diff.spec.id] = diff.importedFloat
+            }
+        }
+        return filtered
+    }
 
     /** Resolve the localized `@StringRes` label for a [VisualParams.SLIDER_CATEGORIES] entry. */
     @StringRes

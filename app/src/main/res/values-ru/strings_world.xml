@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">Редактировать сценарий</string>
     <string name="automation_builder_new_title">Новый сценарий</string>
     <string name="automation_builtin_routines_heading">Встроенные сценарии</string>
+    <string name="automation_camera_preset_reset">Сброс</string>
     <string name="automation_cancel_button">Отмена</string>
     <string name="automation_cancel_edit_button">Отменить правку</string>
     <string name="automation_cooldown_section_title">Пауза повтора</string>
@@ -1984,6 +1985,7 @@
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
     <string name="world_gestures_done_selecting">Готово</string>
+    <string name="world_gestures_enable_action">Включить жесты</string>
     <string name="world_gestures_enabled_label">Жесты включены</string>
     <string name="world_gestures_fallback_name">Жест %1$s</string>
     <string name="world_gestures_filter_active_only">Только активные</string>
@@ -2151,6 +2153,8 @@
     <string name="world_lag_meter_age_minutes">%1$d мин назад</string>
     <string name="world_lag_meter_age_seconds">%1$d с назад</string>
     <string name="world_lag_meter_age_unknown">возраст неизвестен</string>
+    <string name="world_lag_meter_bottleneck_badge">Узкое место</string>
+    <string name="world_lag_meter_bottleneck_state">Основное узкое место лага</string>
     <string name="world_lag_meter_cause_client_high_vram">Лаг клиента: высокое потребление видеопамяти; снизьте качество графики или сложность аватаров.</string>
     <string name="world_lag_meter_cause_client_loading_assets">Лаг клиента: загружаются текстуры и меши; подождите или уменьшите дальность прорисовки.</string>
     <string name="world_lag_meter_cause_client_low_fps">Лаг клиента: низкая частота кадров устройства; уменьшите дальность прорисовки или тени.</string>
@@ -2190,6 +2194,10 @@
     <string name="world_lag_meter_section_network">Сеть</string>
     <string name="world_lag_meter_section_simulator">Симулятор</string>
     <string name="world_lag_meter_server_chip">Сервер %1$s</string>
+    <string name="world_lag_meter_severity_critical">Критично</string>
+    <string name="world_lag_meter_severity_normal">Норма</string>
+    <string name="world_lag_meter_severity_unknown">Неизвестно</string>
+    <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>
@@ -2536,6 +2544,7 @@
     <string name="world_minimap_track">Отслеживать</string>
     <string name="world_minimap_waypoint_label">Мини-карта</string>
     <string name="world_minimap_world_map">Карта мира</string>
+    <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_nearby_resident">Резидент поблизости</string>
@@ -2978,6 +2987,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Подавлять все исходящие пакеты LookAt</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Не отправлять цели LookAt</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Передавать нейтральный фокус камеры вперёд</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Скрыть LookAt от других</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Исключить собственный прицел камеры</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Скрыть свой прицел</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Проецировать маркеры взгляда ближайших аватаров</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Показать прицелы LookAt</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Рисовать пунктирные линии взгляда от аватаров</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Показать линии взгляда</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Показывать имена жителей у прицелов</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Показать имена аватаров</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
@@ -2989,6 +3010,7 @@
     <string name="world_quick_prefs_property_lines">Границы участков</string>
     <string name="world_quick_prefs_reset_0_00m">Сброс 0,00 м</string>
     <string name="world_quick_prefs_sky_lighting">Небо и освещение</string>
+    <string name="world_quick_prefs_sky_preset_custom">Своё</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Золотой час</string>
     <string name="world_quick_prefs_sky_preset_midday">Полдень</string>
     <string name="world_quick_prefs_sky_preset_midnight">Полночь</string>

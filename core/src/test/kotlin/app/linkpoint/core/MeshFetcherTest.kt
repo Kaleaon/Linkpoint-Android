@@ -532,11 +532,18 @@ class MeshFetcherTest {
             val f1 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
 
             val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
-            val _ = f1.peek(id, "high_lod")
+            repeat(5) {
+                val _ = f1.peek(id, "high_lod")
+                val _ = f1.peekNonBlocking(id, "high_lod")
+            }
+            val snapAfterPeeks = f1.telemetrySnapshot()
+            assertEquals("Per-frame peek()/peekNonBlocking() must not increment RAM hits", 0L, snapAfterPeeks.ramHits)
+
+            val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
             val _ = f1.request(errorId, preferredLod = "high_lod")!!.await()
 
             val snap1 = f1.telemetrySnapshot()
-            assertTrue("Expected at least 1 RAM hit from peek(), got ${snap1.ramHits}", snap1.ramHits >= 1L)
+            assertEquals("Expected exactly 1 RAM hit from cached request()", 1L, snap1.ramHits)
             assertTrue("Expected at least 2 cache misses, got ${snap1.misses}", snap1.misses >= 2L)
             assertTrue("Expected at least 1 HTTP error for 500 response, got ${snap1.httpErrors}", snap1.httpErrors >= 1L)
             assertEquals("Active HTTP requests must settle to 0", 0, snap1.activeHttpRequests)
@@ -558,6 +565,38 @@ class MeshFetcherTest {
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loadedMeshesRecordsDecodeDurationTelemetry() = runBlocking {
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val asset = twoLodAsset()
+        val http = FakeHttp { _, _ -> HttpResponse(200, asset) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // maxDecodedEntries = 1 evicts id1 from decoded when id2 is decoded, while downloads keeps raw bytes.
+            val f = MeshFetcher(
+                http = http,
+                scope = scope,
+                capability = { "http://sim.test/GetMesh2" },
+                maxDecodedEntries = 1,
+            )
+            val _ = f.request(id1)!!.await().getOrThrow()
+            val _ = f.request(id2)!!.await().getOrThrow()
+            val decodeCountBefore = f.telemetrySnapshot().decodeCount
+            val loaded = f.loadedMeshes()
+            assertTrue("Expected loadedMeshes() to include id1", loaded.containsKey(id1))
+            assertTrue("Expected loadedMeshes() to include id2", loaded.containsKey(id2))
+            val snap = f.telemetrySnapshot()
+            assertTrue(
+                "Expected loadedMeshes() fallback decode to increment decodeCount (before=$decodeCountBefore, after=${snap.decodeCount})",
+                snap.decodeCount > decodeCountBefore,
+            )
+            assertTrue("Expected decodeMaxMs >= decodeAvgMs", snap.decodeMaxMs >= snap.decodeAvgMs)
+        } finally {
+            scope.cancel()
         }
     }
 

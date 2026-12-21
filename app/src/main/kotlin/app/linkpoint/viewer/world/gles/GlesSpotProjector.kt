@@ -11,7 +11,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.projectorLod
 import app.linkpoint.core.scene.resolveFilamentLightsInto
 import app.linkpoint.core.scene.resolveSpotProjector
-import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import java.util.UUID
 
@@ -37,13 +36,6 @@ internal data class GlesActiveProjector(
     val projector: SpotProjector,
     val textureGlId: Int,
     val flipY: Boolean,
-)
-
-/** Budgeted per-frame point lights, ES 3.0 spot projectors, and non-resident projector textures to prefetch. */
-internal data class GlesResolvedLighting(
-    val pointLights: List<GlesLightUniform>,
-    val projectors: List<GlesActiveProjector>,
-    val prefetchTextureIds: List<UUID>,
 )
 
 /**
@@ -157,75 +149,6 @@ internal fun resolveGlesSpotProjectors(
         projectors = activeProjectors,
         activeLocalIds = activeProjectorIds,
         prefetchTextureIds = prefetchTextureIds,
-    )
-}
-
-/**
- * Extract and budget omnidirectional point lights and ES 3.0 [SpotProjector]s from scene light
- * objects. Spotlights with resident projection textures are promoted into [GlesResolvedLighting.projectors]
- * (up to [resolveGlesProjectorBudget]) and excluded from point lights so they are not double-lit.
- * On ES 2.0, when over the projector budget, or while a projection texture is not yet resident,
- * spotlights remain in [GlesResolvedLighting.pointLights] so they fall back cleanly without blanking.
- */
-internal fun resolveGlesLightsAndProjectors(
-    entries: List<GlesLightSceneEntry>,
-    eye: Vec3,
-    effectsBudget: ResolvedEffectsBudget,
-    isEs3: Boolean,
-    studioLight: GlesLightUniform? = null,
-    resolveTexture: (UUID) -> GlesProjectorTextureHandle?,
-): GlesResolvedLighting {
-    val maxLights = effectsBudget.maxGlesLocalLights.coerceAtMost(GlesShaderCatalog.MAX_POINT_LIGHTS)
-    val resolvedProjectors =
-        resolveGlesSpotProjectors(
-            entries = entries,
-            eye = eye,
-            effectsBudget = effectsBudget,
-            isEs3 = isEs3,
-            resolveTexture = resolveTexture,
-        )
-
-    val pointCandidates = ArrayList<Pair<Long, GlesLightUniform>>(entries.size)
-    for (entry in entries) {
-        if (entry.light.radius <= 0.05f || entry.light.intensity <= 0.01f) continue
-        if (entry.localId in resolvedProjectors.activeLocalIds) continue
-        val l = entry.light
-        pointCandidates += entry.localId to
-            GlesLightUniform(
-                x = entry.position.x,
-                y = entry.position.y,
-                z = entry.position.z,
-                radius = l.radius,
-                r = l.colorR,
-                g = l.colorG,
-                b = l.colorB,
-                intensity = l.intensity,
-            )
-    }
-
-    val maxPointCandidates = if (studioLight != null) (maxLights - 1).coerceAtLeast(0) else maxLights
-    val selected =
-        LocalLightBudgeter.selectTopLights(
-            candidates = pointCandidates,
-            cameraPos = eye,
-            maxLights = maxPointCandidates,
-            maxRangeMeters = effectsBudget.maxLightRangeMeters,
-            idOf = { it.first },
-            posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
-            radiusOf = { it.second.radius },
-            intensityOf = { it.second.intensity },
-        )
-    val pointLights =
-        mergeGlesStudioLight(
-            selected = selected.map { it.second },
-            studio = studioLight,
-            maxLights = maxLights,
-        )
-
-    return GlesResolvedLighting(
-        pointLights = pointLights,
-        projectors = resolvedProjectors.projectors,
-        prefetchTextureIds = resolvedProjectors.prefetchTextureIds,
     )
 }
 
@@ -404,4 +327,59 @@ internal fun uploadGlesProjectorUniforms(
             GLES20.glUniform1i(samplerLoc, unit)
         }
     }
+}
+
+/**
+ * Bind ES 3.0 lit-program PBR sampler units (`uNormalMap`, `uMetallicRoughnessMap`, `uEmissiveMap`),
+ * directional sun shadow map + matrix/parameters (`uShadowMap`, `uLightViewProj`, `uShadowParams`),
+ * and active spotlight projector uniforms/textures on consecutive texture units starting at 5.
+ */
+internal fun bindGlesLitEs3MapsShadowAndProjectors(
+    program: GlesProgram,
+    shadowActive: Boolean,
+    shadowMapTexId: Int,
+    whiteTextureId: Int,
+    lightViewProjMatrix: FloatArray,
+    shadowTexel: Float,
+    projectors: List<GlesActiveProjector>,
+    projectorUniformBuffers: GlesProjectorUniformBuffers,
+    activateTextureUnit: (Int) -> Unit,
+) {
+    val normLoc = program.uniform("uNormalMap")
+    if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
+    val mrLoc = program.uniform("uMetallicRoughnessMap")
+    if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
+    val emLoc = program.uniform("uEmissiveMap")
+    if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
+    val shLoc = program.uniform("uShadowMap")
+    if (shLoc >= 0) {
+        activateTextureUnit(4)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (shadowActive) shadowMapTexId else whiteTextureId,
+        )
+        GLES20.glUniform1i(shLoc, 4)
+    }
+    val lvpLoc = program.uniform("uLightViewProj")
+    if (lvpLoc >= 0) {
+        GLES20.glUniformMatrix4fv(lvpLoc, 1, false, lightViewProjMatrix, 0)
+    }
+    val spLoc = program.uniform("uShadowParams")
+    if (spLoc >= 0) {
+        GLES20.glUniform4f(
+            spLoc,
+            if (shadowActive) 1f else 0f,
+            shadowTexel,
+            0.0025f,
+            0.68f,
+        )
+    }
+    uploadGlesProjectorUniforms(
+        program = program,
+        projectors = projectors,
+        buffers = projectorUniformBuffers,
+        firstTextureUnit = 5,
+        whiteTextureId = whiteTextureId,
+        activateTextureUnit = activateTextureUnit,
+    )
 }

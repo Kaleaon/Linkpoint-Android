@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocationOn
@@ -291,8 +293,14 @@ fun EepEditorDialog(
     var saveTargetIndex by remember { mutableIntStateOf(0) } // 0 = Day Cycle, 1 = Sky, 2 = Water
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
     var showMyEnvironments by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
     var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+
+    LaunchedEffect(activeTab) {
+        tabScrollState.scrollTo(0)
+    }
 
     suspend fun loadSettingsItemIntoEditor(item: InventoryItem) {
         working = true
@@ -399,6 +407,41 @@ fun EepEditorDialog(
         }
     }
 
+    fun executeSaveToInventory() {
+        val snapshot = draft
+        val targetName = assetName
+        val targetIndex = saveTargetIndex
+        working = true
+        errorText = null
+        statusText = null
+        scope.launch {
+            try {
+                val sky = snapshot.buildSky()
+                val water = snapshot.buildWater()
+                val map = when (targetIndex) {
+                    1 -> EnvironmentSerializer.skyToLlsd(sky, targetName)
+
+                    2 -> EnvironmentSerializer.waterToLlsd(water, targetName)
+
+                    else -> if (snapshot.useFourPhaseCycle) {
+                        EnvironmentSerializer.presetFourPointDayCycle(sky, water, targetName)
+                    } else {
+                        EnvironmentSerializer.singleFrameDayCycle(sky, water, targetName)
+                    }
+                }
+                val xml = EnvironmentSerializer.toSettingsAssetXml(map)
+                val result = host.session.saveSettingsAsset(targetName.ifBlank { defaultAssetName }, xml)
+                statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorText = e.message ?: eepContext.getString(R.string.world_eep_error_save_settings)
+            } finally {
+                working = false
+            }
+        }
+    }
+
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(R.string.world_eep_subtitle_parcel, it)
     } ?: stringResource(R.string.world_eep_subtitle_local_region)
@@ -419,7 +462,7 @@ fun EepEditorDialog(
                 collapseContentDescription = stringResource(R.string.world_eep_editor_peek_collapse),
             )
         },
-        scrollableBody = true,
+        scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
@@ -449,7 +492,10 @@ fun EepEditorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .weight(1f, fill = false)
+                .verticalScroll(tabScrollState)
+                .padding(vertical = 4.dp)
+                .testTag("eep_tab_body"),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when (activeTab) {
@@ -588,171 +634,70 @@ fun EepEditorDialog(
                             previewLocally(next)
                         }
                     }
-
-                    ThemedHorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_save_settings_asset))
-                    ThemedTextField(
-                        value = assetName,
-                        onValueChange = { assetName = it.take(63) },
-                        label = { Text(stringResource(R.string.world_eep_editor_settings_asset_name)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("eep_asset_name_input"),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            R.string.enum_eep_tab_day_cycle,
-                            R.string.enum_eep_tab_sky,
-                            R.string.enum_eep_tab_water,
-                        ).forEachIndexed { idx, labelRes ->
-                            ThemedChip(
-                                selected = saveTargetIndex == idx,
-                                onClick = { saveTargetIndex = idx },
-                                label = { Text(stringResource(labelRes)) },
-                            )
-                        }
-                    }
-                    ThemedButton(
-                        onClick = { showMyEnvironments = true },
-                        enabled = !working,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("eep_load_inventory_button"),
-                    ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.world_eep_editor_load_from_inventory))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val snapshot = draft
-                            working = true
-                            errorText = null
-                            statusText = null
-                            scope.launch {
-                                try {
-                                    val sky = snapshot.buildSky()
-                                    val water = snapshot.buildWater()
-                                    val map = when (saveTargetIndex) {
-                                        1 -> EnvironmentSerializer.skyToLlsd(sky, assetName)
-
-                                        2 -> EnvironmentSerializer.waterToLlsd(water, assetName)
-
-                                        else -> if (snapshot.useFourPhaseCycle) {
-                                            EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
-                                        } else {
-                                            EnvironmentSerializer.singleFrameDayCycle(sky, water, assetName)
-                                        }
-                                    }
-                                    val xml = EnvironmentSerializer.toSettingsAssetXml(map)
-                                    val result = host.session.saveSettingsAsset(assetName.ifBlank { defaultAssetName }, xml)
-                                    statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    errorText = e.message ?: eepContext.getString(R.string.world_eep_error_save_settings)
-                                } finally {
-                                    working = false
-                                }
-                            }
-                        },
-                        enabled = !working,
-                        modifier = Modifier.fillMaxWidth().testTag("eep_save_inventory_button"),
-                    ) {
-                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.world_eep_editor_save_to_inventory_settings_folder))
-                    }
                 }
             }
+        }
 
-            if (working) {
-                LinkpointLoadingState(
-                    label = stringResource(R.string.world_eep_editor_syncing_loading),
-                    layout = LinkpointLoadingLayout.Inline,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                )
-            }
-            errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                ThemedInlineStatusText(
-                    text = it,
-                    color = cs.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("eep_editor_error"),
-                )
-            }
-            statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                ThemedInlineStatusText(
-                    text = it,
-                    color = cs.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Polite,
-                    modifier = Modifier.testTag("eep_editor_status"),
-                )
-            }
+        if (working) {
+            LinkpointLoadingState(
+                label = stringResource(R.string.world_eep_editor_syncing_loading),
+                layout = LinkpointLoadingLayout.Inline,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            )
+        }
+        errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            ThemedInlineStatusText(
+                text = it,
+                color = cs.error,
+                style = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("eep_editor_error"),
+            )
+        }
+        statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            ThemedInlineStatusText(
+                text = it,
+                color = cs.primary,
+                style = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("eep_editor_status"),
+            )
         }
 
         ThemedHorizontalDivider()
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedButton(
-                    onClick = { pendingGridApply = GridApplyScope.PARCEL },
-                    enabled = !working && parcel != null,
-                    variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f).testTag("eep_apply_parcel"),
-                ) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.world_eep_editor_apply_to_parcel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { pendingGridApply = GridApplyScope.REGION },
-                    enabled = !working,
-                    variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f).testTag("eep_apply_region"),
-                ) {
-                    Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.world_eep_editor_apply_to_region),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            ThemedButton(
-                onClick = {
-                    host.useSharedEnvironment()
-                    draft = EepDraftState.fromEnvironment(host.session.environment.value)
-                    statusText = eepContext.getString(R.string.world_eep_status_reverted)
-                    errorText = null
-                },
-                enabled = !working,
-                modifier = Modifier.fillMaxWidth().testTag("eep_revert_local"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.world_eep_editor_revert))
-            }
-        }
+        EepEditorPinnedFooter(
+            working = working,
+            canApplyParcel = parcel != null,
+            onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
+            onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
+            onLoadInventory = { showMyEnvironments = true },
+            onOpenSaveDialog = {
+                saveTargetIndex = saveTargetIndexForTab(activeTab)
+                showSaveDialog = true
+            },
+            onRevert = {
+                host.useSharedEnvironment()
+                draft = EepDraftState.fromEnvironment(host.session.environment.value)
+                statusText = eepContext.getString(R.string.world_eep_status_reverted)
+                errorText = null
+            },
+        )
+    }
+
+    if (showSaveDialog) {
+        EepSaveToInventoryDialog(
+            host = host,
+            assetName = assetName,
+            onAssetNameChange = { assetName = it.take(63) },
+            saveTargetIndex = saveTargetIndex,
+            onSelectSaveTarget = { saveTargetIndex = it },
+            working = working,
+            onDismiss = { showSaveDialog = false },
+            onConfirmSave = {
+                showSaveDialog = false
+                executeSaveToInventory()
+            },
+        )
     }
 
     if (showMyEnvironments) {
@@ -820,6 +765,204 @@ fun EepEditorDialog(
             )
         }
     }
+}
+
+@Composable
+private fun EepEditorPinnedFooter(
+    working: Boolean,
+    canApplyParcel: Boolean,
+    onRequestApplyParcel: () -> Unit,
+    onRequestApplyRegion: () -> Unit,
+    onLoadInventory: () -> Unit,
+    onOpenSaveDialog: () -> Unit,
+    onRevert: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("eep_pinned_footer"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedButton(
+                onClick = onRequestApplyParcel,
+                enabled = !working && canApplyParcel,
+                variant = ThemedButtonVariant.TONAL,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_apply_parcel"),
+            ) {
+                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.world_eep_editor_apply_to_parcel),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onRequestApplyRegion,
+                enabled = !working,
+                variant = ThemedButtonVariant.TONAL,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_apply_region"),
+            ) {
+                Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.world_eep_editor_apply_to_region),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ThemedButton(
+                onClick = onLoadInventory,
+                enabled = !working,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1.25f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_load_inventory_button"),
+            ) {
+                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.world_eep_editor_load_from_inventory),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onOpenSaveDialog,
+                enabled = !working,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_open_save_dialog_button"),
+            ) {
+                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.world_gesture_editor_action_save),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onRevert,
+                enabled = !working,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_revert_local"),
+            ) {
+                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.world_eep_editor_revert),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EepSaveToInventoryDialog(
+    host: ViewerHost,
+    assetName: String,
+    onAssetNameChange: (String) -> Unit,
+    saveTargetIndex: Int,
+    onSelectSaveTarget: (Int) -> Unit,
+    working: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmSave: () -> Unit,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.world_eep_section_save_settings_asset),
+        subtitle = stringResource(R.string.world_eep_editor_save_to_inventory_settings_folder),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("eep_save_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_save_cancel"),
+            ) {
+                Text(stringResource(R.string.world_eep_editor_confirm_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirmSave,
+                enabled = !working,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_save_inventory_button"),
+            ) {
+                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_gesture_editor_action_save))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = assetName,
+            onValueChange = onAssetNameChange,
+            label = { Text(stringResource(R.string.world_eep_editor_settings_asset_name)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("eep_asset_name_input"),
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+        ) {
+            listOf(
+                Triple(0, R.string.enum_eep_tab_day_cycle, "eep_save_target_day_cycle"),
+                Triple(1, R.string.enum_eep_tab_sky, "eep_save_target_sky"),
+                Triple(2, R.string.enum_eep_tab_water, "eep_save_target_water"),
+            ).forEach { (idx, labelRes, tag) ->
+                ThemedChip(
+                    selected = saveTargetIndex == idx,
+                    onClick = { onSelectSaveTarget(idx) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(tag),
+                )
+            }
+        }
+    }
+}
+
+private fun saveTargetIndexForTab(tab: EepTab): Int = when (tab) {
+    EepTab.DAY_CYCLE -> 0
+    EepTab.SKY -> 1
+    EepTab.WATER -> 2
 }
 
 @Composable

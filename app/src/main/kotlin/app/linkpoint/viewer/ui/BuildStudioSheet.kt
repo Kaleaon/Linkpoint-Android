@@ -1237,10 +1237,14 @@ fun BuildStudioSheet(
         }
     }
 
-    LaunchedEffect(selectedObjectId, activeTab, isConnected) {
+    val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
+    LaunchedEffect(selectedObjectId, activeTab, isConnected, selectedTaskInventoryMissing) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestTaskInventory(selectedObject.localId)
+            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
+            if (selectedTaskInventoryMissing || !alreadyLoading) {
+                val _ = runConnectedSessionAction(session) {
+                    session.requestTaskInventory(selectedObject.localId)
+                }
             }
         }
     }
@@ -3326,12 +3330,16 @@ private fun BuildStudioPermissionsTab(
     val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
     val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
 
+    val permModifyLabel = stringResource(R.string.inventory_properties_perm_modify)
+    val permCopyLabel = stringResource(R.string.inventory_properties_perm_copy)
+    val permTransferLabel = stringResource(R.string.inventory_properties_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val ownerSummary =
         buildList {
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
-            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
-        }.ifEmpty { listOf("None") }.joinToString(" · ")
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add(permModifyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add(permCopyLabel)
+            if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add(permTransferLabel)
+        }.ifEmpty { listOf(permNoneLabel) }.joinToString(" · ")
 
     ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
     Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -4754,7 +4762,6 @@ internal fun BuildStudioContentsTab(
             }
         val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
-        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4822,25 +4829,26 @@ internal fun BuildStudioContentsTab(
                 Text(stringResource(R.string.world_build_studio_copy_and_wear))
             }
         }
-        if (copyWearFeedback is AsyncActionFeedback.Running) {
-            val runningLabel = copyWearFeedback.label
-                ?.takeIf { it.isNotBlank() }
-                ?: copyingContentsLabel
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                label = runningLabel,
-                modifier = Modifier.testTag("contents_copying_indicator"),
-            )
-        } else {
-            LinkpointInlineStatusBanner(
-                feedback = copyWearFeedback,
-                onDismiss = {
-                    onClearCopyWearError()
-                    host.dismissUnpackProgress()
-                },
-                testTag = "contents_copy_wear_feedback",
-            )
-        }
+    }
+    if (copyWearFeedback is AsyncActionFeedback.Running) {
+        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
+        val runningLabel = copyWearFeedback.label
+            ?.takeIf { it.isNotBlank() }
+            ?: copyingContentsLabel
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = runningLabel,
+            modifier = Modifier.testTag("contents_copying_indicator"),
+        )
+    } else {
+        LinkpointInlineStatusBanner(
+            feedback = copyWearFeedback,
+            onDismiss = {
+                onClearCopyWearError()
+                host.dismissUnpackProgress()
+            },
+            testTag = "contents_copy_wear_feedback",
+        )
     }
     when {
         loadState is TaskInventoryLoadState.Failed -> {
@@ -4900,7 +4908,7 @@ internal fun BuildStudioContentsTab(
             }
         }
 
-        loadState is TaskInventoryLoadState.Loading || items == null -> {
+        items == null -> {
             Text(
                 stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
                 style = MaterialTheme.typography.bodySmall,

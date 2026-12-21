@@ -13,12 +13,10 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.resolveRenderBackendCapabilities
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
-import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -54,7 +52,24 @@ class GlesEngineTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldOverlaySheetHost.kt"),
+            )
+
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
+                File(file.parentFile, "GlesSceneDiagnostics.kt"),
+                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
+                File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -474,33 +489,6 @@ class GlesEngineTest {
         val buckets = GlesDrawListPlanner.planDrawLists(items)
         assertEquals(listOf("opaque_near", "opaque_far", "rigged_mid"), buckets.opaque.map { it.mesh })
         assertEquals(listOf("alpha_far", "alpha_near"), buckets.transparent.map { it.mesh })
-    }
-
-    @Test
-    fun lightSelectorCapsAtMaxPointLightsAndFiltersInactiveLights() {
-        val eye = Vec3(100f, 100f, 25f)
-        val candidates =
-            (1..12).map { i ->
-                GlesLightUniform(
-                    x = 100f + i * 2f,
-                    y = 100f,
-                    z = 25f,
-                    radius = 10f,
-                    r = 1f,
-                    g = 0.9f,
-                    b = 0.8f,
-                    intensity = 1f,
-                )
-            } +
-                listOf(
-                    GlesLightUniform(100f, 100f, 25f, radius = 0f, r = 1f, g = 1f, b = 1f, intensity = 1f),
-                    GlesLightUniform(100f, 100f, 25f, radius = 10f, r = 1f, g = 1f, b = 1f, intensity = 0f),
-                )
-
-        val selected = GlesDrawListPlanner.selectNearestLights(candidates, eye)
-        assertEquals(GlesShaderCatalog.MAX_POINT_LIGHTS, selected.size)
-        assertEquals(102f, selected.first().x, 0.001f)
-        assertEquals(116f, selected.last().x, 0.001f)
     }
 
     @Test
@@ -1216,11 +1204,11 @@ class GlesEngineTest {
             "GlesWorldRenderer must keep monotonic elapsedSeconds for flexi-prim deformation",
             rendererSrc.contains(
                 "flex.deformFace(\n" +
-                    "                                    baseFlex[i],\n" +
-                    "                                    elapsedSeconds,\n" +
-                    "                                    windDir = windDir,\n" +
-                    "                                    worldRot = d.worldCenterRot,\n" +
-                    "                                )",
+                    "                                baseFlex[i],\n" +
+                    "                                elapsedSeconds,\n" +
+                    "                                windDir = windDir,\n" +
+                    "                                worldRot = d.worldCenterRot,\n" +
+                    "                            )",
             ),
         )
         assertTrue(

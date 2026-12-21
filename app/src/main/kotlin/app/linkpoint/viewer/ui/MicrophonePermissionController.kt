@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -186,7 +185,7 @@ internal fun shouldShowRuntimePermissionRationale(
     permission: String,
 ): Boolean {
     val activity = context.findActivity() ?: return false
-    return ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+    return activity.shouldShowRequestPermissionRationale(permission)
 }
 
 internal fun hasRecordAudioPermission(context: Context): Boolean = hasRuntimePermission(
@@ -254,7 +253,7 @@ typealias CameraPermissionRequester = RuntimePermissionRequester
  * Creates a shared Compose controller for `RECORD_AUDIO` requests that:
  * 1. Launches the runtime permission dialog on first request or single denial.
  * 2. Detects permanent denial before and after requests using [ViewerHost.hasRequestedMicrophonePermission]
- *    and [ActivityCompat.shouldShowRequestPermissionRationale] on the safely unwrapped host `Activity`.
+ *    and [android.app.Activity.shouldShowRequestPermissionRationale] on the safely unwrapped host `Activity`.
  * 3. Displays a [ThemedAlertDialog] routing the user to Android App Settings.
  * 4. Observes [Lifecycle.Event.ON_RESUME] and resumes the pending continuation automatically if
  *    `RECORD_AUDIO` was granted in App Settings.

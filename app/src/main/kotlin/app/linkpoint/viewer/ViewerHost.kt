@@ -22,6 +22,7 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.LookAtPrivacyPolicy
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -1072,10 +1073,16 @@ class ViewerHost(
     private var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
-    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
-    private var lindenLedgerStoreRef: LindenLedgerStore? = null
-    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
+
+    @Volatile
+    private var snapshotJournalStoreRef: SnapshotJournalStore? = null
+
+    @Volatile
+    private var lindenLedgerStoreRef: LindenLedgerStore? = null
+
+    @Volatile
+    private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1183,8 +1190,17 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS,
                 purgePriority = 4,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridThumbnailBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 5,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = { bytesToFree ->
                     bugReporter.reclaimBytes(bytesToFree)
@@ -1193,7 +1209,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 5,
+                purgePriority = 6,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
@@ -1203,7 +1219,7 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
                 reclaimer = { bytesToFree ->
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
@@ -1211,17 +1227,24 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL,
-                purgePriority = 7,
-                perGridBytesProvider = { snapshotJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                purgePriority = 8,
+                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    snapshotJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    notecardDraftStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX,
+                purgePriority = 9,
+                perGridBytesProvider = { snapshotJournalStoreRef?.perGridIndexBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
-                purgePriority = 8,
+                purgePriority = 10,
                 bytesUsedProvider = { lindenLedgerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { lindenLedgerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
@@ -1231,20 +1254,10 @@ class ViewerHost(
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX,
-                purgePriority = 9,
+                purgePriority = 11,
                 perGridBytesProvider = { offlineOutboxStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     offlineOutboxStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
-                purgePriority = 10,
-                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    notecardDraftStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
@@ -2434,6 +2447,24 @@ class ViewerHost(
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
 
+    /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
+    val hideLookAtFromOthers = MutableStateFlow(prefs.hideLookAtFromOthers)
+
+    /** Suppress all outgoing `ViewerEffect` `EffectLookAt` packets. */
+    val dontSendAnyLookAt = MutableStateFlow(prefs.dontSendAnyLookAt)
+
+    /** Project nearby avatar LookAt targets as color-coded 2D crosshairs over the 3D viewport. */
+    val showLookAtCrosshairs = MutableStateFlow(prefs.showLookAtCrosshairs)
+
+    /** Show resident names under projected LookAt crosshairs (gated by Privacy Shield and RLVa). */
+    val showLookAtNames = MutableStateFlow(prefs.showLookAtNames)
+
+    /** Hide the resident's own LookAt crosshair reticle. */
+    val hideOwnLookAtCrosshair = MutableStateFlow(prefs.hideOwnLookAtCrosshair)
+
+    /** Draw faint dashed sightlines from source avatars to their projected LookAt crosshairs. */
+    val showLookAtLines = MutableStateFlow(prefs.showLookAtLines)
+
     /** Projected in-world overhead chat bubbles toggle (default on, gated by RLVa and Privacy Shield). */
     val showChatBubbles = MutableStateFlow(prefs.showChatBubbles)
 
@@ -2445,6 +2476,10 @@ class ViewerHost(
 
     /** Whether speaking scripted in-world objects also display overhead chat bubbles. */
     val showObjectChatBubbles = MutableStateFlow(prefs.showObjectChatBubbles)
+
+    init {
+        syncLookAtPrivacyToSession()
+    }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
     val showPropertyLines = MutableStateFlow(prefs.showPropertyLines)
@@ -4544,6 +4579,7 @@ class ViewerHost(
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
+            val worldStats = latestWorldStats.value
             AutoBugReporter.SessionContextSnapshot(
                 gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
                 avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
@@ -4555,6 +4591,12 @@ class ViewerHost(
                 telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
                     "[${it.code}] ${it.category}: ${it.message}"
                 },
+                thermalGovernor = worldStats.thermalGovernor,
+                simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
+                assetTelemetry = assetPipelineTelemetrySnapshot(),
+                networkTelemetry = networkTelemetrySnapshot(),
+                gpuTextureEvictions = worldStats.gpuTextureEvictions,
+                gpuTextureEvictedBytes = worldStats.gpuTextureEvictedBytes,
             )
         }
         // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
@@ -6822,6 +6864,24 @@ class ViewerHost(
         }
     }
 
+    /** Wakes any scheduled auto-reconnect backoff immediately and triggers active recovery. */
+    fun retryAutoReconnectNow() {
+        autoReconnectController.wakeScheduledBackoff()
+        if (autoReconnectState.value is AutoReconnectState.Exhausted) {
+            autoReconnectController.resetIfExhausted()
+            if (canAutoReconnect()) {
+                scheduleAutoReconnect()
+            }
+        }
+        retryActiveRecovery()
+    }
+
+    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    fun cancelAutoReconnect() {
+        autoReconnectController.cancel()
+        autoReconnectController.resetIfExhausted()
+    }
+
     fun clearLoginPrompt() {
         if (loginUi.value is LoginUi.NeedsMfa || loginUi.value is LoginUi.Failed) {
             loginUi.value = LoginUi.Idle
@@ -7383,7 +7443,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
-                val _ = snapshotJournalStore.clearGrid(activeKey)
+                val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
                 val _ = appSearchIndexManager.clearGrid(activeKey)
@@ -7417,7 +7477,7 @@ class ViewerHost(
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
-                        val _ = snapshotJournalStore.clearAllGrids()
+                        val _ = snapshotJournalStore.clearAllThumbnails()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
@@ -7474,7 +7534,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
-            val _ = snapshotJournalStore.clearGrid(targetKey)
+            val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
@@ -9386,6 +9446,47 @@ class ViewerHost(
     fun setShowAvatarNameplates(enabled: Boolean) {
         prefs.showAvatarNameplates = enabled
         showAvatarNameplates.value = enabled
+    }
+
+    fun setHideLookAtFromOthers(enabled: Boolean) {
+        prefs.hideLookAtFromOthers = enabled
+        hideLookAtFromOthers.value = enabled
+        syncLookAtPrivacyToSession()
+    }
+
+    fun setDontSendAnyLookAt(enabled: Boolean) {
+        prefs.dontSendAnyLookAt = enabled
+        dontSendAnyLookAt.value = enabled
+        syncLookAtPrivacyToSession()
+    }
+
+    fun setShowLookAtCrosshairs(enabled: Boolean) {
+        prefs.showLookAtCrosshairs = enabled
+        showLookAtCrosshairs.value = enabled
+    }
+
+    fun setShowLookAtNames(enabled: Boolean) {
+        prefs.showLookAtNames = enabled
+        showLookAtNames.value = enabled
+    }
+
+    fun setHideOwnLookAtCrosshair(enabled: Boolean) {
+        prefs.hideOwnLookAtCrosshair = enabled
+        hideOwnLookAtCrosshair.value = enabled
+    }
+
+    fun setShowLookAtLines(enabled: Boolean) {
+        prefs.showLookAtLines = enabled
+        showLookAtLines.value = enabled
+    }
+
+    private fun syncLookAtPrivacyToSession() {
+        session.setLookAtPrivacyPolicy(
+            LookAtPrivacyPolicy(
+                dontSendLookAtToOthers = hideLookAtFromOthers.value,
+                dontSendAnyLookAt = dontSendAnyLookAt.value,
+            ),
+        )
     }
 
     fun setShowChatBubbles(enabled: Boolean) {
@@ -11813,6 +11914,7 @@ class ViewerHost(
             val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
                 Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
             val affectedScopes = LinkedHashSet<String>()
+            val legacyChatKeysByScope = LinkedHashMap<String, String>()
             for (profile in existingSavedAccounts) {
                 val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
                 val removedProfile = if (removedCacheKeyInUse) {
@@ -11821,9 +11923,13 @@ class ViewerHost(
                     profileGrid == cleanKey || prefs.canonicalGridCacheKey(profileGrid, existingCustomGrids) == removedCacheKey
                 }
                 if (removedProfile) {
-                    val _ = affectedScopes.add(
-                        prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids),
-                    )
+                    val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
+                    val _ = affectedScopes.add(accountScope)
+                    val cleanGrid = profile.gridKey.trim()
+                    val cleanName = profile.residentName.trim()
+                    if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+                        legacyChatKeysByScope[accountScope] = "${cleanGrid}_$cleanName"
+                    }
                 }
             }
             val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
@@ -11874,48 +11980,53 @@ class ViewerHost(
                     failureFallback =
                     cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
                 ) {
-                    if (removedCacheKeyInUse) {
-                        if (exclusiveScopesToPurge.isNotEmpty()) {
-                            gridCacheMutex.withLock {
+                    if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
+                        gridCacheMutex.withLock {
+                            if (removedCacheKeyInUse) {
                                 for (accountScope in exclusiveScopesToPurge) {
                                     cancelPendingAppSearchSyncsForAccount(accountScope)
                                     val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    val _ = outfitLookbookStore.clearAccount(accountScope)
+                                    val _ = snapshotJournalStore.clearAccount(accountScope)
+                                    val _ = offlineOutboxStore.clearAccount(accountScope)
+                                    chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
+                                    lindenLedger.clearAccount(accountScope)
+                                    notecardDraftStore.clearAccount(accountScope)
                                 }
-                            }
-                        }
-                    } else {
-                        gridCacheMutex.withLock {
-                            cancelPendingAppSearchSyncsForGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    cancelPendingAppSearchSyncsForAccount(accountScope)
+                                refreshOutfitLookbookState()
+                            } else {
+                                cancelPendingAppSearchSyncsForGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        cancelPendingAppSearchSyncsForAccount(accountScope)
+                                    }
                                 }
-                            }
-                            val isActiveCache = wasActiveGrid ||
-                                removedCacheKey == caches.activeGridKey() ||
-                                removedCacheKey == activeGridCacheKey.value ||
-                                removedCacheKey == prefs.activeGridCacheKey
-                            if (isActiveCache) {
-                                switchActiveGridCacheLocked(Grid.AGNI)
-                            }
-                            withContext(Dispatchers.Main) {
-                                webViewStorage.deleteGridStorage(removedCacheKey)
-                            }
-                            val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                            val _ = appSearchIndexManager.clearGrid(removedCacheKey)
-                            for (accountScope in exclusiveScopesToPurge) {
-                                if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                    val _ = appSearchIndexManager.clearAccount(accountScope)
+                                val isActiveCache = wasActiveGrid ||
+                                    removedCacheKey == caches.activeGridKey() ||
+                                    removedCacheKey == activeGridCacheKey.value ||
+                                    removedCacheKey == prefs.activeGridCacheKey
+                                if (isActiveCache) {
+                                    switchActiveGridCacheLocked(Grid.AGNI)
                                 }
+                                withContext(Dispatchers.Main) {
+                                    webViewStorage.deleteGridStorage(removedCacheKey)
+                                }
+                                val _ = runCatching { caches.clearGrid(removedCacheKey) }
+                                val _ = appSearchIndexManager.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
+                                        val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    }
+                                }
+                                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                                val _ = snapshotJournalStore.clearGrid(removedCacheKey)
+                                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                                refreshOutfitLookbookState()
+                                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                                lindenLedger.clearGrid(removedCacheKey)
+                                notecardDraftStore.clearGrid(removedCacheKey)
+                                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                            val _ = snapshotJournalStore.clearGrid(removedCacheKey)
-                            val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                            refreshOutfitLookbookState()
-                            chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                            lindenLedger.clearGrid(removedCacheKey)
-                            notecardDraftStore.clearGrid(removedCacheKey)
-                            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             cacheOverview.value = caches.overview()
                         }
                     }
@@ -12454,11 +12565,12 @@ class ViewerHost(
         )
     }
 
-    /** Compute an on-demand snapshot of texture, mesh, and material cache/HTTP/decode telemetry. */
+    /** Compute an on-demand snapshot of texture, mesh, material, and sculpt cache/HTTP/decode telemetry. */
     fun assetPipelineTelemetrySnapshot(): AssetPipelineTelemetry = AssetPipelineTelemetry(
         textures = textures.telemetrySnapshot(),
         meshes = meshes.telemetrySnapshot(),
         materials = materials.telemetrySnapshot(),
+        sculpts = sculpts.telemetrySnapshot(),
         texturePreloadPending = textures.preloadPending,
     )
 
@@ -12965,10 +13077,12 @@ class ViewerHost(
             .ifEmpty { session.selfName?.trim().orEmpty() }
             .ifEmpty { prefs.rememberedName.trim() }
         if (gridKey.isEmpty() || residentName.isEmpty()) return false
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val customGrids = prefs.loadCustomGrids()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
+        val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
         val snapshot = OutfitAppearanceSnapshot.captureFromScene(
             folderId = folderId,
-            gridKey = gridKey,
+            gridKey = canonicalGridKey,
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
@@ -14246,6 +14360,7 @@ class ViewerHost(
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
+            val _ = runCatching { cacheOverview.value = caches.overview() }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
