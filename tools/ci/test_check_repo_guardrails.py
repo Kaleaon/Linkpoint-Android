@@ -131,6 +131,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            kotlin_file_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
+            kotlin_file_allowlist_path.write_text(
+                "# Stub Kotlin file size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
             collect_as_state_allowlist_path.write_text(
                 "# Stub collectAsState allowlist for fixture tests.\n",
@@ -2335,6 +2341,72 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_wear_or_macrobenchmark_task(self) -> None:
+        tasks = (
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
+            ":wear:assembleRelease",
+            ":macrobenchmark:assembleBenchmark",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        suite_idx = content.index("- Full CI check suite")
+        next_bullet_idx = content.index("\n- Pure-JVM check suite", suite_idx)
+        updated_content = content[:suite_idx] + content[next_bullet_idx + 1 :]
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: missing Full CI check suite ./gradlew command",
+            result.stderr,
+        )
+
+    def test_accepts_multiline_backslash_continuation_in_agents_md_full_ci_suite(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = " :wear:testDebugUnitTest "
+        self.assertIn(target, content)
+        updated_content = content.replace(target, " \\\n    :wear:testDebugUnitTest ", 1)
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 with backslash continuation.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
     def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
         fixture = self._create_repo_fixture()
         doc_path = fixture / "docs/AUTO-PUBLISH.md"
@@ -2458,6 +2530,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
         self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_verification_metadata_violates_strict_configuration(self) -> None:
+        cases = (
+            (
+                "missing_key_servers",
+                '<key-servers enabled="false"/>',
+                "",
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "enabled_key_servers",
+                '<key-servers enabled="false"/>',
+                '<key-servers enabled="true"/>',
+                '<key-servers enabled="false"/> must be preserved',
+            ),
+            (
+                "disabled_verify_metadata",
+                "<verify-metadata>true</verify-metadata>",
+                "<verify-metadata>false</verify-metadata>",
+                "<verify-metadata> must be true",
+            ),
+            (
+                "disabled_verify_signatures",
+                "<verify-signatures>true</verify-signatures>",
+                "<verify-signatures>false</verify-signatures>",
+                "<verify-signatures> must be true",
+            ),
+        )
+        for case_name, target, replacement, expected_error in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture()
+                metadata_path = fixture / "gradle/verification-metadata.xml"
+                content = metadata_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                metadata_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "gradle/verification-metadata.xml strict configuration violation:",
+                    result.stderr,
+                )
+                self.assertIn(expected_error, result.stderr)
 
     def test_fails_when_required_xml_paths_are_missing(self) -> None:
         with self.subTest(missing="gradle/verification-metadata.xml"):
