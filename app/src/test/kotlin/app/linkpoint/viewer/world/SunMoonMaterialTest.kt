@@ -128,4 +128,23 @@ class SunMoonMaterialTest {
         assertTrue("sky radiance clamped for bounded bloom", src.contains("color = clamp(color, vec3(0.0), vec3(6.0));"))
         assertTrue("discs output linear HDR radiance with the sky", src.contains("material.baseColor = vec4(color * getExposure(), 1.0);"))
     }
+
+    @Test fun sunAndMoonDiscFetchesAreMaskAndBlendGuarded() {
+        val sunMaskGuardIdx = src.indexOf("if (sunMask > 0.0)")
+        val sunTexFetchIdx = src.indexOf("texture(materialParams_uSunTexture, sunUV)")
+        val sunBlendGuardIdx = src.indexOf("if (materialParams.uSunBlend > 0.001)")
+        val sunNextFetchIdx = src.indexOf("texture(materialParams_uSunTextureNext, sunUV)")
+        assertTrue(
+            "sky.mat must guard uSunTexture behind if (sunMask > 0.0) and uSunTextureNext behind if (materialParams.uSunBlend > 0.001)",
+            sunMaskGuardIdx in 0 until sunTexFetchIdx &&
+                sunTexFetchIdx < sunBlendGuardIdx &&
+                sunBlendGuardIdx < sunNextFetchIdx,
+        )
+        val moonMaskGuardIdx = src.indexOf("if (moonMask > 0.0)")
+        val moonTexFetchIdx = src.indexOf("texture(materialParams_uMoonTexture, moonUV)")
+        assertTrue(
+            "sky.mat must guard uMoonTexture behind if (moonMask > 0.0)",
+            moonMaskGuardIdx in 0 until moonTexFetchIdx,
+        )
+    }
 }

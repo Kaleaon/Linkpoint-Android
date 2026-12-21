@@ -115,4 +115,13 @@ class StarMaterialTest {
         assertFalse("no tone mapping on the star term", src.contains("toneMapSky("))
         assertFalse("no atmosphere include", src.contains("atmosphere.glsl"))
     }
+
+    @Test fun bloomNextFetchIsGuardedByBlendFactor() {
+        val starBlendGuardIdx = src.indexOf("if (materialParams.uBlendFactor > 0.001)")
+        val starNextFetchIdx = src.indexOf("texture(materialParams_uBloomNext, getUV0())")
+        assertTrue(
+            "stars.mat must guard uBloomNext behind if (materialParams.uBlendFactor > 0.001)",
+            starBlendGuardIdx in 0 until starNextFetchIdx,
+        )
+    }
 }
