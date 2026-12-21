@@ -14,6 +14,7 @@ serialization = "1.13.0"
 composeBom = "2025.06.01"  # dependabot-hold: dependency="androidx.compose:compose-bom" max="2025.06.01" sdk="compileSdk 37.1" reason="2026.12.00 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 activityCompose = "1.10.1"
 androidxCore = "1.19.0"
+androidxTracing = "1.2.0"
 androidxAppsearch = "1.1.0"
 coreTelecom = "1.1.0"
 biometric = "1.1.0"
@@ -28,6 +29,7 @@ coil = "3.2.0"  # dependabot-hold: dependency="io.coil-kt.coil3:*" max="3.2.0" s
 junit = "4.13.2"
 robolectric = "4.18.1"
 robolectricAndroidAll = "15-robolectric-14663667-2-i7"  # dependabot-hold: dependency="org.robolectric:android-all-instrumented" max="15-robolectric-14663667-2-i7" reason="Robolectric offline unit tests target @Config(sdk = [35]) (Android 15) and require the pre-staged SDK 35 jar; bump only when migrating Robolectric tests off SDK 35"
+roborazzi = "1.82.0"
 androidxTestCore = "1.6.1"
 androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
@@ -71,6 +73,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
+androidx-tracing = { module = "androidx.tracing:tracing", version.ref = "androidxTracing" }
 androidx-appsearch = { module = "androidx.appsearch:appsearch", version.ref = "androidxAppsearch" }
 androidx-appsearch-platform-storage = { module = "androidx.appsearch:appsearch-platform-storage", version.ref = "androidxAppsearch" }
 androidx-appsearch-local-storage = { module = "androidx.appsearch:appsearch-local-storage", version.ref = "androidxAppsearch" }
@@ -99,6 +102,9 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidAll" }
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
 androidx-test-core-ktx = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
@@ -135,4 +141,5 @@ android-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

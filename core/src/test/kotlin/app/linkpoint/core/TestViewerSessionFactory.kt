@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -87,6 +88,9 @@ internal fun createTestViewerSession(
     handshakeTimeoutMs: Long = 30_000L,
     silenceTimeoutMs: Long = 60_000L,
     watchdogIntervalMs: Long = 5_000L,
+    pingIntervalMs: Long = 5_000L,
+    pingTimeoutMs: Long = 5_000L,
+    maxMissedPings: Int = 3,
     assetDiskCache: DiskByteCache? = null,
     networkMonitor: NetworkMonitor? = null,
     errorRecoveryManager: ErrorRecoveryManager? = null,
@@ -109,6 +113,7 @@ internal fun createTestViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -123,6 +128,9 @@ internal fun createTestViewerSession(
         handshakeTimeoutMs = handshakeTimeoutMs,
         silenceTimeoutMs = silenceTimeoutMs,
         watchdogIntervalMs = watchdogIntervalMs,
+        pingIntervalMs = pingIntervalMs,
+        pingTimeoutMs = pingTimeoutMs,
+        maxMissedPings = maxMissedPings,
         mirrorScriptDebugToLocalChat = mirrorScriptDebugToLocalChat,
         assetDiskCache = assetDiskCache,
         networkMonitor = networkMonitor,
@@ -143,6 +151,7 @@ internal fun createTestViewerSession(
         maxMediaFrameQueueBytes = maxMediaFrameQueueBytes,
         logoutTimeoutMs = logoutTimeoutMs,
         presenceNoticeFormatter = presenceNoticeFormatter,
+        initialChatOutboundOptions = initialChatOutboundOptions,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

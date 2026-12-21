@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SnapshotSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,14 +24,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BoundedBitmapDecoderTest {
 
@@ -185,7 +184,7 @@ class BoundedBitmapDecoderTest {
             thumbnailDataUri = "",
             width = 1024,
             height = 512,
-            sourceLabel = "Test Snapshot",
+            source = SnapshotSource.VIEWPORT_SNAPSHOT,
         )
         try {
             val thumb = host.captureOutfitCandidateBitmap()

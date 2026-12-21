@@ -164,6 +164,7 @@ object SharedSceneDiagnostics {
         extraFaceBuilder: ((SimObject, DiagnosticDrawnRecord?, Boolean) -> List<DrawnFaceDiagnostics>)? = null,
         pipelineTelemetry: RenderPipelineTelemetry? = null,
         frameTelemetry: FramePerformanceTelemetry? = null,
+        uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
         materialFetcher: MaterialFetcher? = null,
         sharedPool: SharedRenderResourcePool? = null,
         assetTelemetry: AssetPipelineTelemetry? = null,
@@ -173,6 +174,8 @@ object SharedSceneDiagnostics {
         streamerStats: TextureStreamerTelemetry? = null,
         simTelemetry: SimTelemetry? = null,
         thermalGovernor: ThermalGovernorTelemetry? = null,
+        gpuTextureEvictions: Long = 0L,
+        gpuTextureEvictedBytes: Long = 0L,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -281,7 +284,7 @@ object SharedSceneDiagnostics {
                 !filterAllows -> "FILTERED_LAYER"
                 ownerAv != null && isJellyDolled(ownerAv.localId) -> "JELLYDOLL_SKIPPED"
                 isMeshObj && meshes.failure(o.sculpt!!.assetId) != null -> "MESH_FAILED"
-                isMeshObj && meshes.peek(o.sculpt!!.assetId, MeshLod.selectLodName(sqrt(d2), radius, lodFactor)) == null -> "MESH_PENDING"
+                isMeshObj && meshes.peekCached(o.sculpt!!.assetId, MeshLod.selectLodName(sqrt(d2), radius, lodFactor)) == null -> "MESH_PENDING"
                 isSculptObj && sculpts.failure(o.sculpt!!.assetId) != null -> "SCULPT_FAILED"
                 isSculptObj && sculpts.peek(o.sculpt!!.assetId) == null -> "SCULPT_PENDING"
                 o.particles != null -> "PARTICLE_EMITTER"
@@ -340,6 +343,7 @@ object SharedSceneDiagnostics {
             textures = textureFetcher.telemetrySnapshot(),
             meshes = meshes.telemetrySnapshot(),
             materials = materialFetcher?.telemetrySnapshot() ?: AssetFetcherTelemetry(),
+            sculpts = sculpts.telemetrySnapshot(),
             texturePreloadPending = textureFetcher.preloadPending,
         )
         val resolvedNetworkTelemetry = networkTelemetry ?: session.networkTelemetrySnapshot()
@@ -375,6 +379,7 @@ object SharedSceneDiagnostics {
             missingNameRequests = missingNameRequests,
             pipelineTelemetry = pipelineTelemetry,
             frameTelemetry = frameTelemetry,
+            uiFrameTelemetry = uiFrameTelemetry,
             assetTelemetry = resolvedAssetTelemetry,
             networkTelemetry = resolvedNetworkTelemetry,
             networkDiagnosticsTelemetry = resolvedNetworkDiagnosticsTelemetry,
@@ -382,6 +387,8 @@ object SharedSceneDiagnostics {
             streamerStats = resolvedStreamerStats,
             simTelemetry = resolvedSimTelemetry,
             thermalGovernor = thermalGovernor,
+            gpuTextureEvictions = gpuTextureEvictions,
+            gpuTextureEvictedBytes = gpuTextureEvictedBytes,
         )
     }
 
@@ -888,7 +895,7 @@ object SharedSceneDiagnostics {
         if (includeMeshCheck && (includeAllFaces || coverage.cameraInsideBounds || coverage.screenFillPercent >= 5f || coverage.distanceMeters <= 25f || isSelfAv || isSelfAtt)) {
             val s = o.sculpt
             if (s != null && s.kind == SculptKind.MESH) {
-                meshes.peek(s.assetId, lodStr ?: "high_lod")?.let { decoded ->
+                meshes.peekCached(s.assetId, lodStr ?: "high_lod")?.let { decoded ->
                     val report = MeshAssetDiagnostics.analyzeDecodedMesh(s.assetId.toString(), displayName, decoded, o.localId, o.scale, o.textures)
                     if (!report.isHealthy) meshAnomalySummary = report.summaryMessage
                 }

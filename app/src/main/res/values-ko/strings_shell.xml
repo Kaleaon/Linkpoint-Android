@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">소프트 스튜디오</string>
     <string name="offline_dressing_room_light_warm_portrait">따뜻한 인물</string>
     <string name="offline_dressing_room_lighting_label">스튜디오 조명</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">메시 %1$d개</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">텍스처/머티리얼 %1$d개</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">이 의상의 3D 외형 스냅샷이 아직 캐시되지 않았습니다. 연결된 상태에서 착용하거나 저장하면 오프라인 3D 보기가 활성화됩니다.</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s 3D 미리보기 열기</string>
-    <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(메시 %1$d개, 텍스처/머티리얼 %2$d개). 사용 가능한 부분만 표시합니다.</string>
+    <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(%1$s, %2$s). 사용 가능한 부분만 표시합니다.</string>
     <string name="offline_dressing_room_portrait_failed">새 인물 썸네일을 캡처하지 못했습니다.</string>
     <string name="offline_dressing_room_portrait_saved">새 룩북 인물 썸네일을 저장했습니다.</string>
     <string name="offline_dressing_room_pose_editorial">에디토리얼</string>
@@ -372,8 +378,11 @@
         <item quantity="other">%1$d장</item>
     </plurals>
     <string name="offline_hub_journal_remove">일지에서 삭제</string>
+    <string name="offline_hub_journal_remove_confirm_body">이 항목을 여행 일지에서 삭제할까요? 기기 갤러리의 원본 사진은 삭제되지 않습니다.</string>
+    <string name="offline_hub_journal_remove_confirm_title">여행 일지에서 삭제할까요?</string>
     <string name="offline_hub_journal_search_label">일지 검색</string>
     <string name="offline_hub_journal_search_placeholder">지역 또는 구획으로 필터링</string>
+    <string name="offline_hub_journal_share_failed">이 기기에서 SLURL을 공유할 수 없습니다.</string>
     <string name="offline_hub_journal_share_slurl">SLURL 공유</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
@@ -658,6 +667,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">읽지 않음 %1$d건</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">생체 인증 프롬프트를 실행할 수 없습니다.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
     <string name="shell_bug_report_all_count">전체 (%1$d)</string>
@@ -853,6 +863,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">버그 보고서에 스냅샷(%1$dx%2$d)을 첨부했습니다.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">아래에서 이미지를 선택하거나 3D 월드 / 포토툴에서 촬영하세요.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">첨부 이미지</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">실시간 3D 뷰포트</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D 뷰포트 스냅샷</string>
     <string name="shell_bug_report_snapshot_suffix"> + 스냅샷</string>
     <string name="shell_bug_report_status_error">오류</string>
     <string name="shell_bug_report_status_flagged">표시됨</string>
@@ -883,6 +896,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">보고서 %1$d개를 전송했습니다. %2$d개가 대기열에 남아 있습니다.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">테스트 환경에서는 원격 버그 보고서 업로드가 비활성화되어 있습니다.</string>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
     <string name="shell_cancel_action">취소</string>
@@ -914,6 +928,7 @@
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
     </plurals>
@@ -943,6 +958,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">월드 화면에 실시간 렌더러 및 메모리 HUD 활성</string>
     <string name="shell_dev_perf_overlay_enabled_summary">활성화 — 월드 화면에 실시간 FPS, 프레임 시간(ms), 렌더/컬링 오브젝트 수, VRAM 사용량, GPU 스키닝, 밉맵 선로드를 표시합니다.</string>
     <string name="shell_dev_perf_overlay_title">성능 모니터 오버레이</string>
+    <string name="shell_dialog_pane_title">대화 상자</string>
     <string name="shell_error_recovery_connection_recovery">연결 복구</string>
     <string name="shell_error_recovery_issue">문제: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">다시 시도</string>
@@ -953,6 +969,7 @@
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_console_logs_clipboard_label">그리드 콘솔 로그</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
+    <string name="shell_grid_splash_checking">확인 중…</string>
     <string name="shell_grid_splash_endpoint_destinations">목적지</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
     <string name="shell_grid_splash_endpoint_login_uri">로그인 URI</string>
@@ -960,6 +977,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoint_splash_url">스플래시 URL</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
+    <string name="shell_grid_splash_error_info_http">그리드 정보가 HTTP %1$d를 반환했습니다</string>
+    <string name="shell_grid_splash_error_info_unreachable">그리드 정보에 연결할 수 없습니다</string>
+    <string name="shell_grid_splash_error_status_http">그리드 상태가 HTTP %1$d를 반환했습니다</string>
+    <string name="shell_grid_splash_error_status_unreachable">그리드 상태에 연결할 수 없습니다</string>
     <string name="shell_grid_splash_link_clipboard_label">그리드 링크</string>
     <string name="shell_grid_splash_live_status_load_failed">실시간 그리드 상태를 불러올 수 없습니다.</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
@@ -975,10 +996,14 @@
     <string name="shell_grid_splash_reload">제품 설명</string>
     <string name="shell_grid_splash_start_destination_selected">선택된 목적지</string>
     <string name="shell_grid_splash_status">상태: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">사용자 지정 / 로컬 개발 그리드</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim 그리드 정보에 연결 가능</string>
+    <string name="shell_grid_splash_status_received">상태를 받았습니다</string>
     <string name="shell_grid_splash_subtitle">실시간 그리드 스플래시 및 추천 장소</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">모든 목적지 또는 SLurl 링크를 눌러 로그인 지역을 설정하십시오.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">\"이 위치 방문\" 또는 임의의 secondlife:// / hop:// 링크를 탭하면 로그인 시 해당 위치에서 시작합니다.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">이 그리드는 웹 스플래시 페이지를 게시하지 않습니다. 그리드 정보 탭을 라이브 그리드 엔드 포인트에 확인하십시오.</string>
+    <string name="shell_grid_splash_unavailable">사용 불가</string>
     <string name="shell_grid_splash_web_dialog_subtitle">SLurl 링크를 탭하여 시작 위치를 선택하세요</string>
     <string name="shell_grid_splash_webview_cd">%1$s 시작 페이지</string>
     <string name="shell_help_about_system_info_title">정보 및 시스템 정보</string>
@@ -1161,31 +1186,41 @@
     <string name="shell_mcp_state_halted">중지됨</string>
     <string name="shell_more_a_compact_single_region_opensim">지형, 오브젝트, 로컬 채팅 및 기본 인벤토리를 갖춘 소형 단일 리전 OpenSim 호환 샌드박스입니다. 주민 이름과 인벤토리 ID는 이 기기에 저장됩니다. 시작한 후 로그인 화면에서 기기 내 로컬 리전을 선택하세요. 이 초기 런타임에서는 공용 인터넷 호스팅, 스크립트 및 물리 엔진을 사용할 수 없습니다.</string>
     <string name="shell_more_access">오시는 길</string>
-    <string name="shell_more_add_block">블록 추가</string>
     <string name="shell_more_add_link">관련 링크</string>
     <string name="shell_more_add_this_login_url_as">이 로그인 URL을 Linkpoint를 방문에 사용자 정의 그리드로 추가하면 초대 코드를 암호로 사용합니다. 공유 코드가있는 사람은 주민 이름을 선택할 수 있습니다. 신뢰할 수있는 Wi-Fi 만 사용하십시오. 트래픽은 암호화되지 않습니다.</string>
     <string name="shell_more_add_to_block_list">블록 리스트에 추가하기</string>
     <string name="shell_more_block">팟캐스트</string>
+    <string name="shell_more_block_copy_uuid_cd">UUID %1$s 복사</string>
+    <string name="shell_more_block_cta_object">오브젝트 차단</string>
+    <string name="shell_more_block_cta_resident">주민 차단</string>
+    <string name="shell_more_block_cta_sound">사운드 차단</string>
     <string name="shell_more_block_error_empty_name">차단할 이름을 입력하세요.</string>
     <string name="shell_more_block_error_invalid_uuid">유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_select_object">주변 오브젝트를 선택하거나 유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_select_resident">주민을 선택하거나 유효한 비영 UUID를 입력하세요.</string>
     <string name="shell_more_block_error_self">자기 자신을 차단할 수 없습니다.</string>
     <string name="shell_more_block_exact_name">정확한 오브젝트/주민 이름</string>
+    <string name="shell_more_block_manager_title">차단 및 음소거 관리자</string>
     <string name="shell_more_block_no_objects">일치하는 주변 오브젝트가 없습니다. 아래에 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_no_residents">일치하는 주민이 없습니다. 아래에 이름 또는 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_search_objects">주변 오브젝트 검색</string>
     <string name="shell_more_block_search_residents">주민 검색</string>
+    <string name="shell_more_block_sound_name_optional">사운드 이름(선택 사항)</string>
+    <string name="shell_more_block_sound_type">사운드</string>
+    <string name="shell_more_block_sound_uuid_label">사운드 UUID</string>
+    <string name="shell_more_block_summary_counts">전체: %1$d · 주민: %2$d · 오브젝트: %3$d · 사운드: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">차단된 UUID</string>
     <string name="shell_more_block_uuid_optional">UUID (선택 사항)</string>
     <string name="shell_more_contact_deleted_undo">삭제 된 접촉 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">컨트롤러: L-Stick 이동 · R-Stick 카메라 · 점프 %1$s · 비행 %2$s</string>
     <string name="shell_more_copy">복사</string>
     <string name="shell_more_create_and_share_ics">생성 및 공유 .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">개발자 설정 (3D HUD : %1$s · 로그 내보내기 : %2$s · 퍼프 : %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">필터 블록 주민 및 개체</string>
+    <string name="shell_more_filter_blocked_residents_objects">차단된 주민, 오브젝트 및 사운드 필터링</string>
     <string name="shell_more_invite_code">Invite 부호: %1$s</string>
     <string name="shell_more_length_in_minutes">분에 있는 길이</string>
     <string name="shell_more_links">링크</string>
+    <string name="shell_more_mute_all_channels_off">모든 음소거 채널이 꺼져 있습니다. 채널을 다시 켜거나 차단을 해제하기 전까지 실질적으로 음소거가 해제된 상태입니다.</string>
     <string name="shell_more_mute_flag_particles">파티클</string>
     <string name="shell_more_mute_flag_sounds">소리</string>
     <string name="shell_more_mute_flag_text">텍스트</string>
@@ -1202,9 +1237,9 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
-    <string name="shell_notification_bell_unread_cd">읽지 않음 %1$d개</string>
     <string name="shell_notification_center_accept">수락</string>
     <string name="shell_notification_center_blocked_unsafe_link">차단된 안전 연결: %1$s</string>
     <string name="shell_notification_center_call_back">다시 걸기</string>
@@ -1231,6 +1266,18 @@
     <string name="shell_notification_center_show_all">모두 표시</string>
     <string name="shell_notification_center_submit">제출하기</string>
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">전체 알림 화면 열기</string>
+    <string name="shell_notification_hub_empty_im">소셜 또는 작업 가능한 알림이 없습니다</string>
+    <string name="shell_notification_hub_empty_system">시스템 경고가 없습니다</string>
+    <string name="shell_notification_hub_switch_to_im">IM 알림 보기</string>
+    <string name="shell_notification_hub_switch_to_system">시스템 경고 보기</string>
+    <string name="shell_notification_hub_title">알림 허브</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="other">총 %1$d개</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="other">읽지 않음 %1$d개</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">웹 링크</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
@@ -1293,6 +1340,7 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_saf_open_destination_failed">대상 파일을 열 수 없습니다</string>
     <string name="shell_script_debug_clipboard_label">스크립트 디버그</string>
     <string name="shell_side_pane_hide">측면 패널 숨기기</string>
     <string name="shell_side_pane_show">측면 패널 표시</string>
@@ -1347,6 +1395,11 @@
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
+    <string name="shell_update_download_detail_checksum">다운로드가 SHA-256 체크섬 검사에 실패했습니다</string>
+    <string name="shell_update_download_detail_exceeded">다운로드가 최대 허용 크기 %1$d바이트를 초과했습니다</string>
+    <string name="shell_update_download_detail_exceeds">다운로드가 최대 허용 크기 %1$d바이트를 초과합니다</string>
+    <string name="shell_update_download_detail_http">다운로드 실패 (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">다운로드 불완전: %2$d바이트 중 %1$d바이트 수신</string>
     <string name="shell_update_downloading_indeterminate">다운로드 Linkpoint %1$s …</string>
     <string name="shell_update_downloading_progress">%1$d%%의 Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">다운로드 업데이트</string>
@@ -1374,6 +1427,8 @@
     <string name="shell_update_retry">다시 시도</string>
     <string name="shell_update_skip_version">이 버전의 건너뛰기</string>
     <string name="shell_update_up_to_date">최신 버전에 있습니다 — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">휴대폰에 스냅샷을 저장할 수 없습니다</string>
+    <string name="shell_wear_snapshot_viewport_inactive">스냅샷을 캡처하려면 휴대폰에서 3D 보기를 여세요</string>
     <string name="state_block_loading_progress_cd">로딩 진행률</string>
     <string name="system_dialog_experience_allow">허용</string>
     <string name="system_dialog_experience_allow_cd">경험 %1$s 허용 (소유자: %2$s)</string>

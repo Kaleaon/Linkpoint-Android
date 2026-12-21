@@ -37,15 +37,18 @@ class ReflowAndOverflowUiTest {
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 320, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 360, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 419, fontScale = 1.0f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 420, fontScale = 1.0f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.15f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 839, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.35f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 2.0f))
     }
 
     @Test
     fun shouldCollapseHeaderActionsStaysExpandedOnWideViewportAtNormalFontScale() {
-        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 420, fontScale = 1.0f))
-        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 420, fontScale = 1.3f))
-        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.15f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.3f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 1280, fontScale = 1.15f))
     }
 
     @Test
@@ -207,6 +210,216 @@ class ReflowAndOverflowUiTest {
             allowlist,
             actualCounts,
         )
+    }
+
+    @Test
+    fun fixedRowBlocksDoNotHoldThreeOrMoreUnconditionalThemedButtons() {
+        // Explicit allowlist of verified fixed multi-button Row sites under
+        // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
+        // New 3+ button action bars must use ThemedFlowActionRow instead of Row.
+        val allowlist: Map<String, Int> = linkedMapOf(
+            // 1: Compact hero primary actions (transactions_primary_actions) intentionally kept single-row
+            "DestinationScreens.kt" to 1,
+        )
+
+        val root = uiRootDir()
+        val actualCounts = linkedMapOf<String, Int>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val violations = countFixedRowsWithThreeOrMoreThemedButtons(uiFile(relPath))
+                if (violations > 0) {
+                    actualCounts[relPath] = violations
+                }
+            }
+
+        assertEquals(
+            "Non-wrapping Row blocks holding 3+ unconditional ThemedButton controls are disallowed under ui/. " +
+                "Migrate action bars to ThemedFlowActionRow.",
+            allowlist,
+            actualCounts,
+        )
+    }
+
+    @Test
+    fun multiButtonRowScannerDetectsThreeButtonRowAndAllowsFlowActionRow() {
+        val offending = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedButton(onClick = {}) { Text("A") }
+                ThemedButton(onClick = {}) { Text("B") }
+                ThemedButton(onClick = {}) { Text("C") }
+            }
+        """.trimIndent()
+        val wrapping = """
+            ThemedFlowActionRow {
+                ThemedButton(onClick = {}) { Text("A") }
+                ThemedButton(onClick = {}) { Text("B") }
+                ThemedButton(onClick = {}) { Text("C") }
+            }
+        """.trimIndent()
+        val twoButtonRow = """
+            Row {
+                ThemedButton(onClick = {}) { Text("A") }
+                ThemedButton(onClick = {}) { Text("B") }
+            }
+        """.trimIndent()
+
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(offending))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedButtons(wrapping))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedButtons(twoButtonRow))
+    }
+
+    private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int {
+        val masked = maskCommentsAndStrings(source)
+        val n = masked.length
+        var violations = 0
+        var i = 0
+        while (i < n) {
+            if (isWordAt(masked, i, "Row")) {
+                var pos = skipWhitespace(masked, i + 3)
+                if (pos < n && masked[pos] == '(') {
+                    pos = skipBalanced(masked, pos, '(', ')')
+                    if (pos < 0) break
+                    pos = skipWhitespace(masked, pos)
+                }
+                if (pos < n && masked[pos] == '{') {
+                    val bodyEnd = skipBalanced(masked, pos, '{', '}')
+                    if (bodyEnd < 0) break
+                    val topLevelButtons = countTopLevelThemedButtons(masked, pos + 1, bodyEnd - 1)
+                    if (topLevelButtons >= 3) {
+                        violations++
+                    }
+                }
+                i += 3
+            } else {
+                i++
+            }
+        }
+        return violations
+    }
+
+    private fun countTopLevelThemedButtons(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+    ): Int {
+        var depth = 0
+        var count = 0
+        var i = start
+        while (i < endExclusive) {
+            val ch = masked[i]
+            if (ch == '{') {
+                depth++
+                i++
+            } else if (ch == '}') {
+                depth--
+                i++
+            } else if (depth == 0 && isWordAt(masked, i, "ThemedButton")) {
+                val next = skipWhitespace(masked, i + "ThemedButton".length)
+                if (next < endExclusive && masked[next] == '(') {
+                    count++
+                }
+                i += "ThemedButton".length
+            } else {
+                i++
+            }
+        }
+        return count
+    }
+
+    private fun isWordAt(text: String, index: Int, word: String): Boolean {
+        if (!text.regionMatches(index, word, 0, word.length)) return false
+        val beforeOk = index == 0 || !isIdentChar(text[index - 1])
+        val afterIdx = index + word.length
+        val afterOk = afterIdx >= text.length || !isIdentChar(text[afterIdx])
+        return beforeOk && afterOk
+    }
+
+    private fun isIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_'
+
+    private fun skipWhitespace(text: String, start: Int): Int {
+        var i = start
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
+    }
+
+    private fun skipBalanced(text: String, openIdx: Int, openCh: Char, closeCh: Char): Int {
+        var depth = 0
+        var i = openIdx
+        while (i < text.length) {
+            val ch = text[i]
+            if (ch == openCh) {
+                depth++
+            } else if (ch == closeCh) {
+                depth--
+                if (depth == 0) return i + 1
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun maskCommentsAndStrings(src: String): String {
+        val sb = StringBuilder(src.length)
+        val n = src.length
+        var i = 0
+        while (i < n) {
+            val ch = src[i]
+            if (ch == '/' && i + 1 < n && src[i + 1] == '/') {
+                while (i < n && src[i] != '\n') {
+                    val _ = sb.append(' ')
+                    i++
+                }
+            } else if (ch == '/' && i + 1 < n && src[i + 1] == '*') {
+                val _ = sb.append(' ').append(' ')
+                i += 2
+                while (i < n) {
+                    if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') {
+                        val _ = sb.append(' ').append(' ')
+                        i += 2
+                        break
+                    }
+                    val _ = sb.append(if (src[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            } else if (ch == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                val _ = sb.append(' ').append(' ').append(' ')
+                i += 3
+                while (i < n) {
+                    if (src[i] == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                        val _ = sb.append(' ').append(' ').append(' ')
+                        i += 3
+                        break
+                    }
+                    val _ = sb.append(if (src[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            } else if (ch == '"' || ch == '\'') {
+                val quote = ch
+                val _ = sb.append(' ')
+                i++
+                while (i < n) {
+                    val c = src[i]
+                    if (c == '\\' && i + 1 < n) {
+                        val _ = sb.append(' ').append(' ')
+                        i += 2
+                    } else if (c == quote) {
+                        val _ = sb.append(' ')
+                        i++
+                        break
+                    } else {
+                        val _ = sb.append(if (c == '\n') '\n' else ' ')
+                        i++
+                    }
+                }
+            } else {
+                val _ = sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
     }
 
     @Test

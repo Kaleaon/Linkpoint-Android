@@ -1,0 +1,498 @@
+package app.linkpoint.viewer.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.scene.BeaconClassifier
+import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
+import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.ui.SharedMediaLogic
+import app.linkpoint.viewer.ui.SharedMediaWebViewClient
+import app.linkpoint.viewer.ui.SharedMediaWebViewGuard
+import app.linkpoint.viewer.ui.applySharedMediaWebViewMute
+import app.linkpoint.viewer.ui.configureSharedMediaWebView
+import java.nio.ByteBuffer
+import java.util.UUID
+
+/** Stable key identifying a single prim face's offscreen Shared Media slot. */
+data class HudSharedMediaFaceKey(
+    val objectId: UUID,
+    val faceIndex: Int,
+) : Comparable<HudSharedMediaFaceKey> {
+    override fun compareTo(other: HudSharedMediaFaceKey): Int {
+        val idCmp = objectId.compareTo(other.objectId)
+        return if (idCmp != 0) idCmp else faceIndex.compareTo(other.faceIndex)
+    }
+}
+
+/**
+ * Offscreen rendering surface backing a single HUD Shared Media face.
+ *
+ * Abstracted from Android [WebView]/[Bitmap] so lifecycle, pooling, throttling, dimension capping,
+ * and queue backpressure can be tested deterministically on the JVM as well as under Robolectric.
+ */
+interface HudSharedMediaSurface {
+    val width: Int
+    val height: Int
+    val loadedUrl: String?
+    val isDestroyed: Boolean
+
+    fun resize(width: Int, height: Int)
+
+    fun loadUrl(url: String)
+
+    /**
+     * Captures the current surface contents as top-left-origin row-major RGBA8 bytes
+     * (`width * height * 4` bytes), or returns `null` if the surface is destroyed or unavailable.
+     */
+    fun captureRgba(backgroundColorArgb: Int): ByteArray?
+
+    fun destroy()
+}
+
+/**
+ * Production offscreen [WebView] surface that draws into a reusable [Bitmap.Config.ARGB_8888]
+ * [Bitmap] and extracts RGBA8 bytes for [ViewerSession.submitMediaFrame].
+ */
+internal class AndroidOffscreenWebViewSurface(
+    private val context: Context,
+    initialWidth: Int,
+    initialHeight: Int,
+    private val webViewStorage: GridWebViewStorageManager? = null,
+    private val gridCacheKey: String = "",
+    private val appLanguageTagProvider: () -> String = { "" },
+    private val onRenderProcessGone: () -> Unit = {},
+    private val webViewFactory: (Context) -> WebView = WebViewLocaleGuard::createWebView,
+) : HudSharedMediaSurface {
+    private var _width: Int = initialWidth.coerceAtLeast(1)
+    private var _height: Int = initialHeight.coerceAtLeast(1)
+    private var _loadedUrl: String? = null
+    private var _destroyed: Boolean = false
+
+    private var webView: WebView? = null
+    internal var reusableBitmap: Bitmap? = null
+        private set
+    private var canvas: Canvas? = null
+
+    override val width: Int
+        get() = _width
+
+    override val height: Int
+        get() = _height
+
+    override val loadedUrl: String?
+        get() = _loadedUrl
+
+    override val isDestroyed: Boolean
+        get() = _destroyed
+
+    init {
+        val created = webViewFactory(context).apply {
+            val _ = webViewStorage?.attachWebView(this, gridCacheKey)
+            configureSharedMediaWebView(this)
+            applySharedMediaWebViewMute(this, muted = true)
+            webViewClient = SharedMediaWebViewClient(
+                isMutedProvider = { true },
+                onRenderProcessGoneCallback = { crashedView ->
+                    if (crashedView === webView) {
+                        destroy()
+                        onRenderProcessGone()
+                    }
+                },
+            )
+            setWillNotDraw(false)
+        }
+        webView = created
+        layoutWebView(created, _width, _height)
+    }
+
+    override fun resize(width: Int, height: Int) {
+        if (_destroyed) return
+        val clampedW = width.coerceAtLeast(1)
+        val clampedH = height.coerceAtLeast(1)
+        if (clampedW == _width && clampedH == _height) return
+        _width = clampedW
+        _height = clampedH
+        webView?.let { layoutWebView(it, clampedW, clampedH) }
+        recycleBitmap()
+    }
+
+    override fun loadUrl(url: String) {
+        if (_destroyed) return
+        val wv = webView ?: return
+        if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url)) return
+        val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+            context = context,
+            explicitLanguageTag = appLanguageTagProvider().takeIf { it.isNotBlank() },
+        )
+        _loadedUrl = url
+        wv.loadUrl(url, headers)
+    }
+
+    override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
+        if (_destroyed) return null
+        val wv = webView ?: return null
+        val w = _width
+        val h = _height
+        if (w <= 0 || h <= 0) return null
+        val bmp = ensureReusableBitmap(w, h) ?: return null
+        val drawCanvas = canvas ?: Canvas(bmp).also { canvas = it }
+        drawCanvas.drawColor(backgroundColorArgb)
+        wv.draw(drawCanvas)
+        val rgba = ByteArray(w * h * 4)
+        bmp.copyPixelsToBuffer(ByteBuffer.wrap(rgba))
+        return rgba
+    }
+
+    override fun destroy() {
+        if (_destroyed) return
+        _destroyed = true
+        val wv = webView
+        webView = null
+        if (wv != null) {
+            val _ = runCatching { wv.stopLoading() }
+            val _ = runCatching { wv.onPause() }
+            val _ = runCatching { wv.loadUrl("about:blank") }
+            val _ = runCatching { wv.clearHistory() }
+            val _ = runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
+            val _ = runCatching { wv.removeAllViews() }
+            val _ = runCatching { wv.destroy() }
+            webViewStorage?.detachWebView(wv, gridCacheKey)
+        }
+        recycleBitmap()
+    }
+
+    private fun ensureReusableBitmap(width: Int, height: Int): Bitmap? {
+        val existing = reusableBitmap
+        if (existing != null && !existing.isRecycled && existing.width == width && existing.height == height) {
+            return existing
+        }
+        recycleBitmap()
+        val created = runCatching {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }.getOrNull() ?: return null
+        reusableBitmap = created
+        canvas = Canvas(created)
+        return created
+    }
+
+    private fun recycleBitmap() {
+        canvas = null
+        val old = reusableBitmap
+        reusableBitmap = null
+        if (old != null && !old.isRecycled) {
+            old.recycle()
+        }
+    }
+
+    private fun layoutWebView(wv: WebView, width: Int, height: Int) {
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        wv.measure(widthSpec, heightSpec)
+        wv.layout(0, 0, width, height)
+    }
+}
+
+/**
+ * Offscreen [WebView] Bitmap producer for worn HUD Shared Media faces.
+ *
+ * Polls [ViewerSession.mediaImplsSnapshot] for worn HUD prim faces (`BeaconClassifier.isHudAttachment`)
+ * in [MediaPlaybackState.LOADING] or [MediaPlaybackState.PLAYING] state, renders each active face
+ * into a bounded offscreen [WebView] pool, and submits throttled (5–10 Hz) RGBA8 frames to
+ * [ViewerSession.submitMediaFrame] while respecting [RenderTierPolicy.maxMediaTextureDimension] and
+ * [DeviceTierDefaults.mediaFrameQueueMaxBytes] backpressure.
+ */
+class HudSharedMediaWebViewProducer(
+    private val session: ViewerSession,
+    private val deviceTierProvider: () -> DeviceTier,
+    private val surfaceFactory: (width: Int, height: Int, onRenderProcessGone: () -> Unit) -> HudSharedMediaSurface?,
+    captureIntervalMs: Long = DEFAULT_CAPTURE_INTERVAL_MS,
+    private val maxPoolSizeProvider: (DeviceTier) -> Int = ::defaultMaxPoolSizeForTier,
+    private val queueByteBudgetProvider: (DeviceTier) -> Long = { DeviceTierDefaults.forTier(it).mediaFrameQueueMaxBytes },
+    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+) {
+    private data class ActiveSlot(
+        val key: HudSharedMediaFaceKey,
+        val surface: HudSharedMediaSurface,
+        var lastCaptureMs: Long? = null,
+    )
+
+    /** Effective per-face capture interval clamped to the 5–10 Hz guardrail window (`100..200 ms`). */
+    val effectiveCaptureIntervalMs: Long = captureIntervalMs.coerceIn(MIN_CAPTURE_INTERVAL_MS, MAX_CAPTURE_INTERVAL_MS)
+
+    private val slots = LinkedHashMap<HudSharedMediaFaceKey, ActiveSlot>()
+    private var disposed: Boolean = false
+
+    val activePoolSize: Int
+        get() = slots.size
+
+    val activeFaceKeys: Set<HudSharedMediaFaceKey>
+        get() = slots.keys.toSet()
+
+    /**
+     * Polls [ViewerSession.mediaImplsSnapshot], reconciles the bounded offscreen WebView pool,
+     * destroys detached/stopped/evicted surfaces, and captures throttled RGBA8 frames into
+     * [ViewerSession.submitMediaFrame].
+     *
+     * Must be invoked on the Android main thread when using [AndroidOffscreenWebViewSurface].
+     *
+     * @return Number of frames accepted by [ViewerSession.submitMediaFrame] during this tick.
+     */
+    fun pollAndProduce(nowMs: Long = clockMs()): Int {
+        if (disposed) return 0
+
+        val tier = deviceTierProvider()
+        val maxDim = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
+        val maxPoolSize = maxPoolSizeProvider(tier).coerceAtLeast(1)
+
+        val candidates = collectActiveHudCandidates()
+        val activeKeys = candidates.mapTo(HashSet(candidates.size)) { it.key }
+
+        // Destroy and remove any slot whose HUD detached, stopped, paused, unloaded, or crashed.
+        val iterator = slots.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, slot) = iterator.next()
+            if (key !in activeKeys || slot.surface.isDestroyed) {
+                iterator.remove()
+                slot.surface.destroy()
+            }
+        }
+
+        // Prioritize focused faces first, then already-pooled faces (avoids thrashing), then key order.
+        val prioritized = candidates.sortedWith(
+            compareByDescending<HudMediaCandidate> { it.impl.focused }
+                .thenByDescending { it.key in slots }
+                .thenBy { it.key },
+        )
+        val selected = prioritized.take(maxPoolSize)
+        val selectedKeys = selected.mapTo(HashSet(selected.size)) { it.key }
+
+        // Evict excess slots if the pool cap shrank (e.g., tier downgrade) or higher-priority faces arrived.
+        val evictIter = slots.entries.iterator()
+        while (evictIter.hasNext()) {
+            val (key, slot) = evictIter.next()
+            if (key !in selectedKeys) {
+                evictIter.remove()
+                slot.surface.destroy()
+            }
+        }
+
+        var submittedCount = 0
+        var submittedBytesThisTick = 0L
+        val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
+        for (candidate in selected) {
+            val (targetWidth, targetHeight) = resolveCappedDimensions(candidate.impl, maxDim)
+            val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
+
+            if (slot.surface.width != targetWidth || slot.surface.height != targetHeight) {
+                slot.surface.resize(targetWidth, targetHeight)
+            }
+            if (slot.surface.loadedUrl != candidate.url) {
+                slot.surface.loadUrl(candidate.url)
+                slot.lastCaptureMs = null
+            }
+
+            val lastCapture = slot.lastCaptureMs
+            if (lastCapture != null && nowMs - lastCapture < effectiveCaptureIntervalMs) {
+                continue
+            }
+
+            // Respect DeviceTierDefaults.mediaFrameQueueMaxBytes (matching ViewerSession's
+            // effectiveMaxMediaFrameQueueBytes) before rasterizing; ViewerSession.submitMediaFrame
+            // also enforces the queue byte budget with drop-oldest semantics if the renderer stalls.
+            val frameBytes = targetWidth.toLong() * targetHeight.toLong() * 4L
+            if (frameBytes > queueBudget || submittedBytesThisTick + frameBytes > queueBudget) {
+                continue
+            }
+
+            val rgba = slot.surface.captureRgba(candidate.impl.backgroundColorArgb) ?: continue
+            val frame = ObjectMediaPlayback.MediaFrame(
+                textureWidth = targetWidth,
+                textureHeight = targetHeight,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = targetWidth,
+                dirtyHeight = targetHeight,
+                rgba = rgba,
+            )
+            slot.lastCaptureMs = nowMs
+            if (session.submitMediaFrame(candidate.impl.objectId, candidate.impl.faceIndex, frame)) {
+                submittedBytesThisTick += frameBytes
+                submittedCount++
+            }
+        }
+        return submittedCount
+    }
+
+    /** Destroys all pooled offscreen surfaces while keeping the producer reusable when resumed. */
+    fun clear() {
+        if (slots.isEmpty()) return
+        val toDestroy = slots.values.toList()
+        slots.clear()
+        for (slot in toDestroy) {
+            slot.surface.destroy()
+        }
+    }
+
+    /** Permanently disposes this producer and destroys all pooled offscreen surfaces. */
+    fun dispose() {
+        disposed = true
+        clear()
+    }
+
+    private data class HudMediaCandidate(
+        val key: HudSharedMediaFaceKey,
+        val impl: MediaImplState,
+        val url: String,
+    )
+
+    private fun collectActiveHudCandidates(): List<HudMediaCandidate> {
+        val snapshot = session.mediaImplsSnapshot()
+        if (snapshot.isEmpty()) return emptyList()
+        val result = ArrayList<HudMediaCandidate>(snapshot.size)
+        for (impl in snapshot) {
+            if (impl.state != MediaPlaybackState.LOADING && impl.state != MediaPlaybackState.PLAYING) {
+                continue
+            }
+            val obj = session.scene.findByFullId(impl.objectId) ?: continue
+            if (!BeaconClassifier.isHudAttachment(session.scene, obj)) {
+                continue
+            }
+            val url = impl.currentUrl.ifBlank { impl.homeUrl }.trim()
+            if (url.isEmpty() || !SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url)) {
+                continue
+            }
+            if (!isWebPlayable(impl, url)) {
+                continue
+            }
+            result += HudMediaCandidate(
+                key = HudSharedMediaFaceKey(impl.objectId, impl.faceIndex),
+                impl = impl,
+                url = url,
+            )
+        }
+        return result
+    }
+
+    private fun isWebPlayable(impl: MediaImplState, url: String): Boolean {
+        if (impl.plugin == MediaPlugin.VIDEO) return false
+        if (impl.plugin == MediaPlugin.WEB) return true
+        val (resolved, _) = SharedMediaLogic.resolvePluginWithFallback(url, null)
+        return resolved != MediaPlugin.VIDEO
+    }
+
+    private fun getOrCreateSlot(
+        key: HudSharedMediaFaceKey,
+        width: Int,
+        height: Int,
+    ): ActiveSlot? {
+        val existing = slots[key]
+        if (existing != null && !existing.surface.isDestroyed) {
+            return existing
+        }
+        if (existing != null) {
+            val _ = slots.remove(key)
+            existing.surface.destroy()
+        }
+        val createdSurface = runCatching {
+            surfaceFactory(width, height) {
+                evictFace(key)
+            }
+        }.getOrNull() ?: return null
+        val slot = ActiveSlot(key = key, surface = createdSurface)
+        slots[key] = slot
+        return slot
+    }
+
+    private fun evictFace(key: HudSharedMediaFaceKey) {
+        val removed = slots.remove(key) ?: return
+        removed.surface.destroy()
+    }
+
+    companion object {
+        /** 10 Hz ceiling (`100 ms`). */
+        const val MIN_CAPTURE_INTERVAL_MS: Long = 100L
+
+        /** 5 Hz floor (`200 ms`). */
+        const val MAX_CAPTURE_INTERVAL_MS: Long = 200L
+
+        /** Default 8 Hz cadence (`125 ms`), comfortably inside the 5–10 Hz target band. */
+        const val DEFAULT_CAPTURE_INTERVAL_MS: Long = 125L
+
+        const val CONSTRAINED_MAX_WEBVIEW_POOL_SIZE: Int = 2
+        const val STANDARD_MAX_WEBVIEW_POOL_SIZE: Int = 3
+        const val HIGH_END_MAX_WEBVIEW_POOL_SIZE: Int = 4
+
+        fun defaultMaxPoolSizeForTier(tier: DeviceTier): Int = when (tier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_WEBVIEW_POOL_SIZE
+            DeviceTier.STANDARD -> STANDARD_MAX_WEBVIEW_POOL_SIZE
+            DeviceTier.HIGH_END -> HIGH_END_MAX_WEBVIEW_POOL_SIZE
+        }
+
+        internal fun resolveCappedDimensions(
+            impl: MediaImplState,
+            maxMediaTextureDimension: Int,
+        ): Pair<Int, Int> {
+            val safeMax = maxMediaTextureDimension.coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+            val baseW = if (impl.textureWidth > 0) impl.textureWidth else impl.widthPx
+            val baseH = if (impl.textureHeight > 0) impl.textureHeight else impl.heightPx
+            val (resolvedW, resolvedH) = if (baseW > 0 && baseH > 0) {
+                baseW.coerceAtMost(safeMax) to baseH.coerceAtMost(safeMax)
+            } else {
+                ObjectMediaPlayback.resolveTextureSize(
+                    entryWidth = impl.widthPx,
+                    entryHeight = impl.heightPx,
+                    naturalWidth = 0,
+                    naturalHeight = 0,
+                    lowPriority = false,
+                    maxTextureDimension = safeMax,
+                )
+            }
+            return resolvedW.coerceIn(1, safeMax) to resolvedH.coerceIn(1, safeMax)
+        }
+
+        /** Production factory creating offscreen Android [WebView] surfaces via [WebViewLocaleGuard]. */
+        fun createAndroid(
+            context: Context,
+            session: ViewerSession,
+            deviceTierProvider: () -> DeviceTier,
+            webViewStorage: GridWebViewStorageManager? = null,
+            gridCacheKeyProvider: () -> String = { "" },
+            appLanguageTagProvider: () -> String = { "" },
+            captureIntervalMs: Long = DEFAULT_CAPTURE_INTERVAL_MS,
+            maxPoolSizeProvider: (DeviceTier) -> Int = ::defaultMaxPoolSizeForTier,
+            clockMs: () -> Long = SystemClock::elapsedRealtime,
+            webViewFactory: (Context) -> WebView = WebViewLocaleGuard::createWebView,
+        ): HudSharedMediaWebViewProducer = HudSharedMediaWebViewProducer(
+            session = session,
+            deviceTierProvider = deviceTierProvider,
+            surfaceFactory = { width, height, onRenderProcessGone ->
+                AndroidOffscreenWebViewSurface(
+                    context = context,
+                    initialWidth = width,
+                    initialHeight = height,
+                    webViewStorage = webViewStorage,
+                    gridCacheKey = gridCacheKeyProvider(),
+                    appLanguageTagProvider = appLanguageTagProvider,
+                    onRenderProcessGone = onRenderProcessGone,
+                    webViewFactory = webViewFactory,
+                )
+            },
+            captureIntervalMs = captureIntervalMs,
+            maxPoolSizeProvider = maxPoolSizeProvider,
+            clockMs = clockMs,
+        )
+    }
+}

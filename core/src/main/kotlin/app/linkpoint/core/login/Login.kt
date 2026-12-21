@@ -309,6 +309,18 @@ data class LoginRequest(
 
 data class Buddy(val id: String, val rightsGiven: Int, val rightsHas: Int)
 
+/**
+ * In-memory OpenID credentials returned by Second Life at login for authenticated web profile
+ * requests (such as Profile Feed snapshot uploads). Never logged or persisted to disk.
+ */
+data class WebProfileCredentials(
+    val openIdUrl: String,
+    val openIdToken: String,
+    val webProfileUrl: String? = null,
+) {
+    override fun toString(): String = "WebProfileCredentials(openIdUrl=<redacted>, openIdToken=<redacted>, webProfileUrl=<redacted>)"
+}
+
 data class LoginResult(
     val agentId: String,
     val sessionId: String,
@@ -338,6 +350,8 @@ data class LoginResult(
     val agentAccess: MaturityRating? = null,
     /** Maximum account maturity rating permitted for this account (`agent_access_max`), or null when omitted. */
     val agentAccessMax: MaturityRating? = null,
+    /** OpenID web profile credentials returned by Second Life at login, or null when unsupported/absent. */
+    val webProfileCredentials: WebProfileCredentials? = null,
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
@@ -769,6 +783,7 @@ object LoginClient {
         val mapServerUrl = sanitizeOptionalHttpUrl(rawMapServerUrl).trimEnd('/').takeIf { it.isNotEmpty() }
         val agentAccess = MaturityRating.fromWire(m["agent_access"]?.toString())
         val agentAccessMax = MaturityRating.fromWire(m["agent_access_max"]?.toString())
+        val webProfileCredentials = parseWebProfileCredentials(m)
         require(str("agent_id").isNotEmpty() && str("session_id").isNotEmpty()) { "The login response is missing the agent or session id" }
         return LoginResult(
             agentId = str("agent_id"), sessionId = str("session_id"), secureSessionId = str("secure_session_id"),
@@ -783,8 +798,43 @@ object LoginClient {
             mapServerUrl = mapServerUrl,
             agentAccess = agentAccess,
             agentAccessMax = agentAccessMax,
+            webProfileCredentials = webProfileCredentials,
             raw = m,
         )
+    }
+
+    /**
+     * Parse OpenID web profile credentials (`openid_url`, `openid_token`, and optional
+     * `web_profile_url`) from the login response. Enforces strict HTTPS-only URLs without
+     * userInfo so non-HTTPS or incomplete credentials are rejected cleanly.
+     */
+    internal fun parseWebProfileCredentials(fields: Map<String, Any?>): WebProfileCredentials? {
+        val rawOpenIdUrl = (fields["openid_url"] ?: fields["openid-url"])?.toString()?.trim().orEmpty()
+        val rawOpenIdToken = (fields["openid_token"] ?: fields["openid-token"])?.toString()?.trim().orEmpty()
+        if (rawOpenIdUrl.isEmpty() || rawOpenIdToken.isEmpty()) return null
+        val validOpenIdUrl = sanitizeStrictHttpsUrl(rawOpenIdUrl) ?: return null
+        val rawWebProfileUrl = (fields["web_profile_url"] ?: fields["web-profile-url"])?.toString()?.trim().orEmpty()
+        val validWebProfileUrl = if (rawWebProfileUrl.isNotEmpty()) {
+            sanitizeStrictHttpsUrl(rawWebProfileUrl)?.trimEnd('/')
+        } else {
+            null
+        }
+        return WebProfileCredentials(
+            openIdUrl = validOpenIdUrl,
+            openIdToken = rawOpenIdToken,
+            webProfileUrl = validWebProfileUrl,
+        )
+    }
+
+    internal fun sanitizeStrictHttpsUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "https" || uri.rawUserInfo != null || uri.userInfo != null || uri.host.isNullOrBlank()) {
+            return null
+        }
+        return trimmed
     }
 
     private fun parseFolderIdField(raw: Any?): String? = when (raw) {
@@ -832,7 +882,7 @@ object LoginClient {
 
     /**
      * Validate and normalize a user-supplied or `/get_grid_info` login URI.
-     * Bare `host` / `host:port` inputs default to `http://` unless [requireExplicitScheme] is set.
+     * Bare `host` / `host:port` inputs default to `https://` unless [requireExplicitScheme] is set.
      * Rejects non-HTTP(S) schemes (`ftp://`, `secondlife://`, `file://`, `javascript:`, etc.).
      */
     fun normalizeLoginUri(rawUri: String, requireExplicitScheme: Boolean = false): String {
@@ -853,7 +903,7 @@ object LoginClient {
                     require(port != null && port in 1..65535) { "Only http:// and https:// grid URIs are supported" }
                 }
             }
-            "http://$trimmed"
+            "https://$trimmed"
         }
 
         val uri = try {
@@ -894,13 +944,31 @@ object LoginClient {
         return URI(uri.scheme, null, uri.host, uri.port, infoPath, null, null).toASCIIString()
     }
 
-    /** Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts. */
+    /**
+     * Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts.
+     * Automatically upgrades cleartext `http://` URLs targeting trusted Linden Lab hosts
+     * (`secondlife.com` and `lindenlab.com`) to `https://`.
+     */
     fun sanitizeOptionalHttpUrl(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
         val scheme = uri.scheme?.lowercase() ?: return ""
         if ((scheme != "http" && scheme != "https") || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
+        if (scheme == "http" && EndpointPolicy.isTrustedGridHost(uri.host)) {
+            val schemeSep = trimmed.indexOf("://")
+            if (schemeSep < 0) return ""
+            val afterScheme = trimmed.substring(schemeSep + 3)
+            val upgradedAfterScheme = if (uri.port == 80) {
+                val boundary = afterScheme.indexOfAny(charArrayOf('/', '?', '#'))
+                val authority = if (boundary >= 0) afterScheme.substring(0, boundary) else afterScheme
+                val rest = if (boundary >= 0) afterScheme.substring(boundary) else ""
+                if (authority.endsWith(":80")) authority.dropLast(3) + rest else afterScheme
+            } else {
+                afterScheme
+            }
+            return "https://$upgradedAfterScheme"
+        }
         return trimmed
     }
 
@@ -912,6 +980,18 @@ object LoginClient {
         val scheme = uri.scheme?.lowercase() ?: return ""
         if (scheme != "https" || uri.rawUserInfo != null || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
         if (!StreamUrlResolver.isPlayableHttpUrl(trimmed)) return ""
+        return trimmed
+    }
+
+    /**
+     * Validate an optional grid metadata URL, requiring `https://` for all non-loopback hosts
+     * while permitting `http://` only for exact loopback literals.
+     */
+    fun sanitizeOptionalHttpsOrLoopbackUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val uri = runCatching { EndpointPolicy.requireHttpsOrLoopback(trimmed) }.getOrNull() ?: return ""
+        if (uri.rawUserInfo != null) return ""
         return trimmed
     }
 
@@ -951,13 +1031,13 @@ object LoginClient {
         } else {
             ""
         }
-        val welcome = sanitizeOptionalHttpUrl(fields["welcome"].orEmpty())
-        val destinations = sanitizeOptionalHttpUrl(
+        val welcome = sanitizeOptionalHttpsOrLoopbackUrl(fields["welcome"].orEmpty())
+        val destinations = sanitizeOptionalHttpsOrLoopbackUrl(
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
         )
-        val register = sanitizeOptionalHttpUrl(fields["register"].orEmpty())
-        val password = sanitizeOptionalHttpUrl(fields["password"].orEmpty())
-        val help = sanitizeOptionalHttpUrl(fields["help"].orEmpty())
+        val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty())
+        val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty())
+        val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty())
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -976,7 +1056,9 @@ object LoginClient {
      */
     suspend fun resolveCustomGrid(http: Http, rawUri: String, customLabel: String = ""): Grid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl)
         val probed = runCatching {
             val response = http.get(
                 probeUrl,
@@ -991,6 +1073,7 @@ object LoginClient {
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
             validateLoginRedirectTarget(fallbackLoginUrl, candidate)
         } ?: fallbackLoginUrl
+        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl)
         val label = customLabel.trim()
             .ifEmpty { probed?.gridName.orEmpty() }
             .ifEmpty { probed?.gridNick.orEmpty() }

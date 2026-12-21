@@ -26,7 +26,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -37,13 +36,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
 class WorldToolsMenuRobolectricTest {
 
     @get:Rule
@@ -87,6 +84,7 @@ class WorldToolsMenuRobolectricTest {
             "world_ao_chip",
             "world_outfits_chip",
             "world_body_shape_chip",
+            "world_gestures_chip",
         )) {
             assertInCategory("world_tools_category_avatar_appearance", tag)
         }
@@ -115,6 +113,23 @@ class WorldToolsMenuRobolectricTest {
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+    }
+
+    @Test
+    fun developerDiagnosticsChipsHiddenWhenDeveloperModeOff() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(developerMode = false)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
     }
 
     @Test

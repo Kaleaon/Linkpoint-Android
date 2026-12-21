@@ -5,6 +5,7 @@
     <string name="automation_builder_edit_title">Edit Routine</string>
     <string name="automation_builder_new_title">New Routine</string>
     <string name="automation_builtin_routines_heading">Built-in Routines</string>
+    <string name="automation_camera_preset_reset">Reset</string>
     <string name="automation_cancel_button">Cancel</string>
     <string name="automation_cancel_edit_button">Cancel edit</string>
     <string name="automation_cooldown_section_title">Cooldown window</string>
@@ -12,6 +13,7 @@
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
     <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
     <string name="automation_debounce_section_title">Delay before running</string>
@@ -403,6 +405,15 @@
     <string name="planet_viewport_content_description_named">3D planet viewport: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Message hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_chat_sender">Private chat</string>
+    <string name="quick_routine_status_blocked_tool">Blocked: Quick Routines cannot execute world-building or restricted tool \'%1$s\'.</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="one">%1$s complete (%2$d step)</item>
+        <item quantity="other">%1$s complete (%2$d steps)</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">Halted by Emergency Kill Switch</string>
+    <string name="quick_routine_status_stopped_by_user">Stopped by user</string>
+    <string name="quick_routine_trigger_source_nfc">NFC tag</string>
+    <string name="quick_routine_trigger_source_uri">URI link</string>
     <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
     <string name="quick_routines_dismiss_button">Dismiss</string>
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
@@ -536,6 +547,7 @@
         <item quantity="other">No items arrived in \"%1$s\" (0 of %2$d verified). Check your inventory or try unpacking again.</item>
     </plurals>
     <string name="unpack_not_connected">Not connected to a region.</string>
+    <string name="unpack_not_owner">You do not have permission to unpack \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="one">Only verified %1$d of %2$d item in \"%3$s\" before timeout. The object was left in-world.</item>
         <item quantity="other">Only verified %1$d of %2$d items in \"%3$s\" before timeout. The object was left in-world.</item>
@@ -600,6 +612,8 @@
     <string name="visual_lens_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
     <string name="visual_lens_partial_ocr_failed">Text recognition failed — showing QR results only.</string>
     <string name="visual_lens_partial_qr_failed">QR code scanning failed — showing text results only.</string>
+    <string name="visual_lens_qr_source">QR code</string>
+    <string name="visual_lens_qr_source_with_title">QR code (%1$s)</string>
     <string name="visual_lens_scanning">Scanning on device…</string>
     <string name="visual_lens_section_links">Detected Links &amp; QR</string>
     <string name="visual_lens_section_text">Extracted Text</string>
@@ -624,6 +638,14 @@
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
+    <plurals name="world_action_arc_label">
+        <item quantity="one">ARC %1$d · %2$d attachment</item>
+        <item quantity="other">ARC %1$d · %2$d attachments</item>
+    </plurals>
+    <plurals name="world_action_arc_label_jellydoll">
+        <item quantity="one">ARC %1$d · %2$d attachment (JellyDoll)</item>
+        <item quantity="other">ARC %1$d · %2$d attachments (JellyDoll)</item>
+    </plurals>
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_build_chip">Build</string>
@@ -636,6 +658,9 @@
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
+    <string name="world_action_render_override_always_render">Always Render</string>
+    <string name="world_action_render_override_auto">Auto</string>
+    <string name="world_action_render_override_jellydoll">JellyDoll</string>
     <string name="world_action_resident_blocked">Resident blocked</string>
     <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
@@ -742,6 +767,7 @@
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
     <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
@@ -753,9 +779,11 @@
     <string name="world_ao_yield_hud_title">Yield to Worn HUD AO</string>
     <string name="world_area_search_action_beacon">Beacon</string>
     <string name="world_area_search_action_clear_beacon">Clear beacon</string>
+    <string name="world_area_search_action_derez">Derez</string>
     <string name="world_area_search_action_deselect">Deselect</string>
     <string name="world_area_search_action_focus">Focus</string>
     <string name="world_area_search_action_inspect">Inspect object</string>
+    <string name="world_area_search_action_inspect_short">Inspect</string>
     <string name="world_area_search_action_more">More actions</string>
     <string name="world_area_search_action_owner_profile">Owner profile</string>
     <string name="world_area_search_action_pay">Pay L$</string>
@@ -764,8 +792,12 @@
     <string name="world_area_search_action_stand">Stand</string>
     <string name="world_area_search_action_teleport">Teleport</string>
     <string name="world_area_search_action_touch">Touch</string>
+    <string name="world_area_search_action_track">Track</string>
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_back_to_nearby">Back to Nearby</string>
+    <string name="world_area_search_badge_phantom">PHANTOM</string>
+    <string name="world_area_search_badge_physical">PHYS</string>
+    <string name="world_area_search_badge_temp">TEMP</string>
     <string name="world_area_search_browse_nearby">Browse Nearby</string>
     <string name="world_area_search_build_studio_title">Build Studio</string>
     <string name="world_area_search_bulk_action_blacklist">Blacklist</string>
@@ -833,19 +865,23 @@
     <string name="world_area_search_empty_offline">Connect to a region to search nearby objects and residents.</string>
     <string name="world_area_search_empty_region">No objects or residents detected in this region yet.</string>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
+    <string name="world_area_search_filter_all">All</string>
     <string name="world_area_search_filter_click_action_any">Any</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
+    <string name="world_area_search_filter_display_header">Display &amp; Range</string>
     <string name="world_area_search_filter_distance_header">Distance (m)</string>
     <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
     <string name="world_area_search_filter_max_distance">Max (m)</string>
     <string name="world_area_search_filter_min_distance">Min (m)</string>
+    <string name="world_area_search_filter_mine">Mine</string>
     <string name="world_area_search_filter_my_objects">My Objects</string>
     <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
+    <string name="world_area_search_filter_temp">Temp</string>
     <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
@@ -856,6 +892,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">Inspect Nearest</string>
     <string name="world_area_search_inspector_subtitle_empty">Select an object from Nearby to inspect</string>
+    <string name="world_area_search_land_impact_short">LI %1$d</string>
     <string name="world_area_search_lights">Lights</string>
     <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
     <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
@@ -863,6 +900,10 @@
     <string name="world_area_search_object_inspector_title">Object Inspector</string>
     <string name="world_area_search_objects">Objects</string>
     <string name="world_area_search_order_frozen">Order frozen</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
@@ -1530,6 +1571,14 @@
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
+    <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
+    <string name="world_chat_error_calc_expected_number">Expected a number</string>
+    <string name="world_chat_error_calc_expression_too_deeply_nested">Expression is too deeply nested</string>
+    <string name="world_chat_error_calc_invalid_number">Invalid number</string>
+    <string name="world_chat_error_calc_missing_closing_parenthesis">Missing closing parenthesis</string>
+    <string name="world_chat_error_calc_result_not_finite">Result is not finite</string>
+    <string name="world_chat_error_calc_unexpected_character">Unexpected character \'%1$s\'</string>
+    <string name="world_chat_error_calc_unexpected_end">Unexpected end of expression</string>
     <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
     <string name="world_chat_error_command_failed">Command failed</string>
     <string name="world_chat_error_invalid_expression">Invalid expression: %1$s</string>
@@ -1811,6 +1860,7 @@
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
     <string name="world_gestures_done_selecting">Done</string>
+    <string name="world_gestures_enable_action">Enable gestures</string>
     <string name="world_gestures_enabled_label">Gestures enabled</string>
     <string name="world_gestures_fallback_name">Gesture %1$s</string>
     <string name="world_gestures_filter_active_only">Active only</string>
@@ -1821,6 +1871,7 @@
     <string name="world_gestures_loading_asset">loading asset…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">No active gestures yet. Activate a gesture from your inventory below.</string>
     <string name="world_gestures_no_search_matches">No gestures match \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Open Gestures manager</string>
     <string name="world_gestures_open_your_gestures_folder_in">Open your Gestures folder in Inventory if your gestures have not loaded yet.</string>
     <string name="world_gestures_play_cd">Play %1$s</string>
     <string name="world_gestures_search_placeholder">Search gestures or triggers</string>
@@ -1846,6 +1897,27 @@
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
     <string name="world_grief_guard_action_undo">Undo</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="one">%1$s attachment</item>
+        <item quantity="other">%1$s attachments</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="one">ARC %1$s (%2$s attachment)</item>
+        <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="one">%1$s sprite</item>
+        <item quantity="other">%1$s sprites</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="one">%1$s sprite (%2$s%% budget)</item>
+        <item quantity="other">%1$s sprites (%2$s%% budget)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="one">%1$s trigger/%2$s</item>
+        <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
     <string name="world_grief_guard_incidents_header">Staged Incidents (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">Particles off, 3D audio muted, nearby avatars clamped</string>
@@ -1909,6 +1981,27 @@
     <string name="world_hud_stats_particles" tools:ignore="PluralsCandidate">%1$d particles</string>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
+    <string name="world_inspector_action_derender">Derender</string>
+    <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
+    <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
+    <string name="world_inspector_card_ownership">Ownership &amp; Creation</string>
+    <string name="world_inspector_card_permissions">Permissions Matrix</string>
+    <string name="world_inspector_card_scripts">Script Engine &amp; Runtime</string>
+    <string name="world_inspector_perm_copy_short">COPY</string>
+    <string name="world_inspector_perm_mod_short">MOD</string>
+    <string name="world_inspector_perm_trans_short">TRANS</string>
+    <string name="world_inspector_prim_count_label">Prims</string>
+    <string name="world_inspector_script_count_label">Scripts</string>
+    <string name="world_inspector_script_status_label">Script State</string>
+    <string name="world_inspector_script_unscripted">Unscripted</string>
+    <string name="world_inspector_server_weight_label">Server Weight</string>
+    <string name="world_inspector_status_derendered">Derendered %1$s</string>
+    <string name="world_inspector_status_no_scripts">No scripts found in object</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="one">Reset %1$d script</item>
+        <item quantity="other">Reset %1$d scripts</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">Object UUID</string>
     <string name="world_inventory_rez_in_world">Rez in World</string>
     <string name="world_inventory_rez_in_world_desc">Place object in front of your avatar</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
@@ -2058,10 +2151,12 @@
     <string name="world_map_bookmark_save">Save</string>
     <string name="world_map_canvas_cd">World map</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
+    <string name="world_map_center_badge_you">YOU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">Copied SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_destination_label">Destination: %1$s</string>
     <string name="world_map_enter_valid_destination">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_find">Find</string>
@@ -2073,11 +2168,23 @@
     <string name="world_map_fwd">Fwd</string>
     <string name="world_map_go">Go</string>
     <string name="world_map_grid_coords_fallback">Grid %1$d, %2$d</string>
+    <string name="world_map_grid_description">5 by 5 region map centered on current region %1$s</string>
     <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
     <string name="world_map_home_set_failed">Could not set Home location</string>
     <string name="world_map_home_set_success">Home location set to current position</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
     <string name="world_map_invalid_coordinate_error">Invalid number</string>
+    <string name="world_map_item_type_adult_event">Adult Event</string>
+    <string name="world_map_item_type_adult_land_for_sale">Adult Land for Sale</string>
+    <string name="world_map_item_type_classified">Classified</string>
+    <string name="world_map_item_type_general_event">General Event</string>
+    <string name="world_map_item_type_infohub">Infohub</string>
+    <string name="world_map_item_type_land_for_sale">Land for Sale</string>
+    <string name="world_map_item_type_moderate_event">Moderate Event</string>
+    <string name="world_map_item_type_popular_place">Popular Place</string>
+    <string name="world_map_item_type_residents">Residents</string>
+    <string name="world_map_item_type_telehub">Telehub</string>
+    <string name="world_map_item_type_unknown">Map Item</string>
     <string name="world_map_jump_dialog_title">Jump to Grid Coordinates</string>
     <string name="world_map_jump_go">Jump</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
@@ -2129,15 +2236,18 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">Original photo was removed from your device gallery. Showing cached preview.</string>
-    <string name="world_map_photo_memory_item_label">Photo %1$d</string>
+    <string name="world_map_photo_memory_item_label">Photo %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Open photo memory</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d photo memory</item>
         <item quantity="other">%1$s, %2$d photo memories</item>
     </plurals>
     <string name="world_map_photo_memory_remove">Remove from Journal</string>
+    <string name="world_map_photo_memory_remove_confirm_body">Remove this entry from your Travel Journal? The original photo in your device gallery will not be deleted.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">Remove photo memory?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">Teleport</string>
+    <string name="world_map_photo_memory_teleport_rejected">Unable to start teleport to this location right now.</string>
     <string name="world_map_photo_memory_title">Photo Memory</string>
     <string name="world_map_places">Places</string>
     <string name="world_map_recenter_cd">Recenter map</string>
@@ -2159,10 +2269,26 @@
     <string name="world_map_set_home">Set Home</string>
     <string name="world_map_sim_clear_beacon">Clear Beacon</string>
     <string name="world_map_sim_copy_slurl">Copy SLurl</string>
+    <string name="world_map_sim_flag_allow_landmark">Allow Landmark</string>
+    <string name="world_map_sim_flag_allow_set_home">Allow Set Home</string>
+    <string name="world_map_sim_flag_damage">Damage</string>
+    <string name="world_map_sim_flag_direct_tp">Direct TP</string>
+    <string name="world_map_sim_flag_fixed_sun">Fixed Sun</string>
+    <string name="world_map_sim_flag_no_collisions">No Collisions</string>
+    <string name="world_map_sim_flag_no_fly">No Fly</string>
+    <string name="world_map_sim_flag_no_physics">No Physics</string>
+    <string name="world_map_sim_flag_no_push">No Push</string>
+    <string name="world_map_sim_flag_no_scripts">No Scripts</string>
+    <string name="world_map_sim_flag_sandbox">Sandbox</string>
+    <string name="world_map_sim_flag_voice">Voice</string>
     <string name="world_map_sim_flags_heading">Region Flags</string>
     <string name="world_map_sim_grid_coords">Grid %1$d, %2$d</string>
     <string name="world_map_sim_items_empty">No telehubs, infohubs, events, or listings reported for this region.</string>
     <string name="world_map_sim_items_heading">Map Items</string>
+    <string name="world_map_sim_rating_adult">Adult</string>
+    <string name="world_map_sim_rating_general">General</string>
+    <string name="world_map_sim_rating_moderate">Moderate</string>
+    <string name="world_map_sim_rating_unknown">Unknown</string>
     <string name="world_map_sim_refresh_info">Refresh</string>
     <string name="world_map_sim_set_beacon">Set Beacon</string>
     <string name="world_map_sim_status_offline">Offline</string>
@@ -2177,6 +2303,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
     <string name="world_map_teleporting_to">Teleporting to %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleporting to %1$s at %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, current region</string>
+    <string name="world_map_tile_named">%1$s, grid %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Offline water tile at %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Region at grid %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Waiting for region data.</string>
     <string name="world_minimap_about_land">About Land</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
@@ -2252,6 +2382,7 @@
     <string name="world_minimap_track">Track</string>
     <string name="world_minimap_waypoint_label">Mini-Map</string>
     <string name="world_minimap_world_map">World Map</string>
+    <string name="world_mouselook_click_to_recapture">Click viewport to recapture mouse</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_nearby_resident">Nearby resident</string>
@@ -2262,6 +2393,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Contents (loading…)</string>
     <string name="world_object_buy_contents_unavailable">Contents (unavailable)</string>
+    <string name="world_object_buy_delivery_contents_default">Delivers live to \"Purchased Contents\" folder</string>
+    <string name="world_object_buy_delivery_contents_named">Delivers live to \"%1$s\" folder</string>
+    <string name="world_object_buy_delivery_original">Transfers original object in-world</string>
+    <string name="world_object_buy_delivery_received_items">Delivers live to Received Items folder</string>
     <string name="world_object_buy_error_balance_timeout">Could not verify L$ balance. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_contents_timeout">Could not load object contents. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_missing_id">Could not load object contents. Missing object identifier.</string>
@@ -2323,20 +2458,39 @@
     <string name="world_outfit_lookbook_wear">Wear</string>
     <string name="world_outfit_replace_chip">Replace</string>
     <string name="world_outfits_refresh_cd">Refresh outfits</string>
+    <string name="world_parcel_flag_allow_all_object_entry">Allow Object Entry</string>
+    <string name="world_parcel_flag_allow_damage">Allow Damage (Combat)</string>
+    <string name="world_parcel_flag_allow_fly">Allow Flying</string>
+    <string name="world_parcel_flag_allow_group_object_entry">Allow Group Object Entry</string>
+    <string name="world_parcel_flag_allow_group_scripts">Allow Group Scripts</string>
+    <string name="world_parcel_flag_allow_landmark">Allow Creating Landmarks</string>
+    <string name="world_parcel_flag_allow_other_scripts">Allow Scripts (Everyone)</string>
+    <string name="world_parcel_flag_allow_terraform">Allow Edit Terrain</string>
+    <string name="world_parcel_flag_allow_voice_chat">Enable Parcel Voice</string>
+    <string name="world_parcel_flag_create_group_objects">Allow Group to Build</string>
+    <string name="world_parcel_flag_create_objects">Allow Anyone to Build</string>
+    <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
+    <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
+    <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
+    <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
     <string name="world_perf_overlay_section_collapsed">Collapsed</string>
     <string name="world_perf_overlay_section_expanded">Expanded</string>
     <string name="world_perf_overlay_section_network_sim">Network &amp; Simulator</string>
+    <string name="world_perf_overlay_thermal">Thermal: %1$s · %2$s (hr %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
@@ -2393,6 +2547,7 @@
     <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_ssr_title">Screen-Space Reflections (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">SSAO, TAA, and SSR are paused while thermal protection is active.</string>
     <string name="world_phototools_reset_cam">Reset Cam</string>
     <string name="world_phototools_reset_look">Reset Look</string>
     <string name="world_phototools_saturation_label">Saturation</string>
@@ -2619,7 +2774,9 @@
     <string name="world_poser_section_body_group_joint">Body Group &amp; Joint</string>
     <string name="world_poser_section_publish_capture">Publish, Export &amp; Capture</string>
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
+    <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
+    <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
@@ -2654,6 +2811,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Hidden while Privacy Shield is active (saved preference kept)</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_land_owners">Land Owners</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">Suppress all outgoing LookAt packets</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">Don\'t send any LookAt targets</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">Broadcast neutral forward camera focus</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">Hide LookAt from others</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">Exclude your own camera reticle</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">Hide own crosshair</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">Project nearby avatar focus markers</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">Show LookAt crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">Draw dashed sightlines from nearby avatars</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">Show target lines</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">Display resident names on crosshairs</string>
+    <string name="world_quick_prefs_lookat_show_names_title">Show avatar names</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max Avatar Complexity</string>
     <string name="world_quick_prefs_panel_title">Quick-Prefs</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
@@ -2665,11 +2834,13 @@
     <string name="world_quick_prefs_property_lines">Property Lines</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">Sky &amp; Lighting</string>
+    <string name="world_quick_prefs_sky_preset_custom">Custom</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">Golden Hour</string>
     <string name="world_quick_prefs_sky_preset_midday">Midday</string>
     <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>
     <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
     <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunrise">Sunrise</string>
     <string name="world_quick_prefs_sky_preset_sunset">Sunset</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
@@ -2707,6 +2878,12 @@
     <string name="world_screen_banner_unable_to_pay">Unable to pay %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Unable to sit on %1$s</string>
     <string name="world_screen_banner_unable_to_touch">Unable to touch %1$s</string>
+    <string name="world_screen_parcel_media_no_media_on">No media available on %1$s</string>
+    <string name="world_screen_parcel_media_none_available">No parcel media available</string>
+    <string name="world_screen_parcel_media_opening">Opening parcel media</string>
+    <string name="world_screen_parcel_media_playing">Playing parcel media</string>
+    <string name="world_screen_parcel_media_stopped">Stopped parcel media</string>
+    <string name="world_screen_parcel_media_unable_open">Unable to open parcel media</string>
     <string name="world_script_debug_action_clear_all_cd">Clear all script debug logs</string>
     <string name="world_script_debug_action_clear_tab">Clear tab</string>
     <string name="world_script_debug_action_copy">Copy</string>
@@ -2740,6 +2917,7 @@
     <string name="world_shared_media_detail_state">Media State</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
+    <string name="world_shared_media_error_https_downgrade">Navigation from a secure HTTPS page to an unencrypted HTTP address was blocked.</string>
     <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
     <string name="world_shared_media_error_navigation_disabled">Navigation is disabled by this object’s media permissions.</string>
     <string name="world_shared_media_error_no_browser">No browser app is available to open this link.</string>
@@ -2749,6 +2927,7 @@
     <string name="world_shared_media_error_touch_rlva">Touch is blocked by RLVa beyond %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Touch is blocked by RLVa at this distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">This link uses an unsupported address type and was blocked.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">This media stream uses unencrypted HTTP and is blocked by security policy.</string>
     <string name="world_shared_media_error_video_generic">Couldn’t play this media stream. Tap Retry to try again.</string>
     <string name="world_shared_media_error_video_http_auth">This media stream requires permission or access was denied (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">This media stream could not be found (HTTP %1$d).</string>
@@ -2883,6 +3062,14 @@
     <string name="world_sound_state_stopped">stopped</string>
     <string name="world_sound_stereo_test">Stereo L→R Test</string>
     <string name="world_sound_stop_media">Stop Media</string>
+    <string name="world_sound_stream_access_denied_http">Stream access denied (HTTP %1$d)</string>
+    <string name="world_sound_stream_blocked_non_public">Blocked non-public stream URL</string>
+    <string name="world_sound_stream_blocked_policy">Stream blocked by network security policy</string>
+    <string name="world_sound_stream_error_detail">Stream error: %1$s</string>
+    <string name="world_sound_stream_no_playable_url">No playable stream URL found</string>
+    <string name="world_sound_stream_offline_http">Stream offline (HTTP %1$d)</string>
+    <string name="world_sound_stream_reconnecting">Reconnecting (%1$d/%2$d)…</string>
+    <string name="world_sound_stream_resolving">Resolving stream…</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_stream_status_connecting">Connecting…</string>
     <string name="world_sound_stream_status_could_not_play">Could not play</string>
@@ -2890,6 +3077,8 @@
     <string name="world_sound_stream_status_off_muted">Off / Muted</string>
     <string name="world_sound_stream_status_paused">Paused</string>
     <string name="world_sound_stream_status_playing">Playing</string>
+    <string name="world_sound_stream_unavailable_http">Stream unavailable (HTTP %1$d)</string>
+    <string name="world_sound_stream_unsupported_url">Unsupported stream URL (must be http:// or https://)</string>
     <string name="world_sound_streaming_media">Streaming Media: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture only, no URL)</string>
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
@@ -2958,7 +3147,6 @@
     <string name="world_tools_more_area_search">Area Search</string>
     <string name="world_tools_more_asset_blacklist">Asset Blacklist</string>
     <string name="world_tools_more_diagnostics">Diagnostics</string>
-    <string name="world_tools_more_gestures">Gestures</string>
     <string name="world_tools_more_mcp_agent">MCP Agent</string>
     <string name="world_tools_panic_stop">Panic Stop</string>
     <string name="world_tools_photo">Photo</string>
@@ -3140,7 +3328,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
     <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
@@ -3149,8 +3337,7 @@
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phases: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scene: %1$s/%2$s drawn (%3$s culled) · %4$s lights · %5$s water</string>
-    <string name="world_world_performance_source_fallback">Fallback</string>
-    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
+    <string name="world_world_performance_source_render_loop">Render Loop</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sit</string>
     <string name="world_world_tap_any_3d_object_or">Tap any 3D object or attachment to inspect</string>

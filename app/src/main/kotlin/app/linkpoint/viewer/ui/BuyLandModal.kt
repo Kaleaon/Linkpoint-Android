@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,12 +65,15 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -592,7 +594,7 @@ fun BuyLandModal(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
                                     modifier = Modifier
-                                        .linkpointPoliteStatus()
+                                        .linkpointAssertiveAlert()
                                         .testTag("buy_land_shortfall_error"),
                                 )
                             }
@@ -603,7 +605,7 @@ fun BuyLandModal(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
                                     modifier = Modifier
-                                        .linkpointPoliteStatus()
+                                        .linkpointAssertiveAlert()
                                         .testTag("buy_land_balance_unavailable"),
                                 )
                             }
@@ -692,7 +694,7 @@ fun BuyLandModal(
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             // 4. Bottom action bar: Cancel + Confirm Purchase
             ThemedFlowActionRow(

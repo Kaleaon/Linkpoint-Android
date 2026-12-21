@@ -65,14 +65,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BodyShapeStudioTest {
 
     @get:Rule
@@ -860,7 +858,10 @@ class BodyShapeStudioTest {
         val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
         assertTrue("ViewerHost must own shared AppearanceDraftController", hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
-        assertTrue("AppearanceEditorTab must use host.appearanceDraft", outfitsSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        assertTrue(
+            "AppearanceEditorTab must use host.appearanceDraft",
+            outfitsSrc.contains("host.appearanceDraft.state.collectAsStateWithLifecycle()"),
+        )
         assertFalse("AppearanceEditorTab must not own local BodyShapeEditorState", outfitsSrc.contains("BodyShapeEditorState.initial("))
         assertFalse("AppearanceEditorTab must remove DisposableEffect cleanup leak", outfitsSrc.contains("DisposableEffect(host.session)"))
         assertFalse("AppearanceEditorTab must not call setAppearanceEditingDirty directly", outfitsSrc.contains("setAppearanceEditingDirty("))

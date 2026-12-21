@@ -24,16 +24,28 @@ object WebViewLocaleGuard {
     private val firstInitGuarded = AtomicBoolean(false)
 
     /**
-     * Constructs a [WebView] for [context] and, on API 29–32 after first Chromium initialization,
+     * Constructs a [WebView] for [context], configures [WebView.RENDERER_PRIORITY_BOUND] with
+     * `waivedWhenNotVisible = true` so Android evicts the WebView renderer before the main 3D
+     * viewer process on low-RAM devices, and on API 29–32 after first Chromium initialization,
      * reapplies the active [AppLocaleController] locale configuration to [context] and
      * [Locale.getDefault].
      */
-    fun createWebView(context: Context): WebView = createWebViewInternal(
+    fun createWebView(context: Context): WebView = createWebViewWithFactory(
+        context = context,
+        webViewFactory = { WebView(it) },
+    )
+
+    internal fun createWebViewWithFactory(
+        context: Context,
+        webViewFactory: (Context) -> WebView,
+    ): WebView = createWebViewInternal(
         context = context,
         sdkInt = Build.VERSION.SDK_INT,
         storedTagProvider = { AppLocaleController.readStoredTag(it) },
-        webViewFactory = { WebView(it) },
-    )
+        webViewFactory = webViewFactory,
+    ).apply {
+        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+    }
 
     internal fun <T> createWebViewInternal(
         context: Context,

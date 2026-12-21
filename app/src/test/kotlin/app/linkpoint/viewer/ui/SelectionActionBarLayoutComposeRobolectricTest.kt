@@ -61,6 +61,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
@@ -73,7 +74,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w600dp-h1200dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w720dp-h900dp-port")
 class SelectionActionBarLayoutComposeRobolectricTest {
 
     @get:Rule
@@ -427,14 +428,14 @@ class SelectionActionBarLayoutComposeRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "de-w360dp-h900dp", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+de")
     fun gesturesBulkActionBarRendersReadableBoundsInGermanAt360Dp() {
         verifyGesturesBulkBarAt360Dp(includeDoubleFontScale = false)
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "ru-w360dp-h900dp", application = TestLinkpointApp::class)
     fun gesturesBulkActionBarRendersReadableBoundsInRussianAt360Dp() {
+        RuntimeEnvironment.setQualifiers("+ru")
         verifyGesturesBulkBarAt360Dp(includeDoubleFontScale = false)
     }
 

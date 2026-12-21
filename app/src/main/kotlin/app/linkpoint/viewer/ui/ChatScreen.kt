@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -47,6 +46,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -524,8 +524,11 @@ fun ChatScreen(host: ViewerHost) {
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
             if (!isThreadOpen) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = RectangleShape,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -540,29 +543,63 @@ fun ChatScreen(host: ViewerHost) {
                             onOpenSettings = { showPresenceDialog = true },
                         )
                         Spacer(Modifier.weight(1f))
+                        // Declutter slice 3 (#2444): the global chat bar keeps
+                        // presence + search visible; auto-translate and logs
+                        // collapse into one overflow menu instead of two
+                        // permanent chips stacking chrome above the transcript.
+                        val chromeActions: List<OverflowMenuAction> = buildList {
+                            if (activeSubView == "local") {
+                                val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+                                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                                val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+                                val detectedSourceLanguage: String? =
+                                    detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
+                                val autoTranslateLabel = when {
+                                    localAuto && !detectedSourceLanguage.isNullOrBlank() &&
+                                        detectedSourceLanguage != targetLang ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_pair,
+                                            detectedSourceLanguage.uppercase(),
+                                            targetLang.uppercase(),
+                                        )
+
+                                    localAuto ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_target,
+                                            targetLang.uppercase(),
+                                        )
+
+                                    else -> stringResource(R.string.social_chat_auto_translate_chip)
+                                }
+                                add(
+                                    OverflowMenuAction(
+                                        label = autoTranslateLabel,
+                                        icon = Icons.Filled.Translate,
+                                        onClick = { host.setChatTranslationLocalAuto(!localAuto) },
+                                        testTag = "local_chat_auto_translate_chip",
+                                    ),
+                                )
+                            }
+                            add(
+                                OverflowMenuAction(
+                                    label = stringResource(R.string.social_chat_logs_chip),
+                                    icon = Icons.Filled.History,
+                                    onClick = { openLogsSheet() },
+                                    testTag = "chat_open_logs_chip",
+                                ),
+                            )
+                        }
                         if (activeSubView == "local") {
-                            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
-                            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                             TranscriptSearchHeaderButton(
                                 isOpen = localSearchState.isOpen,
                                 onClick = { localSearchState.toggle() },
                                 testTag = "local_chat_search_button",
                             )
-                            AutoTranslateHeaderChip(
-                                enabled = localAuto,
-                                targetLanguage = targetLang,
-                                detectedSourceLanguage = detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID],
-                                onToggle = { host.setChatTranslationLocalAuto(!localAuto) },
-                                testTag = "local_chat_auto_translate_chip",
-                            )
                         }
-                        ThemedHudChip(
-                            label = stringResource(R.string.social_chat_logs_chip),
-                            icon = Icons.Filled.History,
-                            checked = showLogsSheet,
-                            onClick = { openLogsSheet() },
-                            modifier = Modifier.testTag("chat_open_logs_chip"),
+                        ThemedOverflowActionMenu(
+                            actions = chromeActions,
+                            contentDescription = stringResource(R.string.tab_more),
+                            triggerTestTag = "chat_chrome_more_button",
                         )
                     }
                 }
@@ -795,11 +832,15 @@ fun ChatScreen(host: ViewerHost) {
 internal fun BubbleChatPanel(
     host: ViewerHost,
     deepLink: NotificationDeepLink?,
-    onOpenInFullApp: () -> Unit,
+    onOpenInFullApp: (NotificationDeepLink?) -> Unit,
     modifier: Modifier = Modifier,
+    deepLinkVersion: Int = 0,
+    chatNavigationState: ChatNavigationStateStore = remember(host) { ChatNavigationStateStore() },
     onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val chat by host.session.chat.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val isGroup = deepLink?.destination == NotificationDestination.GROUP_CHAT
@@ -808,7 +849,79 @@ internal fun BubbleChatPanel(
         val targetId = deepLink?.targetId ?: return@remember null
         targetId to (deepLink.displayName?.takeIf { it.isNotBlank() } ?: "—")
     }
-    val headerTitle = deepLink?.displayName?.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) }
+    val hostResetEpoch by host.chatNavigationState.resetEpoch.collectAsStateWithLifecycle()
+    var lastObservedHostResetEpoch by remember(host, chatNavigationState) { mutableLongStateOf(hostResetEpoch) }
+    var hasResetSinceDeepLink by remember(host, chatNavigationState) { mutableStateOf(false) }
+    LaunchedEffect(hostResetEpoch, chatNavigationState) {
+        if (hostResetEpoch != lastObservedHostResetEpoch) {
+            lastObservedHostResetEpoch = hostResetEpoch
+            hasResetSinceDeepLink = true
+            chatNavigationState.clearAll()
+        }
+    }
+    LaunchedEffect(isGroup, deepLink, deepLinkVersion, chatNavigationState) {
+        hasResetSinceDeepLink = false
+        if (isGroup) {
+            chatNavigationState.clearActiveImOrConference()
+        } else {
+            chatNavigationState.clearActiveGroup()
+        }
+    }
+    val bubbleNavState by chatNavigationState.state.collectAsStateWithLifecycle()
+    val activeDeepLink = remember(
+        isGroup,
+        isConference,
+        deepLink,
+        hasResetSinceDeepLink,
+        bubbleNavState.activeGroup,
+        bubbleNavState.activeImPeer,
+        bubbleNavState.activeConferenceId,
+        groups,
+        conferenceSessions,
+    ) {
+        if (isGroup) {
+            val activeGroup = bubbleNavState.activeGroup
+            if (activeGroup != null) {
+                val resolvedName = groups.firstOrNull { it.id == activeGroup.groupId }?.name?.takeIf { it.isNotBlank() }
+                    ?: activeGroup.groupName.takeIf { it.isNotBlank() }
+                NotificationDeepLink(
+                    destination = NotificationDestination.GROUP_CHAT,
+                    targetId = activeGroup.groupId,
+                    displayName = resolvedName,
+                )
+            } else {
+                NotificationDeepLink(destination = NotificationDestination.GROUP_CHAT)
+            }
+        } else {
+            val activeIm = bubbleNavState.activeImPeer
+            val activeConfId = bubbleNavState.activeConferenceId
+            when {
+                activeIm != null -> NotificationDeepLink(
+                    destination = NotificationDestination.PRIVATE_IM,
+                    targetId = activeIm.peerId,
+                    displayName = activeIm.peerName.takeIf { it.isNotBlank() },
+                )
+
+                activeConfId != null -> {
+                    val confTitle = conferenceSessions[activeConfId]?.title?.takeIf { it.isNotBlank() }
+                        ?: deepLink?.takeIf { it.destination == NotificationDestination.CONFERENCE_CHAT && it.targetId == activeConfId }
+                            ?.displayName
+                            ?.takeIf { it.isNotBlank() }
+                    NotificationDeepLink(
+                        destination = NotificationDestination.CONFERENCE_CHAT,
+                        targetId = activeConfId,
+                        displayName = confTitle,
+                    )
+                }
+
+                isConference && !hasResetSinceDeepLink && deepLink.targetId != null && !conferenceSessions.containsKey(deepLink.targetId) ->
+                    deepLink
+
+                else -> NotificationDeepLink(destination = NotificationDestination.PRIVATE_IM)
+            }
+        }
+    }
+    val headerTitle = activeDeepLink.displayName?.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) }
         ?: stringResource(R.string.bubble_chat_title_default)
 
     Column(
@@ -816,8 +929,11 @@ internal fun BubbleChatPanel(
             .fillMaxSize()
             .testTag("bubble_chat_panel"),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -833,10 +949,12 @@ internal fun BubbleChatPanel(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("bubble_chat_header_title"),
                 )
                 ThemedButton(
-                    onClick = onOpenInFullApp,
+                    onClick = { onOpenInFullApp(activeDeepLink) },
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.testTag("bubble_chat_open_in_app_button"),
                 ) {
@@ -846,9 +964,12 @@ internal fun BubbleChatPanel(
         }
         ThemedHorizontalDivider()
         if (connectionState == ConnectionState.DISCONNECTED) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bubble_chat_disconnected_banner"),
@@ -866,6 +987,9 @@ internal fun BubbleChatPanel(
                     host = host,
                     groupTarget = targetPair,
                     isConnected = isConnected,
+                    chatNavigationState = chatNavigationState,
+                    consumeHostTargets = false,
+                    targetVersion = deepLinkVersion,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
                     onSendIm = null,
@@ -878,6 +1002,9 @@ internal fun BubbleChatPanel(
                     target = if (isConference) null else targetPair,
                     conferenceTarget = if (isConference) targetPair else null,
                     isConnected = isConnected,
+                    chatNavigationState = chatNavigationState,
+                    consumeHostTargets = false,
+                    targetVersion = deepLinkVersion,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
                 )
@@ -1174,10 +1301,11 @@ private fun LocalChat(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
                         shape = pillShape,
-                        color = pillBg,
-                        border = BorderStroke(layout.borderWidth, pillBorder),
+                        containerColor = pillBg,
+                        border = LocalLinkpointLook.current.borderStroke(pillBorder, width = layout.borderWidth),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(pillShape)
@@ -1309,6 +1437,9 @@ private fun Messages(
     target: Pair<UUID, String>?,
     isConnected: Boolean,
     conferenceTarget: Pair<UUID, String>? = null,
+    chatNavigationState: ChatNavigationStateStore = host.chatNavigationState,
+    consumeHostTargets: Boolean = true,
+    targetVersion: Int = 0,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((channelKey: String, query: String) -> Unit)? = null,
@@ -1331,11 +1462,11 @@ private fun Messages(
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
     val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsStateWithLifecycle()
-    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openId = chatNavState.activeImPeer?.peerId
     val openName = chatNavState.activeImPeer?.peerName.orEmpty()
     val openConferenceId = chatNavState.activeConferenceId
-    var endedConferenceId by remember(conferenceTarget) { mutableStateOf<UUID?>(null) }
+    var endedConferenceId by remember(conferenceTarget, targetVersion) { mutableStateOf<UUID?>(null) }
     var showComposeSheet by remember { mutableStateOf(false) }
     val imInboxSearchQuery = chatNavState.imInboxSearchQuery
     val conferenceInvites = remember(offers) {
@@ -1346,23 +1477,23 @@ private fun Messages(
             conferenceChat[conf.sessionId]?.lastOrNull()?.timestampMs ?: conf.startedAtMs
         }
     }
-    LaunchedEffect(target) {
+    LaunchedEffect(target, targetVersion, chatNavigationState) {
         target?.let {
             endedConferenceId = null
-            host.chatNavigationState.openImPeer(it.first, it.second)
-            host.imTarget.value = null
+            chatNavigationState.openImPeer(it.first, it.second)
+            if (consumeHostTargets) host.imTarget.value = null
         }
     }
-    LaunchedEffect(conferenceTarget) {
+    LaunchedEffect(conferenceTarget, targetVersion, chatNavigationState) {
         conferenceTarget?.let { (confId, _) ->
             if (conferenceSessions.containsKey(confId)) {
                 endedConferenceId = null
-                host.chatNavigationState.openConference(confId)
+                chatNavigationState.openConference(confId)
             } else {
                 endedConferenceId = confId
-                host.chatNavigationState.clearActiveImOrConference()
+                chatNavigationState.clearActiveImOrConference()
             }
-            host.conferenceTarget.value = null
+            if (consumeHostTargets) host.conferenceTarget.value = null
         }
     }
     LaunchedEffect(openId, openName, openConferenceId, conferenceSessions, onActiveImChanged) {
@@ -1421,17 +1552,17 @@ private fun Messages(
             host.session.markConferenceRead(confId)
         }
     }
-    LaunchedEffect(openConferenceId, conferenceSessions, conferenceTarget) {
+    LaunchedEffect(openConferenceId, conferenceSessions, conferenceTarget, chatNavigationState) {
         val cid = openConferenceId
         val endedId = endedConferenceId
         if (cid != null && !conferenceSessions.containsKey(cid)) {
             if (conferenceTarget?.first == cid) {
                 endedConferenceId = cid
             }
-            host.chatNavigationState.clearActiveConferenceIf(cid)
+            chatNavigationState.clearActiveConferenceIf(cid)
         } else if (endedId != null && conferenceSessions.containsKey(endedId)) {
             endedConferenceId = null
-            host.chatNavigationState.openConference(endedId)
+            chatNavigationState.openConference(endedId)
         }
     }
 
@@ -1449,7 +1580,7 @@ private fun Messages(
 
     fun openImThread(peerId: UUID, peerName: String) {
         host.dismissedImThreads.reopen(peerId)
-        host.chatNavigationState.openImPeer(peerId, peerName)
+        chatNavigationState.openImPeer(peerId, peerName)
     }
 
     fun closeImThread(peerId: UUID) {
@@ -1461,9 +1592,9 @@ private fun Messages(
         host.session.markImSessionRead(sessionKey)
         host.backgroundNotifications.clearPrivateIm(peerId)
         host.chatDrafts.clear(ChatDraftKey.Im(peerId))
-        host.chatNavigationState.clearActiveImPeerIf(peerId)
-        host.chatNavigationState.clearTranscriptSearch(ChatConversationKey.Im(peerId))
-        host.chatNavigationState.clearScrollAnchor(ChatConversationKey.Im(peerId))
+        chatNavigationState.clearActiveImPeerIf(peerId)
+        chatNavigationState.clearTranscriptSearch(ChatConversationKey.Im(peerId))
+        chatNavigationState.clearScrollAnchor(ChatConversationKey.Im(peerId))
     }
 
     if (showComposeSheet) {
@@ -1576,8 +1707,11 @@ private fun Messages(
         val switcherTotalEntries = sortedConferences.size + threads.size
         val switcherInThread = id != null || activeConfId != null
         if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = RectangleShape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val partitioned = partitionImSwitcherIndices(
@@ -1602,7 +1736,7 @@ private fun Messages(
                                 icon = Icons.Filled.Groups,
                                 selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
-                                onClick = { host.chatNavigationState.openConference(conf.sessionId) },
+                                onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
                             )
                         } else {
@@ -1650,7 +1784,7 @@ private fun Messages(
                                     label = conf.title,
                                     icon = Icons.Filled.Groups,
                                     testTag = "conference_thread_overflow_${conf.sessionId}",
-                                    onClick = { host.chatNavigationState.openConference(conf.sessionId) },
+                                    onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 )
                             } else {
                                 val thread = threads[entryIndex - sortedConferences.size]
@@ -1687,7 +1821,7 @@ private fun Messages(
                 }
                 PredictiveBackContentHost(
                     enabled = true,
-                    onBack = { host.chatNavigationState.clearActiveImOrConference() },
+                    onBack = { chatNavigationState.clearActiveImOrConference() },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
                     ConferenceConversationView(
@@ -1696,14 +1830,15 @@ private fun Messages(
                         entries = conferenceChat[activeConfId].orEmpty(),
                         mutedIds = mutedIds,
                         knownNames = knownNames,
-                        onBack = { host.chatNavigationState.clearActiveConference() },
+                        onBack = { chatNavigationState.clearActiveConference() },
                         onLeave = {
                             host.session.leaveConferenceSession(activeConfId)
                             host.chatDrafts.clear(ChatDraftKey.Conference(activeConfId))
-                            host.chatNavigationState.clearActiveConference()
-                            host.chatNavigationState.clearTranscriptSearch(ChatConversationKey.Conference(activeConfId))
-                            host.chatNavigationState.clearScrollAnchor(ChatConversationKey.Conference(activeConfId))
+                            chatNavigationState.clearActiveConference()
+                            chatNavigationState.clearTranscriptSearch(ChatConversationKey.Conference(activeConfId))
+                            chatNavigationState.clearScrollAnchor(ChatConversationKey.Conference(activeConfId))
                         },
+                        chatNavigationState = chatNavigationState,
                         onOpenFullLog = onOpenFullLog,
                         onSearchOlderLogs = onSearchOlderLogs?.let { handoff ->
                             { query -> handoff(ChatLogStore.CHANNEL_ALL, query) }
@@ -1786,7 +1921,7 @@ private fun Messages(
                 }
                 ImInboxFilterBar(
                     query = imInboxSearchQuery,
-                    onQueryChange = host.chatNavigationState::setImInboxSearchQuery,
+                    onQueryChange = chatNavigationState::setImInboxSearchQuery,
                     worldInput = host.worldInput,
                     modifier = Modifier.then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier),
                 )
@@ -1814,7 +1949,7 @@ private fun Messages(
                 ) {
                     ImInboxEmptyFilterState(
                         query = imInboxSearchQuery,
-                        onReset = { host.chatNavigationState.setImInboxSearchQuery("") },
+                        onReset = { chatNavigationState.setImInboxSearchQuery("") },
                         modifier = Modifier.weight(1f),
                     )
                     return
@@ -1833,7 +1968,7 @@ private fun Messages(
                             invite = invite,
                             onJoin = {
                                 host.session.acceptConferenceInvitation(invite)
-                                host.chatNavigationState.openConference(invite.sessionId)
+                                chatNavigationState.openConference(invite.sessionId)
                             },
                             onDecline = {
                                 host.session.declineConferenceInvitation(invite)
@@ -1857,7 +1992,7 @@ private fun Messages(
                                 .testTag("conference_thread_row_${conf.sessionId}"),
                             onClick = {
                                 host.session.markConferenceRead(conf.sessionId)
-                                host.chatNavigationState.openConference(conf.sessionId)
+                                chatNavigationState.openConference(conf.sessionId)
                             },
                             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
@@ -1972,12 +2107,12 @@ private fun Messages(
         val text = chatDrafts[imDraftKey].orEmpty()
         var imError by remember(id) { mutableStateOf<String?>(null) }
         val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-        val imSearchState = rememberPersistedTranscriptSearchState(host.chatNavigationState, ChatConversationKey.Im(id))
-        val persistedImList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Im(id))
+        val imSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Im(id))
+        val persistedImList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Im(id))
         val imListState = persistedImList.listState
         PredictiveBackContentHost(
             enabled = true,
-            onBack = { host.chatNavigationState.clearActiveImOrConference() },
+            onBack = { chatNavigationState.clearActiveImOrConference() },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             Column(
@@ -2088,7 +2223,7 @@ private fun Messages(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     ThemedIconButton(
-                        onClick = { host.chatNavigationState.clearActiveImPeer() },
+                        onClick = { chatNavigationState.clearActiveImPeer() },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
@@ -2496,6 +2631,7 @@ internal fun ConferenceConversationView(
     onBack: () -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
+    chatNavigationState: ChatNavigationStateStore = host.chatNavigationState,
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((query: String) -> Unit)? = null,
 ) {
@@ -2519,9 +2655,9 @@ internal fun ConferenceConversationView(
         entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
     }
     val conferenceConversationKey = ChatConversationKey.Conference(conference.sessionId)
-    val persistedList = rememberPersistedChatListState(host.chatNavigationState, conferenceConversationKey)
+    val persistedList = rememberPersistedChatListState(chatNavigationState, conferenceConversationKey)
     val listState = persistedList.listState
-    val confSearchState = rememberPersistedTranscriptSearchState(host.chatNavigationState, conferenceConversationKey)
+    val confSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, conferenceConversationKey)
     val reducedMotion = rememberReducedMotionEnabled()
     val confSearchableItems = remember(visibleEntries, confContactSetState, mutedIds) {
         visibleEntries.mapIndexed { idx, line ->
@@ -2788,8 +2924,8 @@ internal fun ConferenceConversationView(
                                 else -> null
                             },
                             border = when {
-                                isActiveSearchMessage -> BorderStroke(2.dp, confCs.secondary)
-                                isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
+                                isActiveSearchMessage -> LocalLinkpointLook.current.borderStroke(confCs.secondary, width = 2.dp)
+                                isKeywordMatch -> LocalLinkpointLook.current.borderStroke(keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
                         ) {
@@ -2967,6 +3103,9 @@ private fun GroupsChat(
     host: ViewerHost,
     groupTarget: Pair<UUID, String>?,
     isConnected: Boolean,
+    chatNavigationState: ChatNavigationStateStore = host.chatNavigationState,
+    consumeHostTargets: Boolean = true,
+    targetVersion: Int = 0,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((channelKey: String, query: String) -> Unit)? = null,
@@ -3037,14 +3176,14 @@ private fun GroupsChat(
         }
     }
 
-    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openGroupId = chatNavState.activeGroup?.groupId
     val openGroupName = chatNavState.activeGroup?.groupName.orEmpty()
 
-    LaunchedEffect(groupTarget) {
+    LaunchedEffect(groupTarget, targetVersion, chatNavigationState) {
         groupTarget?.let { (gid, gname) ->
-            host.chatNavigationState.openGroup(gid, gname)
-            host.groupTarget.value = null
+            chatNavigationState.openGroup(gid, gname)
+            if (consumeHostTargets) host.groupTarget.value = null
         }
     }
     LaunchedEffect(openGroupId, openGroupName) {
@@ -3138,7 +3277,7 @@ private fun GroupsChat(
                 unreadGroups = unreadGroups,
                 unreadGroupNotices = unreadGroupNotices,
                 onSelectGroup = { g ->
-                    host.chatNavigationState.openGroup(g.id, g.name)
+                    chatNavigationState.openGroup(g.id, g.name)
                 },
             )
         }
@@ -3160,9 +3299,9 @@ private fun GroupsChat(
 
             GroupSearchAndSortControls(
                 query = groupSearchQuery,
-                onQueryChange = host.chatNavigationState::setGroupSearchQuery,
+                onQueryChange = chatNavigationState::setGroupSearchQuery,
                 sortMode = groupSortMode,
-                onSortModeChange = host.chatNavigationState::setGroupSortMode,
+                onSortModeChange = chatNavigationState::setGroupSortMode,
                 worldInput = host.worldInput,
                 testTagPrefix = "group_chat",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -3175,7 +3314,7 @@ private fun GroupsChat(
                 ) {
                     GroupEmptyFilterState(
                         query = groupSearchQuery,
-                        onReset = { host.chatNavigationState.setGroupSearchQuery("") },
+                        onReset = { chatNavigationState.setGroupSearchQuery("") },
                         testTagPrefix = "group_chat",
                     )
                 }
@@ -3210,7 +3349,7 @@ private fun GroupsChat(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("group_chat_item_${g.id}"),
-                            onClick = { host.chatNavigationState.openGroup(g.id, g.name) },
+                            onClick = { chatNavigationState.openGroup(g.id, g.name) },
                             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
@@ -3298,7 +3437,7 @@ private fun GroupsChat(
 
         PredictiveBackContentHost(
             enabled = true,
-            onBack = { host.chatNavigationState.clearActiveGroup() },
+            onBack = { chatNavigationState.clearActiveGroup() },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
@@ -3328,8 +3467,8 @@ private fun GroupsChat(
                 LaunchedEffect(hasPendingNoticeAttachment) {
                     if (hasPendingNoticeAttachment) showNotices = true
                 }
-                LaunchedEffect(gid, groupNoticeTarget) {
-                    if (groupNoticeTarget == gid) {
+                LaunchedEffect(gid, groupNoticeTarget, consumeHostTargets) {
+                    if (consumeHostTargets && groupNoticeTarget == gid) {
                         showNotices = true
                         host.groupNoticeTarget.value = null
                     }
@@ -3394,8 +3533,8 @@ private fun GroupsChat(
                 var showGroupOverflowMenu by remember(gid) { mutableStateOf(false) }
                 var showGroupMuteMenu by remember(gid) { mutableStateOf(false) }
                 val activeSilenceRule = groupSilenceState.activeRuleFor(gid, silenceClockMs)
-                val groupSearchState = rememberPersistedTranscriptSearchState(host.chatNavigationState, ChatConversationKey.Group(gid))
-                val persistedGroupList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Group(gid))
+                val groupSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Group(gid))
+                val persistedGroupList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Group(gid))
                 val groupListState = persistedGroupList.listState
                 val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback) {
                     lines.map {
@@ -3432,7 +3571,7 @@ private fun GroupsChat(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         ThemedIconButton(
-                            onClick = { host.chatNavigationState.clearActiveGroup() },
+                            onClick = { chatNavigationState.clearActiveGroup() },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
@@ -3645,9 +3784,9 @@ private fun GroupsChat(
                                                 }
                                             ) {
                                                 host.chatDrafts.clear(groupDraftKey)
-                                                host.chatNavigationState.clearActiveGroup()
-                                                host.chatNavigationState.clearTranscriptSearch(ChatConversationKey.Group(gid))
-                                                host.chatNavigationState.clearScrollAnchor(ChatConversationKey.Group(gid))
+                                                chatNavigationState.clearActiveGroup()
+                                                chatNavigationState.clearTranscriptSearch(ChatConversationKey.Group(gid))
+                                                chatNavigationState.clearScrollAnchor(ChatConversationKey.Group(gid))
                                             }
                                         },
                                         modifier = Modifier
@@ -3690,8 +3829,11 @@ private fun GroupsChat(
                     )
 
                     if (showNotices) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = RectangleShape,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 260.dp)
@@ -3964,8 +4106,11 @@ private fun GroupThreadSwitcherStrip(
     onSelectGroup: (GroupInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        useDefaultBorder = false,
         modifier = modifier.fillMaxWidth(),
     ) {
         val activeGroupIndex = openGroupId?.let { activeId ->
@@ -4697,13 +4842,13 @@ internal fun TranscriptList(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = bubbleBg,
-                        border = BorderStroke(
+                        border = bubbleLook.borderStroke(
+                            color = if (isActiveSearchMessage) cs.secondary else bubbleBorder,
                             width = if (isActiveSearchMessage) {
                                 bubbleLook.controlBorderWidth.coerceAtLeast(2.dp)
                             } else {
                                 bubbleLook.controlBorderWidth.coerceAtLeast(1.dp)
                             },
-                            color = if (isActiveSearchMessage) cs.secondary else bubbleBorder,
                         ),
                         modifier = Modifier
                             .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
@@ -4857,11 +5002,10 @@ private fun QueuedChatBubble(
                 softWrap = false,
             )
         }
-        val queuedLook = LocalLinkpointLook.current
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = bubbleBg,
-            border = BorderStroke(queuedLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
+            borderColor = bubbleBorder,
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(
@@ -5079,9 +5223,11 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    Surface(
-        color = cs.surfaceContainerLow,
-        tonalElevation = 2.dp,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chat_composer_bar"),

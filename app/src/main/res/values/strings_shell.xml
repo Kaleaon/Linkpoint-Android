@@ -327,9 +327,17 @@
     <string name="offline_dressing_room_light_soft_studio">Soft Studio</string>
     <string name="offline_dressing_room_light_warm_portrait">Warm Portrait</string>
     <string name="offline_dressing_room_lighting_label">Studio Lighting</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="one">%1$d mesh</item>
+        <item quantity="other">%1$d meshes</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="one">%1$d texture/material</item>
+        <item quantity="other">%1$d textures/materials</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">No 3D appearance snapshot is cached for this outfit yet. Wear or save it while connected to enable 3D inspection offline.</string>
     <string name="offline_dressing_room_open_preview_cd">Open 3D preview for %1$s</string>
-    <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$d meshes, %2$d textures/materials). Showing available cached parts.</string>
+    <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$s, %2$s). Showing available cached parts.</string>
     <string name="offline_dressing_room_portrait_failed">Could not capture a new portrait thumbnail.</string>
     <string name="offline_dressing_room_portrait_saved">Saved new lookbook portrait thumbnail.</string>
     <string name="offline_dressing_room_pose_editorial">Editorial</string>
@@ -387,8 +395,11 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="offline_hub_journal_remove">Remove from Journal</string>
+    <string name="offline_hub_journal_remove_confirm_body">Remove this entry from your Travel Journal? The original photo in your device gallery will not be deleted.</string>
+    <string name="offline_hub_journal_remove_confirm_title">Remove from Travel Journal?</string>
     <string name="offline_hub_journal_search_label">Search journal</string>
     <string name="offline_hub_journal_search_placeholder">Filter by region or parcel</string>
+    <string name="offline_hub_journal_share_failed">Unable to share SLURL on this device.</string>
     <string name="offline_hub_journal_share_slurl">Share SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Clear landmark search</string>
@@ -684,6 +695,7 @@
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">Unable to launch biometric prompt.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
     <string name="shell_bug_report_all_count">All (%1$d)</string>
@@ -891,6 +903,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">Attached Image</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">Live 3D Viewport</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D Viewport Snapshot</string>
     <string name="shell_bug_report_snapshot_suffix"> + snapshot</string>
     <string name="shell_bug_report_status_error">Error</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
@@ -924,6 +939,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Sent %1$d report; %2$d remain queued.</item>
         <item quantity="other">Sent %1$d reports; %2$d remain queued.</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">Remote bug report upload disabled in test environment.</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_cancel_action">Cancel</string>
@@ -956,6 +972,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Exported %1$d prims (%2$s).</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
+    <string name="shell_dest_oar_import_open_failed">Unable to open selected OAR archive</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
         <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
@@ -987,6 +1004,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_subtitle">Live renderer &amp; memory HUD enabled on World view</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view.</string>
     <string name="shell_dev_perf_overlay_title">Performance Monitor Overlay</string>
+    <string name="shell_dialog_pane_title">Dialog</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Retry</string>
@@ -997,6 +1015,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
+    <string name="shell_grid_splash_checking">Checking…</string>
     <string name="shell_grid_splash_endpoint_destinations">Destinations</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_login_uri">Login URI</string>
@@ -1004,6 +1023,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoint_splash_url">Splash URL</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
+    <string name="shell_grid_splash_error_info_http">Grid info returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">Unable to reach grid info</string>
+    <string name="shell_grid_splash_error_status_http">Grid status returned HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">Unable to reach grid status</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
@@ -1019,10 +1042,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_status_custom_local">Custom / local development grid</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim Grid Info reachable</string>
+    <string name="shell_grid_splash_status_received">Status received</string>
     <string name="shell_grid_splash_subtitle">Live Grid Splash &amp; Destinations</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_unavailable">Unavailable</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tap any SLurl link to select your start location</string>
     <string name="shell_grid_splash_webview_cd">%1$s splash page</string>
     <string name="shell_help_about_system_info_title">About &amp; System Info</string>
@@ -1105,7 +1132,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
-    <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>
+    <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
     <string name="shell_login_invalid_uri_error">Enter a valid http:// or https:// login URI</string>
     <string name="shell_login_language_cd">Language: %1$s</string>
     <string name="shell_login_last_location">Last location</string>
@@ -1210,31 +1237,41 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_state_halted">Halted</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
-    <string name="shell_more_add_block">Add block</string>
     <string name="shell_more_add_link">Add link</string>
     <string name="shell_more_add_this_login_url_as">Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.</string>
     <string name="shell_more_add_to_block_list">Add to block list</string>
     <string name="shell_more_block">Block</string>
+    <string name="shell_more_block_copy_uuid_cd">Copy UUID %1$s</string>
+    <string name="shell_more_block_cta_object">Block object</string>
+    <string name="shell_more_block_cta_resident">Block resident</string>
+    <string name="shell_more_block_cta_sound">Block sound</string>
     <string name="shell_more_block_error_empty_name">Enter a name to block.</string>
     <string name="shell_more_block_error_invalid_uuid">Enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_select_object">Select a nearby object or enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_select_resident">Select a resident or enter a valid non-null UUID.</string>
     <string name="shell_more_block_error_self">You cannot block yourself.</string>
     <string name="shell_more_block_exact_name">Exact object/resident name</string>
+    <string name="shell_more_block_manager_title">Block &amp; Mute Manager</string>
     <string name="shell_more_block_no_objects">No matching nearby objects found. Try entering a UUID below.</string>
     <string name="shell_more_block_no_residents">No matching residents found. Try typing a name or entering a UUID below.</string>
     <string name="shell_more_block_search_objects">Search nearby objects</string>
     <string name="shell_more_block_search_residents">Search residents</string>
+    <string name="shell_more_block_sound_name_optional">Sound label (optional)</string>
+    <string name="shell_more_block_sound_type">Sound</string>
+    <string name="shell_more_block_sound_uuid_label">Sound UUID</string>
+    <string name="shell_more_block_summary_counts">Total: %1$d · Residents: %2$d · Objects: %3$d · Sounds: %4$d</string>
+    <string name="shell_more_block_uuid_clip_label">Blocked UUID</string>
     <string name="shell_more_block_uuid_optional">UUID (optional)</string>
     <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_copy">Copy</string>
     <string name="shell_more_create_and_share_ics">Create and share .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents &amp; objects</string>
+    <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents, objects &amp; sounds</string>
     <string name="shell_more_invite_code">Invite code: %1$s</string>
     <string name="shell_more_length_in_minutes">Length in minutes</string>
     <string name="shell_more_links">Links</string>
+    <string name="shell_more_mute_all_channels_off">All muted channels are off. This entry is effectively unmuted until you re-enable a channel or unblock it.</string>
     <string name="shell_more_mute_flag_particles">Particles</string>
     <string name="shell_more_mute_flag_sounds">Sounds</string>
     <string name="shell_more_mute_flag_text">Text</string>
@@ -1251,9 +1288,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
-    <string name="shell_notification_bell_unread_cd">%1$d unread</string>
     <string name="shell_notification_center_accept">Accept</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>
@@ -1281,6 +1318,20 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">Open full Notices screen</string>
+    <string name="shell_notification_hub_empty_im">No social or actionable notices</string>
+    <string name="shell_notification_hub_empty_system">No system alerts</string>
+    <string name="shell_notification_hub_switch_to_im">View IM notices</string>
+    <string name="shell_notification_hub_switch_to_system">View System alerts</string>
+    <string name="shell_notification_hub_title">Notifications Hub</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="one">%1$d total</item>
+        <item quantity="other">%1$d total</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
     <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
@@ -1347,6 +1398,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_saf_open_destination_failed">Unable to open destination file</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
     <string name="shell_side_pane_hide">Hide side pane</string>
     <string name="shell_side_pane_show">Show side pane</string>
@@ -1403,6 +1455,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
+    <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
+    <string name="shell_update_download_detail_exceeded">Download exceeded maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_exceeds">Download exceeds maximum allowed size of %1$d bytes</string>
+    <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">Download incomplete: got %1$d of %2$d bytes</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>
@@ -1430,6 +1487,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="shell_wear_snapshot_save_failed">Could not save snapshot on phone</string>
+    <string name="shell_wear_snapshot_viewport_inactive">Open the 3D view on your phone to capture a snapshot</string>
     <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>
     <string name="system_dialog_experience_allow_cd">Allow Experience %1$s (Owner: %2$s)</string>

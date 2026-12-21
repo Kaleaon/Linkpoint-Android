@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -797,8 +798,9 @@ class VoiceAudioFocusControllerTest {
         }
         val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(hostSrc.contains("session.probeOrReconnectAfterHandover()"))
+        // Two wiring sites: DozeExitRecoveryCoordinator and NetworkHandoverCoordinator.
         assertEquals(
-            1,
+            2,
             Regex("""session\.voice\.onNetworkHandover\(\)""").findAll(hostSrc).count(),
         )
         assertTrue(hostSrc.contains("parcelAudio.reconnectActiveStreams()"))
@@ -1796,6 +1798,171 @@ class VoiceAudioFocusControllerTest {
         assertEquals(0, restoredCount)
 
         // Later when cellular call ends, reacquire() acquires raw focus cleanly.
+        bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        assertTrue(controller.reacquire())
+        assertTrue(controller.isAcquired)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(2, bridge.focusRequestCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+
+        controller.release()
+    }
+
+    @Test
+    @SuppressLint("InlinedApi")
+    fun telecomFallbackSanitizesCallAndRingtoneAudioModesBeforeRestoring() {
+        val modesToSanitize = listOf(
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_CALL_SCREENING,
+        )
+        for (transientMode in modesToSanitize) {
+            assertEquals(
+                AudioManager.MODE_NORMAL,
+                VoiceAudioFocusController.sanitizeRestorableAudioMode(transientMode),
+            )
+        }
+        assertEquals(
+            AudioManager.MODE_NORMAL,
+            VoiceAudioFocusController.sanitizeRestorableAudioMode(AudioManager.MODE_NORMAL),
+        )
+
+        for (fallbackMode in listOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)) {
+            val bridge = FakeAudioBridge(initialMode = fallbackMode).apply {
+                availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            }
+            val controller = VoiceAudioFocusController(
+                bridge = bridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = {},
+                onFocusRestored = {},
+            )
+
+            controller.setTelecomManaged(true)
+            assertTrue(controller.acquire())
+
+            // Telecom releases ownership while AudioManager is still in a call/ringtone mode.
+            bridge.currentMode = fallbackMode
+            controller.setTelecomManaged(false)
+            assertTrue(controller.isAcquired)
+            assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+
+            // Transient focus loss restores MODE_NORMAL rather than the latched transient mode.
+            bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+
+            // Regaining focus returns to MODE_IN_COMMUNICATION, and release() restores MODE_NORMAL.
+            bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+
+            controller.release()
+            assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+        }
+    }
+
+    @Test
+    fun telecomOwnershipLossWhileUnheldNotifiesSuspensionAndPermanentLossOnRawFocusDenial() {
+        val speakerRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            kind = VoiceAudioRouteKind.SPEAKER,
+        )
+        val bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        var suspendedCount = 0
+        var restoredCount = 0
+        var lostPermanentlyCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+            onFocusLostPermanently = { lostPermanentlyCount++ },
+        )
+
+        controller.setTelecomManaged(true)
+        assertTrue(controller.acquire())
+        controller.updateTelecomRoutingState(
+            availableRoutes = listOf(speakerRoute),
+            activeRoute = speakerRoute,
+        )
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, controller.activeCommunicationDeviceType)
+
+        // Telecom drops ownership while unheld and raw focus is denied -> clears stale Telecom
+        // routing and notifies both suspension and permanent loss listeners.
+        controller.setTelecomManaged(false)
+        assertFalse(controller.isTelecomManaged)
+        assertFalse(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(1, suspendedCount)
+        assertEquals(1, lostPermanentlyCount)
+        assertEquals(0, restoredCount)
+        assertNull(controller.activeCommunicationDeviceType)
+        assertTrue(controller.routingState.value.availableRoutes.isEmpty())
+        assertNull(controller.routingState.value.activeRoute)
+
+        // Later when focus becomes available, reacquire() succeeds cleanly.
+        bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        assertTrue(controller.reacquire())
+        assertTrue(controller.isAcquired)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(2, bridge.focusRequestCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+
+        controller.release()
+    }
+
+    @Test
+    fun telecomOwnershipLossWhileHeldDoesNotDoubleSuspendOnRawFocusDenial() {
+        val speakerRoute = VoiceAudioRoute(
+            deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            kind = VoiceAudioRouteKind.SPEAKER,
+        )
+        val bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        var suspendedCount = 0
+        var restoredCount = 0
+        var lostPermanentlyCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+            onFocusLostPermanently = { lostPermanentlyCount++ },
+        )
+
+        controller.setTelecomManaged(true)
+        assertTrue(controller.acquire())
+        controller.updateTelecomRoutingState(
+            availableRoutes = listOf(speakerRoute),
+            activeRoute = speakerRoute,
+        )
+        controller.onTelecomHoldChanged(true)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, suspendedCount)
+        assertEquals(0, lostPermanentlyCount)
+
+        // Telecom drops ownership while already held and raw focus is denied -> does not invoke
+        // onFocusSuspended() a second time, notifies distinct onFocusLostPermanently(), and clears
+        // stale Telecom routing.
+        controller.setTelecomManaged(false)
+        assertFalse(controller.isTelecomManaged)
+        assertFalse(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(1, suspendedCount)
+        assertEquals(1, lostPermanentlyCount)
+        assertEquals(0, restoredCount)
+        assertNull(controller.activeCommunicationDeviceType)
+        assertTrue(controller.routingState.value.availableRoutes.isEmpty())
+        assertNull(controller.routingState.value.activeRoute)
+
+        // Later when focus becomes available, reacquire() succeeds cleanly.
         bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         assertTrue(controller.reacquire())
         assertTrue(controller.isAcquired)

@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -102,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -140,6 +140,7 @@ data class TouchCockpitDriveState(
     val rlvaCanSitGround: Boolean = true,
     val rlvaCanUnsit: Boolean = true,
     val scriptControls: ScriptControlState = ScriptControlState(),
+    val inputEnabled: Boolean = true,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -167,13 +168,6 @@ class TouchCockpitDriveInteractions(
     val up: MutableInteractionSource = MutableInteractionSource(),
     val down: MutableInteractionSource = MutableInteractionSource(),
 )
-
-internal fun isTheaterFlyEnabled(
-    isConnected: Boolean,
-    isFlying: Boolean,
-    rlvaCanFly: Boolean,
-    parcelAllowsFly: Boolean,
-): Boolean = isConnected && (isFlying || (rlvaCanFly && parcelAllowsFly))
 
 internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
@@ -233,19 +227,19 @@ fun WorldTouchCockpit(
                 onToggleShowWornHuds = onToggleShowWornHuds,
                 onExitTheaterMode = onExitTheaterMode,
             )
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
             )
-            HorizontalDivider(color = cs.outlineVariant)
+            ThemedHorizontalDivider()
             if (driveState.isSeated) {
                 TouchCockpitSeatedStandBanner(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
             }
             Box(
                 modifier = Modifier
@@ -1008,6 +1002,7 @@ private fun TouchCockpitDrivePadColumn(
                 horizontalMode = effectiveHorizontalMode,
                 onStateChanged = driveCallbacks.onTouchJoystickStateChange,
                 diameter = 136.dp,
+                inputEnabled = driveState.inputEnabled,
                 onDiscreteStep = { direction ->
                     when (
                         resolveTouchJoystickDiscreteStep(
@@ -1150,11 +1145,10 @@ private fun TouchCockpitPostureRow(
         }
 
         if (!driveState.isSeated) {
-            val flyEnabled = isTheaterFlyEnabled(
+            val flyEnabled = isFlyChipEnabled(
                 isConnected = driveState.isConnected,
                 isFlying = driveState.isFlying,
                 rlvaCanFly = driveState.rlvaCanFly,
-                parcelAllowsFly = driveState.parcelAllowsFly,
             )
             val flyRlvaLocked = isFlyChipRlvaLocked(
                 isFlying = driveState.isFlying,

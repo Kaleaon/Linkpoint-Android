@@ -435,37 +435,79 @@ object InventoryActionLogic {
         AssetTypeFilterChip("Settings", ASSET_SETTINGS),
     )
 
-    fun assetTypeLabel(type: Int): String = when (type) {
-        ASSET_TEXTURE -> "Texture"
-        ASSET_SOUND -> "Sound"
-        2 -> "Calling card"
-        ASSET_LANDMARK -> "Landmark"
-        ASSET_CLOTHING -> "Clothing"
-        ASSET_OBJECT -> "Object"
-        ASSET_NOTECARD -> "Notecard"
-        ASSET_SCRIPT -> "Script"
-        ASSET_BODY_PART -> "Body part"
-        ASSET_ANIMATION -> "Animation"
-        ASSET_GESTURE -> "Gesture"
-        ASSET_LINK -> "Link"
-        ASSET_LINK_FOLDER -> "Folder link"
-        ASSET_MESH -> "Mesh"
-        ASSET_SETTINGS -> "Settings"
-        ASSET_MATERIAL -> "Material"
-        else -> "Item ($type)"
+    /**
+     * Human-readable asset type label. With a [context] the label resolves through
+     * `notecard_asset_type_*` / `inventory_asset_type_*` string resources; without one it
+     * returns the English label (search matching and JVM tests rely on that form).
+     */
+    fun assetTypeLabel(
+        type: Int,
+        context: Context? = null,
+    ): String {
+        if (context == null) {
+            return when (type) {
+                ASSET_TEXTURE -> "Texture"
+                ASSET_SOUND -> "Sound"
+                2 -> "Calling card"
+                ASSET_LANDMARK -> "Landmark"
+                ASSET_CLOTHING -> "Clothing"
+                ASSET_OBJECT -> "Object"
+                ASSET_NOTECARD -> "Notecard"
+                ASSET_SCRIPT -> "Script"
+                ASSET_BODY_PART -> "Body part"
+                ASSET_ANIMATION -> "Animation"
+                ASSET_GESTURE -> "Gesture"
+                ASSET_LINK -> "Link"
+                ASSET_LINK_FOLDER -> "Folder link"
+                ASSET_MESH -> "Mesh"
+                ASSET_SETTINGS -> "Settings"
+                ASSET_MATERIAL -> "Material"
+                else -> "Item ($type)"
+            }
+        }
+        return when (type) {
+            ASSET_TEXTURE -> context.getString(R.string.notecard_asset_type_texture)
+            ASSET_SOUND -> context.getString(R.string.notecard_asset_type_sound)
+            2 -> context.getString(R.string.notecard_asset_type_calling_card)
+            ASSET_LANDMARK -> context.getString(R.string.notecard_asset_type_landmark)
+            ASSET_CLOTHING -> context.getString(R.string.notecard_asset_type_clothing)
+            ASSET_OBJECT -> context.getString(R.string.notecard_asset_type_object)
+            ASSET_NOTECARD -> context.getString(R.string.notecard_asset_type_notecard)
+            8 -> context.getString(R.string.notecard_asset_type_folder)
+            ASSET_SCRIPT, 11 -> context.getString(R.string.notecard_asset_type_script)
+            ASSET_BODY_PART -> context.getString(R.string.notecard_asset_type_body_part)
+            ASSET_ANIMATION -> context.getString(R.string.notecard_asset_type_animation)
+            ASSET_GESTURE -> context.getString(R.string.notecard_asset_type_gesture)
+            ASSET_LINK -> context.getString(R.string.inventory_asset_type_link)
+            ASSET_LINK_FOLDER -> context.getString(R.string.inventory_asset_type_folder_link)
+            ASSET_MESH -> context.getString(R.string.notecard_asset_type_mesh)
+            ASSET_SETTINGS -> context.getString(R.string.notecard_asset_type_settings)
+            ASSET_MATERIAL -> context.getString(R.string.notecard_asset_type_material)
+            else -> context.getString(R.string.inventory_asset_type_item_with_code, type)
+        }
     }
 
     /** Human-readable asset type label that unwraps `AT_LINK` items when possible. */
     fun assetTypeLabel(
         state: InventoryState,
         item: InventoryItem,
+        context: Context? = null,
     ): String {
         val resolved = state.resolveItem(item)
         return if (item.assetType == ASSET_LINK) {
             val eff = state.effectiveAssetType(item)
-            if (eff == ASSET_LINK) "Link" else "${assetTypeLabel(eff)} link"
+            when {
+                eff == ASSET_LINK -> assetTypeLabel(eff, context)
+
+                context == null -> "${assetTypeLabel(eff)} link"
+
+                else -> context.getString(
+                    R.string.inventory_asset_type_link_suffix,
+                    assetTypeLabel(eff, context),
+                )
+            }
         } else {
-            assetTypeLabel(resolved.assetType)
+            assetTypeLabel(resolved.assetType, context)
         }
     }
 
@@ -2062,7 +2104,7 @@ object InventoryActionLogic {
                         canRename = false,
                         canMove = false,
                         canCopy = !item.isLink,
-                        canCreateLink = false,
+                        canCreateLink = state.canCreateLinkTo(item),
                         canRestoreFromTrash = false,
                         canMoveToTrash = false,
                         canDeletePermanentlyWithConfirm = false,
@@ -2089,7 +2131,7 @@ object InventoryActionLogic {
                     canRename = !inCurrentOutfit,
                     canMove = !inCurrentOutfit,
                     canCopy = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerCopy,
-                    canCreateLink = !inCurrentOutfit && !inTrash && !item.isLink,
+                    canCreateLink = state.canCreateLinkTo(item),
                     canRestoreFromTrash = !inCurrentOutfit && inTrash,
                     canMoveToTrash = !inCurrentOutfit && trashId != null && !inTrash,
                     canDeletePermanentlyWithConfirm = !inCurrentOutfit && (inTrash || trashId == null),
@@ -2595,10 +2637,13 @@ object InventoryActionLogic {
     fun resolveOutfitContentLabel(
         state: InventoryState,
         item: InventoryItem,
+        context: Context? = null,
     ): String {
         val wearableType = state.resolveWearableType(item)
-        if (wearableType != null) return wearableType.label
-        return assetTypeLabel(state, item)
+        if (wearableType != null) {
+            return context?.getString(wearableType.labelRes()) ?: wearableType.label
+        }
+        return assetTypeLabel(state, item, context)
     }
 
     /** Compute the minimal link diff to reconcile an existing outfit folder with [desiredTargetIds]. */
@@ -2617,11 +2662,12 @@ object InventoryActionLogic {
         item: InventoryItem,
         wornWearables: Map<WearableType, List<WornWearable>>,
         wornAttachmentIds: Set<UUID>,
+        context: Context? = null,
     ): SavedOutfitItemActionState {
         val resolved = state.resolveItem(item)
         val isTargetInTrash = state.isItemOrTargetInTrash(item, resolved)
         val resolvedName = resolved.name.ifBlank { item.name }
-        val typeLabel = resolveOutfitContentLabel(state, item)
+        val typeLabel = resolveOutfitContentLabel(state, item, context)
         val wornWearable = findWornWearable(state, item, wornWearables)
         val wearableType = wornWearable?.wearableType ?: state.resolveWearableType(item)
         val effectiveType = state.effectiveAssetType(item)

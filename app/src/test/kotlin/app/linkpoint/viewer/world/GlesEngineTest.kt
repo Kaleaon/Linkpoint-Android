@@ -7,16 +7,16 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.resolveRenderBackendCapabilities
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
-import app.linkpoint.viewer.world.gles.GlesLightUniform
+import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -38,6 +38,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteOrder
 import java.util.UUID
 
 /**
@@ -471,33 +472,6 @@ class GlesEngineTest {
         val buckets = GlesDrawListPlanner.planDrawLists(items)
         assertEquals(listOf("opaque_near", "opaque_far", "rigged_mid"), buckets.opaque.map { it.mesh })
         assertEquals(listOf("alpha_far", "alpha_near"), buckets.transparent.map { it.mesh })
-    }
-
-    @Test
-    fun lightSelectorCapsAtMaxPointLightsAndFiltersInactiveLights() {
-        val eye = Vec3(100f, 100f, 25f)
-        val candidates =
-            (1..12).map { i ->
-                GlesLightUniform(
-                    x = 100f + i * 2f,
-                    y = 100f,
-                    z = 25f,
-                    radius = 10f,
-                    r = 1f,
-                    g = 0.9f,
-                    b = 0.8f,
-                    intensity = 1f,
-                )
-            } +
-                listOf(
-                    GlesLightUniform(100f, 100f, 25f, radius = 0f, r = 1f, g = 1f, b = 1f, intensity = 1f),
-                    GlesLightUniform(100f, 100f, 25f, radius = 10f, r = 1f, g = 1f, b = 1f, intensity = 0f),
-                )
-
-        val selected = GlesDrawListPlanner.selectNearestLights(candidates, eye)
-        assertEquals(GlesShaderCatalog.MAX_POINT_LIGHTS, selected.size)
-        assertEquals(102f, selected.first().x, 0.001f)
-        assertEquals(116f, selected.last().x, 0.001f)
     }
 
     @Test
@@ -1705,6 +1679,160 @@ class GlesEngineTest {
                     assertTrue("$label must qualify uWaterHeight as HIGHP", "uniform HIGHP float uWaterHeight;" in fs)
                 }
             }
+        }
+    }
+
+    @Test
+    fun es2LitFragmentShaderFlipsBackfaceNormals() {
+        for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
+            assertTrue(
+                "${program.name} ES2 fragment shader must flip backface normals using !gl_FrontFacing",
+                es2Fs.contains("vec3 n = normalize(vNormal);\n    if (!gl_FrontFacing) n = -n;"),
+            )
+        }
+    }
+
+    @Test
+    fun glesVersionPolicyProbesElementIndexUintExtensionByWhitespaceTokens() {
+        // ES 3.0 always supports 32-bit element indices regardless of GL_EXTENSIONS string.
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 3, extensions = null))
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 3, extensions = ""))
+
+        // ES 2.0 supports 32-bit element indices only when GL_OES_element_index_uint is a distinct token.
+        assertTrue(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_element_index_uint"))
+        assertTrue(
+            GlesVersionPolicy.supportsUintIndices(
+                majorVersion = 2,
+                extensions = "GL_OES_depth24 GL_OES_element_index_uint GL_OES_rgb8_rgba8",
+            ),
+        )
+        assertTrue(
+            GlesVersionPolicy.supportsUintIndices(
+                majorVersion = 2,
+                extensions = "GL_OES_depth24\tGL_OES_element_index_uint\nGL_OES_texture_npot",
+            ),
+        )
+
+        // Substring lookalikes, missing tokens, and null/empty strings must not match.
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = null))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = ""))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_depth24 GL_OES_rgb8_rgba8"))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "GL_OES_element_index_uint_extra"))
+        assertFalse(GlesVersionPolicy.supportsUintIndices(majorVersion = 2, extensions = "MY_GL_OES_element_index_uint"))
+        assertFalse(GlesVersionPolicy.hasExtension("GL_OES_element_index_uint", ""))
+    }
+
+    @Test
+    fun oversizedFacesUseUintIndicesWhenSupportedAndSplitInto16BitSubfacesOtherwise() {
+        val vertexCount = GlesGeometryBuilder.MAX_USHORT_VERTICES + 3 // 65,538 vertices
+        val positions = FloatArray(vertexCount * 3)
+        val normals = FloatArray(vertexCount * 3)
+        val uvs = FloatArray(vertexCount * 2)
+        for (v in 0 until vertexCount) {
+            positions[v * 3] = v.toFloat()
+            positions[v * 3 + 1] = 1f
+            positions[v * 3 + 2] = 2f
+            normals[v * 3 + 2] = 1f
+            uvs[v * 2] = 0.5f
+            uvs[v * 2 + 1] = 0.25f
+        }
+        // Build 21,846 valid disjoint triangles covering all 65,538 vertices, plus 2 invalid out-of-bounds triangles.
+        val validTriCount = vertexCount / 3
+        val indices = IntArray((validTriCount + 2) * 3)
+        for (t in 0 until validTriCount) {
+            indices[t * 3] = t * 3
+            indices[t * 3 + 1] = t * 3 + 1
+            indices[t * 3 + 2] = t * 3 + 2
+        }
+        // Append an out-of-bounds high index triangle and a negative index triangle.
+        val badBase = validTriCount * 3
+        indices[badBase] = 0
+        indices[badBase + 1] = 1
+        indices[badBase + 2] = vertexCount + 10
+        indices[badBase + 3] = -1
+        indices[badBase + 4] = 0
+        indices[badBase + 5] = 1
+
+        val face = MeshFace(
+            faceIndex = 7,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+        )
+
+        // 1. ES 2.0 with GL_OES_element_index_uint keeps a single 32-bit packed face and drops invalid triangles.
+        val packedUint = GlesGeometryBuilder.packStaticFaces(face, isEs3 = false, supportsUintIndices = true)
+        assertEquals(1, packedUint.size)
+        val uintFace = packedUint.single()
+        assertTrue("ES 2.0 with OES_element_index_uint must emit 32-bit indices", uintFace.useUintIndices)
+        assertEquals(7, uintFace.faceIndex)
+        assertEquals(vertexCount, uintFace.vertexCount)
+        assertEquals(validTriCount * 3, uintFace.indexCount)
+        val uintIdxBuf = uintFace.indexBuffer.duplicate().order(ByteOrder.nativeOrder()).asIntBuffer()
+        assertEquals(validTriCount * 3, uintIdxBuf.remaining())
+        assertEquals(vertexCount - 1, uintIdxBuf.get(validTriCount * 3 - 1))
+
+        // 2. ES 2.0 without GL_OES_element_index_uint splits into valid 16-bit sub-faces without clamping.
+        val packedShort = GlesGeometryBuilder.packStaticFaces(face, isEs3 = false, supportsUintIndices = false)
+        assertTrue("Oversized face without uint indices must split into multiple sub-faces", packedShort.size >= 2)
+        var totalSplitIndices = 0
+        var sawHighestVertexPos = false
+        val highestVertexX = (vertexCount - 1).toFloat()
+        for (sub in packedShort) {
+            assertFalse("Split sub-face must use 16-bit indices", sub.useUintIndices)
+            assertEquals("Split sub-face must preserve original faceIndex", 7, sub.faceIndex)
+            assertTrue(
+                "Split sub-face vertexCount (${sub.vertexCount}) must be <= ${GlesGeometryBuilder.MAX_USHORT_VERTICES}",
+                sub.vertexCount in 3..GlesGeometryBuilder.MAX_USHORT_VERTICES,
+            )
+            assertEquals(0, sub.indexCount % 3)
+            totalSplitIndices += sub.indexCount
+
+            val shortIdxBuf = sub.indexBuffer.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
+            assertEquals(sub.indexCount, shortIdxBuf.remaining())
+            for (k in 0 until sub.indexCount) {
+                val idx = shortIdxBuf.get(k).toInt() and 0xFFFF
+                assertTrue("Split index $idx must be within [0, ${sub.vertexCount})", idx in 0 until sub.vertexCount)
+            }
+
+            val vertFloats = sub.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val strideFloats = GlesGeometryBuilder.STATIC_STRIDE / 4
+            for (v in 0 until sub.vertexCount) {
+                if (vertFloats.get(v * strideFloats) == highestVertexX) {
+                    sawHighestVertexPos = true
+                }
+            }
+        }
+        assertEquals("Split sub-faces must preserve all valid triangles and drop invalid ones", validTriCount * 3, totalSplitIndices)
+        assertTrue("Highest vertex position must be preserved in split sub-faces", sawHighestVertexPos)
+
+        // 3. Rigged oversized face splits cleanly while preserving rigging attributes and faceIndex.
+        val skinJoints = IntArray(vertexCount * 4) { it % 4 }
+        val skinWeights = FloatArray(vertexCount * 4) { if (it % 4 == 0) 1f else 0f }
+        val riggedFace = MeshFace(
+            faceIndex = 3,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+            skinJoints = skinJoints,
+            skinWeights = skinWeights,
+        )
+        val packedRigged = GlesGeometryBuilder.packRiggedFaces(
+            riggedFace,
+            maxBoneIndex = 10,
+            isEs3 = false,
+            supportsUintIndices = false,
+        )
+        assertTrue("Oversized rigged face must split into multiple sub-faces", packedRigged.size >= 2)
+        assertEquals(validTriCount * 3, packedRigged.sumOf { it.indexCount })
+        for (sub in packedRigged) {
+            assertTrue(sub.isRigged)
+            assertFalse(sub.useUintIndices)
+            assertEquals(3, sub.faceIndex)
+            assertTrue(sub.vertexCount <= GlesGeometryBuilder.MAX_USHORT_VERTICES)
         }
     }
 

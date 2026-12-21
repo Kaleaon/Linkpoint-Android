@@ -63,7 +63,6 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class CommerceAccessibilityComposeRobolectricTest {
 
     @get:Rule
@@ -72,6 +71,11 @@ class CommerceAccessibilityComposeRobolectricTest {
     private fun hasPoliteLiveRegion(): SemanticsMatcher = SemanticsMatcher.expectValue(
         SemanticsProperties.LiveRegion,
         LiveRegionMode.Polite,
+    )
+
+    private fun hasAssertiveLiveRegion(): SemanticsMatcher = SemanticsMatcher.expectValue(
+        SemanticsProperties.LiveRegion,
+        LiveRegionMode.Assertive,
     )
 
     private fun sampleQuote(uploadPrice: Int = 12_500): AssetUploadQuote = AssetUploadQuote(
@@ -91,7 +95,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     )
 
     @Test
-    fun themedInlineStatusBannerExposesPoliteLiveRegionAndActionSlots() {
+    fun themedInlineStatusBannerExposesAssertiveLiveRegionByDefaultForErrorsAndActionSlots() {
         var retried = false
         var refreshed = false
         composeRule.setContent {
@@ -121,7 +125,7 @@ class CommerceAccessibilityComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("test_banner")
             .assertIsDisplayed()
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
         val _ = composeRule.onNodeWithTag("test_banner_trailing").performClick()
         val _ = composeRule.onNodeWithTag("test_banner_bottom").performClick()
         composeRule.waitForIdle()
@@ -226,7 +230,7 @@ class CommerceAccessibilityComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("quote_insufficient_balance_banner")
             .assertIsDisplayed()
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
         val _ = composeRule.onNodeWithTag("quote_refresh_balance_btn")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -275,7 +279,7 @@ class CommerceAccessibilityComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("buy_land_balance_unavailable")
-            .assert(hasPoliteLiveRegion())
+            .assert(hasAssertiveLiveRegion())
 
         val _ = composeRule.onNodeWithTag("buy_land_mode_group").performClick()
         composeRule.waitForIdle()
@@ -371,7 +375,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h1024dp-mdpi")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun themedCommerceConfirmationDialogConstrainsWidthOnTabletBreakpoint() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -395,7 +399,7 @@ class CommerceAccessibilityComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun themedCommerceConfirmationDialogConstrainsWidthOnDesktopBreakpoint() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
@@ -1567,10 +1568,78 @@ class SceneDiagnosticsTest {
         assertEquals(JsonNull, unmeasuredGpu["source"])
         assertEquals(JsonNull, unmeasuredRoot["networkDiagnosticsTelemetry"])
         assertEquals(JsonNull, unmeasuredRoot["textureDecodeTelemetry"])
+        assertEquals(JsonNull, unmeasuredRoot["uiFrameTelemetry"])
+
+        // Separate Compose UI frame telemetry exports alongside 3D render-loop telemetry without cross-contamination.
+        val withUiTelemetry = snapshot.copy(
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 60,
+                targetFps = 60,
+                meanFrameMs = 16.2f,
+                cpuFrameMs = 5.5f,
+                gpuFrameMs = 4.5f,
+                p50FrameMs = 16.0f,
+                p95FrameMs = 17.5f,
+                p99FrameMs = 19.0f,
+                jankFrames = 1,
+                sampleCount = 60,
+                uiToSwapMs = 0f,
+                source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
+                gpuDurationMeanMs = 4.5f,
+                gpuDurationP50Ms = 4.2f,
+                gpuDurationP95Ms = 6.1f,
+                gpuDurationSampleCount = 60,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            ),
+            uiFrameTelemetry = app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry(
+                cpuFrameMs = 3.2f,
+                gpuFrameMs = 6.8f,
+                p50FrameMs = 10.0f,
+                p95FrameMs = 14.5f,
+                p99FrameMs = 22.0f,
+                uiToSwapMs = 8.4f,
+                jankFrames = 2,
+                sampleCount = 40,
+                gpuDurationMeanMs = 6.8f,
+                gpuDurationP50Ms = 6.5f,
+                gpuDurationP95Ms = 9.4f,
+                gpuDurationSampleCount = 40,
+                gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+            ),
+        )
+        val separatedJson = SceneDiagnosticsFormatter.toJson(withUiTelemetry, prettyPrint = false)
+        val separatedRoot = Json.parseToJsonElement(separatedJson).jsonObject
+        val separated3d = separatedRoot["frameTelemetry"]!!.jsonObject
+        assertEquals(FramePerformanceTelemetry.SOURCE_RENDER_LOOP, separated3d["source"]!!.jsonPrimitive.content)
+        assertEquals(16.0f, separated3d["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(0f, separated3d["uiToSwapMs"]!!.jsonPrimitive.float, 0.01f)
+        val separatedUi = separatedRoot["uiFrameTelemetry"]!!.jsonObject
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, separatedUi["source"]!!.jsonPrimitive.content)
+        assertEquals(3.2f, separatedUi["cpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.8f, separatedUi["gpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(10.0f, separatedUi["percentiles"]!!.jsonObject["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(14.5f, separatedUi["percentiles"]!!.jsonObject["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(22.0f, separatedUi["percentiles"]!!.jsonObject["p99Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(8.4f, separatedUi["uiToSwapMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(2, separatedUi["jankFrames"]!!.jsonPrimitive.int)
+        assertEquals(40, separatedUi["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(5.0f, separatedUi["jankPercent"]!!.jsonPrimitive.float, 0.01f)
+        val separatedUiGpu = separatedUi["gpu"]!!.jsonObject
+        assertEquals(6.8f, separatedUiGpu["meanMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(6.5f, separatedUiGpu["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(9.4f, separatedUiGpu["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(40, separatedUiGpu["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, separatedUiGpu["source"]!!.jsonPrimitive.content)
+
+        val separatedMd = SceneDiagnosticsFormatter.toMarkdown(withUiTelemetry)
+        assertTrue(separatedMd.contains("source=`render_loop`"))
+        assertTrue(separatedMd.contains("- **Compose UI Frame Pacing:**"))
+        assertTrue(separatedMd.contains("uiToSwap=`8.40 ms`"))
+        assertTrue(separatedMd.contains("source=`frame_metrics`"))
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = object : app.linkpoint.core.net.Http {
                 override suspend fun get(
                     url: String,
@@ -1727,5 +1796,118 @@ class SceneDiagnosticsTest {
         assertFalse(nullMd.contains("## Asset Pipeline"))
         assertFalse(nullMd.contains("## Texture Streamer"))
         assertFalse(nullMd.contains("## Network & Simulator"))
+    }
+
+    @Test
+    fun `json and markdown include asset http fetch latency and all 6 sim subsystem times`() {
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Latency Test",
+            waterHeight = 20.0f,
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3(0f, 1f, 0f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 64.0f,
+            drawnCount = 10,
+            inSightTotalCount = 12,
+            regionObjectCount = 50,
+            avatarsCount = 2,
+            attachmentsCount = 1,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    httpFetchCount = 12,
+                    httpFetchAvgMs = 41.5f,
+                    httpFetchMaxMs = 95.2f,
+                    httpFetchLastMs = 28.4f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    httpFetchCount = 4,
+                    httpFetchAvgMs = 22.0f,
+                    httpFetchMaxMs = 34.5f,
+                    httpFetchLastMs = 19.1f,
+                ),
+                materials = AssetFetcherTelemetry(
+                    httpFetchCount = 2,
+                    httpFetchAvgMs = 14.2f,
+                    httpFetchMaxMs = 18.0f,
+                    httpFetchLastMs = 10.4f,
+                ),
+            ),
+            simTelemetry = SimTelemetry(
+                timeDilation = 0.98f,
+                simFps = 44.5f,
+                physicsFps = 45.0f,
+                activeAgents = 14,
+                activeScripts = 210,
+                pingRttMs = 52L,
+                updatedAtMs = 1_735_000_000_000L,
+                frameTimeMs = 22.3f,
+                netTimeMs = 1.4f,
+                physicsTimeMs = 3.6f,
+                scriptsTimeMs = 9.8f,
+                agentTimeMs = 2.5f,
+                imageTimeMs = 1.1f,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val texJson = root["assetTelemetry"]!!.jsonObject["textures"]!!.jsonObject
+        assertEquals(12, texJson["httpFetchCount"]!!.jsonPrimitive.int)
+        assertEquals(41.5f, texJson["httpFetchAvgMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(95.2f, texJson["httpFetchMaxMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(28.4f, texJson["httpFetchLastMs"]!!.jsonPrimitive.float, 0.01f)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue(md.contains("tex=`avg 41.50 ms / max 95.20 ms / last 28.40 ms` (n=12)"))
+        assertTrue(md.contains("mesh=`avg 22.00 ms / max 34.50 ms / last 19.10 ms` (n=4)"))
+        assertTrue(md.contains("mat=`avg 14.20 ms / max 18.00 ms / last 10.40 ms` (n=2)"))
+        assertTrue(md.contains("Simulator Times"))
+        assertTrue(md.contains("frame=`22.30 ms`"))
+        assertTrue(md.contains("net=`1.40 ms`"))
+        assertTrue(md.contains("physics=`3.60 ms`"))
+        assertTrue(md.contains("scripts=`9.80 ms`"))
+        assertTrue(md.contains("agent=`2.50 ms`"))
+        assertTrue(md.contains("image=`1.10 ms`"))
+    }
+
+    @Test
+    fun `diagnostics trace section balances begin and end even when block throws`() {
+        val events = mutableListOf<String>()
+        val prevBegin = DiagnosticsTrace.beginSection
+        val prevEnd = DiagnosticsTrace.endSection
+        try {
+            DiagnosticsTrace.beginSection = { name -> events += "begin:$name" }
+            DiagnosticsTrace.endSection = { events += "end" }
+
+            val result = DiagnosticsTrace.section("Linkpoint.Test") { 42 }
+            assertEquals(42, result)
+            assertEquals(listOf("begin:Linkpoint.Test", "end"), events)
+
+            events.clear()
+            var threw = false
+            try {
+                val _ = DiagnosticsTrace.section("Linkpoint.Throw") {
+                    throw IllegalStateException("boom")
+                }
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue(threw)
+            assertEquals(listOf("begin:Linkpoint.Throw", "end"), events)
+        } finally {
+            DiagnosticsTrace.beginSection = prevBegin
+            DiagnosticsTrace.endSection = prevEnd
+        }
     }
 }

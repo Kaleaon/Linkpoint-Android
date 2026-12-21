@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -106,12 +108,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
+import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -234,17 +238,25 @@ internal fun rememberPackRailWidth(
 )
 
 /**
- * Resolves shell chrome elevation from [shadowPolicy] and [cardElevation].
- * Flat (`ShadowPolicy.NONE`) and beveled (`ShadowPolicy.BEVEL`) packs suppress drop shadows (`0.dp`),
- * while elevated packs apply their resolved [cardElevation].
+ * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
+ * and [glassEnabled].
+ * Flat (`ShadowPolicy.NONE`), beveled (`ShadowPolicy.BEVEL`), and active shader-backed
+ * (`SurfaceTreatment.FROSTED` / `SurfaceTreatment.GLOSS` with [glassEnabled] `true`)
+ * surfaces suppress drop shadows (`0.dp`), while opaque elevated surfaces apply [cardElevation].
  */
 internal fun resolveShellChromeElevation(
     shadowPolicy: ShadowPolicy,
     cardElevation: Dp,
-): Dp = when (shadowPolicy) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 0.dp
-    ShadowPolicy.ELEVATED -> cardElevation
+    surfaceTreatment: SurfaceTreatment = SurfaceTreatment.STANDARD,
+    glassEnabled: Boolean = true,
+): Dp = if (glassEnabled && surfaceTreatment.usesShaderBackdrop()) {
+    0.dp
+} else {
+    when (shadowPolicy) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 0.dp
+        ShadowPolicy.ELEVATED -> cardElevation
+    }
 }
 
 /**
@@ -755,6 +767,17 @@ internal fun ShellBadgedTabIcon(
 internal fun safeAreaChromeInsets(): WindowInsets = WindowInsets.systemBars
     .union(WindowInsets.displayCutout)
     .union(WindowInsets.captionBar)
+
+/**
+ * Bottom-and-horizontal [WindowInsets] for snackbar hosts, unioning system navigation bars,
+ * display cutouts, and the soft keyboard ([WindowInsets.ime]) so transient feedback stays clear
+ * of gesture handles, 3-button navigation bars, side cutouts, and an open keyboard.
+ */
+@Composable
+fun safeSnackbarInsets(): WindowInsets = WindowInsets.navigationBars
+    .union(WindowInsets.displayCutout)
+    .union(WindowInsets.ime)
+    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
 /**
  * Pads and consumes safe-area chrome insets (system bars, display cutouts, and desktop caption

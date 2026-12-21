@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -63,12 +62,14 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -216,7 +217,6 @@ internal fun AutoReplaceSettingsScreen(
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 containerColor = cs.surfaceContainer,
-                tonalElevation = 1.dp,
                 useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -231,6 +231,7 @@ internal fun AutoReplaceSettingsScreen(
                 ) {
                     ThemedIconButton(
                         onClick = onBack,
+                        playInteractionSound = !LocalModalTransitionAudioActive.current,
                         modifier = Modifier
                             .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_back_button"),
@@ -667,7 +668,7 @@ private fun AutoReplaceEntriesCard(
             Column(modifier = Modifier.fillMaxWidth()) {
                 entryList.forEachIndexed { rowIdx, (keyword, replacement) ->
                     if (rowIdx > 0) {
-                        HorizontalDivider(color = cs.outlineVariant)
+                        ThemedHorizontalDivider()
                     }
                     Row(
                         modifier = Modifier

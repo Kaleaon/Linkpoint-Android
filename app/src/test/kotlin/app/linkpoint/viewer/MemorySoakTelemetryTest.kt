@@ -49,7 +49,34 @@ class MemorySoakTelemetryTest {
             "Loopback-calibrated 6 GiB ceiling (${standard.maxTotalPssKb}KB) must stay above observed ATD baseline",
             standard.maxTotalPssKb > 450L * 1024L,
         )
+        assertTrue(
+            "Constrained API 34 ATD ceiling (${constrained.maxTotalPssKb}KB) must respect 512 MiB SwiftShader floor",
+            constrained.maxTotalPssKb >= MemorySoakBudgetCeiling.MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+        )
         assertEquals(MemorySoakBudgetCeiling.DEFAULT_WARMUP_CYCLES, standard.warmupCycles)
+    }
+
+    @Test
+    fun plateauEvaluatorFailsWhenPeakTotalPssExceedsCalibratedCeiling() {
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(constrainedProfile(), warmupCycles = 2)
+        val overCeilingKb = (ceiling.maxTotalPssKb + 32_768L).toInt()
+        val samples = List(8) { idx ->
+            PssMemorySample(
+                label = "Over Ceiling Region %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 40_000,
+                nativePssKb = 100_000,
+                graphicsPssKb = 0,
+                totalPssKb = overCeilingKb,
+            )
+        }
+
+        val eval = MemorySoakEvaluator.evaluatePlateau(samples, ceiling)
+        assertFalse("Peak total PSS above calibrated ceiling must fail plateau evaluation", eval.passed)
+        assertTrue(
+            "Expected ceiling violation, got ${eval.violations}",
+            eval.violations.any { it.contains("ceiling", ignoreCase = true) },
+        )
     }
 
     @Test
@@ -494,6 +521,67 @@ class MemorySoakTelemetryTest {
         )
         assertFalse("Software-GL trim must fail when native PSS spikes beyond jitter tolerance", nativeSpike.passed)
 
+        // Previously allowed +3,072 KiB native growth must fail under tightened 2,048 KiB bound.
+        val legacyAllowedNativeGrowth = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-legacy-native-growth",
+                dalvikPssKb = 9_000,
+                nativePssKb = 36_133 + 3_072,
+                totalPssKb = 420_948,
+                gpuTextureBytes = 0L,
+                sharedPoolBytes = 0L,
+            ),
+        )
+        assertEquals(2_048, MemorySoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB)
+        assertFalse(
+            "Software-GL trim must reject +3,072 KiB native growth under tightened tolerance",
+            legacyAllowedNativeGrowth.passed,
+        )
+
+        // GPU geometry growing during trim must fail explicit cache eviction verification.
+        val geometryGrew = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-geometry-grew",
+                dalvikPssKb = 10_748,
+                nativePssKb = 36_165,
+                totalPssKb = 420_948,
+                gpuTextureBytes = 0L,
+                gpuGeometryBytes = preTrim.gpuGeometryBytes + 4_096L,
+                sharedPoolBytes = 0L,
+            ),
+        )
+        assertFalse("Software-GL trim must fail when GPU geometry cache grows", geometryGrew.passed)
+
+        // Software-GL exemption must fail when no active cache was populated before trim.
+        val noEvictableCache = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim.copy(
+                gpuTextureBytes = 0L,
+                gpuGeometryBytes = 0L,
+                sharedPoolBytes = 0L,
+            ),
+            postTrimSample = preTrim.copy(
+                label = "post-empty-cache",
+                dalvikPssKb = 10_748,
+                nativePssKb = 36_165,
+                totalPssKb = 420_948,
+                gpuTextureBytes = 0L,
+                gpuGeometryBytes = 0L,
+                sharedPoolBytes = 0L,
+            ),
+            requireCacheResidencyDrop = false,
+            requireNativeOrGraphicsPssDrop = true,
+            minCacheDropBytes = 0L,
+        )
+        assertFalse(
+            "Software-GL trim must fail when there is no explicit cache eviction",
+            noEvictableCache.passed,
+        )
+
         // Bypassed trim on software GL.
         val bypassed = MemorySoakEvaluator.evaluateTrimReclamation(
             stageName = "bypassed-onLowMemory",
@@ -502,6 +590,39 @@ class MemorySoakTelemetryTest {
         )
         assertFalse("Bypassed software-GL trim must fail", bypassed.passed)
         assertEquals(2, bypassed.violations.size)
+    }
+
+    @Test
+    fun plateauEvaluatorEnforcesMaxNativeAndGraphicsPssCeiling() {
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(standardProfile(), warmupCycles = 2)
+        // Flat total PSS stays below maxTotalPssKb, but native+graphics PSS exceeds maxNativeAndGraphicsPssKb.
+        val overNativeGraphicsKb = (ceiling.maxNativeAndGraphicsPssKb + 8_192L).toInt()
+        val totalPssKb = overNativeGraphicsKb + 16_384
+        assertTrue(
+            "Test fixture totalPssKb ($totalPssKb) should remain below maxTotalPssKb (${ceiling.maxTotalPssKb})",
+            totalPssKb.toLong() <= ceiling.maxTotalPssKb,
+        )
+        val samples = List(8) { idx ->
+            PssMemorySample(
+                label = "Soak Region %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 16_384,
+                nativePssKb = overNativeGraphicsKb - 32_768,
+                graphicsPssKb = 32_768,
+                totalPssKb = totalPssKb,
+                gpuTextureBytes = 24L * 1024L * 1024L,
+                gpuGeometryBytes = 4L * 1024L * 1024L,
+                sharedPoolBytes = 8L * 1024L * 1024L,
+                activeDrawnCount = 16,
+            )
+        }
+
+        val eval = MemorySoakEvaluator.evaluatePlateau(samples, ceiling)
+        assertFalse("Plateau must fail when native+graphics PSS exceeds ceiling", eval.passed)
+        assertTrue(
+            "Expected native+graphics ceiling violation, got ${eval.violations}",
+            eval.violations.any { "native+graphics PSS" in it },
+        )
     }
 
     @Test

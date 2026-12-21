@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +49,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -64,6 +64,8 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -333,6 +335,9 @@ internal fun InventorySharePickerSheet(
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions, target.recipientId) {
         !rlvaEnabled || session.rlva.canShare(target.recipientId)
     }
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.inventory_share_picker_title, target.recipientName)
 
@@ -349,6 +354,9 @@ internal fun InventorySharePickerSheet(
             recipientId = target.recipientId,
             recipientName = target.recipientName,
             rlvaAllowsShare = rlvaAllowsShare,
+            rlvaInventoryLocked = rlvaInventoryLocked,
+            onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
+            onRlvaDisable = { host.setRlvaEnabled(false) },
             onFetchFolder = { folderId -> session.fetchInventoryFolder(folderId) },
             onFetchSubtree = { folderId -> session.fetchInventorySubtreeAsync(folderId) },
             onShareItem = { itemId, recipientId, recipientName ->
@@ -388,6 +396,11 @@ internal fun GroupNoticeAttachmentPickerSheet(
     val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canOpenInventory()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.group_notice_attachment_picker_title)
 
@@ -405,6 +418,9 @@ internal fun GroupNoticeAttachmentPickerSheet(
             onDismiss = onDismiss,
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
             isCrawling = crawlProgress.isCrawling,
+            rlvaInventoryLocked = rlvaInventoryLocked,
+            onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
+            onRlvaDisable = { host.setRlvaEnabled(false) },
         )
     }
 }
@@ -419,6 +435,9 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
+    rlvaInventoryLocked: Boolean = false,
+    onRlvaEmergencyClear: () -> Unit = {},
+    onRlvaDisable: () -> Unit = {},
 ) {
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.group_notice_attachment_picker_title)
@@ -460,6 +479,9 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
         folderActionFor = null,
         modifier = modifier,
         searchFieldModifier = searchFieldModifier,
+        rlvaInventoryLocked = rlvaInventoryLocked,
+        onRlvaEmergencyClear = onRlvaEmergencyClear,
+        onRlvaDisable = onRlvaDisable,
     )
 }
 
@@ -480,6 +502,9 @@ internal fun InventorySharePickerSheetContent(
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
     rlvaAllowsShare: Boolean = true,
+    rlvaInventoryLocked: Boolean = false,
+    onRlvaEmergencyClear: () -> Unit = {},
+    onRlvaDisable: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -496,6 +521,12 @@ internal fun InventorySharePickerSheetContent(
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var pendingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
 
+    LaunchedEffect(rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            pendingTarget = null
+        }
+    }
+
     val recipientEligible = InventorySharePickerLogic.canOpenForRecipient(
         isConnected = isConnected,
         selfId = selfId,
@@ -510,6 +541,7 @@ internal fun InventorySharePickerSheetContent(
     }
 
     fun dispatchItemShare(item: InventoryItem) {
+        if (rlvaInventoryLocked) return
         if (guardMessage != null) {
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
@@ -539,6 +571,7 @@ internal fun InventorySharePickerSheetContent(
     }
 
     fun dispatchFolderShare(folder: InventoryFolder) {
+        if (rlvaInventoryLocked) return
         if (guardMessage != null) {
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
@@ -575,7 +608,7 @@ internal fun InventorySharePickerSheetContent(
     }
 
     // Confirmation dialog for any item or folder target (with unloaded subtree prefetch).
-    pendingTarget?.let { target ->
+    pendingTarget?.takeUnless { rlvaInventoryLocked }?.let { target ->
         when (target) {
             is InventoryTarget.Item -> {
                 val eval = remember(inv, target.item, rlvaAllowsShare) {
@@ -876,6 +909,9 @@ internal fun InventorySharePickerSheetContent(
         },
         modifier = modifier,
         searchFieldModifier = searchFieldModifier,
+        rlvaInventoryLocked = rlvaInventoryLocked,
+        onRlvaEmergencyClear = onRlvaEmergencyClear,
+        onRlvaDisable = onRlvaDisable,
     )
 }
 
@@ -910,6 +946,9 @@ internal fun InventoryPickerBrowserContent(
     noSearchMatchesMessage: String? = null,
     searchLabel: String? = null,
     upContentDescription: String? = null,
+    rlvaInventoryLocked: Boolean = false,
+    onRlvaEmergencyClear: () -> Unit = {},
+    onRlvaDisable: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val folderLoadFailedMsg = stringResource(R.string.inventory_share_picker_folder_load_failed)
@@ -931,8 +970,12 @@ internal fun InventoryPickerBrowserContent(
 
     val activeFolderId = InventorySharePickerLogic.resolveActiveFolderId(inv, currentFolderId)
 
-    LaunchedEffect(activeFolderId, refreshNonce, isConnected) {
+    LaunchedEffect(activeFolderId, refreshNonce, isConnected, rlvaInventoryLocked) {
         folderLoadError = null
+        if (rlvaInventoryLocked) {
+            loadingFolder = false
+            return@LaunchedEffect
+        }
         if (!isConnected) return@LaunchedEffect
         val folderId = activeFolderId ?: return@LaunchedEffect
         val isManualRefresh = refreshNonce != handledRefreshNonce
@@ -956,16 +999,16 @@ internal fun InventoryPickerBrowserContent(
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
 
-    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale) {
-        if (isSearchMode || activeFolderId == null) {
+    val browseVisible = remember(inv, activeFolderId, isSearchMode, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || isSearchMode || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
             InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId, locale = defaultLocale)
         }
     }
 
-    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale) {
-        if (trimmedQuery.isEmpty() || activeFolderId == null) {
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || trimmedQuery.isEmpty() || activeFolderId == null) {
             asyncSearchVisible = null
             lastSearchQuery = ""
             searching = false
@@ -995,7 +1038,9 @@ internal fun InventoryPickerBrowserContent(
         }
     }
 
-    val visible = if (isSearchMode) {
+    val visible = if (rlvaInventoryLocked) {
+        InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+    } else if (isSearchMode) {
         asyncSearchVisible ?: InventoryVisibleEntries(
             isGlobalSearch = true,
             folders = emptyList(),
@@ -1005,8 +1050,12 @@ internal fun InventoryPickerBrowserContent(
         browseVisible
     }
 
-    val breadcrumbs = remember(inv, activeFolderId) {
-        if (activeFolderId == null) emptyList() else BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
+    val breadcrumbs = remember(inv, activeFolderId, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked || activeFolderId == null) {
+            emptyList()
+        } else {
+            BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
+        }
     }
     val parentFolderId = activeFolderId?.let { inv.folders[it]?.parentId }
 
@@ -1044,6 +1093,17 @@ internal fun InventoryPickerBrowserContent(
                     tint = cs.onSurfaceVariant,
                 )
             }
+        }
+
+        if (rlvaInventoryLocked) {
+            RlvaLockedModalPlaceholder(
+                title = stringResource(R.string.more_inventory_label),
+                message = stringResource(R.string.world_rlva_inventory_locked_message),
+                onEmergencyClear = onRlvaEmergencyClear,
+                onDisableRlva = onRlvaDisable,
+                modifier = Modifier.testTag("${testTagPrefix}_rlva_locked"),
+            )
+            return@Column
         }
 
         if (guardMessage != null) {
@@ -1140,7 +1200,7 @@ internal fun InventoryPickerBrowserContent(
             }
         }
 
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         if (loadingFolder) {
             Text(

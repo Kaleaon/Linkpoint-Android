@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.height
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -35,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -50,7 +48,6 @@ import java.util.UUID
  * - [WorldZenToggleButton] preserves 48dp minimum touch targets and toggles cleanly.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class HudOverlayBoundsComposeRobolectricTest {
 
     @get:Rule
@@ -413,7 +410,6 @@ class HudOverlayBoundsComposeRobolectricTest {
         )
         for (tag in chipTags) {
             val _ = composeRule.onNodeWithTag(tag)
-                .performScrollTo()
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
@@ -488,7 +484,6 @@ class HudOverlayBoundsComposeRobolectricTest {
         )
 
         val _ = composeRule.onNodeWithTag("gizmo_snap_toggle")
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()

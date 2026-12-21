@@ -1216,7 +1216,7 @@ class OfflineImTest {
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                    if (url == "http://caps.test/read-offline") {
+                    if (url == "https://caps.test/read-offline") {
                         acceptHeaders += headers["Accept"]
                         return HttpResponse(200, offlineXml)
                     }
@@ -1231,9 +1231,9 @@ class OfflineImTest {
                     timeoutMs: Int,
                     maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
-                    "http://caps.test/seed" -> HttpResponse(
+                    "https://caps.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "https://caps.test/read-offline")).toByteArray(),
                     )
 
                     else -> HttpResponse(404, ByteArray(0))
@@ -1242,7 +1242,7 @@ class OfflineImTest {
 
             val sc = scope()
             val s = ViewerSession(http, sc, clock = { 1_800_000_000_000L }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
 
             val imEntry = s.chat.awaitStateValue(what = "offline IM") {
                 it.firstOrNull { c -> c.kind == ChatKind.IM && c.fromId == palId && c.text == "See you tomorrow" }
@@ -1283,7 +1283,7 @@ class OfflineImTest {
         FakeSim().use { sim ->
             val sc = scope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
             val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
@@ -1293,14 +1293,14 @@ class OfflineImTest {
         FakeSim().use { sim ->
             val sc = scope()
             val http = FakeHttp { url, _ ->
-                if (url == "http://caps.test/seed") {
+                if (url == "https://caps.test/seed") {
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any?>()).toByteArray())
                 } else {
                     HttpResponse(404, ByteArray(0))
                 }
             }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
             val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
@@ -1311,18 +1311,18 @@ class OfflineImTest {
             val sc = scope()
             val http = FakeHttp { url, _ ->
                 when (url) {
-                    "http://caps.test/seed" -> HttpResponse(
+                    "https://caps.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "https://caps.test/read-offline")).toByteArray(),
                     )
 
-                    "http://caps.test/read-offline" -> HttpResponse(500, ByteArray(0))
+                    "https://caps.test/read-offline" -> HttpResponse(500, ByteArray(0))
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
             val _ = sim.awaitPacket(Msg.RetrieveInstantMessages)
             s.logout()
             sc.cancel()
@@ -1367,12 +1367,12 @@ class OfflineImTest {
 
             val http = FakeHttp { url, _ ->
                 when (url) {
-                    "http://caps.test/seed" -> HttpResponse(
+                    "https://caps.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "https://caps.test/read-offline")).toByteArray(),
                     )
 
-                    "http://caps.test/read-offline" -> HttpResponse(200, offlineXml)
+                    "https://caps.test/read-offline" -> HttpResponse(200, offlineXml)
 
                     else -> HttpResponse(404, ByteArray(0))
                 }
@@ -1380,7 +1380,7 @@ class OfflineImTest {
 
             val sc = scope()
             val s = ViewerSession(http, sc, muteCacheStore = muteStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
 
             val _ = s.chat.awaitState(what = "offline IM from allowedId") { it.any { c -> c.fromId == allowedId && c.text == "Only once please" } }
 
@@ -1437,12 +1437,12 @@ class OfflineImTest {
             val offlineGate = CompletableDeferred<Unit>()
             val http = FakeHttp { url, _ ->
                 when (url) {
-                    "http://caps.test/seed" -> HttpResponse(
+                    "https://caps.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "https://caps.test/read-offline")).toByteArray(),
                     )
 
-                    "http://caps.test/read-offline" -> {
+                    "https://caps.test/read-offline" -> {
                         offlineGate.await()
                         HttpResponse(200, offlineXml)
                     }
@@ -1453,7 +1453,7 @@ class OfflineImTest {
 
             val sc = scope()
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(login(sim, seed = "http://caps.test/seed"))
+            s.connect(login(sim, seed = "https://caps.test/seed"))
             s.updatePresenceConfig(
                 PresenceConfig(
                     status = PresenceStatus.BUSY,
@@ -1504,10 +1504,10 @@ class OfflineImTest {
                 val http = FakeHttp { url, _ ->
                     when {
                         url.endsWith("/seed") -> {
-                            val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+                            val simName = url.removePrefix("https://caps.test/").substringBefore('/')
                             HttpResponse(
                                 200,
-                                Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/$simName/read-offline")).toByteArray(),
+                                Llsd.toXml(mapOf("ReadOfflineMsgs" to "https://caps.test/$simName/read-offline")).toByteArray(),
                             )
                         }
 
@@ -1523,7 +1523,7 @@ class OfflineImTest {
 
                 val sc = scope()
                 val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(origin, seed = "http://caps.test/origin/seed"))
+                s.connect(login(origin, seed = "https://caps.test/origin/seed"))
                 fetchSignal.awaitCondition(what = "initial ReadOfflineMsgs fetch") { fetchCount.get() == 1 }
 
                 // Teleport to a second simulator with its own seed capability
@@ -1535,7 +1535,7 @@ class OfflineImTest {
                                 mapOf(
                                     "SimIP" to byteArrayOf(127, 0, 0, 1),
                                     "SimPort" to target.socket.localPort,
-                                    "SeedCapability" to "http://caps.test/target/seed",
+                                    "SeedCapability" to "https://caps.test/target/seed",
                                 ),
                             ),
                         ),
@@ -1551,7 +1551,7 @@ class OfflineImTest {
 
                 // A fresh login after logout resets the guard and fetches again
                 s.logout()
-                s.connect(login(origin, seed = "http://caps.test/origin/seed"))
+                s.connect(login(origin, seed = "https://caps.test/origin/seed"))
                 fetchSignal.awaitCondition(what = "second ReadOfflineMsgs fetch after relogin") { fetchCount.get() == 2 }
                 s.logout()
                 sc.cancel()

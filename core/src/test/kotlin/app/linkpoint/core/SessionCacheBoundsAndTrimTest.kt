@@ -2,9 +2,11 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -16,6 +18,8 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.tools.ParsedLandmarkAsset
+import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -171,11 +175,11 @@ class SessionCacheBoundsAndTrimTest {
         ): HttpResponse = when {
             url.endsWith("/seed") -> {
                 val caps = mapOf(
-                    "EventQueueGet" to "http://caps.test/eq",
-                    "ChatSessionRequest" to "http://caps.test/chat-session",
-                    "AgentExperiences" to "http://caps.test/agent-experiences",
-                    "UpdateAgentExperiences" to "http://caps.test/update-agent-experiences",
-                    "GetExperienceInfo" to "http://caps.test/experience-info",
+                    "EventQueueGet" to "https://caps.test/eq",
+                    "ChatSessionRequest" to "https://caps.test/chat-session",
+                    "AgentExperiences" to "https://caps.test/agent-experiences",
+                    "UpdateAgentExperiences" to "https://caps.test/update-agent-experiences",
+                    "GetExperienceInfo" to "https://caps.test/experience-info",
                 )
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
@@ -195,7 +199,7 @@ class SessionCacheBoundsAndTrimTest {
         circuitCode = 881,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "http://caps.test/seed",
+        seedCapability = "https://caps.test/seed",
         firstName = "Cache",
         lastName = "Tester",
         regionX = 256000,
@@ -625,6 +629,355 @@ class SessionCacheBoundsAndTrimTest {
                 assertEquals(constrained.groupTitlesCacheCap, session.groupTitles.value.size)
                 assertEquals(constrained.groupNoticeSummariesCacheCap, session.groupNoticeSummaries.value.size)
                 assertEquals(constrained.scriptRunningStatesCacheCap, session.scriptRunningStates.value.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun encodePayPriceReply(objectId: UUID, defaultPayPrice: Int = 10): Received = rx(
+        Msg.PayPriceReply,
+        WireWriter()
+            .uuid(objectId)
+            .s32(defaultPayPrice)
+            .u8(4)
+            .s32(5)
+            .s32(10)
+            .s32(25)
+            .s32(50)
+            .toByteArray(),
+    )
+
+    private fun encodeObjectPropertiesFamily(
+        objectId: UUID,
+        ownerId: UUID,
+        groupId: UUID = Messages.NULL_UUID,
+        name: String = "Obj",
+    ): Received = rx(
+        Msg.ObjectPropertiesFamily,
+        WireWriter()
+            .u32(0L)
+            .uuid(objectId)
+            .uuid(ownerId)
+            .uuid(groupId)
+            .also { w -> repeat(5) { w.u32(0x7FFFFFFFL) } }
+            .s32(0)
+            .u8(0)
+            .s32(0)
+            .u32(0)
+            .uuid(ownerId)
+            .str1(name)
+            .str1("desc")
+            .toByteArray(),
+    )
+
+    @Test
+    fun `applyDeviceTier CONSTRAINED resizes all nine metadata caches, DisplayNameCache, and bounded session collections`() = runBlocking {
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+
+        MinimalSessionSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            try {
+                session.connect(login(sim))
+
+                assertEquals(standard.objectPropertiesCacheCap, session.currentObjectPropertiesCacheCap)
+                assertEquals(standard.objectOwnersCacheCap, session.currentObjectOwnersCacheCap)
+                assertEquals(standard.groupOwnedObjectsCacheCap, session.currentGroupOwnedObjectsCacheCap)
+                assertEquals(standard.requestedObjectPropsCacheCap, session.currentRequestedObjectPropsCacheCap)
+                assertEquals(standard.landmarkAssetCacheCap, session.currentLandmarkAssetCacheCap)
+                assertEquals(standard.resolvedLandmarksCacheCap, session.currentResolvedLandmarksCacheCap)
+                assertEquals(standard.knownNamesCacheCap, session.currentKnownNamesCacheCap)
+                assertEquals(standard.requestedNamesCacheCap, session.currentRequestedNamesCacheCap)
+                assertEquals(standard.groupNamesCacheCap, session.currentGroupNamesCacheCap)
+                assertEquals(standard.requestedGroupNamesCacheCap, session.currentRequestedGroupNamesCacheCap)
+                assertEquals(standard.displayNameCacheCap, session.currentDisplayNameCacheCap)
+                assertEquals(standard.payPricesCacheCap, session.currentPayPricesCacheCap)
+                assertEquals(standard.seenOfflineImKeysCap, session.currentSeenOfflineImKeysCap)
+                assertEquals(
+                    standard.confirmedMissingInventoryItemIdsCap,
+                    session.currentConfirmedMissingInventoryItemIdsCap,
+                )
+
+                // Populate beyond CONSTRAINED caps so shrinking verifies immediate eviction.
+                val nowMs = System.currentTimeMillis()
+                for (i in 1..(constrained.objectPropertiesCacheCap + 20)) {
+                    val objId = UUID(0x6100L, i.toLong())
+                    val grpId = UUID(0x6200L, i.toLong())
+                    session.dispatchMessageForTest(
+                        encodeObjectPropertiesFamily(
+                            objectId = objId,
+                            ownerId = Messages.NULL_UUID,
+                            groupId = grpId,
+                            name = "Obj $i",
+                        ),
+                    )
+                }
+                session.flushPendingObjectMetadata()
+
+                for (i in 1..(constrained.landmarkAssetCacheCap + 15)) {
+                    session.putLandmarkAssetForTest(
+                        UUID(0x6300L, i.toLong()),
+                        ParsedLandmarkAsset(null, 128, 128, 30, 1000L),
+                    )
+                }
+                for (i in 1..(constrained.displayNameCacheCap + 25)) {
+                    val uid = UUID(0x6400L, i.toLong())
+                    session.seedDisplayNameForTest(
+                        AvatarName(uid, "user.$i", "User $i", "User", "$i", false, 0L, nowMs + 600_000L + i),
+                    )
+                }
+                for (i in 1..(constrained.groupNamesCacheCap + 10)) {
+                    session.groupNames[UUID(0x6500L, i.toLong())] = "Group $i"
+                }
+                for (i in 1..(constrained.payPricesCacheCap + 15)) {
+                    session.dispatchMessageForTest(encodePayPriceReply(UUID(0x6600L, i.toLong()), defaultPayPrice = i))
+                }
+                for (i in 1..(constrained.resolvedLandmarksCacheCap + 15)) {
+                    val id = UUID(0x6700L, i.toLong())
+                    session.putResolvedLandmarkForTest(
+                        id,
+                        ResolvedLandmark(
+                            itemId = id,
+                            assetId = id,
+                            name = "LM $i",
+                            description = "",
+                            isFavorite = false,
+                            status = ResolvedLandmark.Status.RESOLVED,
+                        ),
+                    )
+                }
+                for (i in 1..(constrained.seenOfflineImKeysCap + 25)) {
+                    val _ = session.recordOfflineImKeyForTest("offline-im-$i")
+                }
+                for (i in 1..(constrained.confirmedMissingInventoryItemIdsCap + 25)) {
+                    val _ = session.confirmedMissingInventoryItemIds.add(UUID(0x6800L, i.toLong()))
+                }
+
+                // Downgrade live session to CONSTRAINED.
+                session.applyDeviceTier(DeviceTier.CONSTRAINED)
+
+                assertEquals(constrained.objectPropertiesCacheCap, session.currentObjectPropertiesCacheCap)
+                assertEquals(constrained.objectOwnersCacheCap, session.currentObjectOwnersCacheCap)
+                assertEquals(constrained.groupOwnedObjectsCacheCap, session.currentGroupOwnedObjectsCacheCap)
+                assertEquals(constrained.requestedObjectPropsCacheCap, session.currentRequestedObjectPropsCacheCap)
+                assertEquals(constrained.landmarkAssetCacheCap, session.currentLandmarkAssetCacheCap)
+                assertEquals(constrained.resolvedLandmarksCacheCap, session.currentResolvedLandmarksCacheCap)
+                assertEquals(constrained.knownNamesCacheCap, session.currentKnownNamesCacheCap)
+                assertEquals(constrained.requestedNamesCacheCap, session.currentRequestedNamesCacheCap)
+                assertEquals(constrained.groupNamesCacheCap, session.currentGroupNamesCacheCap)
+                assertEquals(constrained.requestedGroupNamesCacheCap, session.currentRequestedGroupNamesCacheCap)
+                assertEquals(constrained.displayNameCacheCap, session.currentDisplayNameCacheCap)
+                assertEquals(constrained.payPricesCacheCap, session.currentPayPricesCacheCap)
+                assertEquals(constrained.seenOfflineImKeysCap, session.currentSeenOfflineImKeysCap)
+                assertEquals(
+                    constrained.confirmedMissingInventoryItemIdsCap,
+                    session.currentConfirmedMissingInventoryItemIdsCap,
+                )
+
+                assertEquals(constrained.objectPropertiesCacheCap, session.objectProperties.value.size)
+                assertEquals(constrained.objectOwnersCacheCap, session.objectOwners.value.size)
+                assertEquals(constrained.groupOwnedObjectsCacheCap, session.groupOwnedObjects.value.size)
+                assertEquals(constrained.landmarkAssetCacheCap, session.landmarkAssetCacheSizeForTest())
+                assertEquals(constrained.displayNameCacheCap, session.displayNameCacheSizeForTest())
+                assertEquals(constrained.displayNameCacheCap, session.avatarNames.value.size)
+                assertEquals(constrained.groupNamesCacheCap, session.knownGroupNames.value.size)
+                assertEquals(constrained.payPricesCacheCap, session.payPrices.value.size)
+                assertEquals(constrained.resolvedLandmarksCacheCap, session.resolvedLandmarks.value.size)
+                assertEquals(constrained.seenOfflineImKeysCap, session.seenOfflineImKeysSizeForTest())
+                assertEquals(
+                    constrained.confirmedMissingInventoryItemIdsCap,
+                    session.confirmedMissingInventoryItemIds.size,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `bounded session collections enforce configured caps and payPrices clears on region teleport`() = runBlocking {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+
+        MinimalSessionSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            try {
+                session.connect(login(sim))
+
+                // 1. _payPrices never exceeds CONSTRAINED cap.
+                for (i in 1..(constrained.payPricesCacheCap + 40)) {
+                    session.dispatchMessageForTest(encodePayPriceReply(UUID(0x7100L, i.toLong()), defaultPayPrice = i))
+                }
+                assertEquals(constrained.payPricesCacheCap, session.payPrices.value.size)
+                assertFalse("Oldest pay price must be evicted", UUID(0x7100L, 1L) in session.payPrices.value)
+                assertTrue(
+                    "Newest pay price must be retained",
+                    UUID(0x7100L, (constrained.payPricesCacheCap + 40).toLong()) in session.payPrices.value,
+                )
+
+                // 2. _resolvedLandmarks never exceeds CONSTRAINED cap and preserves favorites over non-favorites.
+                val favId = UUID(0x7200L, 1L)
+                session.putResolvedLandmarkForTest(
+                    favId,
+                    ResolvedLandmark(
+                        itemId = favId,
+                        assetId = favId,
+                        name = "Favorite Home",
+                        description = "",
+                        isFavorite = true,
+                        status = ResolvedLandmark.Status.RESOLVED,
+                    ),
+                )
+                for (i in 2..(constrained.resolvedLandmarksCacheCap + 30)) {
+                    val id = UUID(0x7200L, i.toLong())
+                    session.putResolvedLandmarkForTest(
+                        id,
+                        ResolvedLandmark(
+                            itemId = id,
+                            assetId = id,
+                            name = "Landmark $i",
+                            description = "",
+                            isFavorite = false,
+                            status = ResolvedLandmark.Status.RESOLVED,
+                        ),
+                    )
+                }
+                assertEquals(constrained.resolvedLandmarksCacheCap, session.resolvedLandmarks.value.size)
+                assertTrue("Favorite landmark must be preserved over cold non-favorites", favId in session.resolvedLandmarks.value)
+
+                // 3. seenOfflineImKeys never exceeds CONSTRAINED cap.
+                for (i in 1..(constrained.seenOfflineImKeysCap + 50)) {
+                    val _ = session.recordOfflineImKeyForTest("key-$i")
+                }
+                assertEquals(constrained.seenOfflineImKeysCap, session.seenOfflineImKeysSizeForTest())
+
+                // 4. confirmedMissingInventoryItemIds never exceeds CONSTRAINED cap.
+                for (i in 1..(constrained.confirmedMissingInventoryItemIdsCap + 50)) {
+                    val _ = session.confirmedMissingInventoryItemIds.add(UUID(0x7300L, i.toLong()))
+                }
+                assertEquals(
+                    constrained.confirmedMissingInventoryItemIdsCap,
+                    session.confirmedMissingInventoryItemIds.size,
+                )
+
+                // 5. Region reset (teleport) clears per-region _payPrices.
+                session.resetRegionStateForTeleportTest()
+                assertTrue("Region teleport reset must clear _payPrices", session.payPrices.value.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `trimNavigationCaches evicts cold metadata, landmarks, and names while preserving active self and nearby residents`() = runBlocking {
+        MinimalSessionSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(
+                http = FakeSessionHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            try {
+                session.connect(login(sim))
+
+                val selfId = sim.agent
+                val nearbyId = UUID(0x8100L, 1L)
+                val coldResidentId = UUID(0x8100L, 2L)
+                val activeGroupId = UUID(0x8200L, 1L)
+                val coldGroupId = UUID(0x8200L, 2L)
+                val coldObjectId = UUID(0x8300L, 1L)
+                val coldLandmarkAssetId = UUID(0x8400L, 1L)
+                val nowMs = System.currentTimeMillis()
+
+                session._nearby.value = listOf(NearbyAvatar(nearbyId, "Nearby Friend", 128, 128, 30, 5.0))
+                session.setActiveGroupIdForTest(activeGroupId)
+
+                session.seedDisplayNameForTest(
+                    AvatarName(selfId, "self.tester", "Self Tester", "Self", "Tester", false, 0L, nowMs + 600_000L),
+                )
+                session.seedDisplayNameForTest(
+                    AvatarName(nearbyId, "nearby.friend", "Nearby Friend", "Nearby", "Friend", false, 0L, nowMs + 600_000L),
+                )
+                session.seedDisplayNameForTest(
+                    AvatarName(coldResidentId, "cold.stranger", "Cold Stranger", "Cold", "Stranger", false, 0L, nowMs + 600_000L),
+                )
+                session.applyGroupNames(mapOf(activeGroupId to "Active Group", coldGroupId to "Cold Group"))
+                session.dispatchMessageForTest(
+                    encodeObjectPropertiesFamily(
+                        objectId = coldObjectId,
+                        ownerId = Messages.NULL_UUID,
+                        groupId = coldGroupId,
+                        name = "Cold Prim",
+                    ),
+                )
+                session.dispatchMessageForTest(encodePayPriceReply(coldObjectId, defaultPayPrice = 20))
+                session.flushPendingObjectMetadata()
+                session.putLandmarkAssetForTest(
+                    coldLandmarkAssetId,
+                    ParsedLandmarkAsset(null, 64, 64, 25, 2000L),
+                )
+
+                assertTrue(coldObjectId in session.objectProperties.value)
+                assertTrue(coldObjectId in session.objectOwners.value)
+                assertTrue(coldObjectId in session.groupOwnedObjects.value)
+                assertTrue(coldObjectId in session.payPrices.value)
+                assertTrue(coldResidentId in session.knownNames.value)
+                assertTrue(coldResidentId in session.avatarNames.value)
+                assertTrue(coldGroupId in session.knownGroupNames.value)
+                assertEquals(1, session.landmarkAssetCacheSizeForTest())
+
+                // NORMAL trim evicts cold entries while preserving active self, nearby, and active group.
+                session.trimNavigationCaches(MemoryTrimTier.NORMAL)
+
+                assertFalse("Cold object properties must be evicted on NORMAL trim", coldObjectId in session.objectProperties.value)
+                assertFalse("Cold object owners must be evicted on NORMAL trim", coldObjectId in session.objectOwners.value)
+                assertFalse("Cold group-owned objects must be evicted on NORMAL trim", coldObjectId in session.groupOwnedObjects.value)
+                assertFalse("Cold pay prices must be evicted on NORMAL trim", coldObjectId in session.payPrices.value)
+                assertEquals("Cold landmark assets must be evicted on NORMAL trim", 0, session.landmarkAssetCacheSizeForTest())
+
+                assertFalse("Cold resident legacy name must be evicted on NORMAL trim", coldResidentId in session.knownNames.value)
+                assertFalse("Cold resident display name must be evicted on NORMAL trim", coldResidentId in session.avatarNames.value)
+                assertTrue("Self legacy name must survive NORMAL trim", selfId in session.knownNames.value)
+                assertTrue("Nearby legacy name must survive NORMAL trim", nearbyId in session.knownNames.value)
+                assertTrue("Self display name must survive NORMAL trim", selfId in session.avatarNames.value)
+                assertTrue("Nearby display name must survive NORMAL trim", nearbyId in session.avatarNames.value)
+
+                assertFalse("Cold group name must be evicted on NORMAL trim", coldGroupId in session.knownGroupNames.value)
+                assertTrue("Active group name must survive NORMAL trim", activeGroupId in session.knownGroupNames.value)
+
+                // Re-add cold resident and verify AGGRESSIVE trim also evicts cold entries while keeping live self and nearby.
+                session.seedDisplayNameForTest(
+                    AvatarName(coldResidentId, "cold.stranger", "Cold Stranger", "Cold", "Stranger", false, 0L, nowMs + 600_000L),
+                )
+                session.flushPendingObjectMetadata()
+                assertTrue(coldResidentId in session.avatarNames.value)
+
+                session.trimNavigationCaches(MemoryTrimTier.AGGRESSIVE)
+
+                assertFalse("Cold resident display name must be evicted on AGGRESSIVE trim", coldResidentId in session.avatarNames.value)
+                assertFalse("Cold resident legacy name must be evicted on AGGRESSIVE trim", coldResidentId in session.knownNames.value)
+                assertTrue("Live self display name must survive AGGRESSIVE trim", selfId in session.avatarNames.value)
+                assertTrue("Live nearby display name must survive AGGRESSIVE trim", nearbyId in session.avatarNames.value)
+                assertTrue("Live self legacy name must survive AGGRESSIVE trim", selfId in session.knownNames.value)
+                assertTrue("Live nearby legacy name must survive AGGRESSIVE trim", nearbyId in session.knownNames.value)
+                assertTrue("Active group name must survive AGGRESSIVE trim", activeGroupId in session.knownGroupNames.value)
             } finally {
                 session.logout()
                 scope.cancel()

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.lens
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.view.SurfaceView
@@ -25,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerUriRouter
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -421,7 +421,7 @@ fun VisualLensHost(
     }
 
     fun copyToClipboard(text: String) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val cm = context.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText(defaultTitle, text))
         statusNotice = VisualLensStatusNotice(message = copiedStatus)
     }
@@ -479,6 +479,8 @@ fun VisualLensHost(
                 modifier = modifier,
             )
         } else {
+            val qrSourceFallback = stringResource(R.string.visual_lens_qr_source)
+            val qrSourceWithTitle = stringResource(R.string.visual_lens_qr_source_with_title, title)
             Box(
                 modifier = modifier
                     .fillMaxSize()
@@ -525,8 +527,12 @@ fun VisualLensHost(
                             }
 
                             is VisualLensActionItem.Pairing -> {
-                                val qrSource = if (title.isNotBlank()) "QR ($title)" else "QR"
-                                val routed = uriRouter.route(item.rawUri, sourceLabel = qrSource)
+                                val qrSource = if (title.isNotBlank()) qrSourceWithTitle else qrSourceFallback
+                                val routed = uriRouter.route(
+                                    rawUri = item.rawUri,
+                                    sourceLabel = qrSource,
+                                    triggerSource = TriggerSource.Qr(title = title.takeIf { it.isNotBlank() }),
+                                )
                                 if (routed) {
                                     onDismiss()
                                 } else {

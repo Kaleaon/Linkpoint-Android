@@ -318,9 +318,15 @@
     <string name="offline_dressing_room_light_soft_studio">柔光棚拍</string>
     <string name="offline_dressing_room_light_warm_portrait">暖色人像</string>
     <string name="offline_dressing_room_lighting_label">棚拍灯光</string>
+    <plurals name="offline_dressing_room_missing_meshes">
+        <item quantity="other">%1$d 个网格</item>
+    </plurals>
+    <plurals name="offline_dressing_room_missing_textures">
+        <item quantity="other">%1$d 个纹理/材质</item>
+    </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">该套装尚未缓存 3D 外观快照。请在联机时穿戴或保存该套装以启用离线 3D 预览。</string>
     <string name="offline_dressing_room_open_preview_cd">打开 %1$s 的 3D 预览</string>
-    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$d 个网格，%2$d 个纹理/材质），当前显示可用部件。</string>
+    <string name="offline_dressing_room_partial_assets_banner">部分缓存资源缺失（%1$s，%2$s），当前显示可用部件。</string>
     <string name="offline_dressing_room_portrait_failed">无法捕获新的人像缩略图。</string>
     <string name="offline_dressing_room_portrait_saved">已保存新的造型人像缩略图。</string>
     <string name="offline_dressing_room_pose_editorial">时尚</string>
@@ -372,8 +378,11 @@
         <item quantity="other">%1$d 张</item>
     </plurals>
     <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_remove_confirm_body">要从旅行日志中移除此条目吗？设备相册中的原始照片不会被删除。</string>
+    <string name="offline_hub_journal_remove_confirm_title">从旅行日志中移除？</string>
     <string name="offline_hub_journal_search_label">搜索日志</string>
     <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_failed">无法在此设备上分享 SLURL。</string>
     <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
     <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
@@ -658,6 +667,7 @@
     <plurals name="shell_badge_unread_cd">
         <item quantity="other">%1$d 条未读</item>
     </plurals>
+    <string name="shell_biometric_launch_failed">无法启动生物识别提示。</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>
@@ -853,6 +863,9 @@
     <string name="shell_bug_report_snapshot_attached_dims">已将截图（%1$dx%2$d）附加到错误报告。</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">从下方选择图片，或在 3D 世界 / 摄影工具中拍摄。</string>
+    <string name="shell_bug_report_snapshot_source_attached_image">附加图片</string>
+    <string name="shell_bug_report_snapshot_source_live_viewport">实时 3D 视口</string>
+    <string name="shell_bug_report_snapshot_source_viewport">3D 视口快照</string>
     <string name="shell_bug_report_snapshot_suffix"> + 快照</string>
     <string name="shell_bug_report_status_error">错误</string>
     <string name="shell_bug_report_status_flagged">已标记</string>
@@ -883,6 +896,7 @@
     <plurals name="shell_bug_report_upload_sent_some_queued">
         <item quantity="other">已发送 %1$d 份报告；%2$d 份仍在队列中。</item>
     </plurals>
+    <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>
@@ -914,6 +928,7 @@
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>
     </plurals>
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
+    <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
     </plurals>
@@ -943,6 +958,7 @@
     <string name="shell_dev_perf_overlay_enabled_subtitle">世界视图已启用实时渲染与内存 HUD</string>
     <string name="shell_dev_perf_overlay_enabled_summary">已开启 — 在世界视图叠加显示实时 FPS、帧耗时 (ms)、绘制/剔除物体数、VRAM 占用、GPU 蒙皮与 Mipmap 预加载。</string>
     <string name="shell_dev_perf_overlay_title">性能监控浮层</string>
+    <string name="shell_dialog_pane_title">对话框</string>
     <string name="shell_error_recovery_connection_recovery">连接恢复</string>
     <string name="shell_error_recovery_issue">问题:%1$s(%2$s)</string>
     <string name="shell_error_recovery_retry">重试</string>
@@ -953,6 +969,7 @@
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
+    <string name="shell_grid_splash_checking">正在检查…</string>
     <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_login_uri">登录 URI</string>
@@ -960,6 +977,10 @@
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
     <string name="shell_grid_splash_endpoint_splash_url">欢迎页 URL</string>
     <string name="shell_grid_splash_endpoints">端点</string>
+    <string name="shell_grid_splash_error_info_http">网格信息返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_info_unreachable">无法访问网格信息</string>
+    <string name="shell_grid_splash_error_status_http">网格状态返回 HTTP %1$d</string>
+    <string name="shell_grid_splash_error_status_unreachable">无法访问网格状态</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>
     <string name="shell_grid_splash_live_status_unavailable">实时状态不可用</string>
@@ -975,10 +996,14 @@
     <string name="shell_grid_splash_reload">重新装入</string>
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
     <string name="shell_grid_splash_status">现况:%1$s</string>
+    <string name="shell_grid_splash_status_custom_local">自定义／本地开发网格</string>
+    <string name="shell_grid_splash_status_opensim_reachable">OpenSim 网格信息可达</string>
+    <string name="shell_grid_splash_status_received">已收到状态</string>
     <string name="shell_grid_splash_subtitle">网格实时主页与热门目的地</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">轻触 \"访问此位置\" 或任意 secondlife:// / hop:// 链接即可在登录时直接前往。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
+    <string name="shell_grid_splash_unavailable">不可用</string>
     <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
     <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
     <string name="shell_help_about_system_info_title">关于与系统信息</string>
@@ -1161,31 +1186,41 @@
     <string name="shell_mcp_state_halted">已停止</string>
     <string name="shell_more_a_compact_single_region_opensim">一个紧凑的单区域 OpenSim 兼容沙盒，包含地形、物体、本地聊天和初始库存。居民名称和库存标识保存在此设备上。启动后，请在登录屏幕上选择“本机区域”。首个运行时版本暂不支持公网托管、脚本和物理引擎。</string>
     <string name="shell_more_access">访问</string>
-    <string name="shell_more_add_block">添加块</string>
     <string name="shell_more_add_link">添加链接</string>
     <string name="shell_more_add_this_login_url_as">在访问的 Linkpoint 上添加此登录 URL 作为自定义网格, 然后使用邀请码作为密码。 任何拥有共享代码的人都可以选择一个居民名。 只使用信任的 Wi- Fi; 流量不是加密的 。</string>
     <string name="shell_more_add_to_block_list">添加到块列表</string>
     <string name="shell_more_block">块</string>
+    <string name="shell_more_block_copy_uuid_cd">复制 UUID %1$s</string>
+    <string name="shell_more_block_cta_object">屏蔽物体</string>
+    <string name="shell_more_block_cta_resident">屏蔽居民</string>
+    <string name="shell_more_block_cta_sound">屏蔽声音</string>
     <string name="shell_more_block_error_empty_name">请输入要屏蔽的名称。</string>
     <string name="shell_more_block_error_invalid_uuid">请输入有效的非空 UUID。</string>
     <string name="shell_more_block_error_select_object">请选择附近物体或输入有效的非空 UUID。</string>
     <string name="shell_more_block_error_select_resident">请选择居民或输入有效的非空 UUID。</string>
     <string name="shell_more_block_error_self">您不能屏蔽自己。</string>
     <string name="shell_more_block_exact_name">精确的物体/居民名称</string>
+    <string name="shell_more_block_manager_title">屏蔽与静音管理</string>
     <string name="shell_more_block_no_objects">未找到匹配的附近物体。请尝试在下方输入 UUID。</string>
     <string name="shell_more_block_no_residents">未找到匹配的居民。请尝试在下方输入名称或 UUID。</string>
     <string name="shell_more_block_search_objects">搜索附近物体</string>
     <string name="shell_more_block_search_residents">搜索居民</string>
+    <string name="shell_more_block_sound_name_optional">声音标签（可选）</string>
+    <string name="shell_more_block_sound_type">声音</string>
+    <string name="shell_more_block_sound_uuid_label">声音 UUID</string>
+    <string name="shell_more_block_summary_counts">总计：%1$d · 居民：%2$d · 物体：%3$d · 声音：%4$d</string>
+    <string name="shell_more_block_uuid_clip_label">已屏蔽 UUID</string>
     <string name="shell_more_block_uuid_optional">UUID（可选）</string>
     <string name="shell_more_contact_deleted_undo">删除联系人“ %1$s ”</string>
     <string name="shell_more_controller_l_stick_move_r">控制器: L- Stick 移动 - R- Stick相机 - 跳 %1$s - Fly %2$s</string>
     <string name="shell_more_copy">复制</string>
     <string name="shell_more_create_and_share_ics">创建和共享.ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">开发者设置( 3D HUD: %1$s → 日志导出 : %2$s → perf: %3$s)</string>
-    <string name="shell_more_filter_blocked_residents_objects">过滤被屏蔽的居民对象( O)</string>
+    <string name="shell_more_filter_blocked_residents_objects">筛选已屏蔽的居民、物体和声音</string>
     <string name="shell_more_invite_code">邀请码: %1$s</string>
     <string name="shell_more_length_in_minutes">长度( 分钟)</string>
     <string name="shell_more_links">链接</string>
+    <string name="shell_more_mute_all_channels_off">所有静音通道均已关闭。在重新启用任意通道或解除屏蔽之前，此条目实际上处于未静音状态。</string>
     <string name="shell_more_mute_flag_particles">粒子</string>
     <string name="shell_more_mute_flag_sounds">声音</string>
     <string name="shell_more_mute_flag_text">文本</string>
@@ -1202,9 +1237,9 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
-    <string name="shell_notification_bell_unread_cd">未读 %1$d 条</string>
     <string name="shell_notification_center_accept">接受</string>
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
@@ -1231,6 +1266,18 @@
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
+    <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
+    <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>
+    <string name="shell_notification_hub_empty_system">没有系统警报</string>
+    <string name="shell_notification_hub_switch_to_im">查看社交与操作通知</string>
+    <string name="shell_notification_hub_switch_to_system">查看系统警报</string>
+    <string name="shell_notification_hub_title">通知中心</string>
+    <plurals name="shell_notification_hub_total_count">
+        <item quantity="other">共 %1$d 条</item>
+    </plurals>
+    <plurals name="shell_notification_hub_unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
@@ -1293,6 +1340,7 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
     <string name="shell_side_pane_hide">隐藏侧边面板</string>
     <string name="shell_side_pane_show">显示侧边面板</string>
@@ -1347,6 +1395,11 @@
     <string name="shell_update_check_for_updates">检查更新</string>
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
+    <string name="shell_update_download_detail_checksum">下载未通过 SHA-256 校验和检查</string>
+    <string name="shell_update_download_detail_exceeded">下载超过了最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_exceeds">下载超过最大允许大小 %1$d 字节</string>
+    <string name="shell_update_download_detail_http">下载失败 (HTTP %1$d)</string>
+    <string name="shell_update_download_detail_incomplete">下载不完整：已获取 %2$d 字节中的 %1$d 字节</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
@@ -1374,6 +1427,8 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
+    <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="state_block_loading_progress_cd">加载进度</string>
     <string name="system_dialog_experience_allow">允许</string>
     <string name="system_dialog_experience_allow_cd">允许体验 %1$s（所有者：%2$s）</string>

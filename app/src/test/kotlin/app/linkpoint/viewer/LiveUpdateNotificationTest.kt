@@ -31,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -592,7 +591,6 @@ class LiveUpdateNotificationTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class LiveUpdateNotificationRobolectricTest {
 
     private class CapturingViewerService(
@@ -1037,6 +1035,7 @@ class LiveUpdateNotificationRobolectricTest {
             canPostPromoted = true,
         )
         assertTrue(NotificationCompat.isRequestPromotedOngoing(promoted))
+        assertTrue((promoted.flags and Notification.FLAG_ONGOING_EVENT) != 0)
         assertEquals(LiveUpdateNotificationSupport.SHORT_TEXT_EVENT, NotificationCompat.getShortCriticalText(promoted))
         assertTrue(promoted.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(promoted.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
@@ -1056,10 +1055,55 @@ class LiveUpdateNotificationRobolectricTest {
             canPostPromoted = true,
         )
         assertFalse(NotificationCompat.isRequestPromotedOngoing(preApi36))
+        assertTrue((preApi36.flags and Notification.FLAG_ONGOING_EVENT) == 0)
         assertNull(NotificationCompat.getShortCriticalText(preApi36))
         assertFalse(preApi36.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertNotNull(preApi36.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
         assertTrue((preApi36.flags and Notification.FLAG_AUTO_CANCEL) != 0)
+
+        // When promoted posting is not permitted, fall back to non-ongoing BigTextStyle
+        val unpermitted = EventReminderNotification.buildNotification(
+            context = app,
+            reminder = reminder,
+            nowMs = nowMs,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = false,
+        )
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(unpermitted))
+        assertTrue((unpermitted.flags and Notification.FLAG_ONGOING_EVENT) == 0)
+        assertNull(NotificationCompat.getShortCriticalText(unpermitted))
+        assertFalse(unpermitted.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertNotNull(unpermitted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        assertTrue((unpermitted.flags and Notification.FLAG_AUTO_CANCEL) != 0)
+
+        // When event start has already been reached or passed (remainingMs <= 0), stay non-ongoing
+        val atStart = EventReminderNotification.buildNotification(
+            context = app,
+            reminder = reminder,
+            nowMs = reminder.startTimeUtcMs,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(atStart))
+        assertTrue((atStart.flags and Notification.FLAG_ONGOING_EVENT) == 0)
+        assertNull(NotificationCompat.getShortCriticalText(atStart))
+        assertFalse(atStart.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertNotNull(atStart.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        assertTrue((atStart.flags and Notification.FLAG_AUTO_CANCEL) != 0)
+
+        val overdue = EventReminderNotification.buildNotification(
+            context = app,
+            reminder = reminder,
+            nowMs = reminder.startTimeUtcMs + 60_000L,
+            sdkInt = Build.VERSION_CODES.BAKLAVA,
+            canPostPromoted = true,
+        )
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(overdue))
+        assertTrue((overdue.flags and Notification.FLAG_ONGOING_EVENT) == 0)
+        assertNull(NotificationCompat.getShortCriticalText(overdue))
+        assertFalse(overdue.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertNotNull(overdue.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        assertTrue((overdue.flags and Notification.FLAG_AUTO_CANCEL) != 0)
     }
 
     private fun attachBase(service: ViewerService, app: Context) {

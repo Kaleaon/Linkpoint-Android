@@ -375,12 +375,12 @@ class AgentUpdateCoordinatorTest {
 
         fun queue(sim: String) = queues.queue(sim)
 
-        fun seed(sim: String) = "http://caps.test/$sim/seed"
+        fun seed(sim: String) = "https://caps.test/$sim/seed"
 
-        fun eq(sim: String) = "http://caps.test/$sim/eq"
+        fun eq(sim: String) = "https://caps.test/$sim/eq"
 
         fun http() = FakeHttp { url, _ ->
-            val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+            val sim = url.removePrefix("https://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> {
                     HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())
@@ -858,8 +858,10 @@ class AgentUpdateCoordinatorTest {
                 )
                 val eastEnterUpdate =
                     east.awaitState(what = "translated enterSimulator initialChildUpdate") {
-                        east.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
-                            abs(it.cameraCenter.z - 30f) < 0.05f
+                        east.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - expectedNeighborCenter.x) < 0.05f &&
+                                abs(it.cameraCenter.y - expectedNeighborCenter.y) < 0.05f &&
+                                abs(it.cameraCenter.z - expectedNeighborCenter.z) < 0.05f
                         }
                     }
                 assertVec3Equals(expectedNeighborCenter, eastEnterUpdate.cameraCenter, 0.05f)

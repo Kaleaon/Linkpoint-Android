@@ -78,6 +78,7 @@ fun QuickPrefsDrawer(
     val look = LocalLinkpointLook.current
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
@@ -101,6 +102,9 @@ fun QuickPrefsDrawer(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsState()
@@ -155,6 +159,7 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setPrivacyShieldManualEnabled,
                 modifier = Modifier.testTag("quick_prefs_privacy_shield"),
             )
+            QuickPrefsLookAtPrivacySection(host = host)
 
             ThemedHorizontalDivider()
 
@@ -382,6 +387,16 @@ fun QuickPrefsDrawer(
                 }
             }
 
+            // Always Run toggle (2-tap access from Quick HUD chip)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_always_run),
+                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+                checked = alwaysRun,
+                enabled = rlvaCanAlwaysRun,
+                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+                modifier = Modifier.testTag("quick_prefs_always_run"),
+            )
+
             // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
             ThemedFlowActionRow(
@@ -433,23 +448,14 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_my_environments"),
                 )
-                for (
-                    (preset, presetLabelRes) in listOf(
-                        "Region" to R.string.world_quick_prefs_sky_preset_region,
-                        "Midday" to R.string.world_quick_prefs_sky_preset_midday,
-                        "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
-                        "Portrait" to R.string.world_quick_prefs_sky_preset_portrait,
-                        "Sunset" to R.string.world_quick_prefs_sky_preset_sunset,
-                        "Midnight" to R.string.world_quick_prefs_sky_preset_midnight,
-                    )
-                ) {
+                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
                     ThemedChip(
                         selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
-                        label = { Text(stringResource(presetLabelRes)) },
+                        label = { Text(stringResource(skyPresetLabelRes(preset))) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
@@ -630,6 +636,59 @@ fun QuickPrefsDrawer(
             }
         }
     }
+}
+
+@Composable
+private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
+    val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
+    val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
+        checked = hideLookAtFromOthers,
+        onCheckedChange = host::setHideLookAtFromOthers,
+        modifier = Modifier.testTag("quick_prefs_lookat_hide_others"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
+        checked = dontSendAnyLookAt,
+        onCheckedChange = host::setDontSendAnyLookAt,
+        modifier = Modifier.testTag("quick_prefs_lookat_dont_send_any"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_summary),
+        checked = showLookAtCrosshairs,
+        onCheckedChange = host::setShowLookAtCrosshairs,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_crosshairs"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_names_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_names_summary),
+        checked = showLookAtNames,
+        onCheckedChange = host::setShowLookAtNames,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_names"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_own_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_own_summary),
+        checked = hideOwnLookAtCrosshair,
+        onCheckedChange = host::setHideOwnLookAtCrosshair,
+        modifier = Modifier.testTag("quick_prefs_lookat_hide_own"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_lines_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_lines_summary),
+        checked = showLookAtLines,
+        onCheckedChange = host::setShowLookAtLines,
+        modifier = Modifier.testTag("quick_prefs_lookat_show_lines"),
+    )
 }
 
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {

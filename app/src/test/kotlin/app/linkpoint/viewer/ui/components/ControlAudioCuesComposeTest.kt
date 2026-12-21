@@ -118,7 +118,6 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class ControlAudioCuesComposeTest {
 
     @get:Rule
@@ -1138,7 +1137,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h800dp")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarActionsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceClicks = 0
@@ -1166,12 +1165,20 @@ class ControlAudioCuesComposeTest {
         assertEquals(1, balanceClicks)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
+        // Declutter slice 5 (#2444): at 600dp the header collapses to
+        // mute + balance + overflow; appearance/account live in the menu.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
@@ -2014,7 +2021,6 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventorySharePickerAndInboundShareDestinationRowsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
@@ -2334,7 +2340,6 @@ class ControlAudioCuesComposeTest {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventoryRowsCreateSheetAndActionSheetEmitExpectedAudioCues() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

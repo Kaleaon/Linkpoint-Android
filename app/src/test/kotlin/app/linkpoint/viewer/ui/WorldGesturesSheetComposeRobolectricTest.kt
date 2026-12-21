@@ -1,0 +1,170 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+/**
+ * In-world Gestures quick-play sheet: one-tap play / activate / deactivate rows plus
+ * the link through to the canonical Gestures Manager under More. The sheet must not
+ * grow manager controls (search, bulk, edit) of its own.
+ */
+@RunWith(RobolectricTestRunner::class)
+class WorldGesturesSheetComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun sampleData(): Pair<List<ActiveGesture>, List<InventoryItem>> {
+        val waveId = UUID.randomUUID()
+        val clapId = UUID.randomUUID()
+        val active = listOf(
+            ActiveGesture(
+                itemId = waveId,
+                assetId = UUID.randomUUID(),
+                name = "Dance Wave",
+                trigger = "/wave",
+                replaceWith = "waves enthusiastically",
+                steps = listOf(GestureStep.Chat("Hi!")),
+                loaded = true,
+            ),
+        )
+        val inv = listOf(
+            InventoryItem(
+                id = waveId,
+                parentId = UUID.randomUUID(),
+                name = "Dance Wave",
+                assetType = InventoryActionLogic.ASSET_GESTURE,
+                invType = 20,
+                description = "",
+                assetId = active[0].assetId,
+            ),
+            InventoryItem(
+                id = clapId,
+                parentId = UUID.randomUUID(),
+                name = "Quiet Clap",
+                assetType = InventoryActionLogic.ASSET_GESTURE,
+                invType = 20,
+                description = "Gentle applause",
+                assetId = UUID.randomUUID(),
+            ),
+        )
+        return active to inv
+    }
+
+    @Test
+    fun quickPlayRowsInvokeCallbacksAndManagerLink() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val clapId = inv[1].id
+        var playedActive: UUID? = null
+        var playedInventory: UUID? = null
+        var activated: UUID? = null
+        var deactivated: UUID? = null
+        var managerOpened = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    onPlayActive = { playedActive = it.itemId },
+                    onPlayInventory = { playedInventory = it.id },
+                    onActivate = { activated = it.id },
+                    onDeactivate = { deactivated = it },
+                    onOpenManager = { managerOpened = true },
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_gestures_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Active Gestures (1)").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Inventory Gestures (2)").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("world_gesture_play_$waveId")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(waveId, playedActive)
+
+        val _ = composeRule.onNodeWithTag("world_gesture_item_play_$clapId").performClick()
+        assertEquals(clapId, playedInventory)
+
+        // Inactive inventory gesture activates; the active one deactivates.
+        val _ = composeRule.onNodeWithTag("world_gesture_item_toggle_$clapId").performClick()
+        assertEquals(clapId, activated)
+        val _ = composeRule.onNodeWithTag("world_gesture_deactivate_$waveId").performClick()
+        assertEquals(waveId, deactivated)
+
+        val _ = composeRule.onNodeWithTag("world_gestures_open_manager")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(managerOpened)
+    }
+
+    @Test
+    fun disabledGesturesShowBannerAndDisablePlay() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val clapId = inv[1].id
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    gesturesEnabled = false,
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_gestures_disabled_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_gesture_play_$waveId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_gesture_item_play_$clapId").assertIsNotEnabled()
+        // Activation state stays manageable while playback is paused.
+        val _ = composeRule.onNodeWithTag("world_gesture_item_toggle_$clapId").assertIsEnabled()
+    }
+
+    @Test
+    fun emptyStateExplainsWhereGesturesComeFrom() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = emptyList(),
+                    inventoryGestures = emptyList(),
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Active Gestures (0)").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "No active gestures yet. Activate a gesture from your inventory below.",
+        ).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Inventory Gestures (0)").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_gestures_open_manager").assertIsDisplayed()
+    }
+}

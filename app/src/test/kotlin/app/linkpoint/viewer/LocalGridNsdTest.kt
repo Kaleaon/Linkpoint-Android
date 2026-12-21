@@ -15,14 +15,19 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AddCustomGridDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,13 +35,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w420dp-h900dp")
 class LocalGridNsdTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -54,9 +57,30 @@ class LocalGridNsdTest {
             ),
         )
         assertNotNull(grid)
-        assertEquals("http://192.168.1.42:9000/login", grid!!.loginUrl)
+        assertEquals("https://192.168.1.42:9000/login", grid!!.loginUrl)
+        assertNotNull(EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl))
         assertEquals("Meetup Plaza", grid.displayName)
         assertEquals(LocalGridNsd.SERVICE_TYPE_LINKPOINT, grid.serviceType)
+
+        // Cleartext-only LAN advertisements must be rejected so unreachable HTTP LAN grids never appear ready.
+        assertNull(
+            LocalGridNsd.buildDiscoveredGrid(
+                serviceName = "Cleartext Scheme",
+                serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                hostAddress = "192.168.1.42",
+                port = 9000,
+                attributes = mapOf(LocalGridNsd.ATTR_SCHEME to "http".toByteArray(StandardCharsets.UTF_8)),
+            ),
+        )
+        assertNull(
+            LocalGridNsd.buildDiscoveredGrid(
+                serviceName = "No TLS",
+                serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
+                hostAddress = "192.168.1.42",
+                port = 9000,
+                attributes = mapOf(LocalGridNsd.ATTR_TLS to "false".toByteArray(StandardCharsets.UTF_8)),
+            ),
+        )
 
         // Loopback and public IP addresses must be rejected.
         assertNull(
@@ -123,7 +147,7 @@ class LocalGridNsdTest {
                 serviceName = "Linkpoint Local",
                 host = "192.168.1.42",
                 port = 9000,
-                loginUrl = "http://192.168.1.42:9000/login",
+                loginUrl = "https://192.168.1.42:9000/login",
                 regionName = "LAN Meetup Sim",
                 serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
             ),
@@ -182,13 +206,79 @@ class LocalGridNsdTest {
         // Tapping the nearby grid populates both Login URI and Grid Label fields.
         val _ = nearbyItem.performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("custom_grid_uri_input").assertTextContains("http://192.168.1.42:9000/login")
+        val _ = composeRule.onNodeWithTag("custom_grid_uri_input").assertTextContains("https://192.168.1.42:9000/login")
         val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertTextContains("LAN Meetup Sim")
 
         // Closing the dialog immediately stops discovery to avoid battery drain and listener leaks.
         composeRule.runOnUiThread { showDialog = false }
         composeRule.waitForIdle()
         assertTrue("Expected NSD discovery to stop when AddCustomGridDialog closes", stopCount >= 1)
+    }
+
+    @Test
+    fun addCustomGridDialogRejectsNonLoopbackHttpUrlWithActionableGuidance() {
+        var addGridInvocations = 0
+        val noopDiscovery = object : LanGridDiscoveryClient {
+            override fun start(
+                onGridsChanged: (List<DiscoveredLanGrid>) -> Unit,
+                onScanningChanged: (Boolean) -> Unit,
+            ) = Unit
+
+            override fun stop() = Unit
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                AddCustomGridDialog(
+                    initialUri = "http://192.168.1.42:8002/",
+                    onDismiss = {},
+                    onAddGrid = { _, _ -> addGridInvocations++ },
+                    discoveryClientFactory = { noopDiscovery },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Non-loopback HTTP custom grid must fail before invoking onAddGrid", 0, addGridInvocations)
+        val errorNode = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true)
+        val _ = errorNode.performScrollTo()
+        val _ = errorNode.assertIsDisplayed()
+        val _ = errorNode.assertTextContains("HTTPS", substring = true, ignoreCase = true)
+        val _ = errorNode.assertTextContains("loopback tunnel", substring = true, ignoreCase = true)
+    }
+
+    @Test
+    fun viewerHostEndpointPolicyAlignsWithStrictHttpsOrLoopback() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+        // Built-in LOCAL grid, loopback HTTP custom grids, and HTTPS LAN custom grids receive ALLOW_LOCAL.
+        assertTrue(host.endpointPolicyForGrid(Grid.LOCAL).allowsLocal)
+        assertTrue(
+            host.endpointPolicyForGrid(
+                Grid(key = "custom-loopback", label = "Loopback", loginUrl = "http://127.0.0.1:9000/login"),
+            ).allowsLocal,
+        )
+        assertTrue(
+            host.endpointPolicyForGrid(
+                Grid(key = "custom-lan-https", label = "LAN HTTPS", loginUrl = "https://192.168.1.42:9000/login"),
+            ).allowsLocal,
+        )
+
+        // Cleartext LAN HTTP custom grids and remote grids must NOT receive ALLOW_LOCAL.
+        assertFalse(
+            host.endpointPolicyForGrid(
+                Grid(key = "custom-lan-http", label = "LAN HTTP", loginUrl = "http://192.168.1.42:9000/login"),
+            ).allowsLocal,
+        )
+        assertFalse(
+            host.endpointPolicyForGrid(
+                Grid(key = "custom-remote-https", label = "Remote", loginUrl = "https://grid.example.org:8002/"),
+            ).allowsLocal,
+        )
+        assertFalse(host.endpointPolicyForGrid(Grid.AGNI).allowsLocal)
     }
 
     @Test

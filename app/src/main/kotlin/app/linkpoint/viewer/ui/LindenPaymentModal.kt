@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,7 +54,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +77,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -90,12 +89,15 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -771,7 +773,7 @@ fun LindenPaymentModal(
                                     Text(
                                         text = err,
                                         modifier = Modifier
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
+                                            .linkpointAssertiveAlert()
                                             .testTag("payment_validation_error"),
                                     )
                                 }
@@ -806,7 +808,7 @@ fun LindenPaymentModal(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
                             modifier = Modifier
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .linkpointAssertiveAlert()
                                 .testTag("payment_validation_error"),
                         )
                     }
@@ -1013,7 +1015,7 @@ fun LindenPaymentModal(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
                             modifier = Modifier
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .linkpointAssertiveAlert()
                                 .testTag("payment_confirm_error"),
                         )
                     }
@@ -1299,7 +1301,7 @@ private fun PaymentTargetRecipientHeader(
     )
 
     if (target is PaymentTarget.InWorldObject) {
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1395,7 +1397,7 @@ private fun PaymentTargetSummaryCard(
                 cs = cs,
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
                 text = if (dailyCapLinden > 0) {
                     stringResource(
@@ -1847,7 +1849,7 @@ private fun BalanceGuardrailSummaryCard(
                     Text(
                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = if (isOverBudget) cs.error else cs.onSurface,
@@ -1865,6 +1867,7 @@ private fun BalanceGuardrailSummaryCard(
                         text = stringResource(R.string.transactions_daily_budget_over, overBy),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.error,
+                        modifier = Modifier.linkpointAssertiveAlert(),
                     )
                 }
             } else {

@@ -9,6 +9,7 @@ import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -458,7 +460,7 @@ class SessionFlightStateTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
@@ -468,7 +470,7 @@ class SessionFlightStateTest {
             }
             val s = createTestViewerSession(http, sc)
             try {
-                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                s.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
                 assertTrue(s.parcelAllowsFly.value)
 
                 // Start flying, then receive ParcelProperties with ALLOW_FLY unset (0L).
@@ -2048,6 +2050,18 @@ class SessionFlightStateTest {
                 noHttp,
                 sc,
                 monotonicClock = { monoMs.get() },
+                // The fake monotonic clock advances 5s per round (1000s total)
+                // to expire the fly-transition grace window, but the circuit
+                // ping timeout and watchdog silence check share that clock:
+                // under CI load a pong/ack processed a few rounds late reads
+                // as >60s of silence / 3 missed pings, the watchdog declares
+                // the circuit unresponsive, and the session leaves CONNECTED
+                // so the final halt/ticker never transmit the no-FLY
+                // AgentUpdate this test awaits. Liveness is not under test
+                // here; stretch it past the total clock advance.
+                silenceTimeoutMs = 3_600_000L,
+                pingIntervalMs = 3_600_000L,
+                pingTimeoutMs = 3_600_000L,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -2253,6 +2267,153 @@ class SessionFlightStateTest {
                     }
                 }
                 assertEquals(AgentControl.FLY, cancelledFlags and AgentControl.FLY)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setFlyingWhileDisconnectedIsNoOpWithoutMutatingStateOrEmittingNotices(): Unit = runBlocking {
+        FakeSim("OfflineFlySim").use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            val notices = s.notices.recordIn(sc)
+            try {
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+
+                // Before connect: both setFlying(true) and setFlying(false) must be no-ops.
+                s.setFlying(true)
+                assertFalse("setFlying(true) while DISCONNECTED must leave isFlying false", s.isFlying.value)
+                assertFalse("setFlying(true) while DISCONNECTED must leave locomotion.isFlying false", s.locomotion.value.isFlying)
+                assertTrue("setFlying(true) while DISCONNECTED must not emit notices", notices.value.isEmpty())
+
+                s.setFlying(false)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertTrue("setFlying(false) while DISCONNECTED must not emit notices", notices.value.isEmpty())
+
+                // Connecting must not leak FLY controlFlags or pendingFlyState from offline calls.
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                val connectedFlags = sim.awaitState(what = "initial AgentUpdate after connect") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals(0L, connectedFlags and AgentControl.FLY)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+
+                // Even after RLVa @fly=n is active, calling setFlying(true) after logout must not emit an RLVa error notice.
+                s.setRlvaEnabled(true)
+                sim.inject(rlvaOwnerSayPacket("RLVa Relay", UUID.randomUUID(), sim.agent, "@fly=n"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=n active") { !s.rlva.canFly() }
+
+                s.logout()
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                val noticeCountBeforeOffline = notices.value.size
+
+                s.setFlying(true)
+                s.setFlying(false)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(
+                    "Disconnected setFlying must not emit seated or RLVa error notices",
+                    noticeCountBeforeOffline,
+                    notices.value.size,
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setFlyingWhileReconnectingIsNoOpWithoutMutatingStateOrEmittingNotices(): Unit = runBlocking {
+        FakeSim("ReconnectFlySim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val s = createTestViewerSession(
+                http = noHttp,
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                reconnectProbeMs = 200L,
+            )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                // Phase 1: Grounded -> RECONNECTING -> setFlying(true) must be a no-op.
+                val clientsBeforeFirst = sim.distinctClients
+                sim.silent = true
+                val handoverFirst = sc.launch { s.probeOrReconnectAfterHandover() }
+                val _ = sim.awaitState(what = "first handover probe client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeFirst + 1 }
+                }
+                fakeMono.addAndGet(250L)
+                val _ = s.state.awaitState(what = "RECONNECTING (grounded)") { it == ConnectionState.RECONNECTING }
+                val _ = sim.awaitState(what = "first handover retry client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeFirst + 2 }
+                }
+
+                val noticeCountBeforePhase1 = notices.value.size
+                s.setFlying(true)
+                assertFalse("setFlying(true) while RECONNECTING must leave isFlying false", s.isFlying.value)
+                assertFalse("setFlying(true) while RECONNECTING must leave locomotion.isFlying false", s.locomotion.value.isFlying)
+                assertEquals(noticeCountBeforePhase1, notices.value.size)
+
+                sim.silent = false
+                sim.inject(Messages.completePingCheck(0))
+                handoverFirst.join()
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0)
+                val recoveredGroundedFlags = sim.awaitState(what = "grounded AgentUpdate after recovery") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals(0L, recoveredGroundedFlags and AgentControl.FLY)
+
+                // Phase 2: Flying -> RECONNECTING -> setFlying(false) must be a no-op and preserve active flight.
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                val _ = sim.awaitState(what = "FLY AgentUpdate before second reconnect") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
+                }
+
+                val clientsBeforeSecond = sim.distinctClients
+                sim.silent = true
+                val handoverSecond = sc.launch { s.probeOrReconnectAfterHandover() }
+                val _ = sim.awaitState(what = "second handover probe client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeSecond + 1 }
+                }
+                fakeMono.addAndGet(250L)
+                val _ = s.state.awaitState(what = "RECONNECTING (flying)") { it == ConnectionState.RECONNECTING }
+                val _ = sim.awaitState(what = "second handover retry client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeSecond + 2 }
+                }
+
+                val noticeCountBeforePhase2 = notices.value.size
+                s.setFlying(false)
+                assertTrue("setFlying(false) while RECONNECTING must preserve isFlying", s.isFlying.value)
+                assertTrue("setFlying(false) while RECONNECTING must preserve locomotion.isFlying", s.locomotion.value.isFlying)
+                assertEquals(noticeCountBeforePhase2, notices.value.size)
+
+                sim.silent = false
+                sim.inject(Messages.completePingCheck(0))
+                handoverSecond.join()
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0, fly = true)
+                val recoveredFlyingFlags = sim.awaitState(what = "flying AgentUpdate after recovery") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals(AgentControl.FLY, recoveredFlyingFlags and AgentControl.FLY)
             } finally {
                 s.logout()
                 sc.cancel()

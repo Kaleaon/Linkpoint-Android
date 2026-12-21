@@ -80,7 +80,7 @@ class EventQueueErrorBodySnippetTest {
             val exit = withTimeout(5_000L) {
                 EventQueue(
                     http = http,
-                    url = "http://caps.test/eq",
+                    url = "https://caps.test/eq",
                     maxTransientFailures = 2,
                     baseBackoffMs = 5L,
                     clock = { nowMs.get() },

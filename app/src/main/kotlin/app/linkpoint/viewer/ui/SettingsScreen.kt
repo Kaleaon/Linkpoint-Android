@@ -67,7 +67,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -172,8 +171,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -378,16 +379,12 @@ internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_re
 internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
 internal enum class SettingsPanelCategory(@StringRes val titleRes: Int) {
-    OVERVIEW(R.string.settings_panel_category_overview),
     APPEARANCE(R.string.settings_panel_category_appearance),
-    NOTIFICATIONS(R.string.settings_panel_category_notifications),
-    CONNECTIVITY(R.string.settings_panel_category_connectivity),
-    GRAPHICS(R.string.settings_panel_category_graphics),
-    CONTROLS(R.string.settings_panel_category_controls),
-    INTEGRATIONS(R.string.settings_panel_category_integrations),
-    SECURITY(R.string.settings_panel_category_security),
-    STORAGE(R.string.settings_panel_category_storage),
-    DIAGNOSTICS(R.string.settings_panel_category_diagnostics),
+    ACCOUNT_SAFETY(R.string.settings_panel_category_account_safety),
+    CHAT_ALERTS(R.string.settings_panel_category_chat_alerts),
+    GRAPHICS_CONTROLS(R.string.settings_panel_category_graphics_controls),
+    CONNECTIONS_INTEGRATIONS(R.string.settings_panel_category_connections_integrations),
+    SYSTEM_DATA(R.string.settings_panel_category_system_data),
 }
 
 internal data class SettingsPanelDescriptor(
@@ -410,7 +407,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_brand_header_title,
         keywordsRes = R.string.settings_search_keywords_brand_header,
         keywords = listOf("linkpoint", "overview", "version"),
-        category = SettingsPanelCategory.OVERVIEW,
+        category = SettingsPanelCategory.SYSTEM_DATA,
         defaultExpanded = true,
         collapsible = false,
     ),
@@ -435,7 +432,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.social_display_name_format_title,
         keywordsRes = R.string.settings_search_keywords_display_name,
         keywords = listOf("display", "name", "username", "legacy", "avatar"),
-        category = SettingsPanelCategory.APPEARANCE,
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -443,7 +440,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_keyword_alerts_title,
         keywordsRes = R.string.settings_search_keywords_keyword_alerts,
         keywords = listOf("keyword", "alerts", "chat", "mention"),
-        category = SettingsPanelCategory.NOTIFICATIONS,
+        category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -451,15 +448,15 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_notifications_panel_title,
         keywordsRes = R.string.settings_search_keywords_notifications,
         keywords = listOf("notifications", "alerts", "im", "radar"),
-        category = SettingsPanelCategory.NOTIFICATIONS,
+        category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
         keywordsRes = R.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "reconnect", "wifi", "network"),
-        category = SettingsPanelCategory.CONNECTIVITY,
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network"),
+        category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -467,7 +464,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_maturity_title,
         keywordsRes = R.string.settings_search_keywords_maturity,
         keywords = listOf("maturity", "rating", "general", "moderate", "adult"),
-        category = SettingsPanelCategory.APPEARANCE,
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -475,7 +472,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_graphics_panel_title,
         keywordsRes = R.string.settings_search_keywords_graphics,
         keywords = listOf("graphics", "fps", "shadows", "lod", "filament", "vram", "arc", "xr", "aa"),
-        category = SettingsPanelCategory.GRAPHICS,
+        category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -483,7 +480,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
         keywords = listOf("controls", "gamepad", "controller", "haptics"),
-        category = SettingsPanelCategory.CONTROLS,
+        category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -491,7 +488,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.hud_layout_section_title,
         keywordsRes = R.string.settings_search_keywords_hud_overlay_layout,
         keywords = listOf("hud", "overlay", "layout", "scale"),
-        category = SettingsPanelCategory.CONTROLS,
+        category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -499,7 +496,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_chat_translation_title,
         keywordsRes = R.string.settings_search_keywords_chat_translation,
         keywords = listOf("chat", "translation", "translate", "ml", "offline"),
-        category = SettingsPanelCategory.NOTIFICATIONS,
+        category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -507,7 +504,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_chat_ai_title,
         keywordsRes = R.string.settings_search_keywords_chat_ai,
         keywords = listOf("chat", "ai", "digest", "summary", "smart", "reply", "aicore"),
-        category = SettingsPanelCategory.NOTIFICATIONS,
+        category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -515,7 +512,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_lovense_panel_title,
         keywordsRes = R.string.settings_search_keywords_lovense,
         keywords = listOf("lovense", "haptic", "bluetooth", "lan"),
-        category = SettingsPanelCategory.INTEGRATIONS,
+        category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -523,7 +520,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_advanced_rlva_panel_title,
         keywordsRes = R.string.settings_search_keywords_advanced,
         keywords = listOf("advanced", "rlva", "rlv", "restrained"),
-        category = SettingsPanelCategory.INTEGRATIONS,
+        category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -531,7 +528,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_local_region_panel_title,
         keywordsRes = R.string.settings_search_keywords_local_region,
         keywords = listOf("local", "region", "sandbox", "opensim", "lan", "grid"),
-        category = SettingsPanelCategory.INTEGRATIONS,
+        category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -539,15 +536,15 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_security_panel_title,
         keywordsRes = R.string.settings_search_keywords_security,
         keywords = listOf("security", "biometric", "linden", "payment"),
-        category = SettingsPanelCategory.SECURITY,
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = R.string.settings_backup_panel_title,
         keywordsRes = R.string.settings_search_keywords_backup_restore_reset,
-        keywords = listOf("backup", "restore", "reset", "json"),
-        category = SettingsPanelCategory.STORAGE,
+        keywords = listOf("backup", "restore", "reset", "json", "storage"),
+        category = SettingsPanelCategory.SYSTEM_DATA,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -555,7 +552,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_diagnostics_panel_title,
         keywordsRes = R.string.settings_search_keywords_diagnostics,
         keywords = listOf("developer", "diagnostics", "bug", "logs", "crash"),
-        category = SettingsPanelCategory.DIAGNOSTICS,
+        category = SettingsPanelCategory.SYSTEM_DATA,
         defaultExpanded = false,
     ),
 )
@@ -592,16 +589,12 @@ internal fun filterSettingsPanelsByCategory(
 
 internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String = when (category) {
     null -> "settings_category_pill_all"
-    SettingsPanelCategory.OVERVIEW -> "settings_category_pill_overview"
     SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
-    SettingsPanelCategory.NOTIFICATIONS -> "settings_category_pill_notifications"
-    SettingsPanelCategory.CONNECTIVITY -> "settings_category_pill_connectivity"
-    SettingsPanelCategory.GRAPHICS -> "settings_category_pill_graphics"
-    SettingsPanelCategory.CONTROLS -> "settings_category_pill_controls"
-    SettingsPanelCategory.INTEGRATIONS -> "settings_category_pill_integrations"
-    SettingsPanelCategory.SECURITY -> "settings_category_pill_security"
-    SettingsPanelCategory.STORAGE -> "settings_category_pill_storage"
-    SettingsPanelCategory.DIAGNOSTICS -> "settings_category_pill_diagnostics"
+    SettingsPanelCategory.ACCOUNT_SAFETY -> "settings_category_pill_account_safety"
+    SettingsPanelCategory.CHAT_ALERTS -> "settings_category_pill_chat_alerts"
+    SettingsPanelCategory.GRAPHICS_CONTROLS -> "settings_category_pill_graphics_controls"
+    SettingsPanelCategory.CONNECTIONS_INTEGRATIONS -> "settings_category_pill_connections_integrations"
+    SettingsPanelCategory.SYSTEM_DATA -> "settings_category_pill_system_data"
 }
 
 internal fun filterSettingsPanels(
@@ -670,7 +663,13 @@ internal fun settingsPanelSearchText(
 ): Pair<Map<String, String>, Map<String, String>> {
     val subtitles = mapOf(
         SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
-        SETTINGS_APPEARANCE_PANEL_KEY to "$brandSubtitle Light Dark CRT On Off",
+        SETTINGS_APPEARANCE_PANEL_KEY to listOf(
+            brandSubtitle,
+            stringResource(R.string.settings_appearance_mode_light),
+            stringResource(R.string.settings_appearance_mode_dark),
+            stringResource(R.string.settings_appearance_crt_on),
+            stringResource(R.string.settings_appearance_crt_off),
+        ).joinToString(" "),
         SETTINGS_LANGUAGE_PANEL_KEY to
             stringResource(R.string.settings_language_system_default_summary, ""),
         SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(
@@ -1542,6 +1541,7 @@ internal fun SettingsScreen(
                                         host = host,
                                         buttonShape = buttonShape,
                                     )
+                                    SettingsOverheadChatBubblesSection(host = host)
                                     ThemedCard(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
@@ -1740,8 +1740,9 @@ internal fun SettingsScreen(
                                                                 if (res.toys.isEmpty()) {
                                                                     ctx.getString(R.string.settings_lovense_connected_no_toys)
                                                                 } else {
-                                                                    ctx.getString(
-                                                                        R.string.settings_lovense_found_toys,
+                                                                    ctx.resources.getQuantityString(
+                                                                        R.plurals.settings_lovense_found_toys,
+                                                                        res.toys.size,
                                                                         res.toys.size,
                                                                         res.toys.joinToString { it.displayName },
                                                                     )
@@ -1911,7 +1912,7 @@ internal fun SettingsScreen(
                                         modifier = Modifier.testTag("settings_rlva_toggle"),
                                     )
                                     if (rlvaEnabled) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                         ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2222,6 +2223,9 @@ private fun SettingsChatCommandAndAutoReplaceSection(
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
+    val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
+    val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
     val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
     val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
     var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
@@ -2239,6 +2243,48 @@ private fun SettingsChatCommandAndAutoReplaceSection(
         checked = chatBarCommandLineEnabled,
         onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
         modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_allow_mu_pose_title),
+        summary =
+        stringResource(
+            if (chatAllowMuPose) {
+                R.string.settings_chat_allow_mu_pose_summary_on
+            } else {
+                R.string.settings_chat_allow_mu_pose_summary_off
+            },
+        ),
+        checked = chatAllowMuPose,
+        onCheckedChange = { enabled -> host.setChatAllowMuPose(enabled) },
+        modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_auto_close_ooc_title),
+        summary =
+        stringResource(
+            if (chatAutoCloseOoc) {
+                R.string.settings_chat_auto_close_ooc_summary_on
+            } else {
+                R.string.settings_chat_auto_close_ooc_summary_off
+            },
+        ),
+        checked = chatAutoCloseOoc,
+        onCheckedChange = { enabled -> host.setChatAutoCloseOoc(enabled) },
+        modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_chat_auto_split_long_messages_title),
+        summary =
+        stringResource(
+            if (chatAutoSplitLongMessages) {
+                R.string.settings_chat_auto_split_long_messages_summary_on
+            } else {
+                R.string.settings_chat_auto_split_long_messages_summary_off
+            },
+        ),
+        checked = chatAutoSplitLongMessages,
+        onCheckedChange = { enabled -> host.setChatAutoSplitLongMessages(enabled) },
+        modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
     )
     ThemedSwitchRow(
         title = stringResource(R.string.settings_chat_auto_replace_title),
@@ -2288,7 +2334,93 @@ private fun SettingsChatCommandAndAutoReplaceSection(
 }
 
 @Composable
-private fun SecurityBiometricSettingsPanel(
+private fun SettingsOverheadChatBubblesSection(
+    host: ViewerHost,
+) {
+    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
+    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
+    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSectionTitle(stringResource(R.string.settings_overhead_chat_bubbles_section_title))
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_overhead_chat_bubbles_toggle_title),
+        summary =
+        stringResource(
+            if (showChatBubbles) {
+                R.string.settings_overhead_chat_bubbles_toggle_summary_on
+            } else {
+                R.string.settings_overhead_chat_bubbles_toggle_summary_off
+            },
+        ),
+        checked = showChatBubbles,
+        onCheckedChange = { enabled -> host.setShowChatBubbles(enabled) },
+        modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_overhead_chat_bubbles_opacity_label),
+        value = chatBubbleOpacity,
+        onValueChange = { host.setChatBubbleOpacity(it) },
+        sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
+        valueRange = Prefs.MIN_CHAT_BUBBLE_OPACITY..Prefs.MAX_CHAT_BUBBLE_OPACITY,
+        steps = 11,
+        unit = SliderValueUnit.PERCENT,
+        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
+        summary = stringResource(R.string.settings_overhead_chat_bubbles_opacity_summary),
+        enabled = showChatBubbles,
+    )
+    Text(
+        text = stringResource(R.string.settings_overhead_chat_bubbles_fade_label),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
+            ThemedChip(
+                selected = chatBubbleFadeSeconds == seconds,
+                onClick = { host.setChatBubbleFadeSeconds(seconds) },
+                enabled = showChatBubbles,
+                label = {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.settings_overhead_chat_bubbles_fade_seconds,
+                            seconds,
+                            seconds,
+                        ),
+                    )
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
+            )
+        }
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_overhead_chat_bubbles_object_title),
+        summary =
+        stringResource(
+            if (showObjectChatBubbles) {
+                R.string.settings_overhead_chat_bubbles_object_summary_on
+            } else {
+                R.string.settings_overhead_chat_bubbles_object_summary_off
+            },
+        ),
+        checked = showObjectChatBubbles,
+        onCheckedChange = { enabled -> host.setShowObjectChatBubbles(enabled) },
+        enabled = showChatBubbles,
+        modifier = Modifier.testTag("settings_overhead_chat_bubbles_object_toggle"),
+    )
+}
+
+@Composable
+internal fun SecurityBiometricSettingsPanel(
     host: ViewerHost,
     accentColor: Color,
     buttonShape: androidx.compose.ui.graphics.Shape,
@@ -2373,7 +2505,7 @@ private fun SecurityBiometricSettingsPanel(
             modifier = Modifier.testTag("settings_biometric_payment_toggle"),
         )
         if (paymentConfirmEnabled) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -2434,7 +2566,7 @@ private fun SecurityBiometricSettingsPanel(
                 }
             }
         }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_security_biometric_account_title),
             summary = stringResource(
@@ -2448,7 +2580,7 @@ private fun SecurityBiometricSettingsPanel(
             onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
             modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
         )
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_privacy_system_search_title),
             summary = stringResource(
@@ -2462,7 +2594,63 @@ private fun SecurityBiometricSettingsPanel(
             onCheckedChange = { host.setSystemSearchIndexingEnabled(it) },
             modifier = Modifier.testTag("settings_system_search_indexing_toggle"),
         )
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        SettingsLookAtPrivacySection(host = host)
     }
+}
+
+@Composable
+private fun SettingsLookAtPrivacySection(host: ViewerHost) {
+    val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
+    val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
+    val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
+    val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
+    val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
+    val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+
+    ThemedSectionTitle(stringResource(R.string.settings_privacy_lookat_section_title))
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
+        checked = hideLookAtFromOthers,
+        onCheckedChange = host::setHideLookAtFromOthers,
+        modifier = Modifier.testTag("settings_lookat_hide_others_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_dont_send_any_summary),
+        checked = dontSendAnyLookAt,
+        onCheckedChange = host::setDontSendAnyLookAt,
+        modifier = Modifier.testTag("settings_lookat_dont_send_any_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_crosshairs_summary),
+        checked = showLookAtCrosshairs,
+        onCheckedChange = host::setShowLookAtCrosshairs,
+        modifier = Modifier.testTag("settings_lookat_show_crosshairs_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_names_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_names_summary),
+        checked = showLookAtNames,
+        onCheckedChange = host::setShowLookAtNames,
+        modifier = Modifier.testTag("settings_lookat_show_names_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_hide_own_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_hide_own_summary),
+        checked = hideOwnLookAtCrosshair,
+        onCheckedChange = host::setHideOwnLookAtCrosshair,
+        modifier = Modifier.testTag("settings_lookat_hide_own_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_lookat_show_lines_title),
+        summary = stringResource(R.string.world_quick_prefs_lookat_show_lines_summary),
+        checked = showLookAtLines,
+        onCheckedChange = host::setShowLookAtLines,
+        modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
+    )
 }
 
 @Composable

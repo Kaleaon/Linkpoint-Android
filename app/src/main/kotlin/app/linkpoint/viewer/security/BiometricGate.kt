@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
+import app.linkpoint.viewer.R
 
 /** Device capability for biometric or lock-screen device credential confirmation. */
 enum class BiometricCapability {
@@ -231,7 +232,8 @@ object BiometricGate {
             onResult(
                 BiometricAuthResult.Failed(
                     errorCode = BiometricPrompt.ERROR_VENDOR,
-                    message = err.message ?: "Unable to launch biometric prompt.",
+                    message = err.message
+                        ?: context.getString(R.string.shell_biometric_launch_failed),
                 ),
             )
         }

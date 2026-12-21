@@ -1,6 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -35,6 +40,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -42,6 +48,22 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.io.encoding.Base64
 import kotlin.math.sqrt
+
+/**
+ * Names of transform axis groups that were provided incompletely (1 or 2 of 3 axes).
+ * A group with 0 axes was not provided and is preserved by the session API; a group
+ * with all 3 axes is complete. Anything in between needs the object's current values
+ * from the scene snapshot to fill the missing axes.
+ */
+internal fun incompleteTransformGroups(
+    positionAxisCount: Int,
+    rotationAxisCount: Int,
+    scaleAxisCount: Int,
+): List<String> = buildList {
+    if (positionAxisCount in 1..2) add("position (x/y/z)")
+    if (rotationAxisCount in 1..2) add("rotation (rotationX/Y/Z)")
+    if (scaleAxisCount in 1..2) add("scale (scaleX/Y/Z)")
+}
 
 /**
  * Live bridge connecting [app.linkpoint.core.mcp.McpLocalServer] tools & resources to [ViewerHost],
@@ -303,6 +325,9 @@ class McpSessionBridgeImpl(
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return McpExecutionResult(isError = true, text = "Not connected to a region.")
                 }
+                if (!session.rlva.canRez()) {
+                    return McpExecutionResult(isError = true, text = "Rezzing objects is blocked by active RLVa @rez restriction.")
+                }
                 val shape = arguments.argLower("shape")
                 val preset = when (shape) {
                     "box", "cube" -> PrimPreset.BOX
@@ -312,7 +337,9 @@ class McpSessionBridgeImpl(
                     "torus" -> PrimPreset.TORUS
                     else -> return McpExecutionResult(isError = true, text = "Unsupported shape '$shape'. Use box, sphere, cylinder, prism, or torus.")
                 }
-                session.rezPrim(preset)
+                if (!session.rezPrim(preset)) {
+                    return McpExecutionResult(isError = true, text = "Rezzing objects is blocked by active RLVa @rez restriction.")
+                }
                 McpExecutionResult(text = "Rezzed ${preset.label} 2m ahead of avatar.")
             }
 
@@ -421,7 +448,7 @@ class McpSessionBridgeImpl(
         val clearMore = rawMore == "NONE"
         val effectiveTab = if (!rawMore.isNullOrBlank() && rawTab == null) "MORE" else rawTab
         val effectiveMore = if (clearMore) null else rawMore
-        host.requestAppNavigation(
+        val stamp = host.requestAppNavigation(
             tab = effectiveTab,
             moreScreen = effectiveMore,
             clearMoreScreen = clearMore,
@@ -429,26 +456,36 @@ class McpSessionBridgeImpl(
             zenMode = zenMode,
             startupOverlay = rawOverlay,
         )
-        // Report fresh state: poll briefly until the host flows match the request (the UI
-        // can report a different route back, e.g. while disconnected on the login screen).
+
+        // Wait until Compose consumes the request stamp from each requested pending* flow
+        // and reports the matching active* route (unmounted destinations leave pending*
+        // unconsumed so settled honestly reports false).
         fun settledNow(): Boolean {
-            if (effectiveTab != null && !host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) {
-                return false
+            if (effectiveTab != null) {
+                if (host.pendingTabNavigation.value?.first == stamp) return false
+                if (!host.activeAppTab.value.equals(effectiveTab, ignoreCase = true)) return false
             }
-            if (clearMore && host.activeMoreSubscreen.value != null) return false
-            if (effectiveMore != null &&
-                !(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)
-            ) {
-                return false
+            if (clearMore) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (host.activeMoreSubscreen.value != null) return false
             }
-            if (rawTool != null && !host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) {
-                return false
+            if (effectiveMore != null) {
+                if (host.pendingMoreNavigation.value?.first == stamp) return false
+                if (!(host.activeMoreSubscreen.value ?: "NONE").equals(effectiveMore, ignoreCase = true)) {
+                    return false
+                }
             }
-            if (zenMode != null && host.zenModeActive.value != zenMode) return false
-            if (rawOverlay != null &&
-                !host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)
-            ) {
-                return false
+            if (rawTool != null) {
+                if (host.pendingWorldToolNavigation.value?.first == stamp) return false
+                if (!host.activeWorldToolName.value.equals(rawTool, ignoreCase = true)) return false
+            }
+            if (zenMode != null) {
+                if (host.pendingZenModeRequest.value?.first == stamp) return false
+                if (host.zenModeActive.value != zenMode) return false
+            }
+            if (rawOverlay != null) {
+                if (host.pendingStartupOverlayNavigation.value?.first == stamp) return false
+                if (!host.activeStartupOverlay.value.equals(rawOverlay, ignoreCase = true)) return false
             }
             return true
         }
@@ -458,15 +495,6 @@ class McpSessionBridgeImpl(
             delay(25L)
             waitedMs += 25L
             settled = settledNow()
-        }
-        // requestAppNavigation writes the requested route into the host flows
-        // immediately, so a flow match alone does not prove the UI consumed it
-        // (e.g. requesting CHAT while disconnected leaves the login screen up).
-        // Only call it settled when the session state can actually show the
-        // requested destination; otherwise report settled=false honestly.
-        val disconnected = host.session.state.value != ConnectionState.CONNECTED
-        if (settled && disconnected && effectiveTab != null && effectiveTab != "MORE") {
-            settled = false
         }
         return McpExecutionResult(
             text = buildJsonObject {
@@ -713,6 +741,7 @@ class McpSessionBridgeImpl(
             put("activeBackend", host.renderBackendStatus.value.activeBackend.shortLabel)
             if (includeScene) {
                 put("sceneMarkdown", bundle.sceneReportMarkdown.take(16_000))
+                put("sceneJson", bundle.sceneReportJson)
             }
         }.toString()
 
@@ -1516,6 +1545,17 @@ class McpSessionBridgeImpl(
                 text = "ui_interact requires 'action': tap, long_press, swipe, scroll, text, back, wait_for, or focus.",
             )
         }
+        // Fail closed while any MCP approval overlay is pending: those prompts
+        // render globally on non-MCP screens, so mutating automated input could
+        // tap Approve on its own ASK-guarded tool call.
+        if (host.mcpPolicy.pendingApprovals.value.isNotEmpty() && action in UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Policy error: ui_interact '$action' is blocked while an MCP approval " +
+                    "prompt is pending. Pending MCP approval prompts require human interaction " +
+                    "and cannot be driven by automated input.",
+            )
+        }
         // The MCP Agent screen holds the permission/profile/approval controls.
         // Automated input there would let an agent grant itself Full Control,
         // so mutating ui_interact actions are refused while it is showing;
@@ -1532,13 +1572,14 @@ class McpSessionBridgeImpl(
                     "Navigate away first (navigate_app / back).",
             )
         }
+        val selectorContentDescription = arguments.argNonBlank("contentDescription")
         val result = try {
             McpUiAutomation.interact(
                 McpUiInteractRequest(
                     action = action,
                     selector = McpUiSelector(
                         text = arguments.argNonBlank("text"),
-                        contentDescription = arguments.argNonBlank("contentDescription"),
+                        contentDescription = selectorContentDescription,
                         testTag = arguments.argNonBlank("testTag"),
                     ),
                     x = arguments.argFloat("x"),
@@ -1823,16 +1864,40 @@ class McpSessionBridgeImpl(
             // move/rotate/scale/set_transform are accepted aliases for transform.
             "transform", "move", "rotate", "scale", "set_transform" -> {
                 val current = session.scene.snapshot().firstOrNull { it.localId == localId }
-                val hasPosition = listOf("x", "y", "z").any { arguments.argFloat(it) != null }
-                val hasRotation = listOf("rotationX", "rotationY", "rotationZ")
-                    .any { arguments.argFloat(it) != null }
-                val hasScale = listOf("scaleX", "scaleY", "scaleZ")
-                    .any { arguments.argFloat(it) != null }
+                val positionAxisCount = listOf("x", "y", "z").count { arguments.argFloat(it) != null }
+                val rotationAxisCount = listOf("rotationX", "rotationY", "rotationZ")
+                    .count { arguments.argFloat(it) != null }
+                val scaleAxisCount = listOf("scaleX", "scaleY", "scaleZ")
+                    .count { arguments.argFloat(it) != null }
+                val hasPosition = positionAxisCount > 0
+                val hasRotation = rotationAxisCount > 0
+                val hasScale = scaleAxisCount > 0
                 if (!hasPosition && !hasRotation && !hasScale) {
                     return McpExecutionResult(
                         isError = true,
                         text = "transform requires at least one of x/y/z, rotationX/Y/Z, or scaleX/Y/Z.",
                     )
+                }
+                if (current == null) {
+                    // Without the object in the scene snapshot there are no current
+                    // values to fill missing axes from, so a partial group would
+                    // silently default them to 0 (scale: 1) and move/resize the
+                    // object somewhere unintended. Complete groups are fine, and
+                    // omitted groups are preserved by editObjectTransform.
+                    val incomplete = incompleteTransformGroups(
+                        positionAxisCount,
+                        rotationAxisCount,
+                        scaleAxisCount,
+                    )
+                    if (incomplete.isNotEmpty()) {
+                        return McpExecutionResult(
+                            isError = true,
+                            text = "transform for object #$localId has incomplete " +
+                                "${incomplete.joinToString()} and the object is not in the scene " +
+                                "snapshot, so missing axes would default to 0/1. Provide complete " +
+                                "axis groups or refresh the scene first.",
+                        )
+                    }
                 }
                 val position = if (hasPosition) {
                     Vec3(
@@ -2027,7 +2092,95 @@ class McpSessionBridgeImpl(
     private fun buildRenderStatsJson(): String {
         val stats = host.latestWorldStats.value
         val backend = host.renderBackendStatus.value
+        val region = host.session.region.value
+        val sim = host.session.simTelemetry.value
+        val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
+        val frameTelemetry = FramePerformanceTelemetry(
+            fps = stats.fps,
+            targetFps = stats.targetFps,
+            meanFrameMs = stats.frameTimeMs,
+            cpuFrameMs = stats.cpuFrameMs,
+            gpuFrameMs = stats.gpuFrameMs,
+            p50FrameMs = stats.p50FrameMs,
+            p95FrameMs = stats.p95FrameMs,
+            p99FrameMs = stats.p99FrameMs,
+            jankFrames = stats.jankFrames,
+            sampleCount = stats.frameSampleCount,
+            jankPercent = stats.jankPercent,
+            uiToSwapMs = stats.uiToSwapMs,
+            source = if (stats.frameMetricsActive) {
+                FramePerformanceTelemetry.SOURCE_FRAME_METRICS
+            } else {
+                FramePerformanceTelemetry.SOURCE_RENDER_LOOP_FALLBACK
+            },
+            syncPhaseMs = stats.syncPhaseMs,
+            avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
+            uiPhaseMs = stats.uiPhaseMs,
+            swapPhaseMs = stats.swapPhaseMs,
+            drawCalls = stats.drawCalls,
+            triangleCount = stats.triangleCount,
+            textureMemoryMb = stats.textureMemoryMb,
+            geometryMemoryMb = stats.geometryMemoryMb,
+            shadowBufferMemoryMb = stats.shadowBufferMemoryMb,
+            trackedGpuMemoryMb = trackedGpuMb,
+            nativePssMb = stats.nativePssMb,
+            graphicsPssMb = stats.graphicsPssMb,
+            totalPssMb = stats.totalPssMb,
+            gpuDurationMeanMs = stats.gpuDurationMeanMs,
+            gpuDurationP50Ms = stats.gpuDurationP50Ms,
+            gpuDurationP95Ms = stats.gpuDurationP95Ms,
+            gpuDurationSource = stats.gpuDurationSource,
+        )
+        val thermalGovernor = ThermalGovernorTelemetry(
+            budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
+            emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
+            targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
+            thermalPressure = stats.thermalPressure ?: "NONE",
+            thermalHeadroom = stats.thermalHeadroom,
+            thermalHeadroomTier = stats.thermalHeadroomTier ?: "NORMAL",
+            effectiveBatterySaver = stats.batterySaverActive,
+            androidGameMode = stats.androidGameMode ?: "UNSUPPORTED",
+            preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
+            gpuOverloaded = stats.gpuOverloaded ?: false,
+        )
+        val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
+        val diagnosticsSnapshot = SceneDiagnosticsSnapshot(
+            regionName = region?.name ?: "Unknown Region",
+            cameraEye = cameraEye,
+            cameraLookAt = Vec3.ZERO,
+            cameraMode = stats.engineLabel,
+            fovDegrees = 60f,
+            drawDistanceMeters = host.drawDistanceMeters.value,
+            waterHeight = region?.waterHeight ?: 20f,
+            filter = RenderDebugFilter(mouselookSelfVisibility = host.mouselookSelfVisibility.value),
+            drawnCount = stats.drawn,
+            inSightTotalCount = stats.drawn,
+            regionObjectCount = stats.objectsInRegion,
+            avatarsCount = stats.avatars,
+            attachmentsCount = stats.attachments,
+            particlesCount = stats.particles,
+            lightsCount = stats.lights,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = true,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
+            objects = emptyList(),
+            frameTelemetry = frameTelemetry,
+            assetTelemetry = host.assetPipelineTelemetrySnapshot(),
+            networkTelemetry = host.networkTelemetrySnapshot(),
+            streamerStats = host.textureStreamerTelemetrySnapshot(),
+            simTelemetry = sim.takeIf { it.hasLiveSample },
+            thermalGovernor = thermalGovernor,
+        )
+        val diagnosticsRoot = Json.parseToJsonElement(
+            SceneDiagnosticsFormatter.toJson(diagnosticsSnapshot, prettyPrint = false),
+        ).jsonObject
         return buildJsonObject {
+            for ((k, v) in diagnosticsRoot) {
+                put(k, v)
+            }
             put("engineLabel", stats.engineLabel)
             put("activeBackend", backend.activeBackend.shortLabel)
             put("detectedGles", "${backend.detectedGlesMajor}.${backend.detectedGlesMinor}")
@@ -2393,6 +2546,7 @@ class McpSessionBridgeImpl(
         val list = s.rlvaRestrictions.value
         return buildJsonObject {
             put("enabled", s.rlva.enabled)
+            put("canRez", s.rlva.canRez())
             put("canSendLocalChat", s.rlva.canSendChat(0))
             put("canFly", s.rlva.canFly())
             put("canShowMinimap", s.rlva.canShowMinimap())
@@ -2434,6 +2588,19 @@ class McpSessionBridgeImpl(
         }.toString()
     }
 }
+
+private val UI_INTERACT_PENDING_APPROVAL_BLOCKED_ACTIONS = setOf(
+    "tap",
+    "long_press",
+    "double_tap",
+    "text",
+    "type_text",
+    "swipe",
+    "scroll",
+    "back",
+    "focus",
+    "key",
+)
 
 private fun JsonObject.argString(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 private fun JsonObject.argTrimmedOrNull(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull?.trim()

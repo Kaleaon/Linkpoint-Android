@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
+    <string name="camera_permission_recovery_live_face_title">Acesso à câmera para expressões faciais ao vivo</string>
+    <string name="camera_permission_recovery_passthrough_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e usar o passthrough de câmera nas Ferramentas de foto.</string>
+    <string name="camera_permission_recovery_passthrough_title">Acesso à câmera para passthrough de câmera</string>
     <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
     <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
@@ -326,6 +330,7 @@
         <item quantity="other">%1$d conversas</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Menu de script aguardando resposta</string>
+    <string name="notif_direct_reply_blocked_text">Resposta não enviada — bloqueada pelo Escudo de Privacidade ou RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconectar</string>
     <string name="notif_direct_reply_disconnected_text">Resposta não enviada, desconectada.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
@@ -386,6 +391,8 @@
     <string name="outfits_worn_attachment_touch_desc">Acionar scripts do anexo ou menu de tamanho</string>
     <string name="outfits_worn_attachment_touch_failed">Não foi possível tocar em %1$s.</string>
     <string name="outfits_worn_attachment_touched">Tocou em %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Camada %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Parte do corpo obrigatória</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>
@@ -689,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
+    <string name="social_contacts_delete_cd">Excluir contato %1$s</string>
     <string name="social_contacts_empty_hint">Salve amigos na aba Pessoas para mantê-los aqui.</string>
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
@@ -897,7 +905,6 @@
     <string name="social_inventory_complete_failed">Não foi possível concluir %1$s</string>
     <string name="social_inventory_notecard_load_failed">Não foi possível carregar a nota.</string>
     <string name="social_inventory_notecard_no_asset_id">Esta nota incorporada não tem um ID de recurso legível.</string>
-    <string name="social_inventory_save_outfit_failed">Não foi possível salvar o traje.</string>
     <string name="social_inventory_save_outfit_not_connected">Não conectado ao Second Life. Conecte-se primeiro para salvar um traje.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Traje \"%1$s\" salvo (%2$d item)</item>
@@ -1026,6 +1033,7 @@
     <string name="social_people_see_online">Veja Online</string>
     <string name="social_people_status_unknown">Status desconhecido</string>
     <string name="social_people_stop">Pare.</string>
+    <string name="social_people_stopped_following">Você parou de seguir</string>
     <string name="social_people_tap_radar_teleport">Toque no radar: Teleportar</string>
     <string name="social_people_tap_radar_walk_to">Toque no radar: Caminhar até</string>
     <string name="social_people_this_resident_fallback">este residente</string>
@@ -1098,6 +1106,7 @@
     <string name="social_presence_status_chip_action">Status de presença %1$s. Toque para alterar.</string>
     <string name="social_presence_status_chip_action_auto_response">Status de presença %1$s, resposta automática ativa. Toque para alterar.</string>
     <string name="social_presence_status_section">Status de presença</string>
+    <string name="social_profile_action_im">MI</string>
     <string name="social_profile_add_pick_here">Adicionar destaque na posição atual</string>
     <string name="social_profile_born_on">Nascido em: %1$s</string>
     <string name="social_profile_card_groups">Grupos</string>
@@ -1224,6 +1233,7 @@
     <string name="social_profile_no_description">(Sem descrição)</string>
     <string name="social_profile_notes_private_hint">Notas privadas salvas na grade (visíveis apenas para você)</string>
     <string name="social_profile_notes_unsaved">Alterações não salvas · visíveis apenas para você</string>
+    <string name="social_profile_pick_default_name">Minha escolha</string>
     <string name="social_profile_pick_detail_failed">Não foi possível carregar os detalhes de %1$s.</string>
     <string name="social_profile_pick_details">Detalhes do destaque</string>
     <string name="social_profile_pick_fallback_name">Destaque</string>

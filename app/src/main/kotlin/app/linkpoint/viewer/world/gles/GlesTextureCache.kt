@@ -298,6 +298,7 @@ internal class GlesTextureCache(
     private val uploadWithColorSpaceOverride: ((UUID, TextureData, TextureColorSpace, Boolean) -> GlesTexture)? = null,
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
+    private val allowGpuMipmapGeneration: Boolean = true,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -327,6 +328,7 @@ internal class GlesTextureCache(
     private val topDownGlIds = HashSet<Int>()
     private val srgbGlIds = HashSet<Int>()
     private val anisotropicEligibleGlIds = HashSet<Int>()
+    private val widthByGlId = HashMap<Int, Int>()
 
     /** Whether the active GLES context supports `GL_EXT_texture_filter_anisotropic` (> 1.0x). */
     val supportsAnisotropy: Boolean
@@ -406,8 +408,13 @@ internal class GlesTextureCache(
 
     internal fun isSrgbGlId(glId: Int): Boolean = glId != 0 && glId in srgbGlIds
 
+    internal fun widthOfGlId(glId: Int): Int? = if (glId != 0) widthByGlId[glId] else null
+
     private fun trackUploadedTextureMetadata(uploaded: GlesTexture) {
         if (uploaded.glId == 0) return
+        if (uploaded.width > 0) {
+            widthByGlId[uploaded.glId] = uploaded.width
+        }
         if (uploaded.isTopDown) {
             val _ = topDownGlIds.add(uploaded.glId)
         }
@@ -554,6 +561,8 @@ internal class GlesTextureCache(
 
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
+    val gpuTextureEvictions: Long get() = coordinator.gpuTextureEvictions
+    val gpuTextureEvictedBytes: Long get() = coordinator.gpuTextureEvictedBytes
     val previewMipCount: Int get() = coordinator.previewMipCount
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 
@@ -818,8 +827,9 @@ internal class GlesTextureCache(
             }
         }
         if (texId == 0) return GlesTexture(0, true, safeW, safeH)
-        val _ = topDownGlIds.add(texId)
-        return GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true)
+        val created = GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true)
+        trackUploadedTextureMetadata(created)
+        return created
     }
 
     private fun uploadTexture(
@@ -846,7 +856,7 @@ internal class GlesTextureCache(
         val uploadH = clamped.height
         val base = clamped.rgba
         val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
-        val canMipmap = (isEs3 || pot) && uploadW > 1 && uploadH > 1
+        val canMipmap = allowGpuMipmapGeneration && (isEs3 || pot) && uploadW > 1 && uploadH > 1
         val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
         val useRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565) && base.size == uploadW * uploadH * 4
         val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
@@ -1126,6 +1136,7 @@ internal class GlesTextureCache(
             val _ = topDownGlIds.remove(glId)
             val _ = srgbGlIds.remove(glId)
             val _ = anisotropicEligibleGlIds.remove(glId)
+            val _ = widthByGlId.remove(glId)
             val override = deleteOverride
             if (override != null) {
                 override(glId)
@@ -1144,6 +1155,7 @@ internal class GlesTextureCache(
         topDownGlIds.clear()
         srgbGlIds.clear()
         anisotropicEligibleGlIds.clear()
+        widthByGlId.clear()
         if (sharedPool == null) uploadPool.clear()
     }
 

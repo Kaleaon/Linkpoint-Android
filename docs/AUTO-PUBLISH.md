@@ -12,7 +12,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 210 MiB (`220,200,960` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
 5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
-Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` + `cmake/3.22.1` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + accepted `licenses` (and `ndk/28.2.13676358` + `cmake/3.22.1` when `include-ndk` is `'true'`) in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (keys `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3` and `android-sdk-linux-37.0-37.0.0-v3`), copying cached licenses and symlinking packages into `$ANDROID_HOME` so warm cache hits skip both `sdkmanager --licenses` and package downloads. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
@@ -26,7 +26,7 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 
 - **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
 - **Pull requests required** before merging to `main`.
-- **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
+- **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, `check_response_timeout_minutes: 150` (covering the 110-minute `verify / Verify Gate` `merge_group` critical path — 15m `preflight` + 90m `app-macrobenchmark` + 5m `verify-gate` — and 60-minute `OpenSim Live Gate` with at least 40 minutes of runner queue headroom), `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) paired with path-aware `merge_group` change detection in `.github/workflows/reusable-verify.yml` and `.github/workflows/opensim-live.yml`.
 - **Required status checks** (all from GitHub Actions, each triggered on `pull_request` and `merge_group`, with `Sensitive Path Gate` also triggered on `pull_request_review`):
   - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — runs unless cancelled and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
@@ -37,50 +37,62 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 Repository administrators can apply or verify all three declarative rulesets (`.github/rulesets/main-protection.json`, `.github/rulesets/shared-branches-protection.json`, and `.github/rulesets/sync-branches-protection.json`, including `merge_queue`) and `delete_branch_on_merge: true` idempotently with GitHub CLI, or via the administrator-gated manual sync workflow (`.github/workflows/ruleset-sync.yml`):
 
 ```sh
-./tools/ci/apply_main_ruleset.sh --dry-run                                        # validate full (phase2) payload locally (offline)
-./tools/ci/apply_main_ruleset.sh --phase phase1 --dry-run                         # validate phase1 payload locally (offline)
-./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1  # Phase 1: block direct pushes/deletion while CI stabilizes (admin)
-./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android                 # Phase 2 (default): apply full rulesets + delete_branch_on_merge (admin)
-./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify        # confirm active rulesets, empty bypass_actors, merge_queue, and delete_branch_on_merge (admin)
-./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify-effective # verify effective rules on main, import-build, and tests-only (read-only GITHUB_TOKEN)
+./tools/ci/apply_main_ruleset.sh --dry-run                                              # validate full (phase2) payload locally (offline)
+./tools/ci/apply_main_ruleset.sh --phase phase1 --dry-run                               # validate phase1 payload locally (offline)
+./tools/ci/apply_main_ruleset.sh --sync-branches-only --dry-run                         # validate sync-branches-protection.json only (offline)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --sync-branches-only  # protect import-build & tests-only independently (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1        # Phase 1: block direct pushes/deletion while CI stabilizes (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android                       # Phase 2 (default): apply full rulesets + delete_branch_on_merge (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify              # confirm active rulesets, empty bypass_actors, merge_queue, and delete_branch_on_merge (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify-effective    # verify effective rules on main, import-build, and tests-only (read-only GITHUB_TOKEN)
 ```
 
 ### Automated live ruleset drift check (`.github/workflows/ruleset-drift-check.yml`)
 
-`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` with `permissions: contents: read`. It validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --dry-run` and runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/{main,import-build,tests-only}` and `GET /repos/Kaleaon/Linkpoint-Android/environments/production-release{,/deployment-branch-policies}`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main`, `import-build`, or `tests-only` has zero active rulesets, if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`), or `merge_queue` (all seven merge-queue parameters) diverge from `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`, or if the `production-release` environment does not enforce a `main`-only custom deployment branch policy (`custom_branch_policies: true`, `protected_branches: false`, and a single `main` branch policy).
+`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` (with an optional `phase` choice input: `phase1` or `phase2`) with `permissions: contents: read`. It resolves the active rollout phase from `inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2'` (failing closed on any value other than `phase1` or `phase2`), validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --phase "${PHASE}" --dry-run`, and runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/{main,import-build,tests-only}` and `GET /repos/Kaleaon/Linkpoint-Android/environments/production-release{,/deployment-branch-policies}`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main`, `import-build`, or `tests-only` has zero active rulesets, if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`, enforced in `phase2`), or `merge_queue` (all seven merge-queue parameters, enforced in `phase2`) diverge from `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`, or if the `production-release` environment does not enforce a `main`-only custom deployment branch policy (`custom_branch_policies: true`, `protected_branches: false`, and a single `main` branch policy).
 
-- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}` and `/repos/<owner>/<repo>/environments/production-release{,/deployment-branch-policies}` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks`, all seven `merge_queue` parameters, and the `production-release` `main`-only deployment branch policy automatically, but `/rules/branches/*` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
-- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** (plus **Environments: Read-only** if the repository is private) and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared and sync branch rulesets, all `merge_queue` parameters, `delete_branch_on_merge: true`, and the `production-release` environment `main`-only deployment branch policy. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify` manually with repository administrator `gh` credentials.
+- **`vars.RULESET_ROLLOUT_PHASE` (optional repository variable):** Defaults to `phase2` when unset. Set repository variable `RULESET_ROLLOUT_PHASE=phase1` during a staged Phase 1 rollout so scheduled and push drift checks verify Phase 1 instead of failing on deferred `required_status_checks` and `merge_queue` rules, then reset `RULESET_ROLLOUT_PHASE` to `phase2` (or delete the variable) once Phase 2 is live. Any unsupported value fails closed immediately.
+- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}` and `/repos/<owner>/<repo>/environments/production-release{,/deployment-branch-policies}` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks` (`phase2`), all seven `merge_queue` parameters (`phase2`), and the `production-release` `main`-only deployment branch policy automatically, but `/rules/branches/*` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
+- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** (plus **Environments: Read-only** if the repository is private) and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared and sync branch rulesets, all `merge_queue` parameters (`phase2`), `delete_branch_on_merge: true`, and the `production-release` environment `main`-only deployment branch policy. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify` manually with repository administrator `gh` credentials.
 
 ### Gated manual ruleset sync & two-phase rollout (`.github/workflows/ruleset-sync.yml`)
 
 Live ruleset updates are never applied automatically on `push` to `main` or on a cron schedule. Instead, `.github/workflows/ruleset-sync.yml` provides a manual `workflow_dispatch`-only workflow with top-level `permissions: contents: read`, restricted to `refs/heads/main`, and gated behind the protected `ruleset-admin` GitHub Environment:
 
-1. **One-time `ruleset-admin` GitHub Environment and audit secret setup:**
+1. **One-time repository-admin bootstrap (`ruleset-admin` environment, secrets, and rollout variable):**
    - Create the `ruleset-admin` environment in repository settings (**Settings → Environments → `ruleset-admin`**).
    - Restrict its **Deployment branches and tags** policy to **Selected branches** → `main` only.
    - Add `@Kaleaon` as a **Required reviewer** so every live apply requires explicit administrator approval before secrets are exposed.
    - Add an environment-scoped secret `RULESET_ADMIN_TOKEN` containing a fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permissions **Administration: Read and write** and **Environments: Read and write** (never expose this token to pull request workflows or automatic push triggers).
    - Add a repository secret `RULESET_AUDIT_TOKEN` containing a separate fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** (plus **Environments: Read-only** if the repository is private) so `.github/workflows/ruleset-drift-check.yml` executes full `--verify` checks instead of skipping admin verification.
-2. **Two-phase rollout procedure (safe enablement while CI stabilizes):**
+   - If rolling out in stages, set repository variable `RULESET_ROLLOUT_PHASE=phase1` (**Settings → Secrets and variables → Actions → Variables**) before applying Phase 1 so `ruleset-drift-check.yml` checks Phase 1 until Phase 2 is promoted.
+2. **Staged rollout procedure (optional sync-branches-only bootstrap → Phase 1 → Phase 2):**
    - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `Sensitive Path Gate`. Never add entries to `bypass_actors` in any declarative ruleset file.
-   - **Phase 1 (`phase: phase1`) — immediate direct-push & deletion protection:**
+   - **Optional Step 0 (`sync_branches_only: true`) — independent sync-branch deletion protection:**
+     - Open **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `sync_branches_only: true` to preview `.github/rulesets/sync-branches-protection.json` only, then re-run with `dry_run: false` and `sync_branches_only: true` (and approve `ruleset-admin`) to protect `import-build` and `tests-only` without modifying `main`, shared branches, `delete_branch_on_merge`, or `production-release`.
+   - **Phase 1 (`phase: phase1`, `sync_branches_only: false`) — immediate direct-push & deletion protection:**
+     - Ensure repository variable `RULESET_ROLLOUT_PHASE=phase1` is set so scheduled drift checks match Phase 1.
      - Open **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase1` to preview payloads without modifying live settings.
      - Re-run with `dry_run: false` and `phase: phase1`, then approve the pending `ruleset-admin` deployment as `@Kaleaon`.
      - This enforces `deletion`, `non_fast_forward`, and `pull_request` on `main`, `non_fast_forward` on shared branches, `deletion` on `import-build` and `tests-only`, `delete_branch_on_merge=true`, and the `production-release` environment `main`-only deployment branch policy (preserving any existing `reviewers` and `wait_timer`), while deferring `required_status_checks` and `merge_queue` so CI reliability fixes can still merge.
    - **Phase 2 (`phase: phase2`, default) — full enforcement after `Verify Gate` is green:**
      - **Guardrail:** Do not run `phase2` until `verify / Verify Gate` passes on `main`.
      - Dispatch **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase2` to preview the full payloads, then run with `dry_run: false` and `phase: phase2` and approve the `ruleset-admin` deployment.
-     - The workflow runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2` and `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2 --verify` using `RULESET_ADMIN_TOKEN` (with `GITHUB_TOKEN` unset) and prints `Ruleset Sync Applied & Verified` in the job summary.
+     - Reset repository variable `RULESET_ROLLOUT_PHASE` to `phase2` (or delete it to use the `phase2` default).
+     - The workflow runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2` and `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2 --verify` using `RULESET_ADMIN_TOKEN` (with `GITHUB_TOKEN` unset) and prints `Ruleset Sync Applied & Verified (phase2)` in the job summary.
      - Confirm `.github/workflows/ruleset-drift-check.yml` passes both `--verify-effective` and full `--verify` on `main`, `import-build`, `tests-only`, and the `production-release` environment.
 3. **Local administrator fallback commands:**
    - If GitHub Actions dispatch is unavailable, a repository administrator authenticated with `gh auth login` can apply and verify locally:
      ```sh
-     # Phase 1 (while CI stabilizes):
+     # Optional sync-branches-only bootstrap:
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --sync-branches-only
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --sync-branches-only --verify
+
+     # Phase 1 (while CI stabilizes; set vars.RULESET_ROLLOUT_PHASE=phase1):
      ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1
      ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1 --verify
 
-     # Phase 2 / full enforcement (once Verify Gate passes on main):
+     # Phase 2 / full enforcement (once Verify Gate passes on main; reset vars.RULESET_ROLLOUT_PHASE=phase2):
      ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android
      ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify
      ```
@@ -162,7 +174,10 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      `$RUNNER_TEMP` (shredded immediately after the build).
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
-     `CN=Android Debug` and the retired `debug.keystore` certificate),
+     `CN=Android Debug` and the retired `debug.keystore` certificate, and
+     pinning `Signer #1 certificate SHA-256 digest` against the
+     repository Actions variable
+     `vars.RELEASE_SIGNING_CERT_SHA256`),
      verifies native ABI parity, 16 KB alignment, and the 210 MiB
      (`220,200,960` bytes) unminified universal ARM (`arm64-v8a`,
      `armeabi-v7a`) release APK size ceiling via
@@ -178,24 +193,32 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 4. **`build-wear` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
    - Runs in parallel with `build` after `verify` succeeds on `refs/heads/main`, inside the same `production-release` GitHub Environment with a distinct concurrency group (`publish-build-wear-<ref>`, `cancel-in-progress: false`).
    - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`), sets up JDK 21 and Android SDK 37 via `./.github/actions/setup-android-sdk` (skipping Filament `matc`), and decodes the ephemeral release keystore into `$RUNNER_TEMP` (shredded in an `if: always()` step).
-   - Stamps the Wear OS release manifest lazily via `LINKPOINT_VERSION_CODE` and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) while keeping `applicationId = "app.linkpoint.viewer"`, `isMinifyEnabled = false`, and `isShrinkResources = false`.
+   - Stamps the Wear OS release manifest lazily via `LINKPOINT_WEAR_VERSION_CODE` (with `-PlinkpointWearVersionCode` CLI fallback) and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) using `versionCode = 100_000_000 + 1000 + <run number>` (`100001000 + <run number>`), while keeping `applicationId = "app.linkpoint.viewer"` (for Wearable Data Layer pairing), static `defaultConfig.versionCode = 1`, `isMinifyEnabled = false`, and `isShrinkResources = false`. For local `:wear:assembleRelease` builds where `LINKPOINT_WEAR_VERSION_CODE` / `-PlinkpointWearVersionCode` is omitted, `wear/build.gradle.kts` automatically derives `100_000_000 + baseCode` whenever `LINKPOINT_VERSION_CODE` (or `-PlinkpointVersionCode`) is provided, and falls back to `1` otherwise.
    - Runs `:wear:checkReleaseAarMetadata`, `:wear:lintRelease`, and `:wear:assembleRelease` with `-PrequireReleaseSigning=true` and `--dependency-verification=strict`.
-   - Verifies the signed Wear OS APK with `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate), packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
-5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
+   - Verifies the signed Wear OS APK with `aapt2 dump badging` (confirming the stamped `versionCode` matches `100001000 + <run number>`, differs from the phone `versionCode = 1000 + <run number>`, and stays within Google Play's `2,100,000,000` ceiling) and `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate, and pinning `Signer #1 certificate SHA-256 digest` against `vars.RELEASE_SIGNING_CERT_SHA256`), enforces pure-JVM packaging (no accidental `lib/<abi>/*.so` libraries), `zipalign -c -P 16 4`, and a 50 MiB (`52,428,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py --allow-no-native-libs --max-apk-bytes 52428800`, packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
+5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, no `environment:`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+   - Intentionally runs **outside** the `production-release` GitHub Environment and consumes zero `secrets.*` values, so `github-actions[bot]` (`GITHUB_TOKEN`) can create, upload, and promote GitHub Releases without environment-scoped HTTP 403 errors while still remaining gated on `verify`, `build`, `build-wear`, and `refs/heads/main` in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads both `release-apk-<run number>` and `release-wear-apk-<run number>`
-     into `release-assets/` and re-verifies `sha256sum -c` for the phone APK,
-     Wear OS companion APK, and optional native symbol archive (when present)
-     before checking remote release state, so `release-guard` knows every
-     expected asset filename and local byte size.
-   - Inspects any existing `v2.0.0.<run number>` release via
-     `gh release view --json isDraft,assets` and computes monotonic `is_latest`
-     across published (`draft == false`) releases:
+     into `release-assets/`, re-verifies `sha256sum -c` for the phone APK,
+     Wear OS companion APK, and optional native symbol archive (when present),
+     and independently verifies Phone and Wear OS signing certificate parity
+     with `apksigner verify --print-certs` (failing if their `Signer #1`
+     SHA-256 fingerprints differ or do not match
+     `vars.RELEASE_SIGNING_CERT_SHA256`) before checking remote release state,
+     so `release-guard` knows every expected asset filename, byte size, and
+     SHA-256 digest.
+   - Inspects any existing `v2.0.0.<run number>` release via the paginated
+     GitHub Releases REST API
+     (`gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100"`)
+     and computes monotonic `is_latest` across published (`draft == false`)
+     releases:
      - Skips publishing cleanly (exit 0) **only** when the release is already
-       published (`isDraft == false`) and every expected asset exists remotely
-       with a matching non-zero byte size.
-     - Resumes publishing when the release is still a draft (`isDraft == true`,
+       published (`draft == false`) and every expected asset exists remotely
+       with a matching non-zero byte size and matching `sha256:` `.digest`
+       (falling back to byte-size comparison only when remote `.digest` is
+       `null` or empty).
+     - Resumes publishing when the release is still a draft (`draft == true`,
        `release_state=draft`) or repairs missing/mismatched assets on a
        partially uploaded published release (`release_state=partial_published`).
    - Generates SLSA build provenance attestations for the phone APK, Wear OS
@@ -211,8 +234,12 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
         first), followed by the Wear OS companion APK, optional native symbol
         archive (when present), and all `.sha256` files via
         `gh release upload --clobber` inside a bounded 3-attempt retry loop
-        with backoff, then queries `gh release view --json assets` to verify
-        every expected filename is present with a matching byte size.
+        with backoff, then queries the paginated GitHub Releases REST API
+        (`gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100"`)
+        to verify every expected filename is present with a matching non-zero
+        byte size and matching `sha256:` `.digest` (falling back to byte size
+        only when remote `.digest` is `null` or empty, and failing if `.digest`
+        is present and differs).
      3. Promotes the draft to published only after asset verification passes
         via `gh release edit --draft=false --latest=<is_latest>` (or updates
         `--latest` when repairing a `partial_published` release). Auto-generated
@@ -296,9 +323,11 @@ is only emitted when unstripped native libraries are part of the build.)*
 
 Published releases are signed exclusively with a private release keystore held
 in the `production-release` GitHub Environment secrets — no `.keystore` or
-`.jks` file is committed to the repository. Both `jobs.build` and `jobs.release`
-in `.github/workflows/publish.yml` target `environment: production-release`
-(enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
+`.jks` file is committed to the repository. Both secret-bearing build jobs
+(`jobs.build` and `jobs.build-wear`) in `.github/workflows/publish.yml` target
+`environment: production-release`, whereas the secret-free `jobs.release` job
+intentionally stays outside `production-release` with no `secrets.*` references
+(both enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
 `production-release` GitHub Environment with a `main`-only custom deployment
 branch policy (synced by `tools/ci/apply_main_ruleset.sh` /
 `.github/workflows/ruleset-sync.yml` and monitored automatically by
@@ -311,6 +340,12 @@ environment secrets for `.github/workflows/publish.yml`:
 - `RELEASE_STORE_PASSWORD`: Keystore password.
 - `RELEASE_KEY_ALIAS`: Signing key alias.
 - `RELEASE_KEY_PASSWORD`: Signing key password.
+
+And configure the following repository Actions variable (**Settings → Secrets and variables → Actions → Variables**) so both the `production-release` build jobs (`build` and `build-wear`) and the decoupled `release` job can read it:
+
+- `RELEASE_SIGNING_CERT_SHA256`: 64-character lowercase hex SHA-256 fingerprint
+  of the production release signing certificate (verified against
+  `apksigner verify --print-certs` in `build`, `build-wear`, and `release`).
 
 In `app/build.gradle.kts`, `signingConfigs.release` is created only when
 `RELEASE_KEYSTORE_PATH`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and
@@ -367,7 +402,7 @@ PRs on `dependabot/gradle/*`, maintainers can run
 `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
-`./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:lintDebug :wear:lintRelease :wear:assembleDebug :wear:assembleRelease :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
+`./gradlew :core:compileTestKotlin :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:compileTestKotlin resolveVerificationDependencies :app:verifyDesignTokensParity :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin :app:compileReleaseKotlin :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:compileDebugUnitTestKotlin :wear:compileReleaseKotlin :macrobenchmark:compileBenchmarkKotlin --write-verification-metadata pgp,sha256 --export-keys --no-configuration-cache`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold

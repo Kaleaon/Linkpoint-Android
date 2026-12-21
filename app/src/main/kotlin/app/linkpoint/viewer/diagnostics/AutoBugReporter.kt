@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
@@ -27,8 +28,11 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.GitHubIssuePayload
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
@@ -284,6 +288,12 @@ class AutoBugReporter(
         val layoutPack: String = "—",
         val palette: String = "—",
         val telemetryLines: List<String> = emptyList(),
+        val thermalGovernor: ThermalGovernorTelemetry? = null,
+        val simTelemetry: SimTelemetry? = null,
+        val assetTelemetry: AssetPipelineTelemetry? = null,
+        val networkTelemetry: NetworkTelemetry? = null,
+        val gpuTextureEvictions: Long = 0L,
+        val gpuTextureEvictedBytes: Long = 0L,
     )
 
     data class UploadBatchResult(
@@ -637,6 +647,7 @@ class AutoBugReporter(
         details: String = "",
         userNotes: String = "",
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -667,6 +678,7 @@ class AutoBugReporter(
                 threadName = Thread.currentThread().name,
                 userNotes = userNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotFileName = storedSnapName,
@@ -937,6 +949,7 @@ class AutoBugReporter(
         summary: String,
         cleanNotes: String,
         sceneReportMarkdown: String,
+        sceneReportJson: String,
         sceneObjectCount: Int,
         sceneDrawnCount: Int,
         snapshotJpegBytes: ByteArray?,
@@ -953,6 +966,7 @@ class AutoBugReporter(
             message = message,
             userNotes = cleanNotes,
             sceneReportMarkdown = sceneReportMarkdown,
+            sceneReportJson = sceneReportJson,
             sceneObjectCount = sceneObjectCount,
             sceneDrawnCount = sceneDrawnCount,
             snapshotJpegBytes = snapshotJpegBytes,
@@ -969,6 +983,7 @@ class AutoBugReporter(
             threadName = Thread.currentThread().name,
             userNotes = cleanNotes,
             sceneReportMarkdown = sceneReportMarkdown,
+            sceneReportJson = sceneReportJson,
             sceneObjectCount = sceneObjectCount,
             sceneDrawnCount = sceneDrawnCount,
             snapshotWidthPx = snapshotWidthPx,
@@ -988,6 +1003,7 @@ class AutoBugReporter(
         notes: String,
         maxEncodedUrlLength: Int = GitHubBugReportBuilder.DEFAULT_MAX_ENCODED_URL_LENGTH,
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -1002,6 +1018,7 @@ class AutoBugReporter(
                 summary = summary,
                 cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
@@ -1278,7 +1295,11 @@ class AutoBugReporter(
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (isRemoteUploadBlocked(endpoint)) {
-                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
+                _lastUploadSummary.value =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_test_blocked,
+                        TEST_UPLOAD_BLOCKED_MESSAGE,
+                    )
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (!isManual && authRejectedDuringSession) {
@@ -1407,8 +1428,13 @@ class AutoBugReporter(
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
             if (isRemoteUploadBlocked(endpoint)) {
-                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
-                return@withLock SingleUploadResult(uploaded = false, message = TEST_UPLOAD_BLOCKED_MESSAGE)
+                val msg =
+                    uploadMessage(
+                        R.string.shell_bug_report_upload_test_blocked,
+                        TEST_UPLOAD_BLOCKED_MESSAGE,
+                    )
+                _lastUploadSummary.value = msg
+                return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
             ensureLoadedFromDisk()
             val report = _reports.value.firstOrNull { it.id == reportId }
@@ -1504,7 +1530,12 @@ class AutoBugReporter(
             return UploadOutcome.TransientFailure(err)
         }
         if (isRemoteUploadBlocked(endpoint)) {
-            return UploadOutcome.TransientFailure(TEST_UPLOAD_BLOCKED_MESSAGE)
+            return UploadOutcome.TransientFailure(
+                uploadMessage(
+                    R.string.shell_bug_report_upload_test_blocked,
+                    TEST_UPLOAD_BLOCKED_MESSAGE,
+                ),
+            )
         }
         val clean = BugReportSanitizer.sanitizeReport(report)
         var maxPayloadBytes = BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES
@@ -1718,8 +1749,24 @@ class AutoBugReporter(
                 if (snapRes is BugReportSaveResult.Saved) {
                     finalResult =
                         BugReportSaveResult.Saved(
-                            fileName = result.fileName,
-                            locationLabel = "${result.locationLabel} + ${snapRes.fileName}",
+                            fileName = finalResult.fileName,
+                            locationLabel = "${finalResult.locationLabel} + ${snapRes.fileName}",
+                        )
+                }
+            }
+            if (clean.sceneReportJson.isNotBlank()) {
+                val jsonFileName = BugReportExporter.buildReportFileName(clean, extension = "json")
+                val jsonRes = exportBinary(
+                    ctx,
+                    jsonFileName,
+                    clean.sceneReportJson.toByteArray(Charsets.UTF_8),
+                    "application/json",
+                )
+                if (jsonRes is BugReportSaveResult.Saved) {
+                    finalResult =
+                        BugReportSaveResult.Saved(
+                            fileName = finalResult.fileName,
+                            locationLabel = "${finalResult.locationLabel} + ${jsonRes.fileName}",
                         )
                 }
             }
@@ -1809,6 +1856,99 @@ class AutoBugReporter(
                     }
                     appendLine()
                 }
+                ctxSnapshot.thermalGovernor?.let { thermal ->
+                    appendLine("## Thermal Governor")
+                    val headroomText = thermal.thermalHeadroom?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "tier=${thermal.budgetTier}, emaMs=${"%.2f".format(java.util.Locale.US, thermal.emaFrameTimeMs)}, " +
+                                "targetMs=${"%.2f".format(java.util.Locale.US, thermal.targetFrameTimeMs)}, " +
+                                "pressure=${thermal.thermalPressure}, headroom=$headroomText (${thermal.thermalHeadroomTier}), " +
+                                "batterySaver=${thermal.effectiveBatterySaver}, gameMode=${thermal.androidGameMode}, " +
+                                "preferPowerEfficiency=${thermal.preferPowerEfficiency}, gpuOverloaded=${thermal.gpuOverloaded}",
+                        )}",
+                    )
+                    appendLine()
+                }
+                ctxSnapshot.simTelemetry?.takeIf { it.hasLiveSample }?.let { sim ->
+                    appendLine("## Simulator Telemetry")
+                    fun fmtMs(v: Float?): String = v?.let { "%.2fms".format(java.util.Locale.US, it) } ?: "—"
+                    val simFpsText = sim.simFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
+                    val tdText = sim.timeDilation?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
+                    val physFpsText = sim.physicsFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
+                    val pingText = sim.pingRttMs?.let { "${it}ms" } ?: "—"
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "simFps=$simFpsText, timeDilation=$tdText, physicsFps=$physFpsText, " +
+                                "agents=${sim.activeAgents ?: "—"}, scripts=${sim.activeScripts ?: "—"}, ping=$pingText",
+                        )}",
+                    )
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "serverTimes: frameTimeMs=${fmtMs(sim.frameTimeMs)}, netTimeMs=${fmtMs(sim.netTimeMs)}, " +
+                                "physicsTimeMs=${fmtMs(sim.physicsTimeMs)}, scriptsTimeMs=${fmtMs(sim.scriptsTimeMs)}, " +
+                                "agentTimeMs=${fmtMs(sim.agentTimeMs)}, imageTimeMs=${fmtMs(sim.imageTimeMs)}",
+                        )}",
+                    )
+                    appendLine()
+                }
+                ctxSnapshot.networkTelemetry?.let { net ->
+                    appendLine("## Network & EventQueue Telemetry")
+                    val eqLast = net.eventQueueLastPollMs?.let { "${it}ms" } ?: "—"
+                    val eqAvg = net.eventQueueAvgPollMs?.let { "%.1fms".format(java.util.Locale.US, it) } ?: "—"
+                    val eqMax = net.eventQueueMaxPollMs?.let { "${it}ms" } ?: "—"
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "udpInKbps=${"%.1f".format(java.util.Locale.US, net.udpInKbps)}, " +
+                                "udpOutKbps=${"%.1f".format(java.util.Locale.US, net.udpOutKbps)}, " +
+                                "lossPct=${"%.2f".format(java.util.Locale.US, net.windowPacketLossRatio * 100f)}%, " +
+                                "resent=${net.packetsResent}, lost=${net.packetsLost}, pingMs=${net.pingRttMs ?: "—"}",
+                        )}",
+                    )
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "eventQueue: polls=${net.eventQueuePollCount}, last=$eqLast, avg=$eqAvg, max=$eqMax, " +
+                                "idleTimeouts=${net.eventQueueIdleTimeouts}",
+                        )}",
+                    )
+                    appendLine()
+                }
+                if (ctxSnapshot.assetTelemetry != null ||
+                    ctxSnapshot.gpuTextureEvictions > 0L ||
+                    ctxSnapshot.gpuTextureEvictedBytes > 0L
+                ) {
+                    appendLine("## Asset Pipeline & VRAM Evictions")
+                    ctxSnapshot.assetTelemetry?.let { assets ->
+                        val ramPct = assets.ramHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
+                        val diskPct = assets.diskHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
+                        fun fmtDecode(count: Long, avgMs: Float): String = if (count > 0L) "$count (${"%.2f".format(java.util.Locale.US, avgMs)}ms)" else "—"
+                        appendLine(
+                            "- ${BugReportSanitizer.sanitize(
+                                "cache: ramHit=$ramPct, diskHit=$diskPct, misses=${assets.totalMisses}, " +
+                                    "httpErrors=${assets.totalHttpErrors}, activeHttp=${assets.totalActiveHttp}",
+                            )}",
+                        )
+                        appendLine(
+                            "- ${BugReportSanitizer.sanitize(
+                                "decodes: textures=${fmtDecode(assets.textures.decodeCount, assets.textures.decodeAvgMs)}, " +
+                                    "meshes=${fmtDecode(assets.meshes.decodeCount, assets.meshes.decodeAvgMs)}, " +
+                                    "materials=${fmtDecode(assets.materials.decodeCount, assets.materials.decodeAvgMs)}, " +
+                                    "sculpts=${fmtDecode(assets.sculpts.decodeCount, assets.sculpts.decodeAvgMs)}",
+                            )}",
+                        )
+                    }
+                    val evictedMb = "%.2f".format(
+                        java.util.Locale.US,
+                        ctxSnapshot.gpuTextureEvictedBytes / (1024.0 * 1024.0),
+                    )
+                    appendLine(
+                        "- ${BugReportSanitizer.sanitize(
+                            "vramTextureEvictions=${ctxSnapshot.gpuTextureEvictions}, " +
+                                "vramTextureEvictedMb=${evictedMb}MB (${ctxSnapshot.gpuTextureEvictedBytes} bytes)",
+                        )}",
+                    )
+                    appendLine()
+                }
                 appendLine("## Recent Breadcrumbs (${recentCrumbs.size})")
                 if (recentCrumbs.isEmpty()) {
                     appendLine("- None recorded in current session.")
@@ -1841,6 +1981,7 @@ class AutoBugReporter(
         summary: String,
         notes: String,
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotJpegBytes: ByteArray? = null,
@@ -1855,6 +1996,7 @@ class AutoBugReporter(
                 summary = summary,
                 cleanNotes = cleanNotes,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotJpegBytes = snapshotJpegBytes,
@@ -1955,6 +2097,16 @@ class AutoBugReporter(
             } else {
                 null
             }
+        val sceneJsonUri: Uri? =
+            if (clean.sceneReportJson.isNotBlank()) {
+                val jsonFile = File(dir, "linkpoint-bug-${clean.fingerprint}-scene.json")
+                runCatching {
+                    jsonFile.writeText(clean.sceneReportJson)
+                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", jsonFile)
+                }.getOrNull()
+            } else {
+                null
+            }
 
         val activity = ctx.findActivity()
         val launchCtx = activity ?: ctx
@@ -1966,6 +2118,7 @@ class AutoBugReporter(
                 mdUri = mdUri,
                 snapUri = snapUri,
                 addNewTaskFlag = activity == null,
+                sceneJsonUri = sceneJsonUri,
             )
         val _ =
             runCatching {
@@ -2213,6 +2366,7 @@ class AutoBugReporter(
         userNotes: String = "",
         timestampMs: Long = System.currentTimeMillis(),
         sceneReportMarkdown: String = "",
+        sceneReportJson: String = "",
         sceneObjectCount: Int = 0,
         sceneDrawnCount: Int = 0,
         snapshotFileName: String? = null,
@@ -2296,6 +2450,7 @@ class AutoBugReporter(
                 status = BugReportStatus.PENDING,
                 reviewed = severity == BugReportSeverity.USER_FEEDBACK,
                 sceneReportMarkdown = sceneReportMarkdown,
+                sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,
                 sceneDrawnCount = sceneDrawnCount,
                 snapshotFileName = snapshotFileName,
@@ -2359,6 +2514,7 @@ class AutoBugReporter(
                             uploadRejectedAppVersion = null,
                             reviewed = if (isCrashSeverity(incoming.severity)) false else prev.reviewed,
                             sceneReportMarkdown = incoming.sceneReportMarkdown.ifBlank { prev.sceneReportMarkdown },
+                            sceneReportJson = incoming.sceneReportJson.ifBlank { prev.sceneReportJson },
                             sceneObjectCount =
                             if (incoming.sceneReportMarkdown.isNotBlank()) {
                                 incoming.sceneObjectCount
@@ -3189,13 +3345,28 @@ class AutoBugReporter(
             mdUri: Uri,
             snapUri: Uri?,
             addNewTaskFlag: Boolean,
+            sceneJsonUri: Uri? = null,
         ): Intent {
+            val extraAttachments = ArrayList<Pair<Uri, String>>(2)
+            if (snapUri != null) {
+                extraAttachments.add(snapUri to "image/jpeg")
+            }
+            if (sceneJsonUri != null) {
+                extraAttachments.add(sceneJsonUri to "application/json")
+            }
             val intent =
-                if (snapUri != null) {
-                    val uris = arrayListOf(mdUri, snapUri)
+                if (extraAttachments.isNotEmpty()) {
+                    val uris = ArrayList<Uri>(1 + extraAttachments.size).apply {
+                        add(mdUri)
+                        extraAttachments.forEach { add(it.first) }
+                    }
+                    val mimeTypes = ArrayList<String>(1 + extraAttachments.size).apply {
+                        add("text/markdown")
+                        extraAttachments.forEach { add(it.second) }
+                    }.toTypedArray()
                     Intent(Intent.ACTION_SEND_MULTIPLE)
                         .setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "image/jpeg"))
+                        .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
                         .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
                         .putExtra(Intent.EXTRA_TEXT, markdownPreview)
                         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
@@ -3203,7 +3374,7 @@ class AutoBugReporter(
                         .apply {
                             clipData =
                                 ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
-                                    addItem(ClipData.Item(snapUri))
+                                    extraAttachments.forEach { addItem(ClipData.Item(it.first)) }
                                 }
                         }
                 } else {

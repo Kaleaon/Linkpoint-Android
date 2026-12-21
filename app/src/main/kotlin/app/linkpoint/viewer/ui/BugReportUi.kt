@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,11 +43,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +73,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +92,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -104,6 +101,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -112,9 +110,12 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -124,6 +125,7 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 
@@ -203,16 +205,17 @@ fun CrashDetectedDialog(
             )
         }
         if (showTrace) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = report.stackTrace.ifBlank { report.message },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     ),
                     color = cs.onSurface,
                     modifier = Modifier.padding(8.dp),
@@ -630,6 +633,7 @@ fun DiagnosticsAndBugReportsContent(
     }
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
+    val networkTelemetry = remember(session, telemetryNowMs) { session.networkTelemetrySnapshot() }
 
     val profileReports = remember(reports, gridProfileFilter) {
         reports.filter { matchesDiagnosticsGridProfile(it.gridName, gridProfileFilter) }
@@ -670,6 +674,16 @@ fun DiagnosticsAndBugReportsContent(
                 )
             }
 
+            item(key = "diagnostics_subsystem_breakdown") {
+                DiagnosticsTelemetryBreakdownSection(
+                    simTelemetry = simTelemetry,
+                    networkTelemetry = networkTelemetry,
+                    region = region,
+                    circuitRemote = session.currentCircuit?.remote?.toString(),
+                    nowMs = telemetryNowMs,
+                )
+            }
+
             item(key = "session_diagnostics") {
                 val context = LocalContext.current
                 val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
@@ -689,7 +703,7 @@ fun DiagnosticsAndBugReportsContent(
                     } else {
                         stringResource(R.string.shell_bug_report_session_diag_title)
                     },
-                    subtitle = "${connState.name} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
+                    subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
                     modifier = Modifier.testTag(
                         if (gridProfileFilter != null) {
                             "diagnostics_profile_${gridProfileFilter.lowercase()}"
@@ -798,7 +812,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_capture_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_save_title),
                         summary = stringResource(R.string.shell_bug_report_auto_save_summary),
@@ -806,7 +820,7 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
                         modifier = Modifier.testTag("bug_auto_save_downloads_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_auto_upload_title),
                         summary = stringResource(R.string.shell_bug_report_auto_upload_summary),
@@ -994,13 +1008,13 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { includeFull3dScene = it },
                         modifier = Modifier.testTag("manual_bug_include_scene_switch"),
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_attach_snapshot_title),
                         summary = if (activeSnapshot != null) {
                             stringResource(
                                 R.string.shell_bug_report_snapshot_attached_summary,
-                                activeSnapshot.sourceLabel,
+                                stringResource(activeSnapshot.source.labelRes()),
                                 activeSnapshot.width,
                                 activeSnapshot.height,
                             )
@@ -1056,9 +1070,9 @@ fun DiagnosticsAndBugReportsContent(
                         }
                     }
                     if (includeSnapshotAttachment && activeSnapshot != null) {
-                        Surface(
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ThemedSurface(
+                            containerColor = cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1068,11 +1082,12 @@ fun DiagnosticsAndBugReportsContent(
                                 modifier = Modifier.padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                val snapshotSourceLabel = stringResource(activeSnapshot.source.labelRes())
                                 val previewBmp = activePreviewBitmap
                                 if (previewBmp != null) {
                                     Image(
                                         bitmap = previewBmp,
-                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
+                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, snapshotSourceLabel),
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1095,7 +1110,7 @@ fun DiagnosticsAndBugReportsContent(
                                     }
                                 }
                                 Text(
-                                    text = "${activeSnapshot.sourceLabel} · ${activeSnapshot.width}x${activeSnapshot.height}",
+                                    text = "$snapshotSourceLabel · ${activeSnapshot.width}x${activeSnapshot.height}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1127,19 +1142,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
                                         }
-                                        val created = host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val created = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         statusNotice = if (created != null) {
                                             host.bugReporter.uploadReportByIdNow(created.id).message
@@ -1191,6 +1198,7 @@ fun DiagnosticsAndBugReportsContent(
                                         summary = titleSnap,
                                         notes = notesSnap,
                                         sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                        sceneReportJson = bundle.sceneReportJson,
                                         sceneObjectCount = bundle.sceneObjectCount,
                                         sceneDrawnCount = bundle.sceneDrawnCount,
                                         snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1248,6 +1256,7 @@ fun DiagnosticsAndBugReportsContent(
                                             summary = titleSnap,
                                             notes = notesSnap,
                                             sceneReportMarkdown = bundle.sceneReportMarkdown,
+                                            sceneReportJson = bundle.sceneReportJson,
                                             sceneObjectCount = bundle.sceneObjectCount,
                                             sceneDrawnCount = bundle.sceneDrawnCount,
                                             snapshotJpegBytes = bundle.snapshot?.jpegBytes,
@@ -1301,19 +1310,11 @@ fun DiagnosticsAndBugReportsContent(
                                                 ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
                                         }
-                                        host.bugReporter.captureEvent(
-                                            severity = BugReportSeverity.USER_FEEDBACK,
+                                        val _ = captureManualBugReportEvent(
+                                            host = host,
                                             title = cleanTitle,
-                                            message = notesSnap.ifBlank { cleanTitle },
-                                            userNotes = notesSnap,
-                                            sceneReportMarkdown = bundle.sceneReportMarkdown,
-                                            sceneObjectCount = bundle.sceneObjectCount,
-                                            sceneDrawnCount = bundle.sceneDrawnCount,
-                                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
-                                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
-                                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
-                                            snapshotMimeType = bundle.snapshot?.mimeType,
-                                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                                            notes = notesSnap,
+                                            bundle = bundle,
                                         )
                                         manualTitle = ""
                                         manualNotes = ""
@@ -1562,7 +1563,7 @@ private fun MobileFilamatStatusPanel(
                         )
                         Text(
                             text = rec.name,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             color = if (hasError) cs.error else cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1631,7 +1632,7 @@ private fun BugReportCard(
             Text(
                 text = detailBody,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 ),
                 color = cs.onSurface,
             )
@@ -1728,9 +1729,10 @@ private fun BugReportCard(
                 }
                 val previewBmp = decodedBitmap
                 if (previewBmp != null || !decodeFinished) {
-                    Surface(
-                        color = cs.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLowest,
+                        borderColor = cs.outlineVariant,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1767,16 +1769,17 @@ private fun BugReportCard(
                 }
             }
             if (report.stackTrace.isNotBlank()) {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1800,9 +1803,10 @@ private fun BugReportCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                 )
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1811,7 +1815,7 @@ private fun BugReportCard(
                     Text(
                         text = report.sceneReportMarkdown.take(12_000),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1835,7 +1839,7 @@ private fun BugReportCard(
                     text = breadcrumbsHeader + "\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
                         "• [${it.category}] ${it.message}"
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurfaceVariant,
                 )
             }
@@ -2020,9 +2024,10 @@ fun MeshAssetIntegrityScannerPanel(
         }
 
         if (summary != null) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLowest,
+                borderColor = cs.outlineVariant,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
@@ -2033,7 +2038,7 @@ fun MeshAssetIntegrityScannerPanel(
                     Text(
                         text = stringResource(R.string.shell_bug_report_total_scanned_healthy_flagged, summary.totalAssetsScanned, summary.healthyCount, summary.flaggedCount),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = if (summary.flaggedCount > 0) cs.error else extra.ok,
@@ -2045,7 +2050,7 @@ fun MeshAssetIntegrityScannerPanel(
                             summary.invertedUvsCount,
                             summary.negativeScalingCount,
                         ),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurface,
                     )
                 }
@@ -2195,9 +2200,10 @@ private fun MeshAssetReportRow(
     val extra = LocalLinkpoint.current
     val borderColor = if (report.isHealthy) cs.outlineVariant else cs.error
 
-    Surface(
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, borderColor),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = borderColor,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier
             .fillMaxWidth()
@@ -2255,7 +2261,7 @@ private fun MeshAssetReportRow(
                             report.totalVertices,
                             report.totalTriangles,
                         ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurfaceVariant,
                     )
                 }
@@ -2274,7 +2280,7 @@ private fun MeshAssetReportRow(
                 color = if (report.isHealthy) extra.ok else cs.error,
             )
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 val extraMeshDetail = (
                     report.bindShapeDeterminant?.let {
                         " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
@@ -2304,7 +2310,7 @@ private fun MeshAssetReportRow(
                         LocaleFormatters.formatDecimal(report.objectScale.z, decimals = 3),
                         extraMeshDetail,
                     ) + invertedRepeatSuffix,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
@@ -2332,7 +2338,7 @@ private fun MeshAssetReportRow(
                             LocaleFormatters.formatDecimal(f.uvMax[1], decimals = 2),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
                         color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
                     )
@@ -2454,6 +2460,14 @@ internal fun LiveSimulatorTelemetryPanel(
                 modifier = Modifier.testTag("diagnostics_telemetry_stale_state"),
             )
         }
+        val simFps = simTelemetry.simFps
+        val timeDilation = simTelemetry.timeDilation
+        val fpsTargetValue = LocaleFormatters.formatDecimal(45.0f, decimals = 1)
+        val dilationTargetValue = LocaleFormatters.formatDecimal(1.00f, decimals = 2)
+        val pingTargetValue = LocaleFormatters.formatInteger(250)
+        val lossTargetValue = LocaleFormatters.formatDecimal(2.0f, decimals = 1)
+        val lossPercent = liveLoss?.let { (it * 100f).coerceIn(0f, 100f) }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2461,25 +2475,54 @@ internal fun LiveSimulatorTelemetryPanel(
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_sim_fps_label),
                 value = fpsText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (fpsHealthy) {
-                    extra.ok
-                } else {
-                    extra.warn
+                valueSuffix = "/ $fpsTargetValue",
+                accent = when {
+                    !isLive || simFps == null -> mutedAccent
+                    simFps < 20f -> cs.error
+                    fpsHealthy -> extra.ok
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_sim_fps_target, fpsTargetValue),
+                meterValue = simFps,
+                meterMin = 0f,
+                meterMax = 45f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = true,
+                meterWarnThreshold = 35f,
+                meterCriticalThreshold = 20f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_sim_fps_meter_cd,
+                    fpsText,
+                    fpsTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_fps_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
             )
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_time_dilation_label),
                 value = dilationText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (dilationHealthy) {
-                    extra.ok
-                } else {
-                    extra.warn
+                accent = when {
+                    !isLive || timeDilation == null -> mutedAccent
+                    timeDilation < 0.50f -> cs.error
+                    dilationHealthy -> extra.ok
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_time_dilation_target, dilationTargetValue),
+                meterValue = timeDilation,
+                meterMin = 0f,
+                meterMax = 1f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = true,
+                meterWarnThreshold = 0.85f,
+                meterCriticalThreshold = 0.50f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_time_dilation_meter_cd,
+                    dilationText,
+                    dilationTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_dilation_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
             )
         }
@@ -2490,25 +2533,52 @@ internal fun LiveSimulatorTelemetryPanel(
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_ping_rtt_label),
                 value = pingText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (pingHealthy) {
-                    cs.primary
-                } else {
-                    extra.warn
+                accent = when {
+                    !isLive || liveRtt == null -> mutedAccent
+                    liveRtt > 400L -> cs.error
+                    pingHealthy -> cs.primary
+                    else -> extra.warn
                 },
+                targetCaption = stringResource(R.string.diagnostics_ping_rtt_target, pingTargetValue),
+                meterValue = liveRtt?.toFloat(),
+                meterMin = 0f,
+                meterMax = 500f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = false,
+                meterWarnThreshold = 250f,
+                meterCriticalThreshold = 400f,
+                meterNominalColor = cs.primary,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_ping_rtt_meter_cd,
+                    pingText,
+                    pingTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_ping_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
             )
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_packet_loss_label),
                 value = lossText,
-                accent = if (!isLive) {
-                    mutedAccent
-                } else if (lossHealthy) {
-                    extra.ok
-                } else {
-                    cs.error
+                accent = when {
+                    !isLive || liveLoss == null -> mutedAccent
+                    lossHealthy -> extra.ok
+                    else -> cs.error
                 },
+                targetCaption = stringResource(R.string.diagnostics_packet_loss_target, lossTargetValue),
+                meterValue = lossPercent,
+                meterMin = 0f,
+                meterMax = 10f,
+                meterIsLive = isLive,
+                meterHigherIsBetter = false,
+                meterWarnThreshold = 2f,
+                meterCriticalThreshold = 5f,
+                meterNominalColor = extra.ok,
+                meterContentDescription = stringResource(
+                    R.string.diagnostics_packet_loss_meter_cd,
+                    lossText,
+                    lossTargetValue,
+                ),
+                meterTestTag = "diagnostics_metric_loss_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
             )
         }
@@ -2541,18 +2611,32 @@ private fun TelemetryMetricTile(
     label: String,
     value: String,
     accent: androidx.compose.ui.graphics.Color,
+    targetCaption: String,
+    meterValue: Float?,
+    meterMin: Float,
+    meterMax: Float,
+    meterIsLive: Boolean,
+    meterHigherIsBetter: Boolean,
+    meterWarnThreshold: Float?,
+    meterCriticalThreshold: Float?,
+    meterNominalColor: androidx.compose.ui.graphics.Color,
+    meterContentDescription: String,
+    meterTestTag: String,
     modifier: Modifier = Modifier,
+    valueSuffix: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
@@ -2561,16 +2645,73 @@ private fun TelemetryMetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = look.monoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (valueSuffix != null) {
+                    Text(
+                        text = valueSuffix,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                        ),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            SegmentedMeter(
+                value = meterValue,
+                min = meterMin,
+                max = meterMax,
+                segments = 15,
+                isLive = meterIsLive,
+                higherIsBetter = meterHigherIsBetter,
+                warnThreshold = meterWarnThreshold,
+                criticalThreshold = meterCriticalThreshold,
+                nominalColor = meterNominalColor,
+                contentDescription = meterContentDescription,
+                modifier = Modifier.testTag(meterTestTag),
+            )
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = accent,
+                text = targetCaption,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+private fun captureManualBugReportEvent(
+    host: ViewerHost,
+    title: String,
+    notes: String,
+    bundle: ViewerHost.CapturedWorldSceneBundle,
+): BugReport? = host.bugReporter.captureEvent(
+    severity = BugReportSeverity.USER_FEEDBACK,
+    title = title,
+    message = notes.ifBlank { title },
+    userNotes = notes,
+    sceneReportMarkdown = bundle.sceneReportMarkdown,
+    sceneReportJson = bundle.sceneReportJson,
+    sceneObjectCount = bundle.sceneObjectCount,
+    sceneDrawnCount = bundle.sceneDrawnCount,
+    snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+    snapshotWidthPx = bundle.snapshot?.width ?: 0,
+    snapshotHeightPx = bundle.snapshot?.height ?: 0,
+    snapshotMimeType = bundle.snapshot?.mimeType,
+    snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+)

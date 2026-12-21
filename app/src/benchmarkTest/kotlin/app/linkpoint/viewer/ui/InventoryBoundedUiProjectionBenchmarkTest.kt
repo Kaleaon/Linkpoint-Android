@@ -189,12 +189,12 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         assertEquals(50_000, nameMap.size)
         val probeIds = Array(100) { idx -> UUID(20L, 49_900L + idx) }
 
-        repeat(5) {
+        repeat(20) {
             for (id in probeIds) {
                 val _ = BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id)
             }
         }
-        val mapLookupTimingsNs = LongArray(7)
+        val mapLookupTimingsNs = LongArray(31)
         for (run in mapLookupTimingsNs.indices) {
             val startNs = System.nanoTime()
             var hits = 0

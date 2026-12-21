@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,13 +53,17 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -143,6 +147,8 @@ internal fun BuildStudioMediaSection(
     var showRemoveConfirm by remember(liveObject.localId, faceIdx) { mutableStateOf(false) }
     var commitInFlight by remember(liveObject.localId) { mutableStateOf(false) }
     var validationError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
+    var urlError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
+    var sizeError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
 
     val capabilityUnavailableMsg = stringResource(R.string.world_build_studio_media_capability_unavailable)
     val invalidUrlMsg = stringResource(R.string.world_build_studio_media_invalid_url_error)
@@ -185,16 +191,22 @@ internal fun BuildStudioMediaSection(
             val trimmedUrl = homeUrl.trim()
             if (!BuildStudioTextureLogic.isValidMediaUrl(trimmedUrl)) {
                 validationError = invalidUrlMsg
+                urlError = invalidUrlMsg
+                sizeError = null
                 onStatus(invalidUrlMsg, true)
                 return@BuildStudioMediaSummaryCard
             }
             val sizeValidation = BuildStudioTextureLogic.validateMediaPixelSize(widthText, heightText)
             if (!sizeValidation.isValid || sizeValidation.widthPx == null || sizeValidation.heightPx == null) {
                 validationError = invalidSizeMsg
+                urlError = null
+                sizeError = invalidSizeMsg
                 onStatus(invalidSizeMsg, true)
                 return@BuildStudioMediaSummaryCard
             }
             validationError = null
+            urlError = null
+            sizeError = null
             val nextCurrentUrl = if (
                 inspectedEntry != null &&
                 inspectedEntry.homeUrl == trimmedUrl &&
@@ -262,10 +274,12 @@ internal fun BuildStudioMediaSection(
             val sizeValidation = BuildStudioTextureLogic.validateMediaPixelSize(widthText, heightText)
             if (!sizeValidation.isValid || sizeValidation.widthPx == null || sizeValidation.heightPx == null) {
                 validationError = invalidSizeMsg
+                sizeError = invalidSizeMsg
                 onStatus(invalidSizeMsg, true)
                 return@BuildStudioMediaSummaryCard
             }
             validationError = null
+            sizeError = null
             val alignment = BuildStudioTextureLogic.computeMediaUvAlignment(
                 widthPx = sizeValidation.widthPx,
                 heightPx = sizeValidation.heightPx,
@@ -302,6 +316,8 @@ internal fun BuildStudioMediaSection(
         currentUrl = inspectedEntry?.currentUrl,
         widthText = widthText,
         heightText = heightText,
+        urlError = urlError,
+        sizeError = sizeError,
         autoPlay = autoPlay,
         autoLoop = autoLoop,
         autoScale = autoScale,
@@ -309,19 +325,23 @@ internal fun BuildStudioMediaSection(
         firstClickInteract = firstClickInteract,
         onHomeUrlChange = {
             homeUrl = it
+            urlError = null
             validationError = null
         },
         onWidthChange = {
             widthText = it
+            sizeError = null
             validationError = null
         },
         onHeightChange = {
             heightText = it
+            sizeError = null
             validationError = null
         },
         onSelectPreset = { w, h ->
             widthText = w.toString()
             heightText = h.toString()
+            sizeError = null
             validationError = null
         },
         onAutoPlayChange = { autoPlay = it },
@@ -430,19 +450,19 @@ private fun MediaErrorBanner(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .linkpointAssertiveAlert(mergeDescendants = true)
             .testTag(testTag),
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.labelMedium,
             color = cs.onErrorContainer,
-            modifier = Modifier
-                .padding(10.dp)
-                .linkpointPoliteStatus(),
+            modifier = Modifier.padding(10.dp),
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuildStudioMediaSummaryCard(
     inspectedEntry: MediaEntry?,
@@ -528,17 +548,16 @@ private fun BuildStudioMediaSummaryCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = spacing,
+                verticalSpacing = spacing,
             ) {
                 ThemedButton(
                     enabled = authoringEnabled,
                     variant = ThemedButtonVariant.PRIMARY,
                     onClick = onApply,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_apply"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_apply))
@@ -548,8 +567,7 @@ private fun BuildStudioMediaSummaryCard(
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = onAlignUv,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_align_uv"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_align_uv))
@@ -560,7 +578,7 @@ private fun BuildStudioMediaSummaryCard(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     onClick = onRequestRemove,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_remove"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_media_remove))
@@ -579,6 +597,8 @@ private fun BuildStudioMediaGeneralControls(
     currentUrl: String?,
     widthText: String,
     heightText: String,
+    urlError: String?,
+    sizeError: String?,
     autoPlay: Boolean,
     autoLoop: Boolean,
     autoScale: Boolean,
@@ -603,6 +623,7 @@ private fun BuildStudioMediaGeneralControls(
         enabled = authoringEnabled,
         label = { Text(stringResource(R.string.world_build_studio_media_home_url)) },
         placeholder = { Text(stringResource(R.string.world_build_studio_media_home_url_placeholder)) },
+        errorMessage = urlError,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier
@@ -649,6 +670,7 @@ private fun BuildStudioMediaGeneralControls(
             onValueChange = onWidthChange,
             enabled = authoringEnabled,
             label = { Text(stringResource(R.string.world_build_studio_media_width_px)) },
+            errorMessage = sizeError,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
@@ -661,6 +683,7 @@ private fun BuildStudioMediaGeneralControls(
             onValueChange = onHeightChange,
             enabled = authoringEnabled,
             label = { Text(stringResource(R.string.world_build_studio_media_height_px)) },
+            errorMessage = sizeError,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
@@ -673,6 +696,7 @@ private fun BuildStudioMediaGeneralControls(
     val parsedW = widthText.trim().toIntOrNull()
     val parsedH = heightText.trim().toIntOrNull()
     FlowRow(
+        modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -705,7 +729,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_play"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_loop),
                 checked = autoLoop,
@@ -716,7 +740,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_loop"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_scale),
                 checked = autoScale,
@@ -727,7 +751,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_scale"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_auto_zoom),
                 checked = autoZoom,
@@ -738,7 +762,7 @@ private fun BuildStudioMediaGeneralControls(
                     .padding(horizontal = 12.dp)
                     .testTag("build_media_auto_zoom"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_media_first_click_interact),
                 checked = firstClickInteract,
@@ -787,6 +811,11 @@ private fun BuildStudioMediaPermissionsAccordion(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .linkpointExpandableState(
+                        expanded = expanded,
+                        expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                        collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("build_media_permissions_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -810,7 +839,7 @@ private fun BuildStudioMediaPermissionsAccordion(
             }
 
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -819,6 +848,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                 ) {
                     ThemedSectionTitle(stringResource(R.string.world_build_studio_media_control_bar_style))
                     FlowRow(
+                        modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
                     ) {
@@ -897,6 +927,11 @@ private fun BuildStudioMediaWhitelistAccordion(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .linkpointExpandableState(
+                        expanded = expanded,
+                        expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                        collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("build_media_whitelist_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -916,7 +951,7 @@ private fun BuildStudioMediaWhitelistAccordion(
             }
 
             if (expanded) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -989,21 +1024,17 @@ private fun BuildStudioMediaWhitelistAccordion(
                                         .weight(1f)
                                         .testTag("build_media_whitelist_item_$idx"),
                                 )
-                                ThemedIconButton(
-                                    enabled = authoringEnabled,
+                                ThemedEntityIconButton(
+                                    icon = Icons.Filled.Delete,
+                                    actionLabel = stringResource(
+                                        R.string.world_build_studio_media_whitelist_delete_cd,
+                                    ),
+                                    entityName = pattern,
                                     onClick = { onRemovePattern(idx) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("build_media_whitelist_remove_$idx"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = stringResource(
-                                            R.string.world_build_studio_media_whitelist_delete_cd,
-                                        ),
-                                        tint = cs.error,
-                                    )
-                                }
+                                    enabled = authoringEnabled,
+                                    tint = cs.error,
+                                    modifier = Modifier.testTag("build_media_whitelist_remove_$idx"),
+                                )
                             }
                         }
                     }

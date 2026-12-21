@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.graphics.Rect
 import android.view.View
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -28,6 +29,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -51,6 +53,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -437,6 +440,101 @@ class SharedHudCoordinatorTest {
 
         val avatarObj = SimObject(localId = 99L, pcode = PCode.AVATAR)
         assertNull("Avatars must not produce HUD CPU faces", coordinator.cpuFacesFor(avatarObj))
+    }
+
+    @Test
+    fun `cpuFacesFor applies planar UV projection to HUD meshes and sculpts while preserving non-planar UVs`() {
+        val scene = SceneStore()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val rawMeshFaces = listOf(quadMeshFace(0))
+        val sculptImg = J2kImage(
+            width = 16,
+            height = 16,
+            components = 3,
+            data = ByteArray(16 * 16 * 3) { i -> ((i * 23) and 0xFF).toByte() },
+        )
+
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { id, lod ->
+                if (id == meshId) LlMesh.Decoded(lod = lod, faces = rawMeshFaces, hasSkin = false, skin = null) else null
+            },
+            hasMeshFailure = { false },
+            requestSculpt = { it == sculptId },
+            peekSculpt = { if (it == sculptId) sculptImg else null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { 0 },
+        )
+
+        val scale = Vec3(0.05f, 0.8f, 0.3f)
+        val defaultTe = TextureEntry(
+            FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            ),
+            emptyMap(),
+        )
+        val planarTe = TextureEntry(
+            FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            ),
+            emptyMap(),
+        )
+
+        // Non-planar HUD mesh returns rawFaces directly without extra allocations.
+        val nonPlanarMeshObj = SimObject(
+            localId = 101L,
+            pcode = PCode.PRIM,
+            scale = scale,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+            textures = defaultTe,
+        )
+        assertSame(rawMeshFaces, coordinator.cpuFacesFor(nonPlanarMeshObj))
+
+        // Planar HUD mesh applies PlanarUvProjector.
+        val planarMeshObj = nonPlanarMeshObj.copy(localId = 102L, textures = planarTe)
+        val actualPlanarMesh = coordinator.cpuFacesFor(planarMeshObj)!!
+        val expectedPlanarMesh = PlanarUvProjector.applyIfNeeded(rawMeshFaces, scale, planarTe)
+        assertEquals(expectedPlanarMesh.size, actualPlanarMesh.size)
+        for (i in expectedPlanarMesh.single().uvs.indices) {
+            assertEquals(expectedPlanarMesh.single().uvs[i], actualPlanarMesh.single().uvs[i], 1e-5f)
+        }
+
+        // Non-planar HUD sculpt preserves Sculpt.build UVs.
+        val nonPlanarSculptObj = SimObject(
+            localId = 103L,
+            pcode = PCode.PRIM,
+            scale = scale,
+            sculpt = SculptInfo(assetId = sculptId, type = 1),
+            textures = defaultTe,
+        )
+        val rawSculpt = Sculpt.build(sculptImg, 1)
+        val actualDefaultSculpt = coordinator.cpuFacesFor(nonPlanarSculptObj)!!
+        for (i in rawSculpt.uvs.indices) {
+            assertEquals(rawSculpt.uvs[i], actualDefaultSculpt.single().uvs[i], 1e-5f)
+        }
+
+        // Planar HUD sculpt applies PlanarUvProjector.
+        val planarSculptObj = nonPlanarSculptObj.copy(localId = 104L, textures = planarTe)
+        val actualPlanarSculpt = coordinator.cpuFacesFor(planarSculptObj)!!
+        val expectedPlanarSculpt = PlanarUvProjector.applyIfNeeded(listOf(rawSculpt), scale, planarTe).single()
+        for (i in expectedPlanarSculpt.uvs.indices) {
+            assertEquals(expectedPlanarSculpt.uvs[i], actualPlanarSculpt.single().uvs[i], 1e-5f)
+        }
     }
 
     // ---- 5. TalkBack virtualNodes formatting, HUD button role, and activateVirtualPrim fallback ----
@@ -3831,7 +3929,12 @@ class SharedHudCoordinatorTest {
     fun `SharedViewportPickCoordinator blocks world pick on DISABLED SIT ZOOM HUD prims and passes through IGNORE`() {
         val scene = SceneStore()
         val multiHudState = MultiHudState()
-        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val avatar = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, -3f, 0f),
+        )
         val worldBox = SimObject(
             localId = 951L,
             fullId = UUID.randomUUID(),

@@ -14,8 +14,8 @@ class TextureEvictionBenchmarkTest {
     fun benchmarkTrackerVsStatelessSelectVictims() {
         val budget = TextureEviction.DEFAULT_BUDGET_BYTES // 256 MiB
         val uploadsPerFrame = 8
-        val measureFrames = 40
-        val warmupFrames = 10
+        val measureFrames = 160
+        val warmupFrames = 40
 
         data class BenchResult(
             val label: String,
