@@ -62,6 +62,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -230,6 +231,7 @@ internal fun AutoReplaceSettingsScreen(
                 ) {
                     ThemedIconButton(
                         onClick = onBack,
+                        playInteractionSound = !LocalModalTransitionAudioActive.current,
                         modifier = Modifier
                             .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_back_button"),

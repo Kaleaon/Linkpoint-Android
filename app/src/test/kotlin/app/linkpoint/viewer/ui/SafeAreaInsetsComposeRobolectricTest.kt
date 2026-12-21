@@ -57,12 +57,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h600dp", application = TestLinkpointApp::class)
 class SafeAreaInsetsComposeRobolectricTest {
 
     @get:Rule
@@ -838,6 +838,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
     @Test
     fun defaultThemedAlertDialogClearsSystemBarsCutoutsCaptionBarAndIme() {
+        RuntimeEnvironment.setQualifiers("w400dp-h600dp")
         lateinit var hostView: View
 
         composeRule.setContent {

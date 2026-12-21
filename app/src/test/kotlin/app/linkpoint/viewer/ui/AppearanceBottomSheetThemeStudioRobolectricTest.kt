@@ -49,7 +49,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
 
     @get:Rule
@@ -525,7 +524,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "es", application = TestLinkpointApp::class)
+    @Config(qualifiers = "+es")
     fun themeStudioRendersLocalizedChromeTokensContrastAndValidationErrorsInSpanish() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette("ink")

@@ -304,6 +304,8 @@ internal class GlesContextManager {
         private set
     var supportsPresentationTime: Boolean = false
         private set
+    var supportsDisjointTimerQuery: Boolean = false
+        private set
     var appliedSwapInterval: Int = 0
         private set
     var lastError: String? = null
@@ -504,6 +506,7 @@ internal class GlesContextManager {
         supportsAnisotropicFiltering = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         supportsPresentationTime = false
+        supportsDisjointTimerQuery = false
         appliedSwapInterval = 0
     }
 
@@ -576,6 +579,7 @@ internal class GlesContextManager {
             compressedFormats = compressedFormats,
         )
         supportsAnisotropicFiltering = GlesAnisotropyPolicy.supportsAnisotropy(extensions)
+        supportsDisjointTimerQuery = GlesGpuTimerPolicy.supportsDisjointTimerQuery(extensions)
         maxTextureAnisotropy = GlesAnisotropyPolicy.resolveHardwareMaxAnisotropy(extensions) {
             val maxAniso = FloatArray(1)
             GLES20.glGetFloatv(GlesAnisotropyPolicy.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, maxAniso, 0)
