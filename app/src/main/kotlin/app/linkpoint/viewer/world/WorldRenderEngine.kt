@@ -268,6 +268,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var showChatBubbleLabels: Boolean
+    var allowChatBubbleLabels: Boolean
+    var showObjectChatBubbleLabels: Boolean
+    var chatBubbleOpacity: Float
+    var chatBubbleFadeDurationMs: Long
     var showPropertyLines: Boolean
         get() = false
         set(_) {}

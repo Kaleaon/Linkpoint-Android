@@ -735,6 +735,89 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `DeviceTierDefaults defines tier-scaled caps for snapshot journal, linden ledger, notecard drafts, and offline outbox`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_SNAPSHOT_JOURNAL_MAX_BYTES, constrained.snapshotJournalMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_BYTES, standard.snapshotJournalMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_BYTES, highEnd.snapshotJournalMaxBytes)
+        assertTrue(constrained.snapshotJournalMaxBytes < standard.snapshotJournalMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SNAPSHOT_JOURNAL_MAX_ENTRIES_PER_ACCOUNT,
+            constrained.snapshotJournalMaxEntriesPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_ENTRIES_PER_ACCOUNT,
+            standard.snapshotJournalMaxEntriesPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_SNAPSHOT_JOURNAL_MAX_ENTRIES_PER_ACCOUNT,
+            highEnd.snapshotJournalMaxEntriesPerAccount,
+        )
+        assertTrue(constrained.snapshotJournalMaxEntriesPerAccount < standard.snapshotJournalMaxEntriesPerAccount)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_LINDEN_LEDGER_MAX_RECORDS_PER_ACCOUNT,
+            constrained.lindenLedgerMaxRecordsPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_RECORDS_PER_ACCOUNT,
+            standard.lindenLedgerMaxRecordsPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_RECORDS_PER_ACCOUNT,
+            highEnd.lindenLedgerMaxRecordsPerAccount,
+        )
+        assertTrue(constrained.lindenLedgerMaxRecordsPerAccount < standard.lindenLedgerMaxRecordsPerAccount)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_LINDEN_LEDGER_MAX_BYTES, constrained.lindenLedgerMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_BYTES, standard.lindenLedgerMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_LINDEN_LEDGER_MAX_BYTES, highEnd.lindenLedgerMaxBytes)
+        assertTrue(constrained.lindenLedgerMaxBytes < standard.lindenLedgerMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
+            constrained.notecardDraftMaxDraftsPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
+            standard.notecardDraftMaxDraftsPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
+            highEnd.notecardDraftMaxDraftsPerAccount,
+        )
+        assertTrue(constrained.notecardDraftMaxDraftsPerAccount < standard.notecardDraftMaxDraftsPerAccount)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES, constrained.notecardDraftMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_BYTES, standard.notecardDraftMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_NOTECARD_DRAFT_MAX_BYTES, highEnd.notecardDraftMaxBytes)
+        assertTrue(constrained.notecardDraftMaxBytes < standard.notecardDraftMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
+            constrained.offlineOutboxMaxCachedPeersPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
+            standard.offlineOutboxMaxCachedPeersPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
+            highEnd.offlineOutboxMaxCachedPeersPerAccount,
+        )
+        assertTrue(constrained.offlineOutboxMaxCachedPeersPerAccount < standard.offlineOutboxMaxCachedPeersPerAccount)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES, constrained.offlineOutboxMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, standard.offlineOutboxMaxBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, highEnd.offlineOutboxMaxBytes)
+        assertTrue(constrained.offlineOutboxMaxBytes < standard.offlineOutboxMaxBytes)
+    }
+
+    @Test
     fun `DeviceTierDefaults scales metadata, name, landmark, display name, and bounded session caps on CONSTRAINED while preserving STANDARD and HIGH_END defaults`() {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
         val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
