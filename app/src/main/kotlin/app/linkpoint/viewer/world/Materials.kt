@@ -4007,16 +4007,10 @@ class Materials(
         }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadPrimMirrorAtStartup(
-            deviceTier: DeviceTier,
-            deferOptionalMaterials: Boolean = false,
-        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+        fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
 
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadWaterLitAtStartup(
-            deviceTier: DeviceTier,
-            deferOptionalMaterials: Boolean = false,
-        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
+        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],
