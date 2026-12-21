@@ -300,6 +300,7 @@
         <item quantity="other">%1$d 件の会話</item>
     </plurals>
     <string name="notif_dialog_message_fallback">スクリプトメニューが応答を待機しています</string>
+    <string name="notif_direct_reply_blocked_text">返信は送信されませんでした — プライバシーシールドまたはRLVaによってブロックされました。</string>
     <string name="notif_direct_reply_disconnected_action">再接続</string>
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

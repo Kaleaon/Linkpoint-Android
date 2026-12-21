@@ -316,6 +316,7 @@
         <item quantity="other">%1$d conversations</item>
     </plurals>
     <string name="notif_dialog_message_fallback">Script menu awaiting response</string>
+    <string name="notif_direct_reply_blocked_text">Reply not sent — blocked by Privacy Shield or RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconnect</string>
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>

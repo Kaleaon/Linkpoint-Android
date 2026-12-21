@@ -277,6 +277,7 @@
     <string name="core_notice_library_folder_read_only">As pastas da Biblioteca são somente leitura.</string>
     <string name="core_notice_library_folder_read_only_named">A pasta da Biblioteca %1$s é somente leitura.</string>
     <string name="core_notice_library_item_add_object">Não é possível adicionar itens da Biblioteca diretamente a um objeto. Copie para o seu inventário primeiro.</string>
+    <string name="core_notice_library_item_create_link">Não é possível criar links para itens da Biblioteca.</string>
     <string name="core_notice_library_item_delete">Não é possível excluir itens da Biblioteca.</string>
     <string name="core_notice_library_item_modify">Não é possível modificar itens da Biblioteca.</string>
     <string name="core_notice_library_item_move">Não é possível mover itens para fora da Biblioteca.</string>

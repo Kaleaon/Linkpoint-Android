@@ -678,6 +678,36 @@ class GlesWorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var showChatBubbleLabels: Boolean
+        get() = projectedLabels.showChatBubbleLabels
+        set(value) {
+            projectedLabels.showChatBubbleLabels = value
+        }
+
+    override var allowChatBubbleLabels: Boolean
+        get() = projectedLabels.allowChatBubbleLabels
+        set(value) {
+            projectedLabels.allowChatBubbleLabels = value
+        }
+
+    override var showObjectChatBubbleLabels: Boolean
+        get() = projectedLabels.showObjectChatBubbleLabels
+        set(value) {
+            projectedLabels.showObjectChatBubbleLabels = value
+        }
+
+    override var chatBubbleOpacity: Float
+        get() = projectedLabels.chatBubbleOpacity
+        set(value) {
+            projectedLabels.chatBubbleOpacity = value
+        }
+
+    override var chatBubbleFadeDurationMs: Long
+        get() = projectedLabels.chatBubbleFadeDurationMs
+        set(value) {
+            projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false
@@ -734,6 +764,7 @@ class GlesWorldRenderer(
     private val frameTelemetry = FramePacingTelemetry()
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
+    private val gpuTimerRing = GlesGpuTimerRing()
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -1342,6 +1373,9 @@ class GlesWorldRenderer(
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
+        gpuTimerRing.releaseQueries(
+            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+        )
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         presentationPacing.reset()
         projectedLabels.reset()
@@ -1394,6 +1428,9 @@ class GlesWorldRenderer(
         surfaceFrameRateApplier.reset()
         presentationPacing.reset()
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
+        gpuTimerRing.releaseQueries(
+            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+        )
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
         glContext.detachWindowSurface()
@@ -1439,6 +1476,7 @@ class GlesWorldRenderer(
             maxTextureSize = glContext.maxTextureSize,
         )
         softwareRendererCaps = caps
+        val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         val texCache =
             GlesTextureCache(
@@ -1486,8 +1524,18 @@ class GlesWorldRenderer(
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             val replacementIsSrgb = replacementGlId?.takeIf { it != 0 }?.let { texCache.isSrgbGlId(it) } ?: false
+            val replacementWidth = replacementGlId?.takeIf { it != 0 }?.let { texCache.widthOfGlId(it) }
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
             hudPass?.markTexturesDirty()
+            val _ =
+                scrubGlesActiveProjectorsOnTextureDestroy(
+                    activeProjectors = activeProjectors,
+                    buffers = projectorUniformBuffers,
+                    oldGlId = oldGlId,
+                    replacementGlId = replacementGlId,
+                    replacementFlipY = replacementFlipY,
+                    replacementWidth = replacementWidth,
+                )
             retainedDrawCache.onBeforeDestroyTexture(
                 oldGlId = oldGlId,
                 replacementGlId = replacementGlId,
@@ -1575,6 +1623,7 @@ class GlesWorldRenderer(
         retainedDrawCache.clear()
         sunShadowSceneMotionDirty = false
         particleBatches.clear()
+        clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -1607,6 +1656,7 @@ class GlesWorldRenderer(
         presentationPacing.reset()
         lastAppliedMaxBonesSupported = -1
         forceSync = true
+        gpuTimerRing.releaseQueries(contextValid = false)
 
         glContext.destroy()
         val surface =
@@ -1634,6 +1684,9 @@ class GlesWorldRenderer(
             destroyed = destroyed,
             hasValidSurface = surface != null,
             resetPacing = {
+                gpuTimerRing.releaseQueries(
+                    contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
+                )
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
             },
@@ -1754,8 +1807,14 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
+        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
         updateSceneAndCamera(dt, frameTimeNanos)
-        renderFrame(frameTimeNanos)
+        val _ = gpuTimerRing.beginFrameQuery()
+        try {
+            renderFrame(frameTimeNanos)
+        } finally {
+            gpuTimerRing.endFrameQuery()
+        }
         val telemetry = displayPowerMonitor.telemetry.value
         val presentationTimeNanos = if (glContext.supportsPresentationTime) {
             presentationPacing.computePresentationTimeNanos(
@@ -1810,9 +1869,10 @@ class GlesWorldRenderer(
             thermalPressure = telemetry.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
             targetFps = decision.targetFps,
-            gpuWaitNanos = swapWaitNanos,
             displayRefreshHz = decision.displayRefreshHz,
             swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
+            gpuExecutionNanos = measuredGpuExecutionNanos,
+            swapWaitNanos = swapWaitNanos,
         )
         val geometryBytes =
             primCache.totalEstimatedBytes +
@@ -2312,7 +2372,7 @@ class GlesWorldRenderer(
             } else {
                 session.scene.interpolatedWorldTransform(o, nowNanos)
             } ?: continue
-            updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
+            updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot, nowNanos = nowNanos)
             anyDrawnMoved = true
             if (d.hasTransparentFace) {
                 resortTransparentDrawCache = true
@@ -2672,7 +2732,7 @@ class GlesWorldRenderer(
 
             keep += o.localId
             if (d.isGpuSkinned) gpuSkinnedCount++
-            updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot)
+            updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot, nowNanos = nowNanos)
         }
 
         val toRemove = drawn.keys.filter { it !in keep }
@@ -3529,6 +3589,7 @@ class GlesWorldRenderer(
         rot: Quat,
         ownerAv: SimObject?,
         attachRoot: SimObject?,
+        nowNanos: Long? = null,
     ) {
         updateGlesObjectTransform(
             d = d,
@@ -3541,6 +3602,7 @@ class GlesWorldRenderer(
             scene = session.scene,
             attachmentScratch = attachmentTransformScratch,
             txScratch = scratchTx,
+            nowNanos = nowNanos,
         )
     }
 
@@ -3560,7 +3622,9 @@ class GlesWorldRenderer(
                 dt = dt,
                 nowNanos = nowNanos,
                 elapsedSeconds = elapsedSeconds,
-                updateObjectTransform = ::updateObjectTransform,
+                updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                    updateObjectTransform(d, o, pos, rot, ownerAv, attachRoot, nowNanos = nowNanos)
+                },
                 updateRiggedPose = ::updateRiggedPose,
                 updateStaticVertices = { buf, face ->
                     val _ = GlesGeometryBuilder.updateStaticVertices(
@@ -6936,6 +7000,7 @@ class GlesWorldRenderer(
         for (key in particleBatches.keys) {
             active += key.first
         }
+        collectActiveGlesProjectorTextures(activeProjectors, active)
         return active
     }
 
@@ -6995,8 +7060,10 @@ class GlesWorldRenderer(
         surfaceScaleState.reset()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
+        clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
 
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
+            gpuTimerRing.releaseQueries(contextValid = true)
             avatarRevealCoordinator.clear()
             pendingRiggedAttachmentOwners.clear()
             pendingTextureIndex.clear()
@@ -7029,6 +7096,8 @@ class GlesWorldRenderer(
             uniformBuffers.destroy()
             shaders?.destroy()
             shaders = null
+        } else {
+            gpuTimerRing.releaseQueries(contextValid = false)
         }
         particleStepCoordinator.clear()
         avatarTracker.clear()
@@ -7747,6 +7816,7 @@ internal fun updateGlesObjectTransform(
     scene: SceneStore,
     attachmentScratch: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch? = null,
     txScratch: FloatArray? = null,
+    nowNanos: Long? = null,
 ) {
     val px: Float
     val py: Float
@@ -7801,7 +7871,13 @@ internal fun updateGlesObjectTransform(
 
         d.isAnimesh -> {
             val rootWt = if (d.animeshRootLocalId != null && d.animeshRootLocalId != o.localId) {
-                scene.get(d.animeshRootLocalId)?.let { scene.worldTransform(it) }
+                scene.get(d.animeshRootLocalId)?.let { root ->
+                    if (nowNanos != null) {
+                        scene.interpolatedWorldTransform(root, nowNanos)
+                    } else {
+                        scene.worldTransform(root)
+                    }
+                }
             } else {
                 null
             }

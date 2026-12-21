@@ -123,6 +123,25 @@ class SpotProjectorMaterialTest {
         assertTrue("prim_lit_blend.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
         assertTrue("prim_lit_blend_2pass.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend2Pass.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
         assertTrue("terrain.mat: writes exposed postAdd with alpha 0.0 above water", terrain.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+
+        // Translucent blend materials must opt into alpha-scaling for dielectric projSpec
+        // and local box-probe radiance so alpha==0 cutout texels emit zero additive reflection,
+        // while opaque, masked, and terrain materials leave them untouched.
+        for ((name, src) in listOf("prim_lit_blend.mat" to blend, "prim_lit_blend_2pass.mat" to blend2Pass)) {
+            assertTrue("$name: defines PBR_LIT_ALPHA_SCALE_POST_ADD", src.contains("#define PBR_LIT_ALPHA_SCALE_POST_ADD 1"))
+            assertTrue(
+                "$name: alpha-scales projSpec under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains("#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n                    projSpec *= material.baseColor.a;\n#endif"),
+            )
+            assertTrue(
+                "$name: alpha-scales local box-probe contribution under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains("#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n                probeContribution *= material.baseColor.a;\n#endif"),
+            )
+            assertTrue("$name: does not double-scale postAdd by c.a", !src.contains("postAdd *= c.a") && !src.contains("postAdd * c.a"))
+        }
+        for ((name, src) in listOf("prim_lit.mat" to lit, "prim_lit_mask.mat" to masked, "terrain.mat" to terrain)) {
+            assertTrue("$name: must not define PBR_LIT_ALPHA_SCALE_POST_ADD", !src.contains("#define PBR_LIT_ALPHA_SCALE_POST_ADD"))
+        }
     }
 
     @Test fun prepareMaterialRunsAfterNormalMapAndProjectorUsesWorldNormal() {

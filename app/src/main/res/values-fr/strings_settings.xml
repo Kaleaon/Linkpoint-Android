@@ -692,9 +692,18 @@
     <string name="settings_chat_ai_title">IA de chat sur l\'appareil</string>
     <string name="settings_chat_ai_wifi_only_summary">Attendre un réseau Wi-Fi illimité avant de télécharger des modèles IA optionnels</string>
     <string name="settings_chat_ai_wifi_only_title">Wi-Fi uniquement pour les modèles IA</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">Envoyer le texte commençant par : tel quel sans le convertir en émotes /me</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">Convertir les poses initiales : et :\' en émotes /me sur le canal 0, en MI et en chat de groupe</string>
+    <string name="settings_chat_allow_mu_pose_title">Autoriser les poses MU*</string>
+    <string name="settings_chat_auto_close_ooc_summary_off">Envoyer les remarques hors personnage (( et [[ sans ajouter de délimiteurs de fermeture</string>
+    <string name="settings_chat_auto_close_ooc_summary_on">Ajouter automatiquement )) ou ]] aux remarques hors personnage non fermées</string>
+    <string name="settings_chat_auto_close_ooc_title">Fermer automatiquement les délimiteurs OOC</string>
     <string name="settings_chat_auto_replace_summary_off">Désactivé — les abréviations et corrections du chat sont envoyées telles que saisies</string>
     <string name="settings_chat_auto_replace_summary_on">Activé — développer automatiquement les mots-clés dans le chat local, les MP et les groupes</string>
     <string name="settings_chat_auto_replace_title">Remplacement automatique des mots-clés</string>
+    <string name="settings_chat_auto_split_long_messages_summary_off">Envoyer les messages en un seul paquet sans découpage à 1 023 octets</string>
+    <string name="settings_chat_auto_split_long_messages_summary_on">Découper les messages dépassant 1 023 octets aux limites de mots en paquets ordonnés</string>
+    <string name="settings_chat_auto_split_long_messages_title">Découper automatiquement les longs messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
@@ -1713,6 +1722,21 @@
     <string name="settings_outfits_status_deleted_outfit">Tenue « %1$s » supprimée</string>
     <string name="settings_outfits_status_removed_outfit">%1$s retiré</string>
     <string name="settings_outfits_status_renamed_outfit">Tenue renommée en « %1$s »</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">Durée de disparition</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="one">%1$d seconde</item>
+        <item quantity="many">%1$d secondes</item>
+        <item quantity="other">%1$d secondes</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">Désactivé — seuls les avatars proches affichent des bulles de discussion</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">Actif — les objets parlants dans le monde affichent aussi des bulles</string>
+    <string name="settings_overhead_chat_bubbles_object_title">Afficher les bulles de discussion des objets scriptés</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">Opacité des bulles</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">Ajuster la translucidité des bulles de parole dans le monde de 40 % à 100 %</string>
+    <string name="settings_overhead_chat_bubbles_section_title">Bulles de discussion au-dessus des têtes</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">Désactivé — la discussion locale proche apparaît uniquement dans le panneau de discussion</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">Actif — des bulles flottantes apparaissent au-dessus des avatars qui parlent dans la scène 3D (distinctes des bulles de notification Android)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">Afficher les bulles de discussion en jeu</string>
     <string name="settings_panel_category_appearance">Apparence</string>
     <string name="settings_panel_category_connectivity">Connectivité</string>
     <string name="settings_panel_category_controls">Contrôles</string>
