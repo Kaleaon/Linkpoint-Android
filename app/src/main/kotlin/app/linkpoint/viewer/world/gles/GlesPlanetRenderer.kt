@@ -801,7 +801,7 @@ class GlesPlanetRenderer internal constructor(
     ) {
         if (holder == null) return
         val powerState = telemetry.powerState
-        val effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode
+        val effectiveBatterySaver = powerState.isEffectiveBatterySaver(currentSettings.batterySaverEnabled)
         when (
             surfaceScaleState.resolveAction(
                 deviceTier = deviceTier,
@@ -829,7 +829,7 @@ class GlesPlanetRenderer internal constructor(
             appliedDisplayTelemetry = telemetry
         }
         val powerState = telemetry.powerState
-        val effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode
+        val effectiveBatterySaver = powerState.isEffectiveBatterySaver(currentSettings.batterySaverEnabled)
         val profile = PlanetRendererConfig.resolveRenderProfile(
             deviceTier = deviceTier,
             batterySaverEnabled = effectiveBatterySaver,

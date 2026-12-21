@@ -405,6 +405,14 @@
     <string name="planet_viewport_content_description_named">3D 星球视口：%1$s</string>
     <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
     <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
+    <string name="quick_routine_status_blocked_tool">已阻止：快捷例程无法执行场景构建或受限工具“%1$s”。</string>
+    <plurals name="quick_routine_status_completed">
+        <item quantity="other">%1$s 已完成（%2$d 步）</item>
+    </plurals>
+    <string name="quick_routine_status_halted_by_kill_switch">已由紧急终止开关停止</string>
+    <string name="quick_routine_status_stopped_by_user">已由用户停止</string>
+    <string name="quick_routine_trigger_source_nfc">NFC 标签</string>
+    <string name="quick_routine_trigger_source_uri">URI 链接</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
@@ -1807,6 +1815,22 @@
     <string name="world_grief_guard_action_restore">恢复</string>
     <string name="world_grief_guard_action_turn_off">关闭</string>
     <string name="world_grief_guard_action_undo">撤销</string>
+    <plurals name="world_grief_guard_detail_attachment_burst">
+        <item quantity="other">%1$s 个附件</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_crasher_arc">
+        <item quantity="other">ARC %1$s（%2$s 个附件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood">
+        <item quantity="other">%1$s 个粒子精灵</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_particle_flood_budget">
+        <item quantity="other">%1$s 个粒子精灵（占上限 %2$s%%）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_sound_spam">
+        <item quantity="other">%1$s 次触发/%2$s</item>
+    </plurals>
+    <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
     <string name="world_grief_guard_incidents_header">暂存事件 (%1$d)</string>
     <string name="world_grief_guard_panic_banner_body">已关闭粒子、静音3D音频并简化附近虚拟形象</string>

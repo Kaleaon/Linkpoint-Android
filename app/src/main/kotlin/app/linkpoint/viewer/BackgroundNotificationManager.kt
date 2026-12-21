@@ -1025,6 +1025,7 @@ internal interface BackgroundNotificationPoster {
     ) = Unit
     fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
     fun postDirectReplyStaleSession(request: DirectReplyRequest) = Unit
+    fun postDirectReplyBlocked(request: DirectReplyRequest) = Unit
 }
 
 /** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
@@ -1776,6 +1777,37 @@ internal class AndroidBackgroundNotificationPoster(
             .setContentTitle(request.target.resolveConversationTitle(localized))
             .setContentText(staleText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(staleText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .build()
+
+        safeNotify(nm, request.notificationId, notification)
+    }
+
+    override fun postDirectReplyBlocked(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+
+        val blockedText = localized.getString(R.string.notif_direct_reply_blocked_text)
+        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val contentTitle = if (isPrivacyShieldActive()) {
+            localized.getString(R.string.privacy_shield_redacted_chat_sender)
+        } else {
+            request.target.resolveConversationTitle(localized)
+        }
+
+        val notification = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(contentTitle)
+            .setContentText(blockedText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(blockedText))
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
@@ -2629,6 +2661,11 @@ class BackgroundNotificationManager internal constructor(
     /** Posts a concise error notification when a reply targets a previous grid or account session. */
     fun onDirectReplyStaleSession(request: DirectReplyRequest) {
         poster.postDirectReplyStaleSession(request)
+    }
+
+    /** Posts a concise error notification when Privacy Shield or an RLVa rule blocks a reply. */
+    fun onDirectReplyBlocked(request: DirectReplyRequest) {
+        poster.postDirectReplyBlocked(request)
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
