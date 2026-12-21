@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
@@ -969,15 +970,13 @@ private fun Main(
                             destination = NavDestination.MORE
                         },
                     )
-                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
-                        val autoPilotStoppedMessage =
-                            stringResource(R.string.world_chat_status_autopilot_stopped)
-                        AutoPilotFloatingChip(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot(autoPilotStoppedMessage) },
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                    }
+                    RootAutoPilotChipOverlay(
+                        isZen = isZen,
+                        destination = currentDestination,
+                        autoPilot = autoPilot,
+                        onStopAutoPilot = { session.stopAutoPilot(it) },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                     SystemDialogSheetHost(
                         host = host,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -5256,6 +5255,25 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+@Composable
+private fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    autoPilot: AutoPilotState,
+    onStopAutoPilot: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) {
+        val autoPilotStoppedMessage =
+            stringResource(R.string.world_chat_status_autopilot_stopped)
+        AutoPilotFloatingChip(
+            autoPilot = autoPilot,
+            onStop = { onStopAutoPilot(autoPilotStoppedMessage) },
+            modifier = modifier,
+        )
+    }
+}
 
 /**
  * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
