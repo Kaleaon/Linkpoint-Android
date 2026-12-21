@@ -8,16 +8,18 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forum
@@ -58,7 +60,7 @@ import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.safeTopBarPadding
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -169,7 +171,9 @@ fun QuickReplyToastHost(
         modifier = modifier
             .then(
                 if (applyTopInsetPadding) {
-                    Modifier.safeTopBarPadding()
+                    Modifier
+                        .safeAreaChromePadding()
+                        .imePadding()
                 } else {
                     Modifier
                 },
@@ -178,7 +182,9 @@ fun QuickReplyToastHost(
             .fillMaxWidth()
             .then(
                 if (applyTopInsetPadding) {
-                    Modifier.padding(densityTokens.screenContentPadding)
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(densityTokens.screenContentPadding)
                 } else {
                     Modifier
                 },
@@ -224,7 +230,6 @@ fun QuickReplyToastHost(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickReplyToastCard(
     item: QuickReplyToastItem,

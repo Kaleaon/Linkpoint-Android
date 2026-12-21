@@ -1073,6 +1073,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
+    <string name="shell_login_add_custom_tile">+ Custom</string>
     <string name="shell_login_add_grid">Add Grid</string>
     <string name="shell_login_add_grid_failed_error">Could not add custom grid</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
@@ -1117,6 +1118,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Create account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
+    <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
@@ -1152,6 +1154,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Authenticator code (optional)</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
+    <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_mode_offline">Offline</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_overlay_controls">Controls &amp; Keybindings</string>
@@ -1172,6 +1176,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
     <string name="shell_login_remove_account_cd">Remove saved account %1$s</string>
+    <string name="shell_login_remove_profile">Remove</string>
     <string name="shell_login_reset_password">Reset password</string>
     <string name="shell_login_save_password_encrypted">Save password (encrypted)</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
