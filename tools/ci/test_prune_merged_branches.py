@@ -1251,6 +1251,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("contents: write", pr_cleanup_wf)
         self.assertIn("pull-requests: write", pr_cleanup_wf)
         self.assertIn("--handle-pr-close", pr_cleanup_wf)
+        self.assertIn("!github.event.pull_request.merged", pr_cleanup_wf)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", pr_cleanup_wf)
         self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
         self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
         self.assertIn("PR_CREATE_TOKEN:", pr_cleanup_wf)
@@ -2109,6 +2111,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", triggers)
 
         jobs = workflow.get("jobs", {})
+        close_if = str(jobs["pr-close-cleanup"].get("if") or "").strip()
+        self.assertIn("github.event_name == 'pull_request'", close_if)
+        self.assertIn("github.event.action == 'closed'", close_if)
+        self.assertIn("!github.event.pull_request.merged", close_if)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", close_if)
         self.assertEqual(
             jobs["post-merge-push-guard"].get("if"),
             "github.event_name == 'workflow_dispatch'",
