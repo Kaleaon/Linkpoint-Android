@@ -1264,7 +1264,10 @@
     <string name="outfits_search_clear_cd">Outfit-Suche löschen</string>
     <string name="outfits_search_placeholder">Outfits &amp; getragene Objekte suchen…</string>
     <string name="outfits_tag_editor_add_cd">Tag hinzufügen</string>
-    <string name="outfits_tag_editor_count_hint">%1$d von %2$d Tags</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="one">%1$d von %2$d Tag</item>
+        <item quantity="other">%1$d von %2$d Tags</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">Noch keine Tags. Wähle oben eine Kategorie und füge ein Tag hinzu.</string>
     <string name="outfits_tag_editor_placeholder">z. B. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Tag %1$s entfernen</string>

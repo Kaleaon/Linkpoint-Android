@@ -1740,8 +1740,9 @@ internal fun SettingsScreen(
                                                                 if (res.toys.isEmpty()) {
                                                                     ctx.getString(R.string.settings_lovense_connected_no_toys)
                                                                 } else {
-                                                                    ctx.getString(
-                                                                        R.string.settings_lovense_found_toys,
+                                                                    ctx.resources.getQuantityString(
+                                                                        R.plurals.settings_lovense_found_toys,
+                                                                        res.toys.size,
                                                                         res.toys.size,
                                                                         res.toys.joinToString { it.displayName },
                                                                     )

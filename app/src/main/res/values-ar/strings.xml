@@ -1464,7 +1464,14 @@
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
     <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d وسم</string>
+    <plurals name="outfits_tag_editor_count_hint">
+        <item quantity="zero">%1$d / %2$d وسم</item>
+        <item quantity="one">%1$d / %2$d وسم</item>
+        <item quantity="two">%1$d / %2$d وسمان</item>
+        <item quantity="few">%1$d / %2$d وسوم</item>
+        <item quantity="many">%1$d / %2$d وسمًا</item>
+        <item quantity="other">%1$d / %2$d وسم</item>
+    </plurals>
     <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
     <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
     <string name="outfits_tag_editor_remove_cd">إزالة الوسم %1$s</string>
