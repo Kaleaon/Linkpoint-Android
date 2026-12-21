@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -92,6 +91,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -1508,24 +1508,24 @@ fun WorldChatBar(
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
 
-    val allChat by host.session.chat.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val connState by host.session.state.collectAsState()
-    val chatScreenVisible by host.chatScreenVisible.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val localAutoTranslate by host.chatTranslationLocalAuto.collectAsState()
-    val targetLanguage by host.chatTranslationTargetLanguage.collectAsState()
-    val translationStates by host.chatTranslationController.messageStates.collectAsState()
-    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
-    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsState()
+    val allChat by host.session.chat.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val chatScreenVisible by host.chatScreenVisible.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+    val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
     val dictationController = rememberWorldChatDictationController(host)
-    val dictationState by dictationController.state.collectAsState()
+    val dictationState by dictationController.state.collectAsStateWithLifecycle()
 
     val localLines = remember(allChat, mutedIds) {
         allChat
@@ -1619,7 +1619,7 @@ fun WorldChatBar(
         toastQueue.updateTimeoutMs(toastTimeoutMs)
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
 
     fun openMiniFeed() {
         setShowFeed(true)

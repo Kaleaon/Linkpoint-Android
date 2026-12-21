@@ -1902,45 +1902,34 @@ class GlesWorldRenderer(
         }
         val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
-        val frameResult = framePacing.recordRenderedFrame(
-            frameTimeNanos = frameTimeNanos,
-            workNanos = workNanos,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalPressure = telemetry.powerState.thermalPressure,
-            capturingCubemap = capturingCubemap,
-            targetFps = decision.targetFps,
-            displayRefreshHz = decision.displayRefreshHz,
-            swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
-            gpuExecutionNanos = measuredGpuExecutionNanos,
-            swapWaitNanos = swapWaitNanos,
-        )
         val geometryBytes =
             primCache.totalEstimatedBytes +
                 foliageCache.totalEstimatedBytes +
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
-        frameTelemetry.recordRenderLoopFrame(
-            frameDurationNanos = frameResult.effectiveFrameDurationNanos,
-            deadlineMissed = frameResult.deadlineMissed,
+        val frameResult = reportGlesFramePacingAndAdpf(
+            framePacing = framePacing,
+            frameTelemetry = frameTelemetry,
+            performanceHintController = performanceHintController,
+            frameTimeNanos = frameTimeNanos,
+            workStartNanos = workStartNs,
+            workNanos = workNanos,
+            swapWaitNanos = swapWaitNanos,
+            measuredGpuExecutionNanos = measuredGpuExecutionNanos,
+            batterySaverEnabled = batterySaverEnabled,
+            telemetry = telemetry,
+            capturingCubemap = capturingCubemap,
+            decision = decision,
+            appliedSwapInterval = glContext.appliedSwapInterval,
             syncNanos = frameSyncPhaseNs,
             avatarSkinNanos = frameAvatarSkinPhaseNs,
             uiNanos = frameUiPhaseNs,
-            swapNanos = swapWaitNanos,
             drawCalls = lastFrameDrawCalls,
             triangleCount = lastFrameTriangleCount,
             textureBytes = tex.textureBytesUsed + tex.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
-            cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
-        )
-        performanceHintController.reportActualWorkDuration(
-            totalDurationNanos = frameResult.adpfTotalDurationNanos,
-            cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-            gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-            workPeriodStartTimestampNanos = workStartNs,
-            targetFps = decision.targetFps,
         )
         if (frameResult.vsyncDirty) {
             vsyncDirty = true
@@ -2804,36 +2793,19 @@ class GlesWorldRenderer(
             sunShadowSceneMotionDirty = true
         }
 
-        // Keep alt_inverse_bind_matrix joint overrides, pelvis_offset shifts, and progressive BoM classic-slot hiding in sync.
-        val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
-        val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
-        for ((localId, d) in drawn.entries) {
-            val skin = d.riggedSkin ?: continue
-            if (!skin.hasSkeletonOverrides) continue
-            when {
-                d.isAnimesh -> {
-                    val animeshRootId = d.animeshRootLocalId ?: localId
-                    animeshSkins.getOrPut(animeshRootId) { ArrayList() }.add(skin)
-                }
-
-                d.isRiggedAttachment && d.ownerAvatarLocalId != null ->
-                    avatarSkins.getOrPut(d.ownerAvatarLocalId) { ArrayList() }.add(skin)
-            }
-        }
-        avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        if (drawSetMutated) {
-            if (
-                avatarTracker.refreshHiddenClassicSlots(
-                    session.scene,
-                    drawn.keys,
-                    readyAttachmentsVersion = readyAttachmentsVersion,
-                    materialVersion = materialFetcher?.completionVersion ?: 0L,
-                    baseColorResolver = ::resolveBaseColorNoFetch,
-                    faceCountLookup = attachmentFaceCountLookup,
-                ).isNotEmpty()
-            ) {
-                retainedDrawCache.invalidate()
-            }
+        if (
+            GlesAvatarSyncCoordinator.syncJointOverridesAndBom(
+                drawn = drawn,
+                avatarTracker = avatarTracker,
+                scene = session.scene,
+                drawSetMutated = drawSetMutated,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialFetcher?.completionVersion ?: 0L,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+                faceCountLookup = attachmentFaceCountLookup,
+            )
+        ) {
+            retainedDrawCache.invalidate()
         }
 
         if (budget.predictivePreloadsAllowed) {
@@ -3760,228 +3732,31 @@ class GlesWorldRenderer(
             ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
             onDynamicShadowMotion: (() -> Unit)? = null,
             windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
-        ): Boolean {
-            var drawCacheInvalidated = false
-            val maxSkinD2 = maxSkinDistance * maxSkinDistance
-            val maxGpuSkinD2 = maxGpuSkinDistance * maxGpuSkinDistance
-            val ownerCache = ownerTransformCache ?: SharedAvatarPoseCoordinator.OwnerTransformCache()
-            ownerCache.beginFrame()
-
-            fun isWithinReskinDistance(
-                worldPos: Vec3,
-                isGpuSkinned: Boolean,
-            ): Boolean {
-                if (camPos == null || camPos.size < 3) return true
-                val dx = worldPos.x - camPos[0]
-                val dy = worldPos.y - camPos[1]
-                val dz = worldPos.z - camPos[2]
-                val limitD2 = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
-                return dx * dx + dy * dy + dz * dz <= limitD2
-            }
-
-            fun reskinRiggedIfNeeded(
-                d: GlesDrawnObject,
-                ownerLocalId: Long,
-                isAnimesh: Boolean,
-                worldPos: Vec3,
-            ) {
-                if (!isWithinReskinDistance(worldPos, d.isGpuSkinned)) return
-                val skin = d.riggedSkin ?: return
-                val pose: AvatarPose
-                val poseRevision: Long
-                if (isAnimesh) {
-                    val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
-                    pose = st.pose
-                    poseRevision = st.poseRevision
-                } else {
-                    val st = avatarTracker.stateFor(ownerLocalId) ?: return
-                    if (st.jellyDolled) return
-                    pose = st.pose
-                    poseRevision = st.poseRevision
-                }
-                if (d.appliedPoseRevision != poseRevision) {
-                    if (updateRiggedPose(d, skin, pose, d.cpuSkinningFaces)) {
-                        drawCacheInvalidated = true
-                    }
-                    d.appliedPoseRevision = poseRevision
-                    onDynamicShadowMotion?.invoke()
-                }
-            }
-
-            for (localId in animatedDrawnIds) {
-                val d = drawn[localId] ?: continue
-                val o = scene.get(localId) ?: continue
-                if (o.isAvatar) {
-                    val ownerEntry = ownerCache.resolve(localId, scene, avatarTracker, nowNanos)
-                    if (ownerEntry != null) {
-                        updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, null, null)
-                    }
-                    val st = avatarTracker.stateFor(localId) ?: continue
-                    if (d.appliedJellyDoll != st.jellyDolled) {
-                        d.appliedJellyDoll = st.jellyDolled
-                        drawCacheInvalidated = true
-                        onDynamicShadowMotion?.invoke()
-                    }
-                    val worldPos = ownerEntry?.worldPos ?: d.worldCenterPos
-                    if (d.appliedPoseRevision >= 0L &&
-                        (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
-                    ) {
-                        continue
-                    }
-                    if (d.appliedPoseRevision != st.poseRevision) {
-                        if (d.isGpuSkinned) {
-                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
-                                drawCacheInvalidated = true
-                            }
-                        } else {
-                            val skinned = AvatarBodyMesh.skinFor(st.pose)
-                            for (i in d.faces.indices) {
-                                if (i < skinned.size) {
-                                    updateStaticVertices(d.faces[i], skinned[i])
-                                }
-                            }
-                        }
-                        d.appliedPoseRevision = st.poseRevision
-                        onDynamicShadowMotion?.invoke()
-                    }
-                } else if (d.isAnimesh && d.riggedSkin != null) {
-                    val animeshRootId = d.animeshRootLocalId ?: localId
-                    if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                        val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
-                        val attachRoot = scene.attachmentRoot(o)
-                        val ownerAv = ownerEntry?.avatar
-                        if (ownerEntry != null && ownerAv != null && attachRoot != null) {
-                            val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
-                                avatar = ownerAv,
-                                avatarWorldPos = ownerEntry.worldPos,
-                                avatarWorldRot = ownerEntry.worldRot,
-                                ownerPoseRevision = ownerEntry.poseRevision,
-                                attachRoot = attachRoot,
-                                member = o,
-                                scene = scene,
-                                isRigged = false,
-                                isAnimesh = true,
-                            )
-                            if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
-                                d.appliedAttachmentTransformSignature != attachSig
-                            ) {
-                                updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
-                                if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
-                                    d.appliedAttachmentTransformSignature = attachSig
-                                }
-                            }
-                            reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, d.worldCenterPos)
-                        }
-                    } else {
-                        val poseRoot = scene.get(animeshRootId) ?: o
-                        val wt = scene.interpolatedWorldTransform(poseRoot, nowNanos)
-                        if (wt != null) {
-                            if (animeshRootId != localId) {
-                                updateObjectTransform(d, o, wt.first, wt.second, null, null)
-                            }
-                            reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, wt.first)
-                        }
-                    }
-                } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                    val ownerEntry = ownerCache.resolve(d.ownerAvatarLocalId, scene, avatarTracker, nowNanos)
-                    val attachRoot = scene.attachmentRoot(o)
-                    val ownerAv = ownerEntry?.avatar
-                    if (ownerEntry != null && ownerAv != null && attachRoot != null) {
-                        val attachSig = SharedAvatarPoseCoordinator.attachmentTransformSignature(
-                            avatar = ownerAv,
-                            avatarWorldPos = ownerEntry.worldPos,
-                            avatarWorldRot = ownerEntry.worldRot,
-                            ownerPoseRevision = ownerEntry.poseRevision,
-                            attachRoot = attachRoot,
-                            member = o,
-                            scene = scene,
-                            isRigged = d.isRiggedAttachment,
-                        )
-                        if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
-                            d.appliedAttachmentTransformSignature != attachSig
-                        ) {
-                            updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, ownerAv, attachRoot)
-                            if (attachSig != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE) {
-                                d.appliedAttachmentTransformSignature = attachSig
-                            }
-                        }
-                    }
-                    if (d.isRiggedAttachment && d.riggedSkin != null && ownerEntry != null) {
-                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, ownerEntry.worldPos)
-                    }
-                }
-            }
-
-            if (dt > 0f && flexDrawnIds.isNotEmpty()) {
-                val hasCam = camPos != null && camPos.size >= 3
-                val camX = if (hasCam) camPos[0] else 0f
-                val camY = if (hasCam) camPos[1] else 0f
-                val camZ = if (hasCam) camPos[2] else 0f
-                for (localId in flexDrawnIds) {
-                    val d = drawn[localId] ?: continue
-                    val baseFlex = d.baseFlexMesh ?: continue
-                    val o = scene.get(localId) ?: continue
-                    val flex = o.flexible ?: continue
-                    val shouldUpdate = if (hasCam) {
-                        SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
-                            localId = localId,
-                            worldCenterPos = d.worldCenterPos,
-                            worldHalfExtents = d.worldHalfExtents,
-                            scale = d.appliedScale,
-                            flex = flex,
-                            camX = camX,
-                            camY = camY,
-                            camZ = camZ,
-                            frustumCuller = frustumCuller,
-                            frameIndex = frameIndex,
-                            stepDivisor = flexiStepDivisor,
-                            maxDistanceMeters = maxFlexiDistance,
-                        )
-                    } else {
-                        SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, flexiStepDivisor)
-                    }
-                    if (!shouldUpdate) continue
-                    onDynamicShadowMotion?.invoke()
-                    for (i in d.faces.indices) {
-                        if (i < baseFlex.size) {
-                            val baseFace = baseFlex[i]
-                            if (flexiScratch != null && updateStaticVerticesRaw != null) {
-                                val n = baseFace.vertexCount
-                                if (n > 0) {
-                                    flexiScratch.ensureCapacity(n)
-                                    val written = flex.deformFaceInto(
-                                        baseFace,
-                                        elapsedSeconds,
-                                        flexiScratch.positions,
-                                        flexiScratch.normals,
-                                        windDir = windDir,
-                                        worldRot = d.worldCenterRot,
-                                    )
-                                    updateStaticVerticesRaw.upload(
-                                        d.faces[i],
-                                        written,
-                                        flexiScratch.positions,
-                                        flexiScratch.normals,
-                                        baseFace.uvs,
-                                        flexiScratch.boundsMinMax,
-                                    )
-                                }
-                            } else {
-                                val deformed = flex.deformFace(
-                                    baseFlex[i],
-                                    elapsedSeconds,
-                                    windDir = windDir,
-                                    worldRot = d.worldCenterRot,
-                                )
-                                updateStaticVertices(d.faces[i], deformed)
-                            }
-                        }
-                    }
-                }
-            }
-
-            return drawCacheInvalidated
-        }
+        ): Boolean = GlesAvatarSyncCoordinator.stepDynamicGeometry(
+            drawn = drawn,
+            animatedDrawnIds = animatedDrawnIds,
+            flexDrawnIds = flexDrawnIds,
+            scene = scene,
+            avatarTracker = avatarTracker,
+            dt = dt,
+            nowNanos = nowNanos,
+            elapsedSeconds = elapsedSeconds,
+            updateObjectTransform = updateObjectTransform,
+            updateRiggedPose = updateRiggedPose,
+            updateStaticVertices = updateStaticVertices,
+            camPos = camPos,
+            maxSkinDistance = maxSkinDistance,
+            maxGpuSkinDistance = maxGpuSkinDistance,
+            frustumCuller = frustumCuller,
+            frameIndex = frameIndex,
+            flexiStepDivisor = flexiStepDivisor,
+            maxFlexiDistance = maxFlexiDistance,
+            flexiScratch = flexiScratch,
+            updateStaticVerticesRaw = updateStaticVerticesRaw,
+            ownerTransformCache = ownerTransformCache,
+            onDynamicShadowMotion = onDynamicShadowMotion,
+            windDir = windDir,
+        )
     }
 
     private fun syncLights(eye: Vec3) {
@@ -6298,43 +6073,15 @@ class GlesWorldRenderer(
                     }
                 }
                 if (isEs3 && isLitProg) {
-                    val normLoc = prog.uniform("uNormalMap")
-                    if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
-                    val mrLoc = prog.uniform("uMetallicRoughnessMap")
-                    if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
-                    val emLoc = prog.uniform("uEmissiveMap")
-                    if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
-                    val shLoc = prog.uniform("uShadowMap")
-                    if (shLoc >= 0) {
-                        if (drawShadowState.shouldActivateTextureUnit(4)) {
-                            GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
-                        }
-                        GLES20.glBindTexture(
-                            GLES20.GL_TEXTURE_2D,
-                            if (shadowActive) env.shadowMapTexId else tex.whiteTextureId,
-                        )
-                        GLES20.glUniform1i(shLoc, 4)
-                    }
-                    val lvpLoc = prog.uniform("uLightViewProj")
-                    if (lvpLoc >= 0) {
-                        GLES20.glUniformMatrix4fv(lvpLoc, 1, false, env.lightViewProjMatrix, 0)
-                    }
-                    val spLoc = prog.uniform("uShadowParams")
-                    if (spLoc >= 0) {
-                        GLES20.glUniform4f(
-                            spLoc,
-                            if (shadowActive) 1f else 0f,
-                            shadowTexel,
-                            0.0025f,
-                            0.68f,
-                        )
-                    }
-                    uploadGlesProjectorUniforms(
+                    bindGlesLitEs3MapsShadowAndProjectors(
                         program = prog,
-                        projectors = activeProjectors,
-                        buffers = projectorUniformBuffers,
-                        firstTextureUnit = 5,
+                        shadowActive = shadowActive,
+                        shadowMapTexId = env.shadowMapTexId,
                         whiteTextureId = tex.whiteTextureId,
+                        lightViewProjMatrix = env.lightViewProjMatrix,
+                        shadowTexel = shadowTexel,
+                        projectors = activeProjectors,
+                        projectorUniformBuffers = projectorUniformBuffers,
                         activateTextureUnit = { unit ->
                             if (drawShadowState.shouldActivateTextureUnit(unit)) {
                                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
@@ -8890,103 +8637,3 @@ internal fun resolveGlesFaceSlotTexture(
     usage = usage,
     onPendingTexture = onPendingTexture,
 )
-
-/**
- * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrimWhenStopped].
- *
- * Ensures that when a stopped GLES renderer drains an `onTrimMemory` / `onLowMemory` request on
- * the offscreen EGL context, all queued `glDelete*` commands complete synchronously via
- * [finishGl] (`GLES20.glFinish()`) before returning so software and hardware GL drivers release
- * backing native/GPU allocations promptly.
- */
-internal fun runGlesStoppedTrimDrain(
-    destroyed: Boolean,
-    isPending: Boolean,
-    glInitialized: Boolean,
-    consumePendingTier: () -> Unit,
-    makeCurrentOffscreenStatus: () -> GlesEglStatus,
-    drainTrim: () -> Unit,
-    finishGl: () -> Unit,
-    onContextLost: () -> Unit,
-) {
-    if (destroyed || !isPending) return
-    if (!glInitialized) {
-        consumePendingTier()
-        return
-    }
-    when (makeCurrentOffscreenStatus()) {
-        GlesEglStatus.OK -> {
-            drainTrim()
-            finishGl()
-        }
-
-        GlesEglStatus.CONTEXT_LOST -> {
-            consumePendingTier()
-            onContextLost()
-        }
-
-        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
-    }
-}
-
-/**
- * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
- *
- * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
- * buffers (particle, weather, terrain, and geometry scratch pools), and under
- * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
- */
-internal fun runGlesMemoryTrim(
-    tier: MemoryTrimTier,
-    protectActiveFrame: Boolean,
-    trimTextures: (MemoryTrimTier, Boolean) -> Unit,
-    trimAndSweepGeometry: (Boolean) -> Unit,
-    releaseParticleBuffers: () -> Unit,
-    releaseWeatherBuffers: () -> Unit,
-    releaseTerrainStagingBuffers: () -> Unit,
-    releaseGeometryScratchBuffers: () -> Unit,
-    clearSculptFaceCache: () -> Unit,
-    releasePostTargets: () -> Unit,
-    releaseShadowTargets: () -> Unit,
-    refreshGpuMemoryStats: () -> Unit = {},
-) {
-    val aggressive = tier.isAggressive
-    trimTextures(tier, protectActiveFrame)
-    trimAndSweepGeometry(aggressive)
-    releaseParticleBuffers()
-    releaseWeatherBuffers()
-    releaseTerrainStagingBuffers()
-    releaseGeometryScratchBuffers()
-    if (aggressive) {
-        clearSculptFaceCache()
-        releasePostTargets()
-        releaseShadowTargets()
-    }
-    refreshGpuMemoryStats()
-}
-
-/**
- * Records a skipped frame in [FramePacingTelemetry] when an OpenGL ES window surface operation
- * (`makeCurrentWindowStatus` or `swapBuffersStatus`) returns [GlesEglStatus.SURFACE_ERROR] or
- * [GlesEglStatus.NOT_READY], keeping OpenGL ES jank accounting in parity with Filament's skipped
- * `beginFrame` path.
- *
- * Returns `true` when a skipped frame was recorded.
- */
-internal fun recordGlesSurfaceErrorSkippedFrame(
-    status: GlesEglStatus,
-    frameTelemetry: FramePacingTelemetry,
-    targetFps: Float,
-    workNanos: Long = 0L,
-): Boolean {
-    if (status != GlesEglStatus.SURFACE_ERROR && status != GlesEglStatus.NOT_READY) {
-        return false
-    }
-    val safeFps = if (targetFps.isFinite()) targetFps.coerceIn(24f, 144f) else 60f
-    val targetFrameIntervalNanos = (1_000_000_000.0 / safeFps).toLong()
-    frameTelemetry.recordSkippedFrame(
-        targetFrameIntervalNanos = targetFrameIntervalNanos,
-        workNanos = workNanos,
-    )
-    return true
-}

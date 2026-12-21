@@ -200,10 +200,12 @@ class ThemedToolPanelStyleTest {
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
 
-        // Win95 uses BEVEL shadowPolicy
-        val win95Style = stylesByKey.getValue(LayoutPacks.WIN95.key)
-        assertEquals(ShadowPolicy.BEVEL, win95Style.shadowPolicy)
-        assertFalse("Win95 BEVEL must have elevatedChrome = false", win95Style.elevatedChrome)
+        // Win95 and Winamp use BEVEL shadowPolicy
+        for (key in listOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)) {
+            val bevelStyle = stylesByKey.getValue(key)
+            assertEquals("$key must have ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, bevelStyle.shadowPolicy)
+            assertFalse("$key BEVEL must have elevatedChrome = false", bevelStyle.elevatedChrome)
+        }
 
         // Brutalist, LCARS, and Metro use NONE shadowPolicy
         for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
@@ -319,7 +321,7 @@ class ThemedToolPanelStyleTest {
                     )
                 }
 
-                SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                SurfaceTreatment.AQUA_PORCELAIN, SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
                     assertFalse("${pack.key} must not use shader backdrop", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} must keep resolved.panelSurface", resolved.panelSurface, style.containerColor)
                     assertEquals(
@@ -327,6 +329,15 @@ class ThemedToolPanelStyleTest {
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val elevated = chromeElevationFor(
+                            shadowPolicy = style.shadowPolicy,
+                            elevatedShadow = 8.dp,
+                            bevelShadow = 2.dp,
+                            isTransparentSurface = style.containerColor == Color.Transparent,
+                        )
+                        assertEquals("${pack.key} AQUA_PORCELAIN must preserve elevated shadow", 8.dp, elevated.shadow)
+                    }
                 }
             }
         }
