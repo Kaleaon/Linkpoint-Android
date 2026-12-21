@@ -1018,27 +1018,50 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release)", result.stderr)
         self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
-    def test_fails_when_publish_release_omits_or_changes_production_release_environment(self) -> None:
+    def test_fails_when_publish_release_declares_environment_or_secrets(self) -> None:
         cases = (
             (
-                "omitted",
-                "      group: publish-release-main\n"
-                "      cancel-in-progress: false\n"
-                "    environment: production-release\n",
+                "production_release_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n",
-            ),
-            (
-                "wrong_env",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
                 "    environment: production-release\n",
+                "must not declare environment",
+            ),
+            (
+                "staging_env_mapping",
+                "      group: publish-release-main\n"
+                "      cancel-in-progress: false\n",
                 "      group: publish-release-main\n"
                 "      cancel-in-progress: false\n"
-                "    environment: staging\n",
+                "    environment:\n"
+                "      name: staging\n",
+                "must not declare environment",
+            ),
+            (
+                "secret_in_env",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ github.token }}\n",
+                "        id: release-guard\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ secrets.RELEASE_PAT }}\n",
+                "must not reference secrets.*",
+            ),
+            (
+                "secret_in_run",
+                "          set -euo pipefail\n"
+                "          MAX_PLAY_VERSION_CODE=2100000000\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "          set -euo pipefail\n"
+                "          echo \"${{ secrets.RELEASE_KEY_ALIAS }}\"\n"
+                "          MAX_PLAY_VERSION_CODE=2100000000\n"
+                "          VERSION_CODE=$((1000 + RUN_NUMBER))\n",
+                "must not reference secrets.*",
             ),
         )
-        for case_name, target, replacement in cases:
+        for case_name, target, replacement, expected_msg in cases:
             with self.subTest(case=case_name):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/publish.yml"
@@ -1048,8 +1071,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("publish.yml (job release)", result.stderr)
-                self.assertIn("must target environment: production-release", result.stderr)
+                self.assertIn("publish.yml (job release", result.stderr)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_publish_build_allows_cancel_in_progress(self) -> None:
         cases = (

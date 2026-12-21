@@ -193,8 +193,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Stamps the Wear OS release manifest lazily via `LINKPOINT_WEAR_VERSION_CODE` (with `-PlinkpointWearVersionCode` CLI fallback) and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) using `versionCode = 100_000_000 + 1000 + <run number>` (`100001000 + <run number>`), while keeping `applicationId = "app.linkpoint.viewer"` (for Wearable Data Layer pairing), static `defaultConfig.versionCode = 1`, `isMinifyEnabled = false`, and `isShrinkResources = false`. For local `:wear:assembleRelease` builds where `LINKPOINT_WEAR_VERSION_CODE` / `-PlinkpointWearVersionCode` is omitted, `wear/build.gradle.kts` automatically derives `100_000_000 + baseCode` whenever `LINKPOINT_VERSION_CODE` (or `-PlinkpointVersionCode`) is provided, and falls back to `1` otherwise.
    - Runs `:wear:checkReleaseAarMetadata`, `:wear:lintRelease`, and `:wear:assembleRelease` with `-PrequireReleaseSigning=true` and `--dependency-verification=strict`.
    - Verifies the signed Wear OS APK with `aapt2 dump badging` (confirming the stamped `versionCode` matches `100001000 + <run number>`, differs from the phone `versionCode = 1000 + <run number>`, and stays within Google Play's `2,100,000,000` ceiling) and `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate), packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
-5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
+5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, no `environment:`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+   - Intentionally runs **outside** the `production-release` GitHub Environment and consumes zero `secrets.*` values, so `github-actions[bot]` (`GITHUB_TOKEN`) can create, upload, and promote GitHub Releases without environment-scoped HTTP 403 errors while still remaining gated on `verify`, `build`, `build-wear`, and `refs/heads/main` in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads both `release-apk-<run number>` and `release-wear-apk-<run number>`
      into `release-assets/` and re-verifies `sha256sum -c` for the phone APK,
@@ -308,9 +308,11 @@ is only emitted when unstripped native libraries are part of the build.)*
 
 Published releases are signed exclusively with a private release keystore held
 in the `production-release` GitHub Environment secrets — no `.keystore` or
-`.jks` file is committed to the repository. Both `jobs.build` and `jobs.release`
-in `.github/workflows/publish.yml` target `environment: production-release`
-(enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
+`.jks` file is committed to the repository. Both secret-bearing build jobs
+(`jobs.build` and `jobs.build-wear`) in `.github/workflows/publish.yml` target
+`environment: production-release`, whereas the secret-free `jobs.release` job
+intentionally stays outside `production-release` with no `secrets.*` references
+(both enforced offline by `tools/ci/check_repo_guardrails.sh`). Configure the
 `production-release` GitHub Environment with a `main`-only custom deployment
 branch policy (synced by `tools/ci/apply_main_ruleset.sh` /
 `.github/workflows/ruleset-sync.yml` and monitored automatically by

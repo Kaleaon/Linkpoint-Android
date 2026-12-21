@@ -31,11 +31,11 @@
 #      (all required status checks listed in docs/AUTO-PUBLISH.md), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
 #      publish.yml has no push trigger).
-#   8. Validates .github/workflows/publish.yml gates the build job behind
-#      needs: [verify], if: github.ref == 'refs/heads/main', and
-#      environment: production-release, and also binds jobs.release to
+#   8. Validates .github/workflows/publish.yml gates jobs.build and jobs.build-wear
+#      behind needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets or publish releases.
+#      production signing secrets, while forbidding environment: and secrets.*
+#      references on the secret-free jobs.release job.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -1981,11 +1981,27 @@ else
     end
   end
 
-  raw_release_env = release_job["environment"]
-  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
-  unless release_env_name == "production-release"
-    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  if release_job.key?("environment")
+    errors << "publish.yml (job release): must not declare environment (got #{release_job["environment"].inspect}); keep release secret-free outside production-release"
   end
+
+  check_release_secrets = lambda do |node, path_label|
+    case node
+    when Hash
+      node.each do |k, v|
+        check_release_secrets.call(v, "#{path_label}.#{k}")
+      end
+    when Array
+      node.each_with_index do |item, idx|
+        check_release_secrets.call(item, "#{path_label}[#{idx}]")
+      end
+    when String
+      if node.match?(/\bsecrets\s*(?:\.|\[)/)
+        errors << "publish.yml (job release, #{path_label}): must not reference secrets.*"
+      end
+    end
+  end
+  check_release_secrets.call(release_job, "release")
 
   forbidden_output_refs = %w[needs.build.outputs. needs.build-wear.outputs.]
   forbidden_output_refs.each do |ref|

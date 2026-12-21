@@ -4125,7 +4125,10 @@ class WorldRenderer(
                 frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             val externalSubmitEndNs = System.nanoTime()
-            val externalMeasuredGpuNanos = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
+            // Fence ring maintenance only: pollCompleted's duration is quantized
+            // to the poll frame (and stale between completions), so it is not
+            // used as gpuWaitNanos below.
+            val _ = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
             val _ = gpuFenceTracker.recordSubmission(externalSubmitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -4147,7 +4150,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (externalMeasuredGpuNanos > 0L) externalMeasuredGpuNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -5269,7 +5272,9 @@ class WorldRenderer(
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             val submitEndNs = System.nanoTime()
-            val measuredGpuDurationNanos = gpuFenceTracker.pollCompleted(submitEndNs)
+            // Fence ring maintenance only; see the external-display site above
+            // for why the polled duration is not used as gpuWaitNanos.
+            val _ = gpuFenceTracker.pollCompleted(submitEndNs)
             val _ = gpuFenceTracker.recordSubmission(submitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -5304,7 +5309,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
-                gpuWaitNanos = if (measuredGpuDurationNanos > 0L) measuredGpuDurationNanos else frameSwapPhaseNs,
+                gpuWaitNanos = frameSwapPhaseNs,
                 displayRefreshHz = decision.displayRefreshHz,
             )
             recordRenderedFrameTelemetry(frameResult)
@@ -6388,6 +6393,9 @@ class WorldRenderer(
                     effectiveRadius,
                     drawDist,
                     pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                    deviceTier = deviceTier,
+                    budgetTier = budget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
                 )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
