@@ -1834,6 +1834,7 @@
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
     <string name="world_gestures_done_selecting">Done</string>
+    <string name="world_gestures_enable_action">Enable gestures</string>
     <string name="world_gestures_enabled_label">Gestures enabled</string>
     <string name="world_gestures_fallback_name">Gesture %1$s</string>
     <string name="world_gestures_filter_active_only">Active only</string>

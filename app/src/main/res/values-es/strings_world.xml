@@ -1895,6 +1895,7 @@
     <string name="world_gestures_deactivate_cd">Desactivar %1$s</string>
     <string name="world_gestures_disabled_banner">Los gestos están silenciados. Los disparadores de chat y la reproducción están pausados mientras tus gestos activos siguen guardados.</string>
     <string name="world_gestures_done_selecting">Listo</string>
+    <string name="world_gestures_enable_action">Activar gestos</string>
     <string name="world_gestures_enabled_label">Gestos activados</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
     <string name="world_gestures_filter_active_only">Solo activos</string>

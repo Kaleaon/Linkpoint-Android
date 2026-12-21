@@ -1834,6 +1834,7 @@
     <string name="world_gestures_deactivate_cd">%1$s deaktivieren</string>
     <string name="world_gestures_disabled_banner">Gesten sind stummgeschaltet. Chat-Auslöser und Wiedergabe sind pausiert, während deine aktiven Gesten gespeichert bleiben.</string>
     <string name="world_gestures_done_selecting">Fertig</string>
+    <string name="world_gestures_enable_action">Gesten aktivieren</string>
     <string name="world_gestures_enabled_label">Gesten aktiviert</string>
     <string name="world_gestures_fallback_name">Geste %1$s</string>
     <string name="world_gestures_filter_active_only">Nur aktive</string>

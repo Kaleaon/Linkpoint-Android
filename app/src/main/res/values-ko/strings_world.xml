@@ -1773,6 +1773,7 @@
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
     <string name="world_gestures_done_selecting">완료</string>
+    <string name="world_gestures_enable_action">제스처 사용</string>
     <string name="world_gestures_enabled_label">제스처 활성화</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
     <string name="world_gestures_filter_active_only">활성 항목만</string>

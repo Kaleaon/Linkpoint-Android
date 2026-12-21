@@ -1895,6 +1895,7 @@
     <string name="world_gestures_deactivate_cd">Disattiva %1$s</string>
     <string name="world_gestures_disabled_banner">I gesti sono disattivati. I comandi in chat e la riproduzione sono in pausa mentre i tuoi gesti attivi restano salvati.</string>
     <string name="world_gestures_done_selecting">Fine</string>
+    <string name="world_gestures_enable_action">Attiva gesti</string>
     <string name="world_gestures_enabled_label">Gesti attivati</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
     <string name="world_gestures_filter_active_only">Solo attivi</string>

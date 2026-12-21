@@ -2078,6 +2078,7 @@
     <string name="world_gestures_deactivate_cd">إلغاء تنشيط %1$s</string>
     <string name="world_gestures_disabled_banner">الإيماءات مكتومة. تم إيقاف مشغلات الدردشة والتشغيل مؤقتًا مع الاحتفاظ بإيماءاتك النشطة.</string>
     <string name="world_gestures_done_selecting">تم</string>
+    <string name="world_gestures_enable_action">تفعيل الإيماءات</string>
     <string name="world_gestures_enabled_label">الإيماءات مفعّلة</string>
     <string name="world_gestures_fallback_name">إيماءة %1$s</string>
     <string name="world_gestures_filter_active_only">النشطة فقط</string>

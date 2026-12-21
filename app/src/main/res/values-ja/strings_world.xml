@@ -1773,6 +1773,7 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
     <string name="world_gestures_filter_active_only">有効のみ</string>
