@@ -596,6 +596,11 @@ private fun Main(
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
+            if (target != NavDestination.MORE) {
+                host.pendingMoreNavigation.value
+                    ?.takeIf { it.second == null }
+                    ?.let { host.consumeMoreNavigation(it.first) }
+            }
             destination = target
         }
         host.consumeTabNavigation(req.first)

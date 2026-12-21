@@ -4154,6 +4154,7 @@ class ViewerHost(
      * when nothing is copied. Never persisted.
      */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+    private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -10745,6 +10746,7 @@ class ViewerHost(
 
     fun clearMcpAuditLog() = mcpController.clearMcpAuditLog()
 
+    @IgnorableReturnValue
     fun requestAppNavigation(
         tab: String? = null,
         moreScreen: String? = null,
@@ -10752,40 +10754,30 @@ class ViewerHost(
         worldTool: String? = null,
         zenMode: Boolean? = null,
         startupOverlay: String? = null,
-    ) {
-        val stamp = System.nanoTime()
+    ): Long {
+        val stamp = navigationRequestSeq.incrementAndGet()
         if (!tab.isNullOrBlank()) {
             val cleanTab = tab.trim().uppercase()
-            activeAppTab.value = cleanTab
             pendingTabNavigation.value = stamp to cleanTab
-            bugReporter.noteCurrentScreen(cleanTab)
-            if (cleanTab != "MORE" && moreScreen.isNullOrBlank() && !clearMoreScreen) {
-                activeMoreSubscreen.value = null
-            }
         }
         if (clearMoreScreen) {
-            activeMoreSubscreen.value = null
             pendingMoreNavigation.value = stamp to null
         } else if (!moreScreen.isNullOrBlank()) {
             val cleanMore = moreScreen.trim().uppercase()
-            activeMoreSubscreen.value = cleanMore
             pendingMoreNavigation.value = stamp to cleanMore
-            bugReporter.noteCurrentScreen(cleanMore)
         }
         if (!worldTool.isNullOrBlank()) {
             val cleanTool = worldTool.trim().uppercase()
-            activeWorldToolName.value = cleanTool
             pendingWorldToolNavigation.value = stamp to cleanTool
         }
         if (zenMode != null) {
-            zenModeActive.value = zenMode
             pendingZenModeRequest.value = stamp to zenMode
         }
         if (!startupOverlay.isNullOrBlank()) {
             val cleanOverlay = startupOverlay.trim().uppercase()
-            activeStartupOverlay.value = cleanOverlay
             pendingStartupOverlayNavigation.value = stamp to cleanOverlay
         }
+        return stamp
     }
 
     fun reportAppTab(tabName: String) {
