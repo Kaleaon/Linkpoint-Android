@@ -1098,10 +1098,15 @@
     <string name="shell_chrome_audio_off">الصوت متوقف</string>
     <string name="shell_chrome_audio_on">الصوت يعمل</string>
     <string name="shell_chrome_close_named_cd">إغلاق %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">ملف  عرض  العالم  مساعدة</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT//WINAMP</string>
     <string name="shell_classic_app_playlist">قائمة التشغيل</string>
+    <string name="shell_classic_menu_balance">الرصيد</string>
+    <string name="shell_classic_menu_file">ملف</string>
+    <string name="shell_classic_menu_help">مساعدة</string>
+    <string name="shell_classic_menu_more_hub">مركز المزيد</string>
+    <string name="shell_classic_menu_view">عرض</string>
+    <string name="shell_classic_menu_world">العالم</string>
     <string name="shell_classic_start">ابدأ</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>

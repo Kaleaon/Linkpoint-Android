@@ -903,10 +903,15 @@
     <string name="shell_chrome_audio_off">音频关</string>
     <string name="shell_chrome_audio_on">音频开</string>
     <string name="shell_chrome_close_named_cd">关闭 %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">文件视图世界帮助</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">链接/妇女网络</string>
     <string name="shell_classic_app_playlist">玩家 游戏</string>
+    <string name="shell_classic_menu_balance">余额</string>
+    <string name="shell_classic_menu_file">文件</string>
+    <string name="shell_classic_menu_help">帮助</string>
+    <string name="shell_classic_menu_more_hub">更多中心</string>
+    <string name="shell_classic_menu_view">视图</string>
+    <string name="shell_classic_menu_world">世界</string>
     <string name="shell_classic_start">开始</string>
     <string name="shell_classic_start_menu">开始菜单</string>
     <string name="shell_crystal_loader_content_description">正在加载</string>

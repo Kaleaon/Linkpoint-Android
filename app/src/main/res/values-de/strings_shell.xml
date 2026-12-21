@@ -942,10 +942,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Audio aus</string>
     <string name="shell_chrome_audio_on">Audio ein</string>
     <string name="shell_chrome_close_named_cd">%1$s schließen</string>
-    <string name="shell_classic_app_file_view_world_help">File View Welt Hilfe</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
+    <string name="shell_classic_menu_balance">Guthaben</string>
+    <string name="shell_classic_menu_file">Datei</string>
+    <string name="shell_classic_menu_help">Hilfe</string>
+    <string name="shell_classic_menu_more_hub">Mehr-Hub</string>
+    <string name="shell_classic_menu_view">Ansicht</string>
+    <string name="shell_classic_menu_world">Welt</string>
     <string name="shell_classic_start">Beginn</string>
     <string name="shell_classic_start_menu">Startmenü</string>
     <string name="shell_crystal_loader_content_description">Wird geladen</string>

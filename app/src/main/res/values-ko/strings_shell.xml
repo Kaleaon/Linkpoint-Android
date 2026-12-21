@@ -903,10 +903,15 @@
     <string name="shell_chrome_audio_off">오디오 꺼짐</string>
     <string name="shell_chrome_audio_on">오디오 켜짐</string>
     <string name="shell_chrome_close_named_cd">%1$s 닫기</string>
-    <string name="shell_classic_app_file_view_world_help">파일 보기 World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // 윈도우</string>
     <string name="shell_classic_app_playlist">PLAYLIST의 특징</string>
+    <string name="shell_classic_menu_balance">잔액</string>
+    <string name="shell_classic_menu_file">파일</string>
+    <string name="shell_classic_menu_help">도움말</string>
+    <string name="shell_classic_menu_more_hub">더 보기 허브</string>
+    <string name="shell_classic_menu_view">보기</string>
+    <string name="shell_classic_menu_world">월드</string>
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>

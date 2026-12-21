@@ -981,10 +981,15 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Audio disattivato</string>
     <string name="shell_chrome_audio_on">Audio attivato</string>
     <string name="shell_chrome_close_named_cd">Chiudi %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">File  Vista  Mondo  Aiuto</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
+    <string name="shell_classic_menu_balance">Saldo</string>
+    <string name="shell_classic_menu_file">Archivio</string>
+    <string name="shell_classic_menu_help">Guida</string>
+    <string name="shell_classic_menu_more_hub">Centro Altro</string>
+    <string name="shell_classic_menu_view">Visualizza</string>
+    <string name="shell_classic_menu_world">Mondo</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Menu Start</string>
     <string name="shell_crystal_loader_content_description">Caricamento</string>
