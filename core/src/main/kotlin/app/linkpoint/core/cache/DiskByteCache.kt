@@ -903,6 +903,9 @@ class AssetCacheManager(
         mapTiles.isDiskPressureActive = pressureCheck
     }
 
+    /** Active persistent disk cache for map tiles, or `null` when disabled or below [MIN_DOWNLOAD_CACHE_BYTES]. */
+    fun activeMapTileDiskCache(): DiskByteCache? = mapTiles.takeIf { it.enabled && it.maxBytes() >= MIN_DOWNLOAD_CACHE_BYTES }
+
     /** True while free disk headroom is in the low-space hysteresis band and new cache writes are paused. */
     fun isDiskPressureActive(): Boolean = diskPressureState
 

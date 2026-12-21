@@ -227,11 +227,7 @@ class MapTileLoaderTest {
             val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val loader = MapTileLoader(
                 http = http,
-                diskCacheProvider = {
-                    manager.mapTiles.takeIf {
-                        it.enabled && it.maxBytes() >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES
-                    }
-                },
+                diskCacheProvider = manager::activeMapTileDiskCache,
                 bitmapDecoder = { bytes, _ ->
                     assertArrayEquals(tileBytes, bytes)
                     DecodedMapTile(FakeImageBitmap(tag = "ok"), byteSize = 1024L)

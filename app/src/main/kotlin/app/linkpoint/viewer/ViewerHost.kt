@@ -1418,11 +1418,7 @@ class ViewerHost(
     /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [caches]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
-        diskCacheProvider = {
-            caches.mapTiles.takeIf {
-                it.enabled && it.maxBytes() >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES
-            }
-        },
+        diskCacheProvider = caches::activeMapTileDiskCache,
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
