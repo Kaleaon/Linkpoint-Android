@@ -435,6 +435,63 @@ internal data class BodyShapeEditorState(
         )
     }
 
+    /**
+     * Atomically apply a map of imported [WearableType.SHAPE] `avatar_lad.xml` parameter IDs and
+     * float weights onto [params] and the active `SHAPE` draft wearable, pushing a single
+     * [ShapeHistorySnapshot] onto [undoStack] and marking [WearableType.SHAPE] dirty.
+     */
+    fun onImportShapeParams(
+        importedParams: Map<Int, Float>,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val settled = onSliderDragFinished()
+        if (!settled.hydrated || importedParams.isEmpty()) return settled
+        val slot = WearableType.SHAPE
+        val key = settled.activeKeyFor(slot, itemId)
+        var nextParams = padVisualParams(settled.params)
+        var nextWearable = settled.activeWearableFor(slot, key.second)
+        var appliedAny = false
+        for ((paramId, rawFloat) in importedParams) {
+            if (!rawFloat.isFinite()) continue
+            val spec = VisualParams.sliderFor(slot, paramId) ?: continue
+            val clamped = rawFloat.coerceIn(spec.valueMin, spec.valueMax)
+            val normalized = VisualParams.wearableFloatToNormalized(spec, clamped)
+            nextParams = VisualParams.writeSlider(nextParams, spec, normalized)
+            nextWearable = nextWearable?.withParameter(spec.wearableParamId, clamped)
+            appliedAny = true
+        }
+        if (!appliedAny) return settled
+        val nextDraftWearables = nextWearable?.let { wearable ->
+            settled.draftWearables.putCanonical(slot, key, wearable)
+        } ?: settled.draftWearables
+        if (nextParams.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
+            return settled.copy(comparingBaseline = false)
+        }
+        val migratedSaved = if (key.second != null && key !in settled.savedWearables) {
+            settled.savedWearables[slot to null]?.let { settled.savedWearables.putCanonical(slot, key, it) } ?: settled.savedWearables
+        } else {
+            settled.savedWearables
+        }
+        val migratedLoadStates = if (key.second != null && key !in settled.wearableLoadStates) {
+            settled.wearableLoadStates[slot to null]?.let { settled.wearableLoadStates.putCanonical(slot, key, it) } ?: settled.wearableLoadStates
+        } else {
+            settled.wearableLoadStates
+        }
+        val nextUndo = pushHistory(settled.undoStack, settled.currentHistorySnapshot())
+        return settled.copy(
+            params = nextParams,
+            dirty = true,
+            dirtySlots = settled.dirtySlots.addCanonical(slot, key),
+            wearableLoadStates = migratedLoadStates,
+            savedWearables = migratedSaved,
+            draftWearables = nextDraftWearables,
+            undoStack = nextUndo,
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+        )
+    }
+
     /** Revert the most recent history step and push the current state onto [redoStack]. */
     fun onUndo(): BodyShapeEditorState {
         if (!hydrated) return this

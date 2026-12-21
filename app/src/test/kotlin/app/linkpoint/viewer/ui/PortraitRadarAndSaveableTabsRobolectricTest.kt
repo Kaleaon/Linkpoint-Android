@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h800dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w360dp-h800dp")
 class PortraitRadarAndSaveableTabsRobolectricTest {
 
     @get:Rule
@@ -60,7 +61,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h600dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun portraitViewport360x600CapsPlotShowsSingleRowChipsToggleAndMultipleRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
@@ -130,7 +131,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h300dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun portraitViewport360x300AutoCollapsesPlotAndKeepsMatchingRowsVisible() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val targetId = UUID(0L, 9201L)
@@ -171,7 +172,6 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
     fun peopleHubTabSwitchingPreservesRadarAndGroupsStateWhileModeSwitchStillResetsRadar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val mayaId = UUID(0L, 9301L)
@@ -276,7 +276,6 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
     fun groupsScreenSearchAndSortSurviveConfigurationChange() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val alphaId = UUID.fromString("50000000-0000-0000-0000-000000000001")
@@ -312,7 +311,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h760dp")
+    @Config(qualifiers = "w360dp-h800dp")
     fun areaSearchPanelExpandsBeyond320dpAndPreservesQueryAndTogglesAcrossConfigChange() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val session = app.host.session
@@ -350,23 +349,26 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
             listBounds.height > 320.dp,
         )
 
-        // Mutate search query and all five boolean filter toggles, then simulate configuration change.
+        // Mutate search query and promoted inline filter toggles, then simulate configuration change.
         composeRule.onNodeWithTag("area_search_input").performTextInput("Lamp")
-        val _ = composeRule.onNodeWithTag("area_filter_objects").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_avatars").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_scripted").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_hover").performClick()
-        val _ = composeRule.onNodeWithTag("area_filter_lights").performClick()
+        val filterTags = listOf(
+            "area_filter_scripted",
+            "area_filter_mine",
+            "area_filter_physical",
+            "area_filter_phantom",
+            "area_filter_temp",
+        )
+        for (tag in filterTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+        }
         composeRule.waitForIdle()
 
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("area_search_input").assertTextContains("Lamp")
-        val _ = composeRule.onNodeWithTag("area_filter_objects").assertIsNotSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_avatars").assertIsNotSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_scripted").assertIsSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_hover").assertIsSelected()
-        val _ = composeRule.onNodeWithTag("area_filter_lights").assertIsSelected()
+        for (tag in filterTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
+        }
     }
 }

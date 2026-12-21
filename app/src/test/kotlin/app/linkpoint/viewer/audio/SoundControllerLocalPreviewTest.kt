@@ -36,6 +36,8 @@ class SoundControllerLocalPreviewTest {
     private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
         var tonePreviewRequestCount = 0
         var tonePreviewAbandonCount = 0
+        var isNoisyReceiverRegistered = false
+        private var onNoisyCallback: (() -> Unit)? = null
         var nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
         private val activeTonePreviewListeners = LinkedHashMap<Long, (Int) -> Unit>()
@@ -72,8 +74,22 @@ class SoundControllerLocalPreviewTest {
             val _ = activeMediaTokens.remove(token)
         }
 
+        override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+            isNoisyReceiverRegistered = true
+            onNoisyCallback = onNoisy
+        }
+
+        override fun unregisterAudioBecomingNoisyReceiver() {
+            isNoisyReceiverRegistered = false
+            onNoisyCallback = null
+        }
+
         fun dispatchTonePreviewFocusLoss(change: Int) {
             activeTonePreviewListeners.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchAudioBecomingNoisy() {
+            onNoisyCallback?.invoke()
         }
     }
 
@@ -700,6 +716,45 @@ class SoundControllerLocalPreviewTest {
         controller.stop()
         assertNull(controller.playbackFailureSoundId.value)
 
+        controller.release()
+    }
+
+    @Test
+    fun audioBecomingNoisyStopsInventorySoundPreviewImmediatelyAndReleasesFocus() = runTest {
+        val soundId = UUID.randomUUID()
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val previewBridge = FakePreviewBridge()
+        val assets = ReadySoundAssets(mutableSetOf(soundId))
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 1.0f, soundOn = true))
+        val controller = InventorySoundPreviewController(
+            scope = backgroundScope,
+            assets = assets,
+            settings = settings,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = previewBridge,
+        )
+
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(soundId))
+        val call = previewBridge.plays.single()
+        assertEquals(soundId, controller.playingSoundId.value)
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(focusBridge.isNoisyReceiverRegistered)
+
+        focusBridge.dispatchAudioBecomingNoisy()
+
+        assertNull(controller.playingSoundId.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(focusBridge.isNoisyReceiverRegistered)
+        assertEquals(listOf(call.token), previewBridge.stoppedTokens)
+        assertEquals(1, focusBridge.tonePreviewAbandonCount)
+
+        // Parcel media was idle and must not be marked permanently lost.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         controller.release()
     }
 }

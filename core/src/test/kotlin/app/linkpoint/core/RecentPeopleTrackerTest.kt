@@ -1,7 +1,9 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.RadarPresenceTransition
@@ -13,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -244,6 +247,109 @@ class RecentPeopleTrackerTest {
                 ),
             )
             assertEquals(listOf(soraId, daxId), session.recentPeople.value.map { it.id })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerSessionSetActiveGridClearsRecentPeopleWhenDisconnectedOrSwitchingGrid() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val stubHttp = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, ByteArray(0))
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, ByteArray(0))
+        }
+        try {
+            val session = createTestViewerSession(http = stubHttp, scope = scope, clock = { 10_000L })
+            session.setActiveGrid(Grid.AGNI)
+            session.addChat(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = kiraId,
+                    fromName = "Kira Vance",
+                    text = "Hello Agni",
+                    timestampMs = 10_000L,
+                ),
+            )
+            assertEquals(listOf(kiraId), session.recentPeople.value.map { it.id })
+
+            // Disconnected grid switch invokes resetSessionState() and clears recentPeople
+            session.setActiveGrid(Grid.OSGRID)
+            assertTrue(session.recentPeople.value.isEmpty())
+
+            // Same-grid setActiveGrid while connected preserves current-grid recentPeople
+            session._state.value = ConnectionState.CONNECTED
+            session.addChat(
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.LOCAL,
+                    fromId = daxId,
+                    fromName = "Dax Thorne",
+                    text = "Hello OSgrid",
+                    timestampMs = 20_000L,
+                ),
+            )
+            assertEquals(listOf(daxId), session.recentPeople.value.map { it.id })
+            session.setActiveGrid(Grid.OSGRID)
+            assertEquals(listOf(daxId), session.recentPeople.value.map { it.id })
+
+            // Switching to a different grid key while connected clears recentPeople
+            session.setActiveGrid(Grid.AGNI)
+            assertTrue(session.recentPeople.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerSessionTeardownClearsRecentPeople() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val stubHttp = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, ByteArray(0))
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, ByteArray(0))
+        }
+        try {
+            val session = createTestViewerSession(http = stubHttp, scope = scope, clock = { 10_000L })
+            session._state.value = ConnectionState.CONNECTED
+            session.hydrateRecentPeople(
+                listOf(
+                    RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, 10_000L),
+                    RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, 12_000L),
+                ),
+            )
+            assertEquals(2, session.recentPeople.value.size)
+
+            runBlocking { session.cancelConnection() }
+
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertTrue(session.recentPeople.value.isEmpty())
         } finally {
             scope.cancel()
         }

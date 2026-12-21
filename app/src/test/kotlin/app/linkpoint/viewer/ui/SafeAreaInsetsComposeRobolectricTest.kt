@@ -15,9 +15,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,9 +46,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -56,11 +67,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h600dp", application = TestLinkpointApp::class)
 class SafeAreaInsetsComposeRobolectricTest {
 
     @get:Rule
@@ -836,6 +847,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
     @Test
     fun defaultThemedAlertDialogClearsSystemBarsCutoutsCaptionBarAndIme() {
+        RuntimeEnvironment.setQualifiers("w400dp-h600dp")
         lateinit var hostView: View
 
         composeRule.setContent {
@@ -1161,6 +1173,436 @@ class SafeAreaInsetsComposeRobolectricTest {
         assertTrue(
             "PrivacyShieldScreenshotBanner dismiss button right (${dismissBounds.right}) must clear end cutout (28.dp) + 16.dp horizontal padding from 400.dp",
             dismissBounds.right <= 357.dp,
+        )
+    }
+
+    @Test
+    fun linkpointSnackbarHostClearsNavBarCutoutsAndImeInFullBleedZenScaffold() {
+        lateinit var hostView: View
+        val snack = SnackbarHostState()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar(
+                    message = "Teleported to Welcome Island",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    Scaffold(
+                        snackbarHost = { LinkpointSnackbarHost(snack) },
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("zen_world_viewport"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (28f * density).toInt(),
+                cutoutRight = (24f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val worldBounds = composeRule.onNodeWithTag("zen_world_viewport").getUnclippedBoundsInRoot()
+        val navSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertEquals("Zen viewport top must remain full-bleed", 0f, worldBounds.top.value, 1f)
+        assertEquals("Zen viewport bottom must remain full-bleed", 600f, worldBounds.bottom.value, 1f)
+        assertTrue(
+            "Zen snackbar bottom (${navSnackbarBounds.bottom}) must clear 48.dp navBar + 12.dp margin",
+            navSnackbarBounds.bottom <= 541.dp,
+        )
+        assertTrue(
+            "Zen snackbar bottom (${navSnackbarBounds.bottom}) must not double-pad above navBar",
+            navSnackbarBounds.bottom >= 537.dp,
+        )
+        assertTrue(
+            "Zen snackbar left (${navSnackbarBounds.left}) must clear 28.dp start cutout + 12.dp margin",
+            navSnackbarBounds.left >= 39.dp,
+        )
+        assertTrue(
+            "Zen snackbar right (${navSnackbarBounds.right}) must clear 24.dp end cutout + 12.dp margin",
+            navSnackbarBounds.right <= 365.dp,
+        )
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (28f * density).toInt(),
+                cutoutRight = (24f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val imeSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Zen snackbar bottom (${imeSnackbarBounds.bottom}) must clear 260.dp IME + 12.dp margin",
+            imeSnackbarBounds.bottom <= 329.dp,
+        )
+        assertTrue(
+            "Zen snackbar bottom (${imeSnackbarBounds.bottom}) must not double-pad above IME",
+            imeSnackbarBounds.bottom >= 325.dp,
+        )
+    }
+
+    @Test
+    fun lcarsSplitFrameShellPositionsSnackbarAboveCompactDockAndClearsImeAndWideNavBar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val snack = SnackbarHostState()
+        var isWide by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar(
+                    message = "LCARS telemetry updated",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    val state = ShellChromeState(
+                        title = "LCARS",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 0",
+                        isWide = isWide,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = state,
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_body"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+
+        // 1. Compact LCARS, keyboard closed: snackbar sits cleanly above shell_lcars_bar without overlap or double padding.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (20f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_bar").getUnclippedBoundsInRoot()
+        val compactSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact LCARS bar bottom (${lcarsBarBounds.bottom}) must clear 48.dp navBar",
+            lcarsBarBounds.bottom <= 553.dp,
+        )
+        assertTrue(
+            "Compact LCARS snackbar bottom (${compactSnackbarBounds.bottom}) must not overlap shell_lcars_bar top (${lcarsBarBounds.top})",
+            compactSnackbarBounds.bottom <= lcarsBarBounds.top,
+        )
+        val gapAboveDock = lcarsBarBounds.top - compactSnackbarBounds.bottom
+        assertTrue(
+            "Compact LCARS snackbar gap above dock ($gapAboveDock) must not double-pad navBar",
+            gapAboveDock <= 16.dp,
+        )
+        assertTrue(
+            "Compact LCARS snackbar left (${compactSnackbarBounds.left}) must clear 20.dp start cutout + 12.dp margin",
+            compactSnackbarBounds.left >= 31.dp,
+        )
+        assertTrue(
+            "Compact LCARS snackbar right (${compactSnackbarBounds.right}) must clear 20.dp end cutout + 12.dp margin",
+            compactSnackbarBounds.right <= 369.dp,
+        )
+
+        // 2. Compact LCARS, keyboard open: shell_lcars_bar hides and snackbar rises above IME.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (20f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_lcars_bar").assertDoesNotExist()
+        val compactImeSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact LCARS IME snackbar bottom (${compactImeSnackbarBounds.bottom}) must clear 260.dp IME + 12.dp margin",
+            compactImeSnackbarBounds.bottom <= 329.dp,
+        )
+        assertTrue(
+            "Compact LCARS IME snackbar bottom (${compactImeSnackbarBounds.bottom}) must not double-pad above IME",
+            compactImeSnackbarBounds.bottom >= 325.dp,
+        )
+
+        // 3. Wide LCARS, keyboard closed: snackbar clears navBar without double padding.
+        composeRule.runOnUiThread {
+            isWide = true
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_lcars_bar").assertDoesNotExist()
+        val wideNavSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide LCARS snackbar bottom (${wideNavSnackbarBounds.bottom}) must clear 48.dp navBar + 12.dp margin",
+            wideNavSnackbarBounds.bottom <= 541.dp,
+        )
+        assertTrue(
+            "Wide LCARS snackbar bottom (${wideNavSnackbarBounds.bottom}) must not double-pad above navBar",
+            wideNavSnackbarBounds.bottom >= 537.dp,
+        )
+
+        // 4. Wide LCARS, keyboard open: snackbar clears IME without double padding.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val wideImeSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide LCARS IME snackbar bottom (${wideImeSnackbarBounds.bottom}) must clear 260.dp IME + 12.dp margin",
+            wideImeSnackbarBounds.bottom <= 329.dp,
+        )
+        assertTrue(
+            "Wide LCARS IME snackbar bottom (${wideImeSnackbarBounds.bottom}) must not double-pad above IME",
+            wideImeSnackbarBounds.bottom >= 325.dp,
+        )
+    }
+
+    @Test
+    fun shellScaffoldFramePositionsSnackbarAboveBottomBarWideNavBarAndImeWithoutDoublePadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val snack = SnackbarHostState()
+        var isWide by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar(
+                    message = "Outfit saved",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    val state = ShellChromeState(
+                        title = "Test Region",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 0",
+                        isWide = isWide,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                    )
+                    ShellScaffoldFrame(
+                        state = state,
+                        bottomBar = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .safeBottomBarPadding()
+                                    .height(56.dp)
+                                    .testTag("test_shell_bottom_bar"),
+                            )
+                        },
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+
+        // 1. Compact with visible bottomBar, keyboard closed: snackbar sits directly above bottomBar without double padding.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bottomBarBounds = composeRule.onNodeWithTag("test_shell_bottom_bar").getUnclippedBoundsInRoot()
+        val compactSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "ShellScaffoldFrame snackbar bottom (${compactSnackbarBounds.bottom}) must sit above bottomBar top (${bottomBarBounds.top})",
+            compactSnackbarBounds.bottom <= bottomBarBounds.top,
+        )
+        val gapAboveBar = bottomBarBounds.top - compactSnackbarBounds.bottom
+        assertTrue(
+            "ShellScaffoldFrame snackbar gap above bottomBar ($gapAboveBar) must not double-pad",
+            gapAboveBar <= 16.dp,
+        )
+
+        // 2. Wide (bottomBar hidden), keyboard closed: snackbar clears navBar without double padding.
+        composeRule.runOnUiThread {
+            isWide = true
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_shell_bottom_bar").assertDoesNotExist()
+        val wideSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "ShellScaffoldFrame wide snackbar bottom (${wideSnackbarBounds.bottom}) must clear 48.dp navBar + 12.dp margin",
+            wideSnackbarBounds.bottom <= 541.dp,
+        )
+        assertTrue(
+            "ShellScaffoldFrame wide snackbar bottom (${wideSnackbarBounds.bottom}) must not double-pad",
+            wideSnackbarBounds.bottom >= 537.dp,
+        )
+
+        // 3. Keyboard open (bottomBar hidden): snackbar rises flush above IME without double padding.
+        composeRule.runOnUiThread {
+            isWide = false
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_shell_bottom_bar").assertDoesNotExist()
+        val imeSnackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "ShellScaffoldFrame IME snackbar bottom (${imeSnackbarBounds.bottom}) must clear 260.dp IME + 12.dp margin",
+            imeSnackbarBounds.bottom <= 329.dp,
+        )
+        assertTrue(
+            "ShellScaffoldFrame IME snackbar bottom (${imeSnackbarBounds.bottom}) must not double-pad above IME",
+            imeSnackbarBounds.bottom >= 325.dp,
+        )
+    }
+
+    @Test
+    fun standaloneOverlaySnackbarHostClearsNavBarAndIme() {
+        lateinit var hostView: View
+        val snack = SnackbarHostState()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar(
+                    message = "Landmark saved",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    LinkpointSnackbarHost(
+                        hostState = snack,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val navBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Overlay snackbar bottom (${navBounds.bottom}) must clear 48.dp navBar + 12.dp margin",
+            navBounds.bottom <= 541.dp,
+        )
+        assertTrue(
+            "Overlay snackbar bottom (${navBounds.bottom}) must not double-pad",
+            navBounds.bottom >= 537.dp,
+        )
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = (48f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Overlay snackbar bottom (${imeBounds.bottom}) must clear 260.dp IME + 12.dp margin",
+            imeBounds.bottom <= 329.dp,
+        )
+        assertTrue(
+            "Overlay snackbar bottom (${imeBounds.bottom}) must not double-pad above IME",
+            imeBounds.bottom >= 325.dp,
         )
     }
 }

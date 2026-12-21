@@ -6,9 +6,11 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -149,5 +151,169 @@ class ProjectedScriptErrorBadgesTest {
             scriptDebugGroups = emptyList(),
         )
         assertTrue(coordinator.projectedScriptErrorBadges.value.isEmpty())
+    }
+
+    @Test
+    fun scriptErrorBadgesChangedRespectsCustomPositionChangeThresholdPx() {
+        val id = UUID.randomUUID()
+        val base = listOf(
+            ProjectedScriptErrorBadge(
+                objectId = id,
+                objectName = "Door Controller",
+                errorCount = 2,
+                screenX = 500f,
+                screenY = 800f,
+                distanceMeters = 8f,
+            ),
+        )
+        val shiftedBy1_5Px = listOf(base[0].copy(screenX = 501.5f))
+        assertTrue(WorldLabelProjector.scriptErrorBadgesChanged(base, shiftedBy1_5Px))
+        assertFalse(
+            WorldLabelProjector.scriptErrorBadgesChanged(
+                previous = base,
+                next = shiftedBy1_5Px,
+                positionChangeThresholdPx = 2.25f,
+            ),
+        )
+
+        val shiftedBy2_5Px = listOf(base[0].copy(screenY = 802.5f))
+        assertTrue(
+            WorldLabelProjector.scriptErrorBadgesChanged(
+                previous = base,
+                next = shiftedBy2_5Px,
+                positionChangeThresholdPx = 2.25f,
+            ),
+        )
+    }
+
+    @Test
+    fun coordinatorHonorsCustomBudgetIntervalBadgeCapDistanceCutoffAndPixelThreshold() {
+        val scene = SceneStore()
+        val groups = (1..8).map { i ->
+            val id = UUID(10L, i.toLong())
+            val pos = Vec3(120f + i * 3f, 128f, 25f)
+            scene.putForTest(
+                SimObject(
+                    localId = 300L + i,
+                    fullId = id,
+                    position = pos,
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            )
+            testGroup(id, "Script #$i", pos)
+        }
+        val coordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showHoverTextLabels = false
+            showAvatarNameplateLabels = false
+        }
+        val customIntervalNs = 132_000_000L
+        val t0 = 6_000_000_000L
+
+        // Distances from eye (120, 128, 25) are 3, 6, 9, 12, 15, 18, 21, 24m.
+        // With maxDistanceMeters = 16f (5 objects) and maxScriptErrorBadges = 3, only 3 closest project.
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = t0,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            scriptDebugGroups = groups,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxScriptErrorBadges = 3,
+            maxDistanceMeters = 16f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(listOf("Script #1", "Script #2", "Script #3"), coordinator.projectedScriptErrorBadges.value.map { it.objectName })
+
+        // Before custom interval elapses, increasing cap must still be throttled.
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = t0 + WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            scriptDebugGroups = groups,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxScriptErrorBadges = 8,
+            maxDistanceMeters = 16f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(3, coordinator.projectedScriptErrorBadges.value.size)
+
+        // After custom interval elapses, 5 objects within 16m project.
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = t0 + customIntervalNs,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            scriptDebugGroups = groups,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxScriptErrorBadges = 8,
+            maxDistanceMeters = 16f,
+            positionChangeThresholdPx = 3.0f,
+        )
+        assertEquals(5, coordinator.projectedScriptErrorBadges.value.size)
+        val snapshotBeforeMicroShift = coordinator.projectedScriptErrorBadges.value
+
+        // Micro camera shift suppressed under 10px threshold.
+        val microShiftedPose = CameraPose(
+            eye = Vec3(120f, 128.005f, 25f),
+            center = Vec3(128f, 128.005f, 25f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = microShiftedPose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = t0 + customIntervalNs * 2,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            scriptDebugGroups = groups,
+            minUpdateIntervalNanos = customIntervalNs,
+            maxScriptErrorBadges = 8,
+            maxDistanceMeters = 16f,
+            positionChangeThresholdPx = 10.0f,
+        )
+        assertEquals(snapshotBeforeMicroShift, coordinator.projectedScriptErrorBadges.value)
     }
 }

@@ -1,12 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.content.Context
-import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,185 +17,92 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MarkEmailRead
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
-import app.linkpoint.core.ViewerIdentity
-import app.linkpoint.core.model.AvatarPickSummary
-import app.linkpoint.core.model.AvatarProfile
-import app.linkpoint.core.model.DisplayNameFormat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
-import app.linkpoint.core.model.NotificationKind
-import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
-import app.linkpoint.core.tools.Contact
-import app.linkpoint.core.tools.Contacts
-import app.linkpoint.core.tools.Ics
-import app.linkpoint.core.tools.IcsEvent
-import app.linkpoint.core.tools.LinkResult
-import app.linkpoint.core.tools.LinkService
-import app.linkpoint.core.tools.LovenseConfig
-import app.linkpoint.core.tools.LovenseLocalTlsPolicy
-import app.linkpoint.core.tools.PairingPayloadCodec
-import app.linkpoint.core.tools.PresenceStatus
-import app.linkpoint.core.tools.RlvaOwnerVerificationMode
-import app.linkpoint.viewer.BuildConfig
-import app.linkpoint.viewer.LocalGridRuntime
-import app.linkpoint.viewer.LocalGridService
-import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.input.KeyChord
-import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.security.BiometricGate
-import app.linkpoint.viewer.security.BiometricGatePolicy
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.PreviewCardChrome
-import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
-import app.linkpoint.viewer.ui.components.LinkpointHaptics
-import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.SkeletonDetail
-import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedRadioRow
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.qr.QrPairingSheet
-import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
-import app.linkpoint.viewer.world.WorldRenderOptimization
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeParseException
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -206,7 +110,25 @@ private enum class BlockFilter {
     ALL,
     RESIDENTS,
     OBJECTS,
+    SOUNDS,
 }
+
+internal enum class AddBlockMode {
+    RESIDENT,
+    OBJECT,
+    BY_NAME,
+    SOUND,
+}
+
+internal fun initialAddBlockMode(subView: String): AddBlockMode = when (subView) {
+    "objects" -> AddBlockMode.OBJECT
+    "sounds" -> AddBlockMode.SOUND
+    else -> AddBlockMode.RESIDENT
+}
+
+internal fun isMuteEntryEffectivelyUnmuted(entry: MuteEntry): Boolean = entry.type != MuteType.BY_NAME &&
+    entry.id != MuteListCodec.NULL_UUID &&
+    (entry.flags and MuteFlags.ALL) == MuteFlags.ALL
 
 /**
  * Flip a single [MuteFlags] channel bit in the inverted Second Life mute bitmask
@@ -272,7 +194,7 @@ internal fun resolveBlockTarget(
         )
     }
 
-    if (type == MuteType.AGENT && selfId != null && resolvedId == selfId) {
+    if (selfId != null && resolvedId == selfId) {
         return BlockTargetResolution(
             nameErrorRes = if (explicitUuid == null) R.string.shell_more_block_error_self else null,
             uuidErrorRes = if (explicitUuid != null) R.string.shell_more_block_error_self else null,
@@ -287,6 +209,23 @@ internal fun resolveBlockTarget(
         ?: trimmedQuery.takeIf { it.isNotEmpty() && parseFallbackUuid(it) == null }.orEmpty()
 
     return BlockTargetResolution(uuid = resolvedId, name = resolvedName)
+}
+
+/**
+ * Validate a sound asset UUID for [AddBlockDialog] in Sound mode, rejecting blank,
+ * malformed, null, or self-avatar UUIDs.
+ */
+internal fun resolveSoundBlockTarget(
+    uuidInput: String,
+    nameInput: String,
+    selfId: UUID?,
+): BlockTargetResolution {
+    val parsed = parseFallbackUuid(uuidInput.trim())
+        ?: return BlockTargetResolution(uuidErrorRes = R.string.shell_more_block_error_invalid_uuid)
+    if (selfId != null && parsed == selfId) {
+        return BlockTargetResolution(uuidErrorRes = R.string.shell_more_block_error_self)
+    }
+    return BlockTargetResolution(uuid = parsed, name = nameInput.trim())
 }
 
 private data class MuteFlagChipSpec(
@@ -330,45 +269,115 @@ private fun MuteFlagChipsRow(
 internal fun BlockedListScreen(host: ViewerHost) {
     val entries by host.session.muteList.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MUTE_LIST] ?: "all"
     val filter = when (activeSubView) {
         "residents" -> BlockFilter.RESIDENTS
         "objects" -> BlockFilter.OBJECTS
+        "sounds" -> BlockFilter.SOUNDS
         else -> BlockFilter.ALL
     }
     var search by rememberSaveable { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
 
+    val clipboard = LocalClipboard.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
+    val clipLabel = stringResource(R.string.shell_more_block_uuid_clip_label)
+    val copiedTemplate = stringResource(R.string.commerce_upload_notice_copied_uuid)
+    val onCopyUuid: (UUID) -> Unit = remember(clipboard, snackbarHostState, scope, clipLabel, copiedTemplate) {
+        { uuid ->
+            scope.launch {
+                clipboard.setClipEntry(ClipData.newPlainText(clipLabel, uuid.toString()).toClipEntry())
+                snackbarHostState?.showSnackbar(copiedTemplate.format(uuid.toString()))
+            }
+        }
+    }
+
+    val soundRows =
+        remember(blacklistSnapshot) {
+            buildList {
+                blacklistSnapshot.temporaryEntries
+                    .filter { it.type == AssetBlacklistType.SOUND }
+                    .forEach { add(BlacklistDisplayRow(it, isPermanent = false)) }
+                blacklistSnapshot.permanentEntries
+                    .filter { it.type == AssetBlacklistType.SOUND }
+                    .forEach { add(BlacklistDisplayRow(it, isPermanent = true)) }
+            }.sortedWith(
+                compareByDescending<BlacklistDisplayRow> { it.entry.timestampMs }
+                    .thenBy { it.entry.id },
+            )
+        }
+
+    val residentCount = remember(entries) {
+        entries.count { it.type == MuteType.AGENT || it.type == MuteType.BY_NAME }
+    }
+    val objectCount = remember(entries) {
+        entries.count { it.type == MuteType.OBJECT }
+    }
+    val soundCount = soundRows.size
+    val totalCount = entries.size + soundCount
+
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = java.util.Locale.getDefault()
-    val filtered =
+    val filteredMutes =
         remember(entries, filter, search, activeLocaleTags, defaultLocale) {
-            val q = search.trim().lowercase()
-            entries
-                .filter { e ->
-                    val typeOk =
-                        when (filter) {
-                            BlockFilter.ALL -> true
-                            BlockFilter.RESIDENTS -> e.type == MuteType.AGENT || e.type == MuteType.BY_NAME
-                            BlockFilter.OBJECTS -> e.type == MuteType.OBJECT
-                        }
-                    val queryOk =
-                        q.isEmpty() ||
-                            e.name.lowercase().contains(q) ||
-                            (
-                                e.id != MuteListCodec.NULL_UUID &&
-                                    e.id
-                                        .toString()
-                                        .lowercase()
-                                        .contains(q)
-                                )
-                    typeOk && queryOk
-                }.sortedWith(
-                    compareBy<MuteEntry> { it.type.code }
-                        .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.name }
-                        .thenBy { it.id },
-                )
+            if (filter == BlockFilter.SOUNDS) {
+                emptyList()
+            } else {
+                val q = search.trim().lowercase()
+                entries
+                    .filter { e ->
+                        val typeOk =
+                            when (filter) {
+                                BlockFilter.ALL -> true
+                                BlockFilter.RESIDENTS -> e.type == MuteType.AGENT || e.type == MuteType.BY_NAME
+                                BlockFilter.OBJECTS -> e.type == MuteType.OBJECT
+                                BlockFilter.SOUNDS -> false
+                            }
+                        val queryOk =
+                            q.isEmpty() ||
+                                e.name.lowercase().contains(q) ||
+                                (
+                                    e.id != MuteListCodec.NULL_UUID &&
+                                        e.id
+                                            .toString()
+                                            .lowercase()
+                                            .contains(q)
+                                    )
+                        typeOk && queryOk
+                    }.sortedWith(
+                        compareBy<MuteEntry> { it.type.code }
+                            .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.name }
+                            .thenBy { it.id },
+                    )
+            }
         }
+
+    val filteredSounds =
+        remember(soundRows, filter, search) {
+            if (filter != BlockFilter.ALL && filter != BlockFilter.SOUNDS) {
+                emptyList()
+            } else {
+                val q = search.trim().lowercase()
+                soundRows.filter { row ->
+                    val entry = row.entry
+                    q.isEmpty() ||
+                        entry.name.lowercase().contains(q) ||
+                        entry.id.toString().lowercase().contains(q) ||
+                        entry.regionName.lowercase().contains(q)
+                }
+            }
+        }
+
+    val primaryCtaLabelRes = when (filter) {
+        BlockFilter.OBJECTS -> R.string.shell_more_block_cta_object
+        BlockFilter.SOUNDS -> R.string.shell_more_block_cta_sound
+        BlockFilter.ALL, BlockFilter.RESIDENTS -> R.string.shell_more_block_cta_resident
+    }
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -379,31 +388,49 @@ internal fun BlockedListScreen(host: ViewerHost) {
         Column(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("blocked_search_input"),
-                    )
-                    ThemedButton(
-                        onClick = { showAddDialog = true },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blocked_add_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.shell_more_add_block)) }
-                }
+                BlockedSummaryCard(
+                    totalCount = totalCount,
+                    residentCount = residentCount,
+                    objectCount = objectCount,
+                    soundCount = soundCount,
+                    ctaLabelRes = primaryCtaLabelRes,
+                    onAddClick = { showAddDialog = true },
+                )
+                ThemedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = if (search.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { search = "" },
+                                modifier = Modifier.testTag("blocked_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.radar_search_clear_cd),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("blocked_search_input"),
+                )
             }
             ThemedHorizontalDivider()
-            if (filtered.isEmpty()) {
+            if (filteredMutes.isEmpty() && filteredSounds.isEmpty()) {
                 LinkpointStateBlock(
-                    message = if (entries.isEmpty()) {
+                    message = if (entries.isEmpty() && soundRows.isEmpty()) {
                         stringResource(R.string.social_blocked_list_empty)
                     } else {
                         stringResource(R.string.social_blocked_list_filter_empty)
@@ -411,60 +438,65 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     items(
-                        filtered,
-                        key = { e -> "${e.type.code}:${e.id}:${e.name}" },
+                        filteredMutes,
+                        key = { e -> "mute:${e.type.code}:${e.id}:${e.name}" },
                     ) { entry ->
                         val displayName =
                             entry.name.ifBlank {
                                 host.session.knownName(entry.id) ?: "—"
                             }
-                        val typeLabel = stringResource(entry.type.labelRes())
-                        val detail =
-                            buildString {
-                                append(typeLabel)
-                                if (entry.id != MuteListCodec.NULL_UUID) {
-                                    append(" · ")
-                                    append(entry.id)
-                                }
-                            }
-                        Column(Modifier.fillMaxWidth()) {
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = {
-                                    ThemedButton(
-                                        onClick = { host.session.unmuteEntry(entry) },
-                                        modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) { Text(stringResource(R.string.shell_more_unblock)) }
-                                },
-                            )
-                            if (entry.type != MuteType.BY_NAME && entry.id != MuteListCodec.NULL_UUID) {
-                                MuteFlagChipsRow(
-                                    flags = entry.flags,
-                                    tagPrefix = "blocked_flag_${entry.id}",
-                                    onToggleFlag = { flag ->
-                                        host.session.muteEntity(
-                                            id = entry.id,
-                                            name = entry.name,
-                                            isObject = entry.type == MuteType.OBJECT,
-                                            flags = toggleMutePropertyFlag(entry.flags, flag),
-                                            muteType = entry.type,
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        MuteEntryCard(
+                            entry = entry,
+                            displayName = displayName,
+                            onCopyUuid = onCopyUuid,
+                            onUnblock = { host.session.unmuteEntry(entry) },
+                            onToggleFlag = { flag ->
+                                host.session.muteEntity(
+                                    id = entry.id,
+                                    name = entry.name,
+                                    isObject = entry.type == MuteType.OBJECT,
+                                    flags = toggleMutePropertyFlag(entry.flags, flag),
+                                    muteType = entry.type,
                                 )
+                            },
+                        )
+                    }
+                    items(
+                        filteredSounds,
+                        key = { row -> "sound:${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
+                    ) { row ->
+                        val entry = row.entry
+                        val displayName =
+                            entry.name.ifBlank {
+                                host.session.knownName(entry.id) ?: "—"
                             }
-                        }
-                        ThemedHorizontalDivider()
+                        val isPreviewing = previewingSoundId == entry.id
+                        BlockedSoundCard(
+                            row = row,
+                            displayName = displayName,
+                            isPreviewing = isPreviewing,
+                            onCopyUuid = onCopyUuid,
+                            onTogglePreview = {
+                                if (isPreviewing) {
+                                    host.inventorySoundPreview.stop()
+                                } else {
+                                    host.sounds.request(entry.id)
+                                    val _ = host.inventorySoundPreview.play(entry.id)
+                                }
+                            },
+                            onUnmute = {
+                                if (isPreviewing) {
+                                    host.inventorySoundPreview.stop()
+                                }
+                                val _ = host.removeFromAssetBlacklist(entry.id)
+                            },
+                        )
                     }
                 }
             }
@@ -474,8 +506,9 @@ internal fun BlockedListScreen(host: ViewerHost) {
     if (showAddDialog) {
         AddBlockDialog(
             host = host,
+            initialMode = initialAddBlockMode(activeSubView),
             onDismiss = { showAddDialog = false },
-            onAdd = { uuid, name, type, flags ->
+            onAddMute = { uuid, name, type, flags ->
                 when (type) {
                     MuteType.BY_NAME -> host.session.muteByName(name)
 
@@ -501,15 +534,377 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 }
                 showAddDialog = false
             },
+            onAddSound = { uuid, name ->
+                val _ = host.derenderPermanent(
+                    id = uuid,
+                    name = name,
+                    type = AssetBlacklistType.SOUND,
+                )
+                showAddDialog = false
+            },
         )
+    }
+}
+
+@Composable
+private fun BlockedSummaryCard(
+    totalCount: Int,
+    residentCount: Int,
+    objectCount: Int,
+    soundCount: Int,
+    @StringRes ctaLabelRes: Int,
+    onAddClick: () -> Unit,
+) {
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth().testTag("blocked_summary_card"),
+        accentBarColor = lp.warn,
+        borderColor = lp.warn.copy(alpha = 0.6f),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BlockedTypeBadge(
+                    icon = Icons.Filled.Block,
+                    tone = StatusBadgeTone.WARNING,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_more_block_manager_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.shell_more_block_summary_counts,
+                            totalCount,
+                            residentCount,
+                            objectCount,
+                            soundCount,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("blocked_summary_counts"),
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                fillMaxWidth = true,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedButton(
+                    onClick = onAddClick,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blocked_add_button"),
+                    variant = ThemedButtonVariant.PRIMARY,
+                ) {
+                    Text(stringResource(ctaLabelRes))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockedTypeBadge(
+    icon: ImageVector,
+    tone: StatusBadgeTone,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+        tone = tone,
+        surface = look.cardSurface,
+        surfaceVariant = cs.surfaceVariant,
+        onSurface = cs.onSurface,
+        onSurfaceVariant = cs.onSurfaceVariant,
+        primary = cs.primary,
+        error = cs.error,
+        ok = lp.ok,
+        warn = lp.warn,
+        outlineVariant = cs.outlineVariant,
+    )
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(look.tileShape)
+            .background(badgeColors.containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = badgeColors.iconTint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun CopyableUuidButton(
+    uuid: UUID,
+    onCopy: (UUID) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val uuidText = uuid.toString()
+    val copyCd = stringResource(R.string.shell_more_block_copy_uuid_cd, uuidText)
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = copyCd
+            }
+            .audioClickable(role = Role.Button) { onCopy(uuid) }
+            .padding(vertical = 4.dp)
+            .testTag("blocked_copy_uuid_$uuidText"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = uuidText,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            imageVector = Icons.Filled.ContentCopy,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun MuteEntryCard(
+    entry: MuteEntry,
+    displayName: String,
+    onCopyUuid: (UUID) -> Unit,
+    onUnblock: () -> Unit,
+    onToggleFlag: (Long) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val typeIcon = when (entry.type) {
+        MuteType.AGENT, MuteType.BY_NAME -> Icons.Filled.Person
+        MuteType.OBJECT -> Icons.Filled.ViewInAr
+        MuteType.GROUP -> Icons.Filled.Groups
+        MuteType.EXTERNAL -> Icons.Filled.Block
+    }
+    val typeLabel = stringResource(entry.type.labelRes())
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocked_mute_card_${entry.id}_${entry.name}"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BlockedTypeBadge(
+                    icon = typeIcon,
+                    tone = StatusBadgeTone.PRIMARY,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = typeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onUnblock,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("blocked_unblock_${entry.id}_${entry.name}"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_more_unblock))
+                }
+            }
+            if (entry.id != MuteListCodec.NULL_UUID) {
+                CopyableUuidButton(
+                    uuid = entry.id,
+                    onCopy = onCopyUuid,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (entry.type != MuteType.BY_NAME && entry.id != MuteListCodec.NULL_UUID) {
+                MuteFlagChipsRow(
+                    flags = entry.flags,
+                    tagPrefix = "blocked_flag_${entry.id}",
+                    onToggleFlag = onToggleFlag,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (isMuteEntryEffectivelyUnmuted(entry)) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.shell_more_mute_all_channels_off),
+                        tone = StatusBadgeTone.WARNING,
+                        icon = Icons.Filled.WarningAmber,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("blocked_all_channels_off_${entry.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockedSoundCard(
+    row: BlacklistDisplayRow,
+    displayName: String,
+    isPreviewing: Boolean,
+    onCopyUuid: (UUID) -> Unit,
+    onTogglePreview: () -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val entry = row.entry
+    val scopeLabel = stringResource(
+        if (row.isPermanent) {
+            R.string.blacklist_scope_permanent
+        } else {
+            R.string.blacklist_scope_temporary
+        },
+    )
+    val regionLabel = entry.regionName.ifBlank { "—" }
+    val timeLabel = formatBlacklistTimestamp(entry.timestampMs)
+    val detail = "${stringResource(R.string.shell_more_block_sound_type)} · $scopeLabel · $regionLabel · $timeLabel"
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocked_sound_card_${entry.id}"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BlockedTypeBadge(
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    tone = StatusBadgeTone.WARNING,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            CopyableUuidButton(
+                uuid = entry.id,
+                onCopy = onCopyUuid,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ThemedFlowActionRow(
+                fillMaxWidth = true,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedButton(
+                    onClick = onTogglePreview,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(
+                            if (isPreviewing) {
+                                "blocked_stop_sound_${entry.id}"
+                            } else {
+                                "blocked_play_sound_${entry.id}"
+                            },
+                        ),
+                    variant = if (isPreviewing) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(
+                            if (isPreviewing) {
+                                R.string.blacklist_stop_sound
+                            } else {
+                                R.string.blacklist_play_sound
+                            },
+                        ),
+                    )
+                }
+                ThemedButton(
+                    onClick = onUnmute,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("blocked_unmute_sound_${entry.id}"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.voice_action_unmute))
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun AddBlockDialog(
     host: ViewerHost,
+    initialMode: AddBlockMode,
     onDismiss: () -> Unit,
-    onAdd: (uuid: UUID?, name: String, type: MuteType, flags: Long) -> Unit,
+    onAddMute: (uuid: UUID?, name: String, type: MuteType, flags: Long) -> Unit,
+    onAddSound: (uuid: UUID, name: String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val nearbyAvatars by host.session.nearby.collectAsState()
@@ -517,7 +912,7 @@ private fun AddBlockDialog(
     val knownNames by host.session.knownNames.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
 
-    var selectedType by remember { mutableStateOf(MuteType.AGENT) }
+    var selectedMode by remember(initialMode) { mutableStateOf(initialMode) }
     var query by remember { mutableStateOf("") }
     var uuidInput by remember { mutableStateOf("") }
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
@@ -526,8 +921,15 @@ private fun AddBlockDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(selectedType, query) {
-        if (selectedType == MuteType.AGENT) {
+    val selectedMuteType: MuteType? = when (selectedMode) {
+        AddBlockMode.RESIDENT -> MuteType.AGENT
+        AddBlockMode.OBJECT -> MuteType.OBJECT
+        AddBlockMode.BY_NAME -> MuteType.BY_NAME
+        AddBlockMode.SOUND -> null
+    }
+
+    LaunchedEffect(selectedMode, query) {
+        if (selectedMode == AddBlockMode.RESIDENT) {
             val trimmed = query.trim()
             if (trimmed.length >= 2) {
                 delay(250)
@@ -538,8 +940,8 @@ private fun AddBlockDialog(
 
     val residentSourceLabels = residentSuggestionSourceLabels()
     val residentSuggestions =
-        remember(selectedType, query, gridSearch.people, nearbyAvatars, friends, knownNames, host.session.selfId, residentSourceLabels) {
-            if (selectedType != MuteType.AGENT) {
+        remember(selectedMode, query, gridSearch.people, nearbyAvatars, friends, knownNames, host.session.selfId, residentSourceLabels) {
+            if (selectedMode != AddBlockMode.RESIDENT) {
                 emptyList()
             } else {
                 buildResidentSuggestions(
@@ -559,9 +961,9 @@ private fun AddBlockDialog(
     val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
     val objectSuggestions by produceState<List<AreaSearchItem>>(
         initialValue = emptyList(),
-        keys = arrayOf(selectedType, debouncedObjectQuery, debouncedKnownNames, refPos),
+        keys = arrayOf(selectedMode, debouncedObjectQuery, debouncedKnownNames, refPos),
     ) {
-        value = if (selectedType != MuteType.OBJECT) {
+        value = if (selectedMode != AddBlockMode.OBJECT) {
             emptyList()
         } else {
             withContext(Dispatchers.Default) {
@@ -586,27 +988,42 @@ private fun AddBlockDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    val resolution = resolveBlockTarget(
-                        type = selectedType,
-                        query = query,
-                        uuidInput = uuidInput,
-                        selectedResident = selectedResident,
-                        selectedObject = selectedObject,
-                        knownNames = knownNames,
-                        selfId = host.session.selfId,
-                    )
-                    if (resolution.nameErrorRes != null || resolution.uuidErrorRes != null) {
-                        nameError = resolution.nameErrorRes?.let { ctx.getString(it) }
-                        uuidError = resolution.uuidErrorRes?.let { ctx.getString(it) }
-                    } else {
-                        onAdd(
-                            resolution.uuid,
-                            resolution.name,
-                            selectedType,
-                            if (selectedType == MuteType.BY_NAME) MuteFlags.DEFAULT else flags,
+                    if (selectedMode == AddBlockMode.SOUND) {
+                        val resolution = resolveSoundBlockTarget(
+                            uuidInput = uuidInput,
+                            nameInput = query,
+                            selfId = host.session.selfId,
                         )
+                        if (resolution.uuidErrorRes != null || resolution.uuid == null) {
+                            uuidError = resolution.uuidErrorRes?.let { ctx.getString(it) }
+                        } else {
+                            onAddSound(resolution.uuid, resolution.name)
+                        }
+                    } else {
+                        val muteType = selectedMuteType ?: MuteType.AGENT
+                        val resolution = resolveBlockTarget(
+                            type = muteType,
+                            query = query,
+                            uuidInput = uuidInput,
+                            selectedResident = selectedResident,
+                            selectedObject = selectedObject,
+                            knownNames = knownNames,
+                            selfId = host.session.selfId,
+                        )
+                        if (resolution.nameErrorRes != null || resolution.uuidErrorRes != null) {
+                            nameError = resolution.nameErrorRes?.let { ctx.getString(it) }
+                            uuidError = resolution.uuidErrorRes?.let { ctx.getString(it) }
+                        } else {
+                            onAddMute(
+                                resolution.uuid,
+                                resolution.name,
+                                muteType,
+                                if (muteType == MuteType.BY_NAME) MuteFlags.DEFAULT else flags,
+                            )
+                        }
                     }
                 },
+                modifier = Modifier.testTag("block_dialog_confirm"),
             ) { Text(stringResource(R.string.shell_more_block)) }
         },
         dismissButton = {
@@ -615,226 +1032,264 @@ private fun AddBlockDialog(
             }
         },
     ) {
-        Row(
-            modifier = Modifier.selectableGroup(),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
+            val modeOptions = listOf(
+                AddBlockMode.RESIDENT to Pair(MuteType.AGENT.labelRes(), "agent"),
+                AddBlockMode.OBJECT to Pair(MuteType.OBJECT.labelRes(), "object"),
+                AddBlockMode.BY_NAME to Pair(MuteType.BY_NAME.labelRes(), "by_name"),
+                AddBlockMode.SOUND to Pair(R.string.shell_more_block_sound_type, "sound"),
+            )
+            for ((mode, meta) in modeOptions) {
+                val (labelRes, tagSuffix) = meta
                 ThemedChip(
-                    selected = selectedType == t,
+                    selected = selectedMode == mode,
                     onClick = {
-                        selectedType = t
+                        selectedMode = mode
                         selectedResident = null
                         selectedObject = null
                         nameError = null
                         uuidError = null
                     },
-                    label = { Text(stringResource(t.labelRes())) },
-                    modifier = Modifier.testTag("block_type_${t.name.lowercase()}"),
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier.testTag("block_type_$tagSuffix"),
                 )
             }
         }
-        ThemedTextField(
-            value = query,
-            onValueChange = {
-                query = it
-                nameError = null
-                val trimmed = it.trim()
-                if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
-                    selectedResident = null
-                }
-                if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
-                    selectedObject = null
-                }
-            },
-            label = {
-                Text(
-                    stringResource(
-                        when (selectedType) {
-                            MuteType.AGENT -> R.string.shell_more_block_search_residents
-                            MuteType.OBJECT -> R.string.shell_more_block_search_objects
-                            else -> R.string.shell_more_block_exact_name
-                        },
-                    ),
-                )
-            },
-            leadingIcon = if (selectedType != MuteType.BY_NAME) {
-                {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                    )
-                }
-            } else {
-                null
-            },
-            isError = nameError != null,
-            supportingText = nameError?.let { err -> { Text(err) } },
-            singleLine = true,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .linkpointFieldError(nameError)
-                .testTag("block_name_input"),
-        )
-        if (selectedType == MuteType.AGENT) {
-            if (residentSuggestions.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.shell_more_block_no_residents),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            } else {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        residentSuggestions.forEachIndexed { index, suggestion ->
-                            val isSelected = selectedResident?.agentId == suggestion.agentId
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(suggestion.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(suggestion.source, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .background(
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    )
-                                    .audioClickable(role = Role.Button) {
-                                        selectedResident = suggestion
-                                        uuidInput = ""
-                                        nameError = null
-                                        uuidError = null
-                                    }
-                                    .testTag("block_resident_suggestion_${suggestion.agentId}"),
-                            )
-                            if (index < residentSuggestions.lastIndex) {
-                                ThemedHorizontalDivider()
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (selectedType == MuteType.OBJECT) {
-            if (objectSuggestions.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.shell_more_block_no_objects),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            } else {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        objectSuggestions.forEachIndexed { index, obj ->
-                            val objId = obj.fullId ?: return@forEachIndexed
-                            val isSelected = selectedObject?.fullId == objId
-                            val subtitle = buildString {
-                                append("${obj.distanceMeters.roundToInt()} m")
-                                obj.ownerName?.takeIf { it.isNotBlank() }?.let {
-                                    append(" · ")
-                                    append(it)
-                                }
-                            }
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(obj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .background(
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    )
-                                    .audioClickable(role = Role.Button) {
-                                        selectedObject = obj
-                                        uuidInput = ""
-                                        nameError = null
-                                        uuidError = null
-                                    }
-                                    .testTag("block_object_suggestion_$objId"),
-                            )
-                            if (index < objectSuggestions.lastIndex) {
-                                ThemedHorizontalDivider()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (selectedType != MuteType.BY_NAME) {
-            MuteFlagChipsRow(
-                flags = flags,
-                tagPrefix = "block_dialog_flag",
-                onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        if (selectedMode == AddBlockMode.SOUND) {
             ThemedTextField(
                 value = uuidInput,
                 onValueChange = {
                     uuidInput = it
                     uuidError = null
-                    if (it.isNotBlank()) {
-                        selectedResident = null
-                        selectedObject = null
-                    }
                 },
-                label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
+                label = { Text(stringResource(R.string.shell_more_block_sound_uuid_label)) },
                 isError = uuidError != null,
                 supportingText = uuidError?.let { err -> { Text(err) } },
                 singleLine = true,
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .linkpointFieldError(uuidError)
                     .testTag("block_uuid_input"),
             )
+            ThemedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    nameError = null
+                },
+                label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("block_name_input"),
+            )
+        } else {
+            ThemedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    nameError = null
+                    val trimmed = it.trim()
+                    if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                        selectedResident = null
+                    }
+                    if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
+                        selectedObject = null
+                    }
+                },
+                label = {
+                    Text(
+                        stringResource(
+                            when (selectedMode) {
+                                AddBlockMode.RESIDENT -> R.string.shell_more_block_search_residents
+                                AddBlockMode.OBJECT -> R.string.shell_more_block_search_objects
+                                else -> R.string.shell_more_block_exact_name
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = if (selectedMode != AddBlockMode.BY_NAME) {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                        )
+                    }
+                } else {
+                    null
+                },
+                isError = nameError != null,
+                supportingText = nameError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .linkpointFieldError(nameError)
+                    .testTag("block_name_input"),
+            )
+            if (selectedMode == AddBlockMode.RESIDENT) {
+                if (residentSuggestions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.shell_more_block_no_residents),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            residentSuggestions.forEachIndexed { index, suggestion ->
+                                val isSelected = selectedResident?.agentId == suggestion.agentId
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(suggestion.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    supportingContent = {
+                                        Text(suggestion.source, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    trailingContent = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .background(
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        )
+                                        .audioClickable(role = Role.Button) {
+                                            selectedResident = suggestion
+                                            uuidInput = ""
+                                            nameError = null
+                                            uuidError = null
+                                        }
+                                        .testTag("block_resident_suggestion_${suggestion.agentId}"),
+                                )
+                                if (index < residentSuggestions.lastIndex) {
+                                    ThemedHorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (selectedMode == AddBlockMode.OBJECT) {
+                if (objectSuggestions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.shell_more_block_no_objects),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            objectSuggestions.forEachIndexed { index, obj ->
+                                val objId = obj.fullId ?: return@forEachIndexed
+                                val isSelected = selectedObject?.fullId == objId
+                                val subtitle = buildString {
+                                    append("${obj.distanceMeters.roundToInt()} m")
+                                    obj.ownerName?.takeIf { it.isNotBlank() }?.let {
+                                        append(" · ")
+                                        append(it)
+                                    }
+                                }
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(obj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    supportingContent = {
+                                        Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    trailingContent = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .background(
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        )
+                                        .audioClickable(role = Role.Button) {
+                                            selectedObject = obj
+                                            uuidInput = ""
+                                            nameError = null
+                                            uuidError = null
+                                        }
+                                        .testTag("block_object_suggestion_$objId"),
+                                )
+                                if (index < objectSuggestions.lastIndex) {
+                                    ThemedHorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedMode != AddBlockMode.BY_NAME) {
+                MuteFlagChipsRow(
+                    flags = flags,
+                    tagPrefix = "block_dialog_flag",
+                    onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ThemedTextField(
+                    value = uuidInput,
+                    onValueChange = {
+                        uuidInput = it
+                        uuidError = null
+                        if (it.isNotBlank()) {
+                            selectedResident = null
+                            selectedObject = null
+                        }
+                    },
+                    label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
+                    isError = uuidError != null,
+                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(uuidError)
+                        .testTag("block_uuid_input"),
+                )
+            }
         }
     }
 }
