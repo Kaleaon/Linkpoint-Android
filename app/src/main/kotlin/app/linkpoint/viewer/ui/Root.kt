@@ -4209,9 +4209,7 @@ private fun MetroPivotShell(
                                 ) {
                                     Text(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontSize = 30.sp,
-                                        lineHeight = 34.sp,
+                                        style = MaterialTheme.typography.headlineLarge,
                                         fontWeight = FontWeight.Light,
                                         letterSpacing = (-0.5).sp,
                                         color = if (active) cs.onBackground else lp.mutedTabOnBackground,
