@@ -685,6 +685,9 @@
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
     <string name="settings_controller_left_stick">左スティック</string>
     <string name="settings_controller_map_button_action">%1$sを割り当て</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · 未割り当て</string>
+    <string name="settings_controller_mapping_currently_bound">現在 %1$s に割り当て済み</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · 現在 %2$s（再割り当てされます）</string>
     <string name="settings_controller_mapping_custom_summary">カスタム割り当て — 図上のコントローラーボタンをタップして編集または入れ替え。</string>
     <string name="settings_controller_mapping_dia_actions">アクション</string>
     <string name="settings_controller_mapping_dia_all">すべて</string>
@@ -696,7 +699,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL デフォルト</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL デフォルト: %1$s · 電流: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">アンバインド</string>
+    <string name="settings_controller_mapping_last_pressed">最後に押したボタン: %1$s</string>
     <string name="settings_controller_mapping_panel_title">コントローラーのビジュアル割り当て</string>
+    <string name="settings_controller_mapping_pressed_action">押下: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">押下: %1$s（未割り当て）</string>
+    <string name="settings_controller_mapping_subtitle_connected">接続済み: %1$s · ボタンをタップして割り当て</string>
+    <string name="settings_controller_mapping_subtitle_disabled">上のコントローラーは無効 · ボタンをタップしてSL割り当てを事前設定</string>
+    <string name="settings_controller_mapping_subtitle_tap">下の物理ボタンをタップしてジャンプ、カメラ、移動を割り当て</string>
     <string name="settings_controller_mapping_unbound">未割り当て</string>
     <string name="settings_controller_right_stick">右スティック</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>

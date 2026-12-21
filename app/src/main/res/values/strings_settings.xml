@@ -708,6 +708,9 @@
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
     <string name="settings_controller_left_stick">Left Stick</string>
     <string name="settings_controller_map_button_action">Map %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · Unbound</string>
+    <string name="settings_controller_mapping_currently_bound">Currently bound to %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · Currently on %2$s (will reassign)</string>
     <string name="settings_controller_mapping_custom_summary">Custom mapping — tap any controller button on the diagram to edit or swap.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
     <string name="settings_controller_mapping_dia_all">All</string>
@@ -719,7 +722,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL Default</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL Default: %1$s · Current: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Unbind</string>
+    <string name="settings_controller_mapping_last_pressed">Last button pressed: %1$s</string>
     <string name="settings_controller_mapping_panel_title">Visual Controller Mapping</string>
+    <string name="settings_controller_mapping_pressed_action">Pressed: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">Pressed: %1$s (Unbound)</string>
+    <string name="settings_controller_mapping_subtitle_connected">Connected: %1$s · Tap any button to bind</string>
+    <string name="settings_controller_mapping_subtitle_disabled">Controller disabled above · Tap any button to pre-configure SL bindings</string>
+    <string name="settings_controller_mapping_subtitle_tap">Tap any physical button below to assign jumping, camera, or movement</string>
     <string name="settings_controller_mapping_unbound">Unbound</string>
     <string name="settings_controller_right_stick">Right Stick</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>

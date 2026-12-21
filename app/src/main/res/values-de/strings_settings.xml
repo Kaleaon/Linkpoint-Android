@@ -705,6 +705,9 @@
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
     <string name="settings_controller_left_stick">Linker Stick</string>
     <string name="settings_controller_map_button_action">%1$s zuweisen</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · Nicht belegt</string>
+    <string name="settings_controller_mapping_currently_bound">Aktuell belegt mit %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · Aktuell auf %2$s (wird neu belegt)</string>
     <string name="settings_controller_mapping_custom_summary">Eigene Belegung — tippe auf eine Taste im Diagramm zum Bearbeiten oder Tauschen.</string>
     <string name="settings_controller_mapping_dia_actions">MASSNAHMEN</string>
     <string name="settings_controller_mapping_dia_all">alle</string>
@@ -716,7 +719,13 @@
     <string name="settings_controller_mapping_dia_sl_default">SL Standardabweichung</string>
     <string name="settings_controller_mapping_dia_sl_default_current">SL Standard: %1$s · Aktuell: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Ungebunden</string>
+    <string name="settings_controller_mapping_last_pressed">Zuletzt gedrückte Taste: %1$s</string>
     <string name="settings_controller_mapping_panel_title">Visuelle Controller-Belegung</string>
+    <string name="settings_controller_mapping_pressed_action">Gedrückt: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">Gedrückt: %1$s (Nicht belegt)</string>
+    <string name="settings_controller_mapping_subtitle_connected">Verbunden: %1$s · Taste antippen zum Belegen</string>
+    <string name="settings_controller_mapping_subtitle_disabled">Controller oben deaktiviert · Taste antippen, um SL-Belegungen vorzubereiten</string>
+    <string name="settings_controller_mapping_subtitle_tap">Physische Taste unten antippen, um Springen, Kamera oder Bewegung zu belegen</string>
     <string name="settings_controller_mapping_unbound">Nicht belegt</string>
     <string name="settings_controller_right_stick">Rechter Stick</string>
     <string name="settings_controls_alternate_key_cd">%1$s, alternative Taste für %2$s</string>

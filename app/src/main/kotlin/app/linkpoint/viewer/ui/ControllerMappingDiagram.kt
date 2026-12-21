@@ -277,14 +277,16 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() ->
-            "Connected: ${connectedGamepads.joinToString(", ")} · Tap any button to bind"
+        connectedGamepads.isNotEmpty() -> stringResource(
+            R.string.settings_controller_mapping_subtitle_connected,
+            connectedGamepads.joinToString(", "),
+        )
 
         !config.gamepadEnabled ->
-            "Controller disabled above · Tap any button to pre-configure SL bindings"
+            stringResource(R.string.settings_controller_mapping_subtitle_disabled)
 
         else ->
-            "Tap any physical button below to assign jumping, camera, or movement"
+            stringResource(R.string.settings_controller_mapping_subtitle_tap)
     }
 
     ThemedToolPanel(
@@ -547,10 +549,24 @@ fun VisualGameControllerPanel(
             val activeNames = liveState.pressedButtons.map { KeyChord.gamepadButtonLabel(it) }
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
-                val actionSuffix = if (action != null) " ${LocaleFormatters.directionalArrow()} ${stringResource(action.labelRes)}" else " (Unbound)"
-                "Pressed: ${activeNames.joinToString(" + ")}$actionSuffix"
+                if (action != null) {
+                    stringResource(
+                        R.string.settings_controller_mapping_pressed_action,
+                        activeNames.joinToString(" + "),
+                        LocaleFormatters.directionalArrow(),
+                        stringResource(action.labelRes),
+                    )
+                } else {
+                    stringResource(
+                        R.string.settings_controller_mapping_pressed_unbound,
+                        activeNames.joinToString(" + "),
+                    )
+                }
             } else {
-                "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"
+                stringResource(
+                    R.string.settings_controller_mapping_last_pressed,
+                    KeyChord.gamepadButtonLabel(lastCode ?: 0),
+                )
             }
             val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             Surface(
@@ -1148,9 +1164,19 @@ fun AssignGamepadButtonDialog(
                     val existingButton = config.gamepadBindings[action] ?: 0
                     val catLabel = stringResource(action.category.labelRes)
                     val existingNote = when {
-                        action == currentAction -> "Currently bound to ${buttonSpec.shortGlyph}"
-                        existingButton != 0 -> "$catLabel · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
-                        else -> "$catLabel · Unbound"
+                        action == currentAction -> stringResource(
+                            R.string.settings_controller_mapping_currently_bound,
+                            buttonSpec.shortGlyph,
+                        )
+                        existingButton != 0 -> stringResource(
+                            R.string.settings_controller_mapping_currently_on_reassign,
+                            catLabel,
+                            KeyChord.gamepadButtonLabel(existingButton),
+                        )
+                        else -> stringResource(
+                            R.string.settings_controller_mapping_category_unbound,
+                            catLabel,
+                        )
                     }
                     ThemedRadioRow(
                         title = stringResource(action.labelRes),

@@ -725,6 +725,9 @@
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
     <string name="settings_controller_left_stick">Levetta sinistra</string>
     <string name="settings_controller_map_button_action">Associa %1$s</string>
+    <string name="settings_controller_mapping_category_unbound">%1$s · Non assegnato</string>
+    <string name="settings_controller_mapping_currently_bound">Attualmente assegnato a %1$s</string>
+    <string name="settings_controller_mapping_currently_on_reassign">%1$s · Attualmente su %2$s (verrà riassegnato)</string>
     <string name="settings_controller_mapping_custom_summary">Mappatura personalizzata — tocca un pulsante sul diagramma per modificare o scambiare.</string>
     <string name="settings_controller_mapping_dia_actions">AZIONI</string>
     <string name="settings_controller_mapping_dia_all">Tutti</string>
@@ -736,7 +739,13 @@
     <string name="settings_controller_mapping_dia_sl_default">Predefinito SL</string>
     <string name="settings_controller_mapping_dia_sl_default_current">Predefinito SL: %1$s · Attuale: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Rimuovi assegnazione</string>
+    <string name="settings_controller_mapping_last_pressed">Ultimo pulsante premuto: %1$s</string>
     <string name="settings_controller_mapping_panel_title">Mappatura visiva controller</string>
+    <string name="settings_controller_mapping_pressed_action">Premuto: %1$s %2$s %3$s</string>
+    <string name="settings_controller_mapping_pressed_unbound">Premuto: %1$s (Non assegnato)</string>
+    <string name="settings_controller_mapping_subtitle_connected">Connesso: %1$s · Tocca un pulsante per assegnarlo</string>
+    <string name="settings_controller_mapping_subtitle_disabled">Controller disattivato sopra · Tocca un pulsante per preconfigurare le assegnazioni SL</string>
+    <string name="settings_controller_mapping_subtitle_tap">Tocca un pulsante fisico sotto per assegnare salto, camera o movimento</string>
     <string name="settings_controller_mapping_unbound">Non assegnato</string>
     <string name="settings_controller_right_stick">Levetta destra</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tasto alternativo per %2$s</string>
