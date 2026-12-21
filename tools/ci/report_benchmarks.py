@@ -111,22 +111,27 @@ def resolve_noise_floor(
     default_min_abs: float = DEFAULT_MIN_DELTA_ABS,
     min_delta_abs_by_unit: dict[str, float] | None = None,
     min_delta_rel_cap: float = DEFAULT_MIN_DELTA_REL_CAP,
+    allow_uncapped: bool = False,
 ) -> float:
     """Resolve the effective absolute noise floor for a metric.
 
-    Per-metric ``minDeltaAbs`` overrides are honoured verbatim. Otherwise, a
+    Uses a per-metric ``minDeltaAbs`` override if provided, or otherwise a
     unit-aware floor from ``minDeltaAbsByUnit`` (falling back to
-    ``default_min_abs``) is capped by ``abs(base_value) * min_delta_rel_cap``
-    when ``base_value != 0`` so small metrics are never blinded past the soft
-    warning threshold.
+    ``default_min_abs``). For non-zero ``base_value`` when
+    ``min_delta_rel_cap > 0`` and ``allow_uncapped`` is ``False``, the floor is
+    capped by ``abs(base_value) * min_delta_rel_cap`` so stale overrides or
+    unit defaults never blind regression gates. Zero-median metrics, baselines
+    with ``minDeltaRelCap == 0``, and explicit ``allowUncappedNoiseFloor``
+    opt-out entries retain their uncapped absolute floor.
     """
     if metric_override is not None:
-        return max(0.0, float(metric_override))
-    unit_map = min_delta_abs_by_unit if min_delta_abs_by_unit is not None else DEFAULT_MIN_DELTA_ABS_BY_UNIT
-    unit_floor = max(0.0, float(unit_map.get(unit, default_min_abs)))
-    if base_value != 0.0 and min_delta_rel_cap > 0.0:
-        return min(unit_floor, abs(base_value) * min_delta_rel_cap)
-    return unit_floor
+        base_floor = max(0.0, float(metric_override))
+    else:
+        unit_map = min_delta_abs_by_unit if min_delta_abs_by_unit is not None else DEFAULT_MIN_DELTA_ABS_BY_UNIT
+        base_floor = max(0.0, float(unit_map.get(unit, default_min_abs)))
+    if not allow_uncapped and base_value != 0.0 and min_delta_rel_cap > 0.0:
+        return min(base_floor, abs(base_value) * min_delta_rel_cap)
+    return base_floor
 
 
 def _raw_delta_pct(actual: float, baseline: float) -> float:
@@ -639,7 +644,7 @@ def validate_baseline_document(
         f"Baseline file {source!r} defaults.hardThresholdPct",
         non_negative=True,
     )
-    _require_finite_number(
+    default_min_abs = _require_finite_number(
         defaults.get("minDeltaAbs"),
         f"Baseline file {source!r} defaults.minDeltaAbs",
         non_negative=True,
@@ -669,8 +674,9 @@ def validate_baseline_document(
             f"Baseline file {source!r} defaults.p95SoftThresholdPct ({default_p95_soft}) "
             f"must be <= defaults.p95HardThresholdPct ({default_p95_hard})"
         )
+    default_min_rel_cap = DEFAULT_MIN_DELTA_REL_CAP
     if "minDeltaRelCap" in defaults:
-        _require_finite_number(
+        default_min_rel_cap = _require_finite_number(
             defaults["minDeltaRelCap"],
             f"Baseline file {source!r} defaults.minDeltaRelCap",
             non_negative=True,
@@ -691,6 +697,7 @@ def validate_baseline_document(
                 f"Baseline file {source!r} defaults.minDeltaAbsByUnit[{unit_key!r}]",
                 non_negative=True,
             )
+    unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
     if "minSamples" in defaults:
         default_min_samples = defaults["minSamples"]
         if not isinstance(default_min_samples, int) or isinstance(default_min_samples, bool) or default_min_samples < 1:
@@ -740,7 +747,7 @@ def validate_baseline_document(
                 "(expected positive integer)"
             )
 
-        _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
+        entry_median = _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
         _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
 
         entry_soft = default_soft
@@ -757,17 +764,51 @@ def validate_baseline_document(
                 f"Baseline entry {key!r} hardThresholdPct",
                 non_negative=True,
             )
+        entry_min_delta_abs: float | None = None
         if "minDeltaAbs" in entry:
-            _require_finite_number(
+            entry_min_delta_abs = _require_finite_number(
                 entry["minDeltaAbs"],
                 f"Baseline entry {key!r} minDeltaAbs",
                 non_negative=True,
             )
+        allow_uncapped = False
+        if "allowUncappedNoiseFloor" in entry:
+            raw_allow_uncapped = entry["allowUncappedNoiseFloor"]
+            if not isinstance(raw_allow_uncapped, bool):
+                raise ValueError(
+                    f"Baseline entry {key!r} allowUncappedNoiseFloor must be a boolean "
+                    f"(got {raw_allow_uncapped!r})"
+                )
+            allow_uncapped = raw_allow_uncapped
         if entry_soft > entry_hard:
             raise ValueError(
                 f"Baseline entry {key!r} softThresholdPct ({entry_soft}) "
                 f"must be <= hardThresholdPct ({entry_hard})"
             )
+
+        if entry_median != 0.0 and not allow_uncapped:
+            soft_abs = abs(entry_median) * (entry_soft / 100.0)
+            if entry_min_delta_abs is not None and entry_min_delta_abs > 0.0 and entry_min_delta_abs >= soft_abs:
+                raise ValueError(
+                    f"Baseline entry {key!r} has blinding minDeltaAbs ({entry_min_delta_abs}) "
+                    f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of median {entry_median}); "
+                    f"remove the stale override or set 'allowUncappedNoiseFloor': true."
+                )
+            effective_floor = resolve_noise_floor(
+                entry_median,
+                unit,
+                metric_override=entry_min_delta_abs,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=False,
+            )
+            if effective_floor > 0.0 and effective_floor >= soft_abs:
+                raise ValueError(
+                    f"Baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                    f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of median {entry_median}); "
+                    f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                )
 
         entry_p95_soft = default_p95_soft
         if "p95SoftThresholdPct" in entry:
@@ -1026,6 +1067,7 @@ def compare_against_baseline(
         p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
         metric_min_samples = int(base.get("minSamples", default_min_samples))
         metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
 
         median_noise_floor = resolve_noise_floor(
             base_median,
@@ -1034,6 +1076,7 @@ def compare_against_baseline(
             default_min_abs=default_min_abs,
             min_delta_abs_by_unit=unit_floors,
             min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=allow_uncapped,
         )
 
         actual_median = rec["median"]
@@ -1081,6 +1124,7 @@ def compare_against_baseline(
                 default_min_abs=default_min_abs,
                 min_delta_abs_by_unit=unit_floors,
                 min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=allow_uncapped,
             )
             p95_abs_diff = abs(actual_p95 - base_p95)
             p95_regression_pct = compute_regression_pct(actual_p95, base_p95, direction)
@@ -1163,6 +1207,204 @@ def compare_against_baseline(
             "minSamples": default_min_samples,
         },
     }
+
+
+def extract_p95_only_rerun_suites(
+    comparison: dict[str, Any],
+    parse_errors: list[dict[str, str]],
+    file_count: int,
+) -> list[str]:
+    """Return sorted unique suite names when failures are exclusively p95_regression."""
+    if file_count == 0 or parse_errors:
+        return []
+    failures = comparison.get("failures") or []
+    if not failures:
+        return []
+    if any(item.get("kind") != "p95_regression" for item in failures):
+        return []
+    rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
+    suites: set[str] = set()
+    for item in failures:
+        key = str(item.get("key") or "")
+        row = rows_by_key.get(key)
+        suite = str(row["suite"]) if row and row.get("suite") else key.split("::", 1)[0]
+        if suite:
+            suites.add(suite)
+    return sorted(suites)
+
+
+def apply_p95_confirmation(
+    comparison: dict[str, Any],
+    confirm_records: dict[str, dict[str, Any]],
+    baseline: dict[str, Any] | None,
+    *,
+    hard_threshold_pct: float | None = None,
+    p95_hard_threshold_pct: float | None = None,
+    min_delta_abs: float | None = None,
+    min_delta_rel_cap: float | None = None,
+) -> None:
+    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun records.
+
+    Clears a pass-1 p95_regression to a WARN entry (recording both pass-1 and confirmation
+    values) only when the confirmation pass is below p95HardThresholdPct (or within the noise
+    floor) and does not introduce a hard median regression. Repeated p95 breaches, missing
+    confirmation reports, and non-p95 failures (hard median regressions, missing metrics)
+    remain FAIL.
+    """
+    failures = comparison.get("failures")
+    if not failures:
+        return
+    if not isinstance(baseline, dict) or not isinstance(baseline.get("benchmarks"), dict):
+        return
+
+    defaults = comparison.get("defaults", {})
+    default_hard = (
+        float(hard_threshold_pct)
+        if hard_threshold_pct is not None
+        else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
+    )
+    default_p95_hard = (
+        float(p95_hard_threshold_pct)
+        if p95_hard_threshold_pct is not None
+        else float(defaults.get("p95HardThresholdPct", DEFAULT_P95_HARD_THRESHOLD_PCT))
+    )
+    default_min_abs = (
+        float(min_delta_abs)
+        if min_delta_abs is not None
+        else float(defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS))
+    )
+    default_min_rel_cap = (
+        float(min_delta_rel_cap)
+        if min_delta_rel_cap is not None
+        else float(defaults.get("minDeltaRelCap", DEFAULT_MIN_DELTA_REL_CAP))
+    )
+    unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
+    if min_delta_abs is not None:
+        unit_floors = {u: float(min_delta_abs) for u in unit_floors}
+
+    baseline_benchmarks = baseline["benchmarks"]
+    rows_by_key = {row["key"]: row for row in comparison.get("rows", []) if "key" in row}
+    warnings = comparison.setdefault("warnings", [])
+
+    remaining_failures: list[dict[str, str]] = []
+    cleared_keys: set[str] = set()
+
+    for item in failures:
+        if item.get("kind") != "p95_regression":
+            remaining_failures.append(item)
+            continue
+
+        key = str(item.get("key") or "")
+        row = rows_by_key.get(key)
+        base = baseline_benchmarks.get(key)
+        confirm_rec = confirm_records.get(key)
+
+        if row is None or not isinstance(base, dict):
+            remaining_failures.append(item)
+            continue
+
+        unit = str(row.get("unit") or base.get("unit") or "")
+        direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
+        base_median = float(base.get("median", 0.0))
+        base_p95_raw = base.get("p95")
+        base_p95 = (
+            float(base_p95_raw)
+            if isinstance(base_p95_raw, (int, float))
+            and not isinstance(base_p95_raw, bool)
+            and math.isfinite(float(base_p95_raw))
+            else None
+        )
+        if base_p95 is None:
+            remaining_failures.append(item)
+            continue
+
+        pass1_p95 = row.get("actualP95")
+        pass1_p95_reg = row.get("p95RegressionPct")
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
+
+        if confirm_rec is None:
+            remaining_failures.append({
+                "key": key,
+                "kind": "p95_regression",
+                "message": (
+                    f"{item['message']} "
+                    f"Confirmation rerun did not produce a report for {key}; keeping FAIL."
+                ),
+            })
+            continue
+
+        confirm_p95 = float(confirm_rec["p95"])
+        confirm_median = float(confirm_rec["median"])
+        p95_noise_floor = resolve_noise_floor(
+            base_p95,
+            unit,
+            metric_override=metric_min_abs_override,
+            default_min_abs=default_min_abs,
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=allow_uncapped,
+        )
+        median_noise_floor = resolve_noise_floor(
+            base_median,
+            unit,
+            metric_override=metric_min_abs_override,
+            default_min_abs=default_min_abs,
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=allow_uncapped,
+        )
+        confirm_p95_abs_diff = abs(confirm_p95 - base_p95)
+        confirm_p95_reg = compute_regression_pct(confirm_p95, base_p95, direction)
+        confirm_p95_delta = _raw_delta_pct(confirm_p95, base_p95)
+        confirm_med_abs_diff = abs(confirm_median - base_median)
+        confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+
+        row["confirmP95"] = confirm_p95
+        row["confirmP95DeltaPct"] = confirm_p95_delta
+
+        pass1_p95_str = f"{float(pass1_p95):.4f} {unit}".strip() if pass1_p95 is not None else "n/a"
+        pass1_reg_str = f"{float(pass1_p95_reg):+.1f}%" if pass1_p95_reg is not None else "n/a"
+
+        confirm_p95_breached = confirm_p95_abs_diff >= p95_noise_floor and confirm_p95_reg >= p95_hard_pct
+        confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
+
+        if not confirm_p95_breached and not confirm_med_breached:
+            cleared_keys.add(key)
+            warnings.append({
+                "key": key,
+                "kind": "p95_confirmation_cleared",
+                "message": (
+                    f"Transient p95 spike in {key} cleared on confirmation rerun: "
+                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
+                    f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%) "
+                    f"vs baseline p95={base_p95:.4f} {unit} (hard threshold={p95_hard_pct:.1f}%)."
+                ),
+            })
+        else:
+            reason = (
+                f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
+                if confirm_med_breached and not confirm_p95_breached
+                else f"confirm p95={confirm_p95:.4f} {unit} ({confirm_p95_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+            )
+            remaining_failures.append({
+                "key": key,
+                "kind": "p95_regression",
+                "message": (
+                    f"Confirmed hard p95 regression in {key}: "
+                    f"pass1 p95={pass1_p95_str} ({pass1_reg_str}), "
+                    f"{reason} vs baseline p95={base_p95:.4f} {unit}."
+                ),
+            })
+
+    comparison["failures"] = remaining_failures
+    remaining_failure_keys = {item["key"] for item in remaining_failures}
+    for key in cleared_keys:
+        row = rows_by_key.get(key)
+        if row is not None and key not in remaining_failure_keys:
+            row["status"] = STATUS_WARN
 
 
 def build_baseline_document(
@@ -1249,12 +1491,26 @@ def build_baseline_document(
                 "hardThresholdPct",
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
-                "minDeltaAbs",
                 "minSamples",
                 "tier",
+                "allowUncappedNoiseFloor",
             ):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
+            if "minDeltaAbs" in prev:
+                allow_uncapped = bool(prev.get("allowUncappedNoiseFloor", False))
+                prev_floor = float(prev["minDeltaAbs"])
+                entry_median = float(entry["median"])
+                if allow_uncapped or entry_median == 0.0:
+                    entry["minDeltaAbs"] = prev["minDeltaAbs"]
+                else:
+                    rel_cap = float(defaults["minDeltaRelCap"])
+                    entry_soft = float(entry.get("softThresholdPct", defaults["softThresholdPct"]))
+                    soft_abs = abs(entry_median) * (entry_soft / 100.0)
+                    exceeds_rel_cap = rel_cap > 0.0 and prev_floor > abs(entry_median) * rel_cap
+                    blinds_soft = prev_floor > 0.0 and prev_floor >= soft_abs
+                    if not exceeds_rel_cap and not blinds_soft:
+                        entry["minDeltaAbs"] = prev["minDeltaAbs"]
         benchmarks[key] = entry
 
     out_doc: dict[str, Any] = {
@@ -1546,6 +1802,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Write a refreshed baseline JSON document from the discovered reports to this path.",
     )
     ap.add_argument(
+        "--write-p95-rerun-suites",
+        default="",
+        help=(
+            "Write sorted suite names (one per line) to this path when hard failures are "
+            "exclusively p95_regression (with zero median regressions, missing metrics, or "
+            "parse errors); otherwise write an empty file."
+        ),
+    )
+    ap.add_argument(
+        "--confirm-results-dir",
+        dest="confirm_results",
+        action="append",
+        default=[],
+        help=(
+            "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
+            "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
+            "when the confirmation pass is below p95HardThresholdPct."
+        ),
+    )
+    ap.add_argument(
         "--tier",
         choices=("pr", "full"),
         default=None,
@@ -1613,6 +1889,32 @@ def main(argv: list[str] | None = None) -> int:
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.confirm_results and not upstream_failed:
+        confirm_records, confirm_parse_errors, _ = parse_benchmark_reports(list(args.confirm_results))
+        parse_errors.extend(confirm_parse_errors)
+        apply_p95_confirmation(
+            comparison,
+            confirm_records,
+            baseline_data,
+            hard_threshold_pct=args.hard_threshold_pct,
+            p95_hard_threshold_pct=args.p95_hard_threshold_pct,
+            min_delta_abs=args.min_delta_abs,
+            min_delta_rel_cap=args.min_delta_rel_cap,
+        )
+
+    if args.write_p95_rerun_suites:
+        rerun_suites = (
+            []
+            if upstream_failed
+            else extract_p95_only_rerun_suites(comparison, parse_errors, file_count)
+        )
+        rerun_parent = os.path.dirname(os.path.abspath(args.write_p95_rerun_suites))
+        if rerun_parent:
+            os.makedirs(rerun_parent, exist_ok=True)
+        with open(args.write_p95_rerun_suites, "w", encoding="utf-8") as fh:
+            if rerun_suites:
+                fh.write("\n".join(rerun_suites) + "\n")
 
     if args.write_baseline and records and not upstream_failed:
         out_doc = build_baseline_document(

@@ -2548,7 +2548,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .background(
-                                    if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
                                 )
                                 .audioSelectable(
                                     selected = isSelected,
@@ -3318,7 +3318,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
                                 .background(
-                                    if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                    if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
                                 )
                                 .audioSelectable(
                                     selected = isSelected,
