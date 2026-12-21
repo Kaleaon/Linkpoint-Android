@@ -984,6 +984,10 @@ class ViewerSession(
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
+    private val _balanceReplySequence = MutableStateFlow(0L)
+
+    /** Monotonically incremented each time a successful `MoneyBalanceReply` arrives, even if [balance] is unchanged. */
+    val balanceReplySequence: StateFlow<Long> = _balanceReplySequence.asStateFlow()
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
 
     /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
@@ -7418,6 +7422,7 @@ class ViewerSession(
                 for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)
                 _rlvaRestrictions.value = rlva.activeRestrictions()
                 _rlvaVisionSphere.value = rlva.visionSphereState()
+                clearFollowCamObjects(killed.nonAttachedFullIds)
             }
             reconcileAttachmentLifecycle()
             checkObjectMedia(killed.allFullIds)
@@ -10189,15 +10194,16 @@ class ViewerSession(
         if (channel == 0) {
             setLocalChatTyping(false)
             val matched = if (gesturesEnabled()) {
-                GestureEngine.matchChatTrigger(t, _activeGestures.value)
+                GestureEngine.matchChatTriggers(t, _activeGestures.value)
             } else {
                 null
             }
             if (matched != null) {
-                val (gesture, replacement) = matched
-                scope.launch { executeGestureSteps(gesture) }
-                if (replacement.isNotBlank()) {
-                    val parsed = LocalChatCommandParser.parse(replacement, defaultChatType = chatType)
+                for (gesture in matched.gestures) {
+                    scope.launch { executeGestureSteps(gesture) }
+                }
+                if (matched.revisedText.isNotBlank()) {
+                    val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
                     if (parsed != null && rlva.canSendChat(parsed.channel)) {
                         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
                     }
@@ -14762,6 +14768,7 @@ class ViewerSession(
             pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
             _isGroundSitting.value = false
             clearFlightState(clearPending = true)
+            clearMovementAndSprintState()
             clearReconciledPosture()
             if (_locomotion.value.isGroundSitting) {
                 _locomotion.update { it.copy(isGroundSitting = false) }
@@ -14780,6 +14787,8 @@ class ViewerSession(
             }
         }
         c.send(Messages.agentSit(agentId, sessionId))
+        syncSimulatorAlwaysRun()
+        sendAgentUpdate()
     }
 
     private fun monotonicLatchDeadline(durationMs: Long): Long {
@@ -14945,6 +14954,7 @@ class ViewerSession(
             _isSeated.value = true
             _isGroundSitting.value = true
             clearFlightState(clearPending = true)
+            clearMovementAndSprintState()
             _locomotion.update {
                 it.copy(
                     isSeated = true,
@@ -14962,8 +14972,19 @@ class ViewerSession(
                 )
             }
         }
+        syncSimulatorAlwaysRun()
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+    }
+
+    private fun isAirborneForGroundSit(): Boolean = synchronized(autoPilotLock) {
+        val loco = _locomotion.value
+        _isFlying.value ||
+            pendingFlyState == true ||
+            loco.isFlying ||
+            loco.isFlyingSlow ||
+            loco.isFalling ||
+            loco.isJumping
     }
 
     /** Request to sit on the ground. Respects RLVa `@sit=n`, `@sitground=n`, and `@unsit=n` while seated. */
@@ -14989,6 +15010,7 @@ class ViewerSession(
             }
             return true
         }
+        if (isAirborneForGroundSit()) return false
         beginGroundSitLatch()
         return true
     }
@@ -15008,6 +15030,7 @@ class ViewerSession(
         val nilId = UUID(0, 0)
         if (m.success) {
             _balance.value = m.balance
+            _balanceReplySequence.update { it + 1L }
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -25296,6 +25319,13 @@ class ViewerSession(
         }
     }
 
+    private fun clearFollowCamObjects(killedIds: Set<UUID>) {
+        if (killedIds.isEmpty()) return
+        synchronized(followCamLock) {
+            _followCam.value = followCamStack.clearObjects(killedIds)
+        }
+    }
+
     /**
      * Collect object UUIDs whose FollowCam state should survive a seamless region border crossing:
      * worn attachments on our avatar and, when seated, the seated linkset root and child prims.
@@ -33446,7 +33476,8 @@ class ViewerSession(
 
     fun refreshBalance() {
         requireConnected()
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        val c = checkNotNull(circuit) { "Not connected to Second Life" }
+        c.send(Messages.moneyBalanceRequest(agentId, sessionId))
     }
 
     /**
@@ -34843,6 +34874,40 @@ class ViewerSession(
                     isCrouchWalking = false,
                     isSwimming = false,
                 )
+            }
+        }
+    }
+
+    private fun clearMovementAndSprintState() {
+        synchronized(autoPilotLock) {
+            controlFlags = controlFlags and (
+                AgentControl.AT_POS or
+                    AgentControl.AT_NEG or
+                    AgentControl.LEFT_POS or
+                    AgentControl.LEFT_NEG or
+                    AgentControl.UP_POS or
+                    AgentControl.UP_NEG or
+                    AgentControl.TURN_LEFT or
+                    AgentControl.TURN_RIGHT or
+                    AgentControl.YAW_POS or
+                    AgentControl.YAW_NEG or
+                    AgentControl.FAST_AT or
+                    AgentControl.FAST_LEFT or
+                    AgentControl.FAST_UP
+                ).inv()
+            transientRunActive = false
+            _locomotion.update { cur ->
+                if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
+                    cur
+                } else {
+                    cur.copy(
+                        forward = 0,
+                        strafe = 0,
+                        up = 0,
+                        turn = 0,
+                        isRunning = false,
+                    )
+                }
             }
         }
     }

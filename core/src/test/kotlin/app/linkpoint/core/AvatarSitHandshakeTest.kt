@@ -1650,6 +1650,93 @@ class AvatarSitHandshakeTest {
         }
     }
 
+    @Test
+    fun confirmSitClearsFlightDirectionalMovementAndSprintFlagsAndSendsAgentUpdate() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Move Clear", "pw", deviceId = "sit-move-clear"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val directionalAndSprintMask =
+                    AgentControl.AT_POS or
+                        AgentControl.AT_NEG or
+                        AgentControl.LEFT_POS or
+                        AgentControl.LEFT_NEG or
+                        AgentControl.UP_POS or
+                        AgentControl.UP_NEG or
+                        AgentControl.TURN_LEFT or
+                        AgentControl.TURN_RIGHT or
+                        AgentControl.YAW_POS or
+                        AgentControl.YAW_NEG or
+                        AgentControl.FAST_AT or
+                        AgentControl.FAST_LEFT or
+                        AgentControl.FAST_UP
+
+                // Fly forward with strafe, climb, turn, sprint, and mouselook active before sitting on an object.
+                session.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = -1,
+                    fly = true,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertTrue(session.isFlying.value)
+                assertEquals(1, session.locomotion.value.forward)
+                assertEquals(-1, session.locomotion.value.strafe)
+                assertEquals(1, session.locomotion.value.up)
+                assertEquals(-1, session.locomotion.value.turn)
+                assertTrue(session.locomotion.value.isRunning)
+
+                val benchId = UUID(0x1234, 1L)
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                grid.controlFlagsReceived.clear()
+                assertTrue("Object sit must remain allowed while flying", session.sitOn(benchId))
+                grid.awaitCondition(what = "AgentSit sent and cleared AgentUpdate received") {
+                    it.agentSitCount.get() >= 1 &&
+                        it.controlFlagsReceived.any { flags ->
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                                (flags and AgentControl.FLY) == 0L &&
+                                (flags and directionalAndSprintMask) == 0L
+                        }
+                }
+                val _ = session.isSeated.awaitState(what = "avatar seated on object") { it }
+
+                val loco = session.locomotion.value
+                assertFalse("confirmSit must clear flight", session.isFlying.value)
+                assertFalse(loco.isFlying)
+                assertEquals(0, loco.forward)
+                assertEquals(0, loco.strafe)
+                assertEquals(0, loco.up)
+                assertEquals(0, loco.turn)
+                assertFalse("confirmSit must clear locomotion isRunning", loco.isRunning)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
      * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which

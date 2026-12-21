@@ -81,18 +81,23 @@ internal class WindowFrameMetricsBridge(
                 safeMetric(getMetric, FrameMetrics.COMMAND_ISSUE_DURATION) +
                 safeMetric(getMetric, FrameMetrics.SWAP_BUFFERS_DURATION)
 
-        val deadlineNs = resolveDeadlineNanos(osDeadlineNanos)
-        val isJank = totalDurationNs > deadlineNs
-        val validGpuDurationNs = if (sdkInt >= Build.VERSION_CODES.S && gpuDurationNanos >= 0L) {
-            gpuDurationNanos
+        val validGpuDurationNs = if (sdkInt >= Build.VERSION_CODES.S) {
+            sanitizeGpuDurationNanos(gpuDurationNanos)
         } else {
             FramePacingTelemetry.UNMEASURED_DURATION_NS
         }
+        val cpuDurationNs = deriveCpuDurationNanos(
+            totalDurationNanos = totalDurationNs,
+            gpuDurationNanos = validGpuDurationNs,
+        )
+        val deadlineNs = resolveDeadlineNanos(osDeadlineNanos)
+        val isJank = totalDurationNs > deadlineNs
         telemetry.recordFrameMetricsSample(
             totalDurationNanos = totalDurationNs,
             uiToSwapNanos = uiToSwapNs,
             jank = isJank,
             sampleTimestampNanos = sampleTimestampNanos,
+            cpuDurationNanos = cpuDurationNs,
             gpuDurationNanos = validGpuDurationNs,
         )
     }
@@ -165,6 +170,21 @@ internal class WindowFrameMetricsBridge(
         internal const val DEADLINE_METRIC_ID: Int = 13
 
         private fun safeMetric(getMetric: (Int) -> Long, id: Int): Long = getMetric(id).coerceAtLeast(0L)
+
+        internal fun sanitizeGpuDurationNanos(rawGpuDurationNanos: Long): Long = if (rawGpuDurationNanos >= 0L) {
+            rawGpuDurationNanos
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
+
+        internal fun deriveCpuDurationNanos(
+            totalDurationNanos: Long,
+            gpuDurationNanos: Long,
+        ): Long = if (gpuDurationNanos >= 0L) {
+            (totalDurationNanos - gpuDurationNanos).coerceAtLeast(0L)
+        } else {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        }
 
         internal fun resolveWindow(context: Context?): Window? {
             var current = context

@@ -102,9 +102,30 @@ internal fun WorldPerformanceMonitorOverlay(
         "—"
     }
     val jankText = if (hasPacingSamples) {
-        "${stats.jankFrames}/${stats.frameSampleCount}"
+        val jankPctText = LocaleFormatters.formatDecimal(stats.jankPercent, decimals = 1)
+        "${stats.jankFrames}/${stats.frameSampleCount} ($jankPctText%)"
     } else {
         "—"
+    }
+    val cpuFrameText = if (stats.cpuFrameMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.cpuFrameMs)
+    } else {
+        "—"
+    }
+    val gpuFrameText = if (stats.gpuFrameMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.gpuFrameMs)
+    } else {
+        "—"
+    }
+    val uiToSwapText = if (stats.uiToSwapMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.uiToSwapMs)
+    } else {
+        "—"
+    }
+    val sourceBadge = if (stats.frameMetricsActive) {
+        stringResource(R.string.world_world_performance_source_frame_metrics)
+    } else {
+        stringResource(R.string.world_world_performance_source_fallback)
     }
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
@@ -121,6 +142,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
+    val totalPssText = if (stats.totalPssMb >= 0) "${stats.totalPssMb}" else "—"
     val gpuTimeText = stats.gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val timeDilationText = stats.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
@@ -199,6 +221,18 @@ internal fun WorldPerformanceMonitorOverlay(
             )
             Text(
                 text = stringResource(
+                    R.string.world_world_performance_cpu_gpu_ui_source,
+                    cpuFrameText,
+                    gpuFrameText,
+                    uiToSwapText,
+                    sourceBadge,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurface,
+                modifier = Modifier.testTag("world_perf_overlay_cpu_gpu_row"),
+            )
+            Text(
+                text = stringResource(
                     R.string.world_world_performance_gpu_sim_net_j2k,
                     gpuTimeText,
                     simFpsText,
@@ -257,6 +291,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     stats.shadowBufferMemoryMb,
                     nativePssText,
                     gfxPssText,
+                    totalPssText,
                 ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,

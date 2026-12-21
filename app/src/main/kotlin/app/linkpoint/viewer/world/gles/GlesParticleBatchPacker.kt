@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.world.resolveParticleBillboardBasis
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -65,6 +66,14 @@ internal class GlesParticleBatchPacker(
     private var batchEmissives = BooleanArray(INITIAL_BATCH_CAPACITY)
     private var batchFirstQuads = IntArray(INITIAL_BATCH_CAPACITY)
     private var batchQuadCounts = IntArray(INITIAL_BATCH_CAPACITY)
+
+    private var sortSprites = arrayOfNulls<ParticleSprite>(0)
+    private var sortTextureIds = arrayOfNulls<UUID>(0)
+    private var sortEmissives = BooleanArray(0)
+    private var sortDistSq = FloatArray(0)
+    private var sortOrder = IntArray(0)
+    private var sortScratch = IntArray(0)
+    private val basisScratch = FloatArray(6)
 
     var particleBatchCount: Int = 0
         private set
@@ -144,6 +153,9 @@ internal class GlesParticleBatchPacker(
         maxSpritesTotal: Int = maxParticles,
         beaconHalfWidth: Float = WORLD_BEACON_HALF_WIDTH,
         frustumCuller: FrustumCuller? = null,
+        camX: Float = 0f,
+        camY: Float = 0f,
+        camZ: Float = 0f,
     ): Int {
         val prevBatchCount = particleBatchCount
         for (i in 0 until prevBatchCount) {
@@ -162,41 +174,110 @@ internal class GlesParticleBatchPacker(
         }
 
         var nextQuad = 0
-        var remainingParticles = maxSpritesTotal.coerceIn(0, maxParticles)
-        if (remainingParticles > 0 && particleBatches.isNotEmpty()) {
+        val spriteBudget = minOf(maxSpritesTotal.coerceIn(0, maxParticles), effectiveMaxQuads)
+        if (spriteBudget > 0 && particleBatches.isNotEmpty()) {
+            var spriteCount = 0
             for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty() || remainingParticles <= 0 || nextQuad >= effectiveMaxQuads) continue
-                val batchCount = minOf(sprites.size, remainingParticles, effectiveMaxQuads - nextQuad)
-                if (batchCount <= 0) break
-
-                val firstQuad = nextQuad
-                for (i in 0 until batchCount) {
+                if (sprites.isEmpty()) continue
+                val available = spriteBudget - spriteCount
+                if (available <= 0) break
+                val takeCount = minOf(sprites.size, available)
+                ensureSortCapacity(spriteCount + takeCount)
+                val texId = key.first
+                val batchEmissive = key.second
+                for (i in 0 until takeCount) {
                     val s = sprites[i]
+                    val dx = s.x - camX
+                    val dy = s.y - camY
+                    val dz = s.z - camZ
+                    val d2 = dx * dx + dy * dy + dz * dz
+                    sortSprites[spriteCount] = s
+                    sortTextureIds[spriteCount] = texId
+                    sortEmissives[spriteCount] = s.emissive || batchEmissive
+                    sortDistSq[spriteCount] = if (d2.isFinite()) d2 else Float.MAX_VALUE
+                    sortOrder[spriteCount] = spriteCount
+                    spriteCount++
+                }
+            }
+
+            if (spriteCount > 0) {
+                sortIndicesBackToFront(spriteCount)
+
+                var runTexId = sortTextureIds[sortOrder[0]]!!
+                var runEmissive = sortEmissives[sortOrder[0]]
+                var runFirstQuad = nextQuad
+                var runCount = 0
+
+                for (i in 0 until spriteCount) {
+                    val idx = sortOrder[i]
+                    val s = sortSprites[idx]!!
+                    val texId = sortTextureIds[idx]!!
+                    val emissive = sortEmissives[idx]
+
+                    if (runCount > 0 && (texId != runTexId || emissive != runEmissive)) {
+                        recordParticleBatch(runTexId, runEmissive, runFirstQuad, runCount)
+                        runTexId = texId
+                        runEmissive = emissive
+                        runFirstQuad = nextQuad
+                        runCount = 0
+                    }
+
+                    resolveParticleBillboardBasis(
+                        followVelocity = s.followVelocity,
+                        vx = s.vx,
+                        vy = s.vy,
+                        vz = s.vz,
+                        rx = rx,
+                        ry = ry,
+                        rz = rz,
+                        ux = ux,
+                        uy = uy,
+                        uz = uz,
+                        outBasis = basisScratch,
+                    )
+                    val brx = basisScratch[0]
+                    val bry = basisScratch[1]
+                    val brz = basisScratch[2]
+                    val bux = basisScratch[3]
+                    val buy = basisScratch[4]
+                    val buz = basisScratch[5]
                     val hx = s.sizeX * 0.5f
                     val hy = s.sizeY * 0.5f
+                    val glow = if (s.glow.isFinite()) s.glow.coerceIn(0f, 1f) else 0f
+                    val emissiveFlag = if (emissive) 1f else 0f
+
                     putQuad(
                         outBuffer,
-                        s.x - rx * hx - ux * hy,
-                        s.y - ry * hx - uy * hy,
-                        s.z - rz * hx - uz * hy,
-                        s.x + rx * hx - ux * hy,
-                        s.y + ry * hx - uy * hy,
-                        s.z + rz * hx - uz * hy,
-                        s.x + rx * hx + ux * hy,
-                        s.y + ry * hx + uy * hy,
-                        s.z + rz * hx + uz * hy,
-                        s.x - rx * hx + ux * hy,
-                        s.y - ry * hx + uy * hy,
-                        s.z - rz * hx + uz * hy,
+                        s.x - brx * hx - bux * hy,
+                        s.y - bry * hx - buy * hy,
+                        s.z - brz * hx - buz * hy,
+                        s.x + brx * hx - bux * hy,
+                        s.y + bry * hx - buy * hy,
+                        s.z + brz * hx - buz * hy,
+                        s.x + brx * hx + bux * hy,
+                        s.y + bry * hx + buy * hy,
+                        s.z + brz * hx + buz * hy,
+                        s.x - brx * hx + bux * hy,
+                        s.y - bry * hx + buy * hy,
+                        s.z - brz * hx + buz * hy,
                         s.r,
                         s.g,
                         s.b,
                         s.a,
+                        glow,
+                        emissiveFlag,
                     )
+                    nextQuad++
+                    runCount++
                 }
-                recordParticleBatch(key.first, key.second, firstQuad, batchCount)
-                nextQuad += batchCount
-                remainingParticles -= batchCount
+                if (runCount > 0) {
+                    recordParticleBatch(runTexId, runEmissive, runFirstQuad, runCount)
+                }
+
+                for (i in 0 until spriteCount) {
+                    sortSprites[i] = null
+                    sortTextureIds[i] = null
+                }
             }
         }
 
@@ -226,6 +307,8 @@ internal class GlesParticleBatchPacker(
                 0.92f,
                 1.0f,
                 0.78f,
+                0f,
+                1f,
             )
             emittedBeacons++
             nextQuad++
@@ -270,6 +353,8 @@ internal class GlesParticleBatchPacker(
                     cat.g,
                     cat.b,
                     cat.a,
+                    0f,
+                    1f,
                 )
                 emittedBeacons++
                 nextQuad++
@@ -306,6 +391,63 @@ internal class GlesParticleBatchPacker(
                 indexCount = beaconQuadCount * INDICES_PER_QUAD,
                 indexByteOffset = beaconFirstQuad * INDICES_PER_QUAD * INDEX_BYTES,
             )
+        }
+    }
+
+    private fun ensureSortCapacity(required: Int) {
+        if (required <= sortOrder.size) return
+        var nextCapacity = if (sortOrder.isEmpty()) INITIAL_SORT_CAPACITY else sortOrder.size
+        while (nextCapacity < required) {
+            nextCapacity *= 2
+        }
+        nextCapacity = minOf(nextCapacity, maxParticles.coerceAtLeast(required))
+        sortSprites = sortSprites.copyOf(nextCapacity)
+        sortTextureIds = sortTextureIds.copyOf(nextCapacity)
+        sortEmissives = sortEmissives.copyOf(nextCapacity)
+        sortDistSq = sortDistSq.copyOf(nextCapacity)
+        sortOrder = sortOrder.copyOf(nextCapacity)
+        sortScratch = sortScratch.copyOf(nextCapacity)
+    }
+
+    /**
+     * Stable, allocation-free bottom-up merge sort ordering [sortOrder] `[0, count)` by descending
+     * [sortDistSq] (back-to-front relative to the camera).
+     */
+    private fun sortIndicesBackToFront(count: Int) {
+        if (count <= 1) return
+        var src = sortOrder
+        var dst = sortScratch
+        var width = 1
+        while (width < count) {
+            var left = 0
+            while (left < count) {
+                val mid = minOf(left + width, count)
+                val right = minOf(left + width * 2, count)
+                var i = left
+                var j = mid
+                var k = left
+                while (i < mid && j < right) {
+                    val idxI = src[i]
+                    val idxJ = src[j]
+                    if (sortDistSq[idxI] >= sortDistSq[idxJ]) {
+                        dst[k++] = idxI
+                        i++
+                    } else {
+                        dst[k++] = idxJ
+                        j++
+                    }
+                }
+                while (i < mid) dst[k++] = src[i++]
+                while (j < right) dst[k++] = src[j++]
+                left = right
+            }
+            val tmp = src
+            src = dst
+            dst = tmp
+            width = width shl 1
+        }
+        if (src !== sortOrder) {
+            src.copyInto(sortOrder, destinationOffset = 0, startIndex = 0, endIndex = count)
         }
     }
 
@@ -348,6 +490,8 @@ internal class GlesParticleBatchPacker(
         g: Float,
         b: Float,
         a: Float,
+        glow: Float,
+        emissive: Float,
     ) {
         outBuffer
             .putFloat(x0)
@@ -359,6 +503,8 @@ internal class GlesParticleBatchPacker(
             .putFloat(a)
             .putFloat(0f)
             .putFloat(0f)
+            .putFloat(glow)
+            .putFloat(emissive)
         outBuffer
             .putFloat(x1)
             .putFloat(y1)
@@ -369,6 +515,8 @@ internal class GlesParticleBatchPacker(
             .putFloat(a)
             .putFloat(1f)
             .putFloat(0f)
+            .putFloat(glow)
+            .putFloat(emissive)
         outBuffer
             .putFloat(x2)
             .putFloat(y2)
@@ -379,6 +527,8 @@ internal class GlesParticleBatchPacker(
             .putFloat(a)
             .putFloat(1f)
             .putFloat(1f)
+            .putFloat(glow)
+            .putFloat(emissive)
         outBuffer
             .putFloat(x3)
             .putFloat(y3)
@@ -389,10 +539,12 @@ internal class GlesParticleBatchPacker(
             .putFloat(a)
             .putFloat(0f)
             .putFloat(1f)
+            .putFloat(glow)
+            .putFloat(emissive)
     }
 
     companion object {
-        const val VERTEX_STRIDE_BYTES: Int = 12 + 16 + 8 // pos3f + color4f + uv2f
+        const val VERTEX_STRIDE_BYTES: Int = 12 + 16 + 8 + 8 // pos3f + color4f + uv2f + params2f(glow, emissive)
         const val VERTICES_PER_QUAD: Int = 4
         const val INDICES_PER_QUAD: Int = 6
         const val INDEX_BYTES: Int = 2 // GL_UNSIGNED_SHORT
@@ -403,5 +555,6 @@ internal class GlesParticleBatchPacker(
         const val WORLD_BEACON_HALF_WIDTH: Float = 0.22f
         const val WORLD_BEACON_HEIGHT_METERS: Float = 96f
         private const val INITIAL_BATCH_CAPACITY: Int = 32
+        private const val INITIAL_SORT_CAPACITY: Int = 64
     }
 }
