@@ -2768,7 +2768,8 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     ),
             ) {
                 val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
-                val isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH
+                val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
+                val isTabletViewport = isTabletHudViewport(viewportWidthDp = maxWidth, viewportHeightDp = maxHeight)
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
@@ -2798,6 +2799,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                 val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
                 )
@@ -2839,12 +2841,47 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
                     extraBottomPadding = extraHudPadBottom,
                 )
-                val hudBottomClearance = computeHudBottomClearance(
+                val stackedHudBottomClearance = computeHudBottomClearance(
                     measuredBottomHudHeight = measuredBottomHudHeight,
                     bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
                     extraBottomPadding = extraHudPadBottom,
                     minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
                 )
+                val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
+                    isNarrowToolbar = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameterDp = joystickDiameter,
+                    isTabletViewport = isTabletViewport,
+                )
+                val fallbackActionWidth = (
+                    computeActionClusterFallbackWidthDp(
+                        compactActionRows = isNarrowActionStack,
+                        isSeated = isSeated,
+                        isGroundSitting = isGroundSitting,
+                        isFlying = isFlying,
+                        hasWornHud = displayedHud != null && rlvaCanShowHud,
+                        hudAdjustActive = hudEditLayoutMode,
+                    ).value * hudOverlayLayout.actionClusterScale
+                    ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
+                val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+                val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    chatBarVisible = chatBarVisible,
+                    chatBarWidthDp = chatBarMaxWidth,
+                    leftClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth,
+                    rightClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth,
+                    startEdgePaddingDp = 12.dp + extraHudPadH,
+                    endEdgePaddingDp = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                )
+                val hudBottomClearance = if (inlineBottomRow) {
+                    HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
+                } else {
+                    stackedHudBottomClearance
+                }
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -2865,6 +2902,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     isCompactPhone = isCompactPhone,
+                    isCompactHeight = isCompactHeight,
                     isTabletViewport = isTabletViewport,
                     isNarrowActionStack = isNarrowActionStack,
                     isCompactMinimap = isCompactMinimap,
@@ -2894,6 +2932,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     topStartAvailableWidth = topStartAvailableWidth,
                     chatBarVisible = chatBarVisible,
                     hudBottomClearance = hudBottomClearance,
+                    bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
                 )
@@ -2911,7 +2950,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     blipsFlow = host.soundController.radarBlips,
                     visible = !radarSuppressed && audioSettings.isSoundRadarActive,
                     hudTopClearance = hudTopClearance,
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     extraHudPadTop = extraHudPadTop,
                     extraHudPadBottom = extraHudPadBottom,
@@ -3933,7 +3972,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
                     movementPadRevealed = movementPadRevealed,
                     joystickDiameterDp = joystickDiameter,
-                    isTabletViewport = maxWidth >= HUD_TABLET_MIN_WIDTH,
+                    isTabletViewport = isTabletHudViewport(viewportWidthDp = maxWidth, viewportHeightDp = maxHeight),
                 )
                 val fallbackActionClusterWidth = computeActionClusterFallbackWidthDp(
                     compactActionRows = isNarrowActionStack,
@@ -3949,7 +3988,7 @@ private fun WorldScreenState.WorldDockedOverlayBand(
                     fallbackMovementPadHeight
                 }
                 val bottomCenterBandBottomPadding = computeBottomCenterBandBottomPadding(
-                    hudBottomClearance = hudBottomClearance,
+                    hudBottomClearance = bottomCenterClearance,
                     measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     isCompactPhone = isCompactPhone,

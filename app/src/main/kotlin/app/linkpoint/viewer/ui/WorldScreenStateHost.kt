@@ -425,6 +425,7 @@ internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val isCompactPhone: Boolean,
+    val isCompactHeight: Boolean,
     val isTabletViewport: Boolean,
     val isNarrowActionStack: Boolean,
     val isCompactMinimap: Boolean,
@@ -454,6 +455,7 @@ internal data class WorldHudLayoutMetrics(
     val topStartAvailableWidth: Dp,
     val chatBarVisible: Boolean,
     val hudBottomClearance: Dp,
+    val bottomCenterClearance: Dp,
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
 )

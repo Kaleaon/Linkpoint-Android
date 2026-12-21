@@ -1377,12 +1377,17 @@ class WorldHudCoordinatorTest {
                         assertTrue("$name bottom > $height ($label): $rect", rect.bottom <= height + 0.01f)
                     }
 
-                    // Short 720x360dp landscape always falls back to 48dp minimap pill
-                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                    // Short 720x360dp landscape falls back to 48dp minimap pill whenever bottom clusters stack
+                    // or extra padding constrains vertical space; at 75% scale with 0dp padding, inline bottom
+                    // placement frees 222dp (>= 212dp min expanded minimap) while keeping zero overlap.
+                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value && (scale >= 1.0f || padding > 0f)) {
                         assertTrue(
                             "720x360dp must collapse minimap to 48dp pill ($label)",
                             top.minimapCollapsedToPill && minimap.height == HUD_MINIMAP_COLLAPSED_PILL_HEIGHT.value,
                         )
+                    } else if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                        assertFalse("Minimap overlaps action cluster ($label)", minimap.overlaps(bottom.actionClusterBounds))
+                        assertFalse("Minimap overlaps movement pad ($label)", minimap.overlaps(bottom.movementPadBounds))
                     }
                 }
             }
