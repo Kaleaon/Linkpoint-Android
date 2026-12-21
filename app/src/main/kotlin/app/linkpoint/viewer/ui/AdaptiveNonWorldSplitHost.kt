@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,13 +28,17 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.audioClickable
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -121,6 +127,12 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
+    // Declutter slice 4 (#2444): the 44% side pane is opt-in. Root defaults it
+    // collapsed so Chat (and every non-world destination) opens content-dominant;
+    // the 48.dp rail below is the only permanent affordance. Direct callers keep
+    // the historical visible default.
+    sidePaneVisible: Boolean = true,
+    onToggleSidePaneVisible: () -> Unit = {},
     primaryContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -144,6 +156,54 @@ internal fun NonWorldSplitHost(
                 )
             }
         }
+    }
+
+    val sidePaneToggleRail: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (sidePaneVisible) {
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight
+                } else {
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                },
+                contentDescription = stringResource(
+                    if (sidePaneVisible) {
+                        R.string.shell_side_pane_hide
+                    } else {
+                        R.string.shell_side_pane_show
+                    },
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (!sidePaneVisible) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("non_world_split_host"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("non_world_split_primary_pane"),
+            ) {
+                primaryContent()
+            }
+            ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            sidePaneToggleRail()
+        }
+        return
     }
 
     when (splitMode) {
@@ -190,16 +250,17 @@ internal fun NonWorldSplitHost(
                         .background(MaterialTheme.colorScheme.background)
                         .testTag("posture_hinge_spacer"),
                 ) {
-                    VerticalDivider(
+                    ThemedVerticalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
-                    VerticalDivider(
+                    ThemedVerticalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
                 secondaryContent(Modifier.weight(1f).fillMaxHeight())
+                sidePaneToggleRail()
             }
         }
 
@@ -217,12 +278,13 @@ internal fun NonWorldSplitHost(
                 ) {
                     primaryContent()
                 }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedVerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 secondaryContent(
                     Modifier
                         .weight(NON_WORLD_SPLIT_SECONDARY_WEIGHT)
                         .fillMaxHeight(),
                 )
+                sidePaneToggleRail()
             }
         }
     }
@@ -323,7 +385,7 @@ internal fun NonWorldDetailSidePane(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider(color = cs.outlineVariant)
                 if (destination == NavDestination.RADAR) {
                     MapScreen(host = host)
                 } else {
@@ -401,7 +463,7 @@ internal fun PersistentRadarMapPane(
                     .testTag("persistent_pane_mode_map"),
             )
         }
-        HorizontalDivider(color = cs.outlineVariant)
+        ThemedHorizontalDivider(color = cs.outlineVariant)
         when (paneMode) {
             PersistentSidePaneMode.BOTH -> {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -413,7 +475,7 @@ internal fun PersistentRadarMapPane(
                     ) {
                         RadarScreen(host = host)
                     }
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider(color = cs.outlineVariant)
                     Box(
                         modifier = Modifier
                             .weight(1f)

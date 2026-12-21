@@ -1044,13 +1044,19 @@ private fun AoSelectedSlotPane(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Declutter slice 11 (#2444): the slot title yields width to the
+        // add-animation chip instead of pushing it off narrow drawers;
+        // long localized slot labels ellipsize. Device-width proof pending.
         Text(
             text = "${stringResource(selectedSlot.labelRes())} (${slotAnims.size})",
             style = MaterialTheme.typography.titleSmall,
             color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         ThemedHudChip(
             label = stringResource(R.string.world_ao_add_animation_chip),

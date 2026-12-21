@@ -420,8 +420,7 @@ open class McpBridgeService : Service() {
         }.getOrNull().orEmpty()
     }
 
-    private fun localizedRelayStatusText(state: McpRelayConnectionState): String =
-        localizedRelayStatusText(LocalizedContextProvider.wrap(this), state)
+    private fun localizedRelayStatusText(state: McpRelayConnectionState): String = localizedRelayStatusText(LocalizedContextProvider.wrap(this), state)
 
     private fun localizedScopeLabelSafe(scope: McpAccessScope): String = runCatching { localizedScopeLabel(LocalizedContextProvider.wrap(this), scope) }
         .getOrNull()
@@ -762,41 +761,43 @@ open class McpBridgeService : Service() {
             instance.updateNotification(text)
         }
 
-        internal fun localizedRelayStatusText(context: Context, state: McpRelayConnectionState): String =
-            when (val status = state.status) {
-                // A custom statusText with no typed status (test seams) wins over the Off label.
-                McpRelayStatus.Off ->
-                    if (state.statusText == McpRelayStatus.Off.englishText()) {
-                        context.getString(R.string.mcp_bridge_relay_status_off)
-                    } else {
-                        state.statusText
-                    }
+        internal fun localizedRelayStatusText(context: Context, state: McpRelayConnectionState): String = when (val status = state.status) {
+            // A custom statusText with no typed status (test seams) wins over the Off label.
+            McpRelayStatus.Off ->
+                if (state.statusText == McpRelayStatus.Off.englishText()) {
+                    context.getString(R.string.mcp_bridge_relay_status_off)
+                } else {
+                    state.statusText
+                }
 
-                McpRelayStatus.Connecting -> context.getString(R.string.mcp_bridge_relay_status_connecting)
-                McpRelayStatus.Connected -> context.getString(R.string.mcp_bridge_relay_status_connected)
-                McpRelayStatus.Disconnected -> context.getString(R.string.mcp_bridge_relay_status_disconnected)
-                is McpRelayStatus.ClosedRetry -> context.getString(
-                    R.string.mcp_bridge_relay_status_closed_retry,
-                    status.code,
-                    status.delaySec,
-                )
+            McpRelayStatus.Connecting -> context.getString(R.string.mcp_bridge_relay_status_connecting)
 
-                is McpRelayStatus.ReconnectingRetry -> context.getString(
-                    R.string.mcp_bridge_relay_status_reconnecting_retry,
-                    status.detail,
-                    status.delaySec,
-                )
+            McpRelayStatus.Connected -> context.getString(R.string.mcp_bridge_relay_status_connected)
 
-                McpRelayStatus.TokenTooShort ->
-                    context.getString(R.string.mcp_bridge_relay_token_too_short)
+            McpRelayStatus.Disconnected -> context.getString(R.string.mcp_bridge_relay_status_disconnected)
 
-                McpRelayStatus.TokenMatchesBearer ->
-                    context.getString(R.string.mcp_bridge_relay_token_matches_bearer)
+            is McpRelayStatus.ClosedRetry -> context.getString(
+                R.string.mcp_bridge_relay_status_closed_retry,
+                status.code,
+                status.delaySec,
+            )
 
-                is McpRelayStatus.Validation -> localizedUrlValidationReason(context, status.invalid)
+            is McpRelayStatus.ReconnectingRetry -> context.getString(
+                R.string.mcp_bridge_relay_status_reconnecting_retry,
+                status.detail,
+                status.delaySec,
+            )
 
-                is McpRelayStatus.Detail -> status.text
-            }
+            McpRelayStatus.TokenTooShort ->
+                context.getString(R.string.mcp_bridge_relay_token_too_short)
+
+            McpRelayStatus.TokenMatchesBearer ->
+                context.getString(R.string.mcp_bridge_relay_token_matches_bearer)
+
+            is McpRelayStatus.Validation -> localizedUrlValidationReason(context, status.invalid)
+
+            is McpRelayStatus.Detail -> status.text
+        }
 
         /** Localized text for a core MCP URL validation failure; English seam is [McpUrlValidation.Invalid.reason]. */
         internal fun localizedUrlValidationReason(

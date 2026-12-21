@@ -29,17 +29,23 @@ source-scraping unit tests under app/src/test/kotlin/:
   9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
      contentWindowInsets argument (preventing default systemBars-only insets
      from clipping display cutouts and desktop caption bars).
+ 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/ outside the
+     shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
+     an allowlisted file's site budget, or leaving stale zero-count allowlist
+     entries behind.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import re
 import sys
 from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
@@ -169,6 +175,8 @@ _DECOR_FITS_SYSTEM_WINDOWS_FALSE_RE = re.compile(r"\bdecorFitsSystemWindows\s*=\
 
 _SCAFFOLD_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Scaffold\s*\(")
 _CONTENT_WINDOW_INSETS_ARG_RE = re.compile(r"\bcontentWindowInsets\s*=")
+
+_COLLECT_AS_STATE_CALL_RE = re.compile(r"\.\s*collectAsState\s*\(")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
@@ -476,8 +484,103 @@ def find_scaffold_insets_violations(source: str, repo_rel_path: str) -> list[str
     return violations
 
 
-def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
-    """Run all nine static Kotlin source invariants.
+def load_collect_as_state_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Parse tools/ci/collect_as_state_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    allowlist: dict[str, int] = {}
+    errors: list[str] = []
+    rel_display = COLLECT_AS_STATE_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split()
+        if len(parts) != 2:
+            errors.append(
+                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                f"(expected '<repo-relative-path> <positive-int>')"
+            )
+            continue
+        file_path, budget_str = parts
+        try:
+            budget = int(budget_str)
+        except ValueError:
+            errors.append(
+                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                f"(expected a positive integer)"
+            )
+            continue
+        if budget <= 0:
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                f"(got {budget}); remove zero-count entries instead"
+            )
+            continue
+        if file_path in allowlist:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
+            continue
+        allowlist[file_path] = budget
+    return allowlist, errors
+
+
+def find_collect_as_state_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: Mapping[str, int] | None = None,
+) -> tuple[list[str], int]:
+    """Find forbidden or over-budget .collectAsState(...) calls in a production Kotlin file.
+
+    Returns (violations, observed_call_count).
+    """
+    masked = mask_kotlin_strings_and_comments(source)
+    matches = list(_COLLECT_AS_STATE_CALL_RE.finditer(masked))
+    count = len(matches)
+    if count == 0:
+        return [], 0
+
+    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
+    if budget is None:
+        violations: list[str] = []
+        for match in matches:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: production Kotlin code must use "
+                f"collectAsStateWithLifecycle() instead of collectAsState()"
+            )
+        return violations, count
+
+    if count > budget:
+        first_line = source.count("\n", 0, matches[0].start()) + 1
+        return [
+            f"{repo_rel_path}:{first_line}: .collectAsState(...) call count ({count}) exceeds "
+            f"allowlist budget ({budget}); migrate new or existing calls to collectAsStateWithLifecycle()"
+        ], count
+
+    return [], count
+
+
+def find_stale_collect_as_state_allowlist_entries(
+    observed_counts: Mapping[str, int],
+    allowlist: Mapping[str, int],
+) -> list[str]:
+    """Report allowlisted files that now have 0 .collectAsState(...) calls (or no longer exist)."""
+    violations: list[str] = []
+    allowlist_rel = COLLECT_AS_STATE_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path, budget in sorted(allowlist.items()):
+        observed = observed_counts.get(rel_path, 0)
+        if observed == 0:
+            violations.append(
+                f"{rel_path}: stale collectAsState allowlist entry (0 calls remaining, budget={budget}); "
+                f"remove it from {allowlist_rel}"
+            )
+    return violations
+
+
+def check_repo(
+    repo_root: Path,
+    *,
+    collect_as_state_allowlist: Mapping[str, int] | None = None,
+) -> tuple[list[str], int, int]:
+    """Run all ten static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -490,6 +593,18 @@ def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
     main_dir = repo_root / MAIN_KOTLIN_REL_PATH
     if not main_dir.is_dir():
         return [f"missing production Kotlin directory '{MAIN_KOTLIN_REL_PATH.as_posix()}'"], 0, 0
+
+    effective_allowlist: Mapping[str, int]
+    if collect_as_state_allowlist is not None:
+        effective_allowlist = collect_as_state_allowlist
+    else:
+        allowlist_path = repo_root / COLLECT_AS_STATE_ALLOWLIST_REL_PATH
+        if allowlist_path.is_file():
+            parsed_allowlist, parse_errors = load_collect_as_state_allowlist(allowlist_path)
+            violations.extend(parse_errors)
+            effective_allowlist = parsed_allowlist
+        else:
+            effective_allowlist = {}
 
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
@@ -514,12 +629,25 @@ def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
         (p for p in main_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
+    observed_collect_as_state_counts: dict[str, int] = {}
     for kt_file in main_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_android10_version_code_violations(source, rel_repo))
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
+        collect_violations, collect_count = find_collect_as_state_violations(
+            source, rel_repo, effective_allowlist
+        )
+        violations.extend(collect_violations)
+        if collect_count > 0:
+            observed_collect_as_state_counts[rel_repo] = collect_count
+
+    violations.extend(
+        find_stale_collect_as_state_allowlist_entries(
+            observed_collect_as_state_counts, effective_allowlist
+        )
+    )
 
     return violations, len(ui_files), len(main_files)
 
@@ -544,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 9 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 10 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

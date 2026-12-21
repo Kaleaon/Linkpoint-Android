@@ -7,6 +7,30 @@
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d вопрос</item>
+        <item quantity="few">%1$d вопроса</item>
+        <item quantity="many">%1$d вопросов</item>
+        <item quantity="other">%1$d вопросов</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участников</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d непрочитанное (%2$s)</item>
+        <item quantity="few">%1$d непрочитанных (%2$s)</item>
+        <item quantity="many">%1$d непрочитанных (%2$s)</item>
+        <item quantity="other">%1$d непрочитанных (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Упоминание от %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Вопрос от %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">ТП/Локация от %1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Локация/ТП от %1$s (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Свернуть сводку</string>
     <string name="chat_ai_digest_dismiss_cd">Закрыть сводку</string>
     <string name="chat_ai_digest_expand_cd">Развернуть сводку</string>
@@ -32,6 +56,31 @@
         <item quantity="other">%1$d SLURL</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">Отправленные SLURL</string>
+    <string name="chat_ai_resident_fallback">Резидент</string>
+    <string name="chat_ai_smart_reply_anytime">Обращайся!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">Буду через минуту</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">Понял, спасибо!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Рад помочь</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">Привет! Рад тебя видеть</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">Привет! Как дела?</string>
+    <string name="chat_ai_smart_reply_hi_there">Привет!</string>
+    <string name="chat_ai_smart_reply_just_landed">Только что прибыл</string>
+    <string name="chat_ai_smart_reply_let_me_check">Сейчас проверю</string>
+    <string name="chat_ai_smart_reply_no_rush">Не торопись!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Не сейчас, извини</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">Хорошо, не спеши</string>
+    <string name="chat_ai_smart_reply_on_my_way">Уже в пути</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">Уже в пути!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">Секунду, проверяю</string>
+    <string name="chat_ai_smart_reply_ready">Готово!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">Скоро увидимся!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Пришли ТП, пожалуйста</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">Отправляю ТП сейчас</string>
+    <string name="chat_ai_smart_reply_sounds_good">Звучит хорошо</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">Звучит отлично!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Отлично, скоро увидимся</string>
+    <string name="chat_ai_smart_reply_yes_im_here">Да, я здесь!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">Пожалуйста!</string>
     <string name="chat_ai_thread_opt_out">Приостановить ИИ-помощь в этом чате</string>
     <string name="chat_ai_thread_resume">Возобновить ИИ-помощь в этом чате</string>
     <string name="chat_ai_tier_aicore">ИИ-сводка на устройстве</string>
@@ -209,6 +258,17 @@
     <string name="inventory_create_new_script">Новый скрипт</string>
     <string name="inventory_create_upload_local_asset">Загрузить локальный ресурс</string>
     <string name="inventory_create_wearable_notice">Создано «%1$s».</string>
+    <string name="inventory_demo_filter_chip">Демо</string>
+    <string name="inventory_demo_filter_toggle">Только демо</string>
+    <string name="inventory_demo_trash_action">В корзину (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Переместить %1$d демо-объект в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="few">Переместить %1$d демо-объекта в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="many">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="other">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Переместить в корзину</string>
+    <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
@@ -441,6 +501,7 @@
     <string name="social_calendar_error_minutes_required">Введите длительность в минутах.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Введите название события.</string>
+    <string name="social_calendar_save_event_chooser_title">Сохранить событие</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_announce_incoming_conference_message_from">Входящее сообщение конференции от %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Входящее от %1$s: %2$s</string>
@@ -878,7 +939,6 @@
     <string name="social_inventory_complete_failed">Не удалось завершить: %1$s</string>
     <string name="social_inventory_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="social_inventory_notecard_no_asset_id">У этой встроенной заметки нет читаемого ID ресурса.</string>
-    <string name="social_inventory_save_outfit_failed">Не удалось сохранить образ.</string>
     <string name="social_inventory_save_outfit_not_connected">Нет подключения к Second Life. Сначала подключитесь, чтобы сохранить образ.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Образ «%1$s» сохранён (%2$d объект)</item>
@@ -954,6 +1014,7 @@
     <string name="social_people_detail_section_moderation">Модерация</string>
     <string name="social_people_detail_section_social">Общение</string>
     <string name="social_people_detail_section_utilities">Инструменты</string>
+    <string name="social_people_follow">Следовать</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
@@ -1011,6 +1072,7 @@
     <string name="social_people_save_contact">Сохранить контакт</string>
     <string name="social_people_saved_contact">Сохранено</string>
     <string name="social_people_see_online">Видеть в сети</string>
+    <string name="social_people_status_unknown">Статус неизвестен</string>
     <string name="social_people_stop">Стоп</string>
     <string name="social_people_tap_radar_teleport">Касание радара: Телепорт</string>
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>
@@ -1089,6 +1151,7 @@
     <string name="social_profile_card_groups">Группы</string>
     <string name="social_profile_card_rezzed">Создан</string>
     <string name="social_profile_card_second_life">2-я жизнь</string>
+    <string name="social_profile_classified_ad_default_title">Объявление</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Автопродление"</string>
     <string name="social_profile_classified_details">Подробности объявления</string>
     <string name="social_profile_classified_err_invalid_fee">Введите целую сумму сбора от L$ 0 и выше.</string>
@@ -1230,6 +1293,7 @@
     <string name="social_profile_request_tp_failed">Не удалось отправить запрос на телепорт.</string>
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
+    <string name="social_profile_resident_uuid_clip_label">UUID жителя</string>
     <string name="social_profile_save_pick">Сохранить место</string>
     <string name="social_profile_share_profile">Поделиться профилем</string>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
@@ -1385,6 +1449,7 @@
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
+    <string name="social_script_caution_announcement">%1$s от %2$s, владелец %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Разрешение на списание позволит этому скрипту снимать L$ с вашего счёта без повторного запроса. Разрешайте только объектам владельцев, которым вы полностью доверяете.</string>
     <string name="social_script_caution_debit_title">Разрешить скрипту списывать ваши L$?</string>
     <string name="social_script_caution_elevated_body">Этот скрипт запрашивает расширенные права (%1$s). Разрешайте только если вы доверяете объекту и его владельцу.</string>
@@ -1399,6 +1464,8 @@
     <string name="social_social_and_rlva_requests">Запросы: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) отключён по умолчанию. Включите его в Настройки → Расширенные и безопасность, если используете RLVa-предметы.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa активен. Сейчас ни один объект не накладывает ограничений на клиент.</string>
+    <string name="social_teleport_default_offer_message">Присоединяйся ко мне</string>
+    <string name="social_teleport_default_request_message">Не мог бы ты отправить мне телепорт?</string>
     <string name="social_teleport_dialog_friend_policy_title">Входящие телепорты от друзей</string>
     <string name="social_teleport_dialog_offer_helper">Оставьте пустым для отправки \'Join me\' (макс. 254 байта)</string>
     <string name="social_teleport_dialog_recipient">Кому: %1$s</string>

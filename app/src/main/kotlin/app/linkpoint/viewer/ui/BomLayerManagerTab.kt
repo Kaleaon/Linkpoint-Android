@@ -30,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,12 +43,17 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -64,6 +68,36 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.UUID
+
+private fun buildBomAttachmentSummaries(
+    host: ViewerHost,
+    cofItems: List<InventoryItem>,
+    inv: InventoryState,
+    sceneObjects: List<SimObject>,
+    objectProperties: Map<UUID, ObjectPropertiesInfo>,
+    selfLocalId: Long?,
+    wornWearableItemIds: Set<UUID>,
+    wornAttachmentIds: Set<UUID>,
+): List<WornAttachmentSummary> = BomLayerManagerLogic.buildAttachmentSummaries(
+    cofItems = cofItems,
+    inv = inv,
+    sceneObjects = sceneObjects,
+    objectProperties = objectProperties,
+    selfLocalId = selfLocalId,
+    wornWearableItemIds = wornWearableItemIds,
+    baseColorResolver = { obj, faceIndex ->
+        val matOverride = host.session.scene.overridesFor(obj.localId)?.get(faceIndex)
+        matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+            ?: obj.materialIds.getOrNull(faceIndex)
+                ?.takeUnless { it == FaceAppearance.NULL_ID }
+                ?.let { id -> host.materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) }
+    },
+    hasPbrOverrides = { obj -> !host.session.scene.overridesFor(obj.localId).isNullOrEmpty() },
+    wornAttachmentIds = wornAttachmentIds,
+    resolveTrackedPointId = host.session::resolveAttachmentPointId,
+    faceCountLookup = { obj -> resolveBomAttachmentFaceCount(obj, host.meshes::peekFaceCount) },
+)
 
 /**
  * Dedicated **Outfit & Body-of-Mesh (BoM) Multi-Layer Clothing Manager**:
@@ -80,21 +114,22 @@ fun BomLayerManagerTab(
     modifier: Modifier = Modifier,
     onBackToOutfits: (() -> Unit)? = null,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val liveMap by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val objectProps by host.session.objectProperties.collectAsState()
-    val connState by host.session.state.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val liveMap by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val canMutateOutfit = isConnected && !isOutfitMutationBusy
-    val syncState by host.session.appearanceSyncState.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val materialRevision by host.materials.completionRevision.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
+    val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -152,11 +187,12 @@ fun BomLayerManagerTab(
     val appearanceState = remember(selfId, appearanceRevision) {
         selfId?.let { host.session.scene.avatarAppearance(it) }
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
             materials = host.materials,
+            meshes = host.meshes,
         )
     }
 
@@ -207,25 +243,9 @@ fun BomLayerManagerTab(
         wornAttachmentIds,
         structuralRevision,
         materialRevision,
+        meshDecodeRevision,
     ) {
-        BomLayerManagerLogic.buildAttachmentSummaries(
-            cofItems = cofItems,
-            inv = inv,
-            sceneObjects = allSelfAttachments,
-            objectProperties = objectProps,
-            selfLocalId = meObj?.localId,
-            wornWearableItemIds = wornLayerIds,
-            baseColorResolver = { obj, faceIndex ->
-                val matOverride = host.session.scene.overridesFor(obj.localId)?.get(faceIndex)
-                matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
-                    ?: obj.materialIds.getOrNull(faceIndex)
-                        ?.takeUnless { it == FaceAppearance.NULL_ID }
-                        ?.let { id -> host.materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) }
-            },
-            hasPbrOverrides = { obj -> !host.session.scene.overridesFor(obj.localId).isNullOrEmpty() },
-            wornAttachmentIds = wornAttachmentIds,
-            resolveTrackedPointId = host.session::resolveAttachmentPointId,
-        )
+        buildBomAttachmentSummaries(host, cofItems, inv, allSelfAttachments, objectProps, meObj?.localId, wornLayerIds, wornAttachmentIds)
     }
     val attachedTargetIds = remember(attachmentSummaries, wornAttachmentIds) {
         buildSet {

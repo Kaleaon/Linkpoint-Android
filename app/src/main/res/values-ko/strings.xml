@@ -777,7 +777,9 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d개 항목</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">링크로 붙여넣을 수 없습니다</string>
     <string name="inventory_clipboard_paste_cd">%1$s을(를) %2$s에 붙여넣기</string>
+    <string name="inventory_clipboard_paste_failed">붙여넣을 수 없습니다</string>
     <string name="inventory_clipboard_paste_link_cd">%1$s 링크를 %2$s에 붙여넣기</string>
     <string name="inventory_clipboard_pasted">\"%1$s\"을(를) %2$s에 붙여넣었습니다.</string>
     <string name="inventory_clipboard_pasted_link">\"%1$s\" 링크를 %2$s에 붙여넣었습니다.</string>
@@ -900,6 +902,8 @@
     <string name="inventory_share_empty_search">디렉터리를 검색하려면 2자 이상 입력하거나 아래에 주민 UUID를 입력하세요.</string>
     <string name="inventory_share_empty_search_no_matches">검색과 일치하는 주민이 없습니다.</string>
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
+    <string name="inventory_share_friend_status_offline">오프라인</string>
+    <string name="inventory_share_friend_status_online">온라인</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
@@ -1153,6 +1157,7 @@
     <string name="offline_grid_reset_password_btn">비밀번호 재설정</string>
     <string name="outfits_action_add_count">추가 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">RLVa에 의해 작업이 제한되었습니다.</string>
+    <string name="outfits_action_edit_tags">태그 편집</string>
     <string name="outfits_action_failed">의상 작업에 실패했습니다.</string>
     <string name="outfits_action_mandatory_body_part">필수 %1$s 항목은 대체 없이 제거할 수 없습니다.</string>
     <string name="outfits_action_mandatory_body_part_generic">필수 신체 부위는 대체 없이 제거할 수 없습니다.</string>
@@ -1208,6 +1213,17 @@
     <string name="outfits_save_in_place_cd">활성 의상에 변경 사항 저장</string>
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
+    <string name="outfits_tag_editor_add_cd">태그 추가</string>
+    <string name="outfits_tag_editor_count_hint">태그 %1$d / %2$d</string>
+    <string name="outfits_tag_editor_empty">아직 태그가 없습니다. 위에서 항목을 선택해 태그를 추가하세요.</string>
+    <string name="outfits_tag_editor_placeholder">예: Maitreya, EvoX, Addams, 캐주얼</string>
+    <string name="outfits_tag_editor_remove_cd">태그 %1$s 제거</string>
+    <string name="outfits_tag_editor_title">%1$s 태그</string>
+    <string name="outfits_tag_facet_body">바디</string>
+    <string name="outfits_tag_facet_brand">브랜드</string>
+    <string name="outfits_tag_facet_head">헤드</string>
+    <string name="outfits_tag_facet_style">스타일</string>
+    <string name="outfits_tag_filter_all">모든 태그</string>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
@@ -1454,6 +1470,7 @@
     <string name="settings_local_region_clipboard_login_url_label">로컬 리전 로그인 URL</string>
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
+    <string name="shell_more_back_cd">뒤로</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
@@ -1542,6 +1559,13 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">기기에 사용 가능한 TTS 엔진이 없습니다. Android 설정에서 음성 서비스를 설치하거나 활성화하세요.</string>
     <string name="sound_spoken_readout_unmute_chip">읽기 음소거 해제</string>
     <string name="sound_spoken_readout_volume_label">음성 볼륨</string>
+    <string name="spoken_readout_dialog_choices_inline">선택지: %1$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">%2$s 등 %1$d개의 선택지가 있습니다.</item>
+    </plurals>
+    <string name="spoken_readout_dialog_default_object">스크립트 오브젝트</string>
+    <string name="spoken_readout_dialog_header">%1$s의 대화 상자.</string>
+    <string name="spoken_readout_dialog_text_reply_requested">텍스트 응답이 필요합니다.</string>
     <string name="system_dialog_anonymous_resident">한 주민</string>
     <string name="system_dialog_block_object">오브젝트 차단</string>
     <string name="system_dialog_block_owner">소유자 차단</string>
@@ -1605,6 +1629,8 @@
     <string name="thumbnail_status_synced">%1$s의 썸네일을 동기화했습니다.</string>
     <string name="thumbnail_status_update_failed">%1$s의 썸네일을 업데이트하지 못했습니다: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">이 지역에서는 텍스처 업로드 기능을 사용할 수 없습니다.</string>
+    <string name="thumbnail_upload_asset_description">%1$s 썸네일</string>
+    <string name="thumbnail_upload_asset_name">%1$s 썸네일</string>
     <string name="thumbnail_upload_confirm_balance">잔액: L$%1$d · 남음: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">이 썸네일 텍스처를 Second Life에 업로드하는 데 L$%1$d가 필요합니다. 업로드하고 뷰어 간에 동기화하려면 확인하세요.</string>
     <string name="thumbnail_upload_confirm_body_free">이 썸네일 텍스처 업로드는 무료(L$0)입니다. 업로드하고 뷰어 간에 동기화하려면 확인하세요.</string>
@@ -1711,6 +1737,12 @@
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="uri_routine_confirm_body">%1$s에서 시작된 이 루틴을 실행하기 전에 확인하세요:</string>
+    <string name="uri_routine_confirm_run">루틴 실행</string>
+    <string name="uri_routine_confirm_steps_header">단계 (%1$d)</string>
+    <string name="uri_routine_confirm_subtitle">출처: %1$s</string>
+    <string name="uri_routine_confirm_title">루틴을 실행할까요?</string>
+    <string name="uri_routine_confirm_unknown_body">\"%1$s\"와 일치하는 저장된 루틴이 없습니다(출처: %2$s).</string>
     <string name="voice_action_busy_calling">음성 통화 연결 중…</string>
     <string name="voice_action_busy_moderating">음성 관리 설정 업데이트 중…</string>
     <string name="voice_action_busy_switching">음성 채널 업데이트 중…</string>
@@ -1723,6 +1755,7 @@
     <string name="voice_active_channel">활성 음성 통화</string>
     <string name="voice_call_accept_failed">음성 통화를 수락할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_call_decline_failed">음성 통화를 거절할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="voice_call_default_label">음성 통화</string>
     <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_error_listen_only_fallback">마이크 입력을 사용할 수 없어 듣기 전용 모드로 유지되었습니다. 마이크 권한이나 오디오 앱을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="voice_error_missing_call_capability">이 지역에서는 음성 통화가 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>

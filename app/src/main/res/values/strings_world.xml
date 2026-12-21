@@ -312,6 +312,31 @@
     <string name="enum_weather_preset_misty_fog">Misty Fog</string>
     <string name="enum_weather_preset_northern_lights">Northern Lights</string>
     <string name="enum_weather_preset_thunderstorm">Thunderstorm</string>
+    <string name="hud_layout_cluster_action_cluster">Action Cluster</string>
+    <string name="hud_layout_cluster_action_cluster_label">Action Cluster</string>
+    <string name="hud_layout_cluster_chat_bar">Chat Bar</string>
+    <string name="hud_layout_cluster_chat_bar_label">Chat Bar</string>
+    <string name="hud_layout_cluster_hidden_placeholder">%1$s (hidden)</string>
+    <string name="hud_layout_cluster_minimap">Minimap</string>
+    <string name="hud_layout_cluster_minimap_label">Minimap</string>
+    <string name="hud_layout_cluster_movement_pad">Movement Pad</string>
+    <string name="hud_layout_cluster_movement_pad_label">Movement Pad</string>
+    <string name="hud_layout_cluster_perf_lag">Performance &amp; Lag</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Perf Overlay</string>
+    <string name="hud_layout_cluster_scales_label">2D HUD Cluster Scales</string>
+    <string name="hud_layout_cluster_top_essentials">Top Essentials</string>
+    <string name="hud_layout_cluster_top_essentials_label">Top Essentials</string>
+    <string name="hud_layout_edit_2d_banner_announce">Editing 2D HUD layout. Drag any cluster handle to snap onto the safe-area grid, or use accessibility actions to nudge.</string>
+    <string name="hud_layout_edit_2d_banner_hint">Drag any handle to snap onto the grid</string>
+    <string name="hud_layout_edit_2d_banner_title">Editing 2D HUD Layout</string>
+    <string name="hud_layout_edit_2d_button">Edit 2D HUD Layout</string>
+    <string name="hud_layout_edit_2d_handle_cd">%1$s drag handle at grid column %2$d, row %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_down">Move %1$s down one grid cell</string>
+    <string name="hud_layout_edit_2d_nudge_left">Move %1$s left one grid cell</string>
+    <string name="hud_layout_edit_2d_nudge_right">Move %1$s right one grid cell</string>
+    <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
+    <string name="hud_layout_edit_2d_reset_button">Reset Layout</string>
+    <string name="hud_layout_edit_2d_reset_cluster">Reset %1$s to default position</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -328,6 +353,20 @@
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
+    <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
+    <string name="hud_visibility_action_cluster_title">Action Cluster</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
+    <string name="hud_visibility_minimap_title">Mini-Map</string>
+    <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
+    <string name="hud_visibility_movement_pad_title">Movement Pad</string>
+    <string name="hud_visibility_performance_summary">Render stats, FPS monitor, and lag meter</string>
+    <string name="hud_visibility_performance_title">Performance Overlays</string>
+    <string name="hud_visibility_section_title">2D HUD Visibility</string>
+    <string name="hud_visibility_show_all_button">Show All HUD</string>
+    <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
+    <string name="hud_visibility_top_bar_title">Top Essentials Bar</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
@@ -369,6 +408,13 @@
     <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
     <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <string name="quick_routines_preview_cancel_button">Cancel</string>
+    <string name="quick_routines_preview_run_button">Run</string>
+    <string name="quick_routines_preview_step_item" translatable="false">%1$d. %2$s</string>
+    <string name="quick_routines_preview_steps_heading">Steps</string>
+    <string name="quick_routines_preview_undo_note">Settings changes can be undone from the status banner. Transient actions like poses or stopping movement are not rolled back.</string>
+    <string name="quick_routines_reset_kill_switch_button">Reset</string>
+    <string name="quick_routines_retry_button">Retry</string>
     <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
     <string name="quick_routines_section_title">Quick Routines</string>
     <plurals name="quick_routines_step_count">
@@ -380,8 +426,20 @@
         <item quantity="other">%1$d steps · Running</item>
     </plurals>
     <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_undo_button">Undo</string>
+    <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
+    <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>
+    <string name="render_auto_reason_runtime_crash_latched">Auto mode switched to OpenGL ES after a previous Vulkan native crash on this OS build. Tap Retry Vulkan to test Vulkan again.</string>
+    <string name="render_auto_reason_sdk_too_old">Auto mode selected OpenGL ES because automatic Vulkan requires Android API %1$d+ (device is API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">Auto mode selected OpenGL ES because Vulkan 1.1+ hardware support is unavailable on this device.</string>
+    <string name="render_auto_reason_vulkan_unsupported">Auto mode selected OpenGL ES because this device reports Vulkan %1$d.%2$d (Vulkan 1.1+ required).</string>
+    <string name="render_engine_status_requested_active">Requested: %1$s · Active: %2$s</string>
+    <string name="render_fallback_dismiss_action">Dismiss</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_retry_filament">Retry Filament</string>
+    <string name="render_fallback_retry_vulkan">Retry Vulkan</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
@@ -988,6 +1046,7 @@
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
+    <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_blue">Blue</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
@@ -1423,6 +1482,8 @@
     <string name="world_build_studio_status_invalid_normal_uuid">Invalid Normal Texture UUID</string>
     <string name="world_build_studio_status_invalid_texture_uuid">Invalid Texture UUID. %1$s</string>
     <string name="world_build_studio_status_moved_item">Moved %1$s</string>
+    <string name="world_build_studio_status_multi_select_off">Multi-select off</string>
+    <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_status_removed_item">Removed %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Rezzed %1$s 2m ahead</string>
@@ -1468,8 +1529,11 @@
     <string name="world_cam_state_following">Following %1$s</string>
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
+    <string name="world_chat_channel_label">Ch %1$d</string>
     <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
     <string name="world_chat_error_command_failed">Command failed</string>
+    <string name="world_chat_error_invalid_expression">Invalid expression: %1$s</string>
+    <string name="world_chat_error_invalid_slash_command">Invalid slash command: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">No nearby resident matching \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Region lookup failed</string>
     <string name="world_chat_error_teleport_altitude_not_started">Altitude teleport could not be started</string>
@@ -1481,12 +1545,29 @@
     <string name="world_chat_error_teleport_region_not_started">Teleport to \"%1$s\" could not be started</string>
     <string name="world_chat_error_teleport_target_failed">Could not teleport to %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">Terrain height is not loaded yet</string>
+    <string name="world_chat_error_usage_calc">Usage: %1$scalc &lt;expression&gt;</string>
+    <string name="world_chat_error_usage_cao">Usage: %1$scao &lt;on|off|toggle&gt;</string>
+    <string name="world_chat_error_usage_clrchat">Usage: %1$sclrchat</string>
+    <string name="world_chat_error_usage_dd">Usage: %1$sdd &lt;meters&gt;</string>
+    <string name="world_chat_error_usage_flr">Usage: %1$sflr</string>
+    <string name="world_chat_error_usage_follow">Usage: /follow &lt;resident name&gt;</string>
+    <string name="world_chat_error_usage_gth">Usage: %1$sgth &lt;altitude&gt;</string>
+    <string name="world_chat_error_usage_gtp">Usage: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
+    <string name="world_chat_error_usage_lookat">Usage: /lookat &lt;resident name&gt;</string>
+    <string name="world_chat_error_usage_mapto">Usage: %1$smapto &lt;region&gt; [x y z]</string>
+    <string name="world_chat_error_usage_message_after_channel">Enter a message after /%1$s</string>
+    <string name="world_chat_error_usage_message_command">Usage: /%1$s &lt;message&gt;</string>
+    <string name="world_chat_error_usage_tp">Usage: /tp x y [z] or /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_tp2">Usage: %1$stp2 &lt;resident name&gt;</string>
+    <string name="world_chat_error_usage_tp2cam">Usage: %1$stp2cam</string>
+    <string name="world_chat_error_usage_tph">Usage: %1$stph</string>
     <string name="world_chat_history_hide_cd">Hide recent local chat</string>
     <string name="world_chat_history_show_cd">Show recent local chat</string>
     <plurals name="world_chat_history_show_unread_cd">
         <item quantity="one">Show recent local chat, %1$d unread message</item>
         <item quantity="other">Show recent local chat, %1$d unread messages</item>
     </plurals>
+    <string name="world_chat_input_description_cd">Local chat message on channel %1$d (%2$s)</string>
     <string name="world_chat_status_autopilot_stopped">Auto-Pilot stopped</string>
     <string name="world_chat_status_chat_cleared">Chat history cleared</string>
     <string name="world_chat_status_client_ao_disabled">Client AO disabled</string>
@@ -1556,6 +1637,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Apply to Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor to inspect 3D scene</string>
@@ -1739,6 +1821,7 @@
     <string name="world_gestures_loading_asset">loading asset…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">No active gestures yet. Activate a gesture from your inventory below.</string>
     <string name="world_gestures_no_search_matches">No gestures match \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Open Gestures manager</string>
     <string name="world_gestures_open_your_gestures_folder_in">Open your Gestures folder in Inventory if your gestures have not loaded yet.</string>
     <string name="world_gestures_play_cd">Play %1$s</string>
     <string name="world_gestures_search_placeholder">Search gestures or triggers</string>
@@ -1809,8 +1892,11 @@
     <string name="world_hud_panel_close_cd">Close Worn HUDs</string>
     <string name="world_hud_panel_title">Worn HUDs</string>
     <string name="world_hud_quick_chip">Quick</string>
+    <string name="world_hud_quick_prefs_restore_cd">Open Quick Prefs and HUD visibility controls</string>
     <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_recenter_xr_chip">Recenter XR</string>
+    <string name="world_hud_restore_chip">Show HUD</string>
+    <string name="world_hud_restore_chip_cd">Restore all hidden HUD panels</string>
     <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Decrease HUD scale</string>
@@ -1977,6 +2063,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">Copied SLurl: %1$s</string>
+    <string name="world_map_destination_invalid">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_destination_label">Destination: %1$s</string>
     <string name="world_map_enter_valid_destination">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_find">Find</string>
@@ -2241,7 +2328,17 @@
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
+    <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s act)</string>
+    <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
+    <string name="world_perf_overlay_section_collapsed">Collapsed</string>
+    <string name="world_perf_overlay_section_expanded">Expanded</string>
+    <string name="world_perf_overlay_section_network_sim">Network &amp; Simulator</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
@@ -2570,6 +2667,12 @@
     <string name="world_quick_prefs_property_lines">Property Lines</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">Sky &amp; Lighting</string>
+    <string name="world_quick_prefs_sky_preset_golden_hour">Golden Hour</string>
+    <string name="world_quick_prefs_sky_preset_midday">Midday</string>
+    <string name="world_quick_prefs_sky_preset_midnight">Midnight</string>
+    <string name="world_quick_prefs_sky_preset_portrait">Portrait</string>
+    <string name="world_quick_prefs_sky_preset_region">Region</string>
+    <string name="world_quick_prefs_sky_preset_sunset">Sunset</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_radial_pie_cancel">Cancel</string>
@@ -2801,6 +2904,7 @@
     <string name="world_sound_track_share_chooser">Share track</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_uuid_clip_label">Sound UUID</string>
     <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
     <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>
@@ -2856,7 +2960,6 @@
     <string name="world_tools_more_area_search">Area Search</string>
     <string name="world_tools_more_asset_blacklist">Asset Blacklist</string>
     <string name="world_tools_more_diagnostics">Diagnostics</string>
-    <string name="world_tools_more_gestures">Gestures</string>
     <string name="world_tools_more_mcp_agent">MCP Agent</string>
     <string name="world_tools_panic_stop">Panic Stop</string>
     <string name="world_tools_photo">Photo</string>
@@ -3038,13 +3141,17 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">Phases: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scene: %1$s/%2$s drawn (%3$s culled) · %4$s lights · %5$s water</string>
+    <string name="world_world_performance_source_fallback">Fallback</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">Sit</string>
     <string name="world_world_tap_any_3d_object_or">Tap any 3D object or attachment to inspect</string>

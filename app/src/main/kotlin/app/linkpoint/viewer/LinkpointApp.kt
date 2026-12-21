@@ -144,6 +144,7 @@ open class LinkpointApp : Application() {
             bugReporter.markPreUiCrash()
             throw t
         }
+        bugReporter.activateInteractiveSession()
         try {
             created.streamingCache.installCoilImageLoader()
         } catch (t: Throwable) {
@@ -226,14 +227,22 @@ open class LinkpointApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val initializedHost = hostOrNull ?: return
         val tier = mapTrimMemoryLevel(level, deviceTier) ?: return
-        initializedHost.trimMemory(tier)
+        val initializedHost = hostOrNull
+        if (initializedHost != null) {
+            initializedHost.trimMemory(tier)
+        } else if (::bugReporter.isInitialized) {
+            bugReporter.trimMemory(tier)
+        }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        val initializedHost = hostOrNull ?: return
-        initializedHost.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        val initializedHost = hostOrNull
+        if (initializedHost != null) {
+            initializedHost.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        } else if (::bugReporter.isInitialized) {
+            bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        }
     }
 }

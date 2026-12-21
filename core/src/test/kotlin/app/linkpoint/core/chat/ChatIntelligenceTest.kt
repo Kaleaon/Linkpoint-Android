@@ -93,17 +93,65 @@ class ChatIntelligenceTest {
         assertEquals(4, result.messageCount)
         assertEquals(4, result.speakerCount)
         assertEquals(listOf("secondlife://Sandbox/128/128/25"), result.slurls)
-        assertEquals(1, result.mentions.size)
-        assertTrue(result.bullets.any { it.contains("Mention from Dave") })
-        assertTrue(result.bullets.any { it.contains("Sandbox") || it.contains("Bob") })
-        assertTrue(result.bullets.any { it.contains("Question from Carol") })
-        assertTrue(result.compactSummaryLine.contains("4 unread"))
-        assertTrue(result.compactSummaryLine.contains("1 mention"))
-        assertTrue(result.compactSummaryLine.contains("1 SLURL"))
+        assertEquals(
+            listOf(ChatDigestMention(senderName = "Dave", snippet = "Kalea are you coming over soon?")),
+            result.mentions,
+        )
+        assertTrue(
+            result.bullets.any {
+                it is ChatDigestBullet.Mention && it.senderName == "Dave" && it.snippet.contains("Kalea")
+            },
+        )
+        assertTrue(
+            result.bullets.any {
+                it is ChatDigestBullet.TeleportWithRegion &&
+                    it.senderName == "Bob" &&
+                    it.regionHint == "Sandbox"
+            },
+        )
+        assertTrue(
+            result.bullets.any {
+                it is ChatDigestBullet.Question && it.senderName == "Carol"
+            },
+        )
+        val summary = requireNotNull(result.catchUpSummary)
+        assertEquals(4, summary.unreadCount)
+        assertEquals(4, summary.speakerCount)
+        assertNull(summary.singleSpeakerName)
+        assertEquals(1, summary.mentionCount)
+        assertEquals(1, summary.slurlCount)
+        assertEquals(2, summary.questionCount)
     }
 
     @Test
-    fun `notification catch-up line summarizes bursts exceeding 6 messages`() {
+    fun `extractive summarizer handles blank sender names, teleport without region, and non-ASCII question marks`() {
+        assertTrue(ExtractiveChatDigestEngine.isQuestion("今から行きますか？"))
+        assertTrue(ExtractiveChatDigestEngine.isQuestion("هل أنت قادم؟"))
+
+        val result = ExtractiveChatDigestEngine.summarize(
+            ChatDigestRequest(
+                threadKey = "im_anon",
+                threadTitle = "Chat",
+                messages = listOf(
+                    ChatDigestMessage(1L, "   ", "Please send tp when ready", 1000L),
+                    ChatDigestMessage(2L, "", "今から行きますか？", 2000L),
+                ),
+                selfDisplayName = "Kalea",
+                maxBullets = 3,
+            ),
+        )
+
+        assertEquals(2, result.bullets.size)
+        assertTrue(result.bullets.any { it is ChatDigestBullet.Teleport && it.senderName == null })
+        assertTrue(result.bullets.any { it is ChatDigestBullet.Question && it.senderName == null })
+        val summary = requireNotNull(result.catchUpSummary)
+        assertEquals(1, summary.speakerCount)
+        assertNull(summary.singleSpeakerName)
+        assertEquals(1, summary.questionCount)
+    }
+
+    @Test
+    fun `notification catch-up summary captures counts and highlight for bursts exceeding 6 messages`() {
         val burst = (1L..12L).map { idx ->
             ChatDigestMessage(
                 id = idx,
@@ -113,15 +161,20 @@ class ChatIntelligenceTest {
             )
         }
 
-        val line = ExtractiveChatDigestEngine.formatNotificationCatchUpLine(
-            messages = burst,
-            totalUnreadCount = 12,
+        val summary = requireNotNull(
+            ExtractiveChatDigestEngine.summarizeNotificationCatchUp(
+                messages = burst,
+                totalUnreadCount = 12,
+            ),
         )
 
-        assertTrue(line.contains("12 unread"))
-        assertTrue(line.contains("2 speakers"))
-        assertTrue(line.contains("1 SLURL"))
-        assertTrue(line.length <= 140)
+        assertEquals(12, summary.unreadCount)
+        assertEquals(2, summary.speakerCount)
+        assertNull(summary.singleSpeakerName)
+        assertEquals(0, summary.mentionCount)
+        assertEquals(1, summary.slurlCount)
+        assertEquals(0, summary.questionCount)
+        assertTrue(summary.highlightSnippet.contains("hop://grid.example.com/Plaza/64/64/22"))
     }
 
     @Test
@@ -137,15 +190,14 @@ class ChatIntelligenceTest {
 
         val ranked = SecondLifeSmartReplyRanker.rank(
             recentMessages = messages,
-            mlKitSuggestions = listOf("Okay", "Thanks", "On my way!", "Sure"),
+            mlKitSuggestions = listOf("Okay", "Thanks", "okay", "Sure"),
             maxSuggestions = 3,
         )
 
         assertEquals(3, ranked.size)
-        assertEquals("On my way!", ranked.first())
-        assertTrue(ranked.contains("Send TP please"))
-        // Deduplicated case-insensitively
-        assertEquals(ranked.size, ranked.map { it.lowercase() }.distinct().size)
+        assertEquals(SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL), ranked[0])
+        assertEquals(SmartReplySuggestion.Contextual(SmartReplyKey.SEND_TP_PLEASE), ranked[1])
+        assertEquals(SmartReplySuggestion.FreeText("Okay"), ranked[2])
     }
 
     @Test

@@ -374,4 +374,33 @@ class AppLocaleControllerRobolectricTest {
         assertTrue(bubbleSrc.contains("override fun attachBaseContext"))
         assertTrue(bubbleSrc.contains("AppLocaleController.wrapContext"))
     }
+
+    @Test
+    fun resolveEffectiveLocalePrefersPerAppLanguageAndFallsBackToSystemLocale() {
+        val systemFr = java.util.Locale.forLanguageTag("fr-FR")
+        assertEquals(
+            "es",
+            AppLocaleController.resolveEffectiveLocaleInternal(
+                activeTag = "es-MX",
+                resolveSystemLocale = { systemFr },
+            ).language,
+        )
+        assertEquals(
+            systemFr,
+            AppLocaleController.resolveEffectiveLocaleInternal(
+                activeTag = "",
+                resolveSystemLocale = { systemFr },
+            ),
+        )
+
+        localeManager.applicationLocales = LocaleList.forLanguageTags("es")
+        assertEquals("es", AppLocaleController.resolveEffectiveLanguageTag(app))
+        assertEquals("es", AppLocaleController.resolveEffectiveLocale(app).language)
+
+        localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        assertEquals(
+            AppLocaleController.resolveSystemLocale(app).toLanguageTag(),
+            AppLocaleController.resolveEffectiveLanguageTag(app),
+        )
+    }
 }

@@ -367,7 +367,7 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
-        // Unlit materials share the hardware sRGB / RGB565 uUseTexture contract.
+        // Unlit materials share the hardware sRGB / RGB565 uUseTexture and uUseEmissiveMap contract.
         assertEquals(
             2f,
             TextureRebindLogic.resolveRebindUseFlag(
@@ -383,6 +383,24 @@ class LitShaderContractTest {
                 hasReplacement = true,
                 isLitMaterial = false,
                 useFlagParam = "uUseTexture",
+                replacementRequiresShaderSrgbDecode = false,
+            ),
+        )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = false,
+                useFlagParam = "uUseEmissiveMap",
+                replacementRequiresShaderSrgbDecode = true,
+            ),
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = false,
+                useFlagParam = "uUseEmissiveMap",
                 replacementRequiresShaderSrgbDecode = false,
             ),
         )
@@ -569,19 +587,21 @@ class LitShaderContractTest {
         val src = mat("terrain.mat")
         assertTrue(
             "terrain.mat must decode detail XY sample via srgbToLinear when useDetail > 1.5",
-            src.contains("if (useDetail > 1.5) {\n            cXY = srgbToLinear(cXY);\n        }"),
+            src.contains("if (useDetail > 1.5) {\n                cXY = srgbToLinear(cXY);\n            }"),
         )
         assertTrue(
             "terrain.mat must decode triplanar detail XZ/YZ samples via srgbToLinear when useDetail > 1.5",
-            src.contains("if (useDetail > 1.5) {\n            cXZ = srgbToLinear(cXZ);\n            cYZ = srgbToLinear(cYZ);\n        }"),
+            src.contains("if (useDetail > 1.5) {\n                cXZ = srgbToLinear(cXZ);\n            }") &&
+                src.contains("if (useDetail > 1.5) {\n                cYZ = srgbToLinear(cYZ);\n            }"),
         )
         assertTrue(
             "terrain.mat must decode emissive XY sample via srgbToLinear when useEmissive > 1.5",
-            src.contains("if (useEmissive > 1.5) {\n            eXY = srgbToLinear(eXY);\n        }"),
+            src.contains("if (useEmissive > 1.5) {\n                eXY = srgbToLinear(eXY);\n            }"),
         )
         assertTrue(
             "terrain.mat must decode triplanar emissive XZ/YZ samples via srgbToLinear when useEmissive > 1.5",
-            src.contains("if (useEmissive > 1.5) {\n            eXZ = srgbToLinear(eXZ);\n            eYZ = srgbToLinear(eYZ);\n        }"),
+            src.contains("if (useEmissive > 1.5) {\n                eXZ = srgbToLinear(eXZ);\n            }") &&
+                src.contains("if (useEmissive > 1.5) {\n                eYZ = srgbToLinear(eYZ);\n            }"),
         )
         assertTrue(
             "terrain.mat must decode projector diffuse sample via srgbToLinear when uUseProjector > 1.5",

@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import java.util.UUID
 
@@ -178,6 +179,8 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
         frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
+        materialFetcher: MaterialFetcher? = null,
+        sharedPool: SharedRenderResourcePool? = null,
         thermalGovernor: app.linkpoint.core.diagnostics.ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
         session = session,
@@ -210,6 +213,8 @@ internal object GlesSceneDiagnostics {
         includeAllRegionObjects = includeAllRegionObjects,
         pipelineTelemetry = pipelineTelemetry,
         frameTelemetry = frameTelemetry,
+        materialFetcher = materialFetcher,
+        sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
     )
 

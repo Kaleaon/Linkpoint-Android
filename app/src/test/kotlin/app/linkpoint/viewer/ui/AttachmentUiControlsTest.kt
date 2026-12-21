@@ -138,7 +138,7 @@ class AttachmentUiControlsTest {
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
 
         assertTrue(outfitsSrc.contains("resolveWornAttachmentLabel("))
-        assertTrue(outfitsSrc.contains("host.session.scene.structuralRevision.collectAsState()"))
+        assertTrue(outfitsSrc.contains("host.session.scene.structuralRevision.collectAsStateWithLifecycle()"))
         assertTrue(outfitsSrc.contains("remember(wornAttachments, searchQuery, attachmentFallbackLabel, structuralRevision, sortWornByArc, selfComplexity)"))
         assertTrue(outfitsSrc.contains("resolveTrackedPointId = host.session::resolveAttachmentPointId"))
 

@@ -57,6 +57,8 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -75,6 +77,7 @@ internal fun AddCustomGridDialog(
     var uriText by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
     var nicknameText by rememberSaveable(initialLabel) { mutableStateOf(initialLabel) }
     var probing by remember { mutableStateOf(false) }
+    var probeJob by remember { mutableStateOf<Job?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
@@ -135,25 +138,45 @@ internal fun AddCustomGridDialog(
         )
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            probeJob?.cancel()
+            probeJob = null
+        }
+    }
+
+    val cancelAndDismiss: () -> Unit = {
+        probeJob?.cancel()
+        probeJob = null
+        probing = false
+        onDismiss()
+    }
+
     ThemedDialog(
         title = stringResource(R.string.shell_login_add_custom_grid_2),
-        onDismissRequest = { if (!probing) onDismiss() },
-        canDismiss = !probing,
+        onDismissRequest = cancelAndDismiss,
+        canDismiss = true,
         confirmButton = {
             ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),
                 onClick = {
+                    probeJob?.cancel()
                     probing = true
                     errorMessage = null
-                    scope.launch {
+                    probeJob = scope.launch {
                         try {
                             onAddGrid(uriText, nicknameText)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: IllegalArgumentException) {
                             errorMessage = e.message ?: context.getString(R.string.shell_login_invalid_uri_error)
                         } catch (e: Exception) {
                             errorMessage = e.message ?: context.getString(R.string.shell_login_add_grid_failed_error)
                         } finally {
-                            probing = false
+                            if (probeJob === coroutineContext[Job]) {
+                                probeJob = null
+                                probing = false
+                            }
                         }
                     }
                 },
@@ -164,8 +187,8 @@ internal fun AddCustomGridDialog(
         },
         dismissButton = {
             ThemedButton(
-                enabled = !probing,
-                onClick = onDismiss,
+                enabled = true,
+                onClick = cancelAndDismiss,
                 modifier = Modifier.testTag("custom_grid_cancel"),
                 variant = ThemedButtonVariant.TEXT,
             ) {

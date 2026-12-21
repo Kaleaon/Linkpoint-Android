@@ -401,6 +401,9 @@ fun PostCrashLoginBanner(
 ) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val allReports by host.bugReporter.reports.collectAsState()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     val crashReport = pendingCrash ?: remember(allReports) {
@@ -572,6 +575,7 @@ fun DiagnosticsAndBugReportsContent(
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
+        host.bugReporter.ensureReportsHydratedAsync()
         while (true) {
             telemetryNowMs = System.currentTimeMillis()
             kotlinx.coroutines.delay(1_000L)
@@ -2128,6 +2132,7 @@ fun MeshAssetIntegrityScannerPanel(
                     Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
                 ThemedButton(
+                    enabled = summary.flaggedCount > 0,
                     onClick = {
                         val created = ensureCapturedScanReport()
                         if (created != null) {
@@ -2147,7 +2152,7 @@ fun MeshAssetIntegrityScannerPanel(
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
                 ThemedButton(
-                    enabled = !uploadingReports,
+                    enabled = !uploadingReports && summary.flaggedCount > 0,
                     onClick = {
                         val created = ensureCapturedScanReport()
                         if (created != null) {
@@ -2303,7 +2308,7 @@ private fun MeshAssetReportRow(
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
-                    val faceFlagged = f.hasReversedNormals || f.hasInvertedUvs
+                    val faceFlagged = f.hasReversedNormals || f.zeroOrNaNNormalCount > 0 || f.nonFiniteOrExtremeUvCount > 0
                     val faceStatusPrefix = stringResource(
                         if (faceFlagged) R.string.shell_bug_report_face_flagged_prefix else R.string.shell_bug_report_face_ok_prefix,
                     )
