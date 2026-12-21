@@ -2263,6 +2263,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Inhalt (wird geladen…)</string>
     <string name="world_object_buy_contents_unavailable">Inhalt (nicht verfügbar)</string>
+    <string name="world_object_buy_delivery_contents_default">Liefert live in den Ordner \"Gekaufte Inhalte\"</string>
+    <string name="world_object_buy_delivery_contents_named">Liefert live in den Ordner \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">Überträgt das Originalobjekt in der Welt</string>
+    <string name="world_object_buy_delivery_received_items">Liefert live in den Ordner \"Empfangene Objekte\"</string>
     <string name="world_object_buy_error_balance_timeout">L$-Guthaben konnte nicht überprüft werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_contents_timeout">Objektinhalt konnte nicht geladen werden. Der Simulator antwortete nicht innerhalb von 10 Sekunden.</string>
     <string name="world_object_buy_error_missing_id">Objektinhalt konnte nicht geladen werden. Objektkennung fehlt.</string>

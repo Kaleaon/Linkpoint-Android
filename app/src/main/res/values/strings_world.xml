@@ -2266,6 +2266,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Contents (loading…)</string>
     <string name="world_object_buy_contents_unavailable">Contents (unavailable)</string>
+    <string name="world_object_buy_delivery_contents_default">Delivers live to \"Purchased Contents\" folder</string>
+    <string name="world_object_buy_delivery_contents_named">Delivers live to \"%1$s\" folder</string>
+    <string name="world_object_buy_delivery_original">Transfers original object in-world</string>
+    <string name="world_object_buy_delivery_received_items">Delivers live to Received Items folder</string>
     <string name="world_object_buy_error_balance_timeout">Could not verify L$ balance. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_contents_timeout">Could not load object contents. The simulator did not respond within 10 seconds.</string>
     <string name="world_object_buy_error_missing_id">Could not load object contents. Missing object identifier.</string>

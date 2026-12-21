@@ -2334,6 +2334,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Contenu (chargement…)</string>
     <string name="world_object_buy_contents_unavailable">Contenu (indisponible)</string>
+    <string name="world_object_buy_delivery_contents_default">Livre en direct dans le dossier \"Contenu acheté\"</string>
+    <string name="world_object_buy_delivery_contents_named">Livre en direct dans le dossier \"%1$s\"</string>
+    <string name="world_object_buy_delivery_original">Transfère l\'objet original dans le monde</string>
+    <string name="world_object_buy_delivery_received_items">Livre en direct dans le dossier des objets reçus</string>
     <string name="world_object_buy_error_balance_timeout">Impossible de vérifier le solde L$. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_contents_timeout">Impossible de charger le contenu de l\'objet. Le simulateur n\'a pas répondu sous 10 secondes.</string>
     <string name="world_object_buy_error_missing_id">Impossible de charger le contenu de l\'objet. Identifiant manquant.</string>

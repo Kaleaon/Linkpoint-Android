@@ -2192,6 +2192,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">内容物（読み込み中…）</string>
     <string name="world_object_buy_contents_unavailable">内容物（利用不可）</string>
+    <string name="world_object_buy_delivery_contents_default">「購入したコンテンツ」フォルダーに直接届けます</string>
+    <string name="world_object_buy_delivery_contents_named">「%1$s」フォルダーに直接届けます</string>
+    <string name="world_object_buy_delivery_original">元のオブジェクトをワールド内で譲渡します</string>
+    <string name="world_object_buy_delivery_received_items">受け取ったアイテムフォルダーに直接届けます</string>
     <string name="world_object_buy_error_balance_timeout">L$残高を確認できませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_contents_timeout">オブジェクトの内容を読み込めませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_missing_id">オブジェクトの内容を読み込めませんでした。識別子が見つかりません。</string>

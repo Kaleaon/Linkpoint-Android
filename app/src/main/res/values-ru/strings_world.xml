@@ -2405,6 +2405,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">Содержимое (загрузка…)</string>
     <string name="world_object_buy_contents_unavailable">Содержимое (недоступно)</string>
+    <string name="world_object_buy_delivery_contents_default">Доставляет напрямую в папку «Купленное содержимое»</string>
+    <string name="world_object_buy_delivery_contents_named">Доставляет напрямую в папку «%1$s»</string>
+    <string name="world_object_buy_delivery_original">Передаёт исходный объект в мире</string>
+    <string name="world_object_buy_delivery_received_items">Доставляет напрямую в папку полученных предметов</string>
     <string name="world_object_buy_error_balance_timeout">Не удалось проверить баланс L$. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_contents_timeout">Не удалось загрузить содержимое объекта. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_missing_id">Не удалось загрузить содержимое объекта. Отсутствует идентификатор.</string>

@@ -2192,6 +2192,10 @@
     </plurals>
     <string name="world_object_buy_contents_loading">内容物（加载中…）</string>
     <string name="world_object_buy_contents_unavailable">内容物（不可用）</string>
+    <string name="world_object_buy_delivery_contents_default">直接送达“已购内容”文件夹</string>
+    <string name="world_object_buy_delivery_contents_named">直接送达“%1$s”文件夹</string>
+    <string name="world_object_buy_delivery_original">在世界内转让原始物体</string>
+    <string name="world_object_buy_delivery_received_items">直接送达已接收物品文件夹</string>
     <string name="world_object_buy_error_balance_timeout">无法验证 L$ 余额。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_contents_timeout">无法加载物体内容。模拟器在 10 秒内未响应。</string>
     <string name="world_object_buy_error_missing_id">无法加载物体内容。缺少物体标识符。</string>
