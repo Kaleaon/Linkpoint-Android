@@ -1,0 +1,824 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.ObjectCostData
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import java.util.UUID
+import kotlin.math.roundToInt
+
+private const val OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP = 600
+private const val FLAG_SCRIPTED_MASK = 0x00000004L
+
+/**
+ * Formats relative compass bearing (0° = N, 90° = E, 180° = S, 270° = W) into an 8-point cardinal.
+ */
+internal fun formatCompassCardinal(bearingDegrees: Float): String {
+    val normalized = ((bearingDegrees % 360f) + 360f) % 360f
+    val octant = ((normalized + 22.5f) / 45f).toInt() % 8
+    return when (octant) {
+        0 -> "N"
+        1 -> "NE"
+        2 -> "E"
+        3 -> "SE"
+        4 -> "S"
+        5 -> "SW"
+        6 -> "W"
+        else -> "NW"
+    }
+}
+
+/**
+ * Formats a compact spatial summary combining compass bearing, altitude delta, and rounded world
+ * coordinates so nearby object cards surface directional cues without losing exact `(x, y, z)`.
+ */
+internal fun formatAreaSearchSpatialSummary(
+    bearingDegrees: Float,
+    altitudeDeltaMeters: Float,
+    worldPos: Vec3,
+): String {
+    val cardinal = formatCompassCardinal(bearingDegrees)
+    val degRounded = (((bearingDegrees % 360f) + 360f) % 360f).roundToInt() % 360
+    val dzRounded = altitudeDeltaMeters.roundToInt()
+    val dzSign = if (dzRounded >= 0) "+" else ""
+    val coords = formatAreaSearchCoordinates(worldPos)
+    return "$cardinal $degRounded° · ΔZ ${dzSign}${dzRounded}m · $coords"
+}
+
+/**
+ * Shared 4-card categorized object inspector used by [ObjectDetailsSummary] (in
+ * [WorldActionSheet], [SharedMediaSheet], and [AreaSearchPanel] inline INSPECT).
+ *
+ * Renders `Ownership & Creation`, `Transform & Geometry`, `Permissions Matrix` (with color-coded
+ * `MOD`, `COPY`, and `TRANS` badges), and `Script Engine & Runtime` in a responsive 2-column grid
+ * on wide layouts (`>= 600.dp`) when [compactSingleColumn] is `false`, or in a compact
+ * single-column stack on phones and modal sheets.
+ */
+@Composable
+internal fun ObjectInspectorCategorizedGrid(
+    hit: PickHit,
+    props: ObjectPropertiesInfo?,
+    ownerName: String,
+    creatorName: String,
+    groupName: String?,
+    description: String,
+    kind: String,
+    traits: String,
+    effectiveCostState: ResourceLoadState<ObjectCostData>?,
+    showWeightsBreakdown: Boolean,
+    onToggleWeightsBreakdown: () -> Unit,
+    onRefreshCost: (() -> Unit)?,
+    onEditPermissions: (() -> Unit)?,
+    compactSingleColumn: Boolean,
+    primCount: Int?,
+    scriptCount: Int?,
+    mediaDetailsContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val cardGap = densityTokens.listSpacing
+
+    val ownershipCard: @Composable (Modifier) -> Unit = { cardMod ->
+        ObjectInspectorOwnershipCard(
+            description = description,
+            ownerName = ownerName,
+            creatorName = creatorName,
+            groupName = groupName,
+            props = props,
+            modifier = cardMod,
+        )
+    }
+
+    val geometryCard: @Composable (Modifier) -> Unit = { cardMod ->
+        ObjectInspectorGeometryCard(
+            hit = hit,
+            kind = kind,
+            traits = traits,
+            primCount = primCount,
+            effectiveCostState = effectiveCostState,
+            showWeightsBreakdown = showWeightsBreakdown,
+            onToggleWeightsBreakdown = onToggleWeightsBreakdown,
+            onRefreshCost = onRefreshCost,
+            mediaDetailsContent = mediaDetailsContent,
+            modifier = cardMod,
+        )
+    }
+
+    val permissionsCard: @Composable (Modifier) -> Unit = { cardMod ->
+        ObjectInspectorPermissionsCard(
+            props = props,
+            onEditPermissions = onEditPermissions,
+            modifier = cardMod,
+        )
+    }
+
+    val scriptsCard: @Composable (Modifier) -> Unit = { cardMod ->
+        ObjectInspectorScriptsCard(
+            hit = hit,
+            scriptCount = scriptCount,
+            effectiveCostState = effectiveCostState,
+            modifier = cardMod,
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("world_object_details_section"),
+    ) {
+        val useTwoColumns = !compactSingleColumn && maxWidth >= OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP.dp
+        if (useTwoColumns) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("object_inspector_grid_two_column"),
+                verticalArrangement = Arrangement.spacedBy(cardGap),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(cardGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ownershipCard(Modifier.weight(1f))
+                    geometryCard(Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(cardGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    permissionsCard(Modifier.weight(1f))
+                    scriptsCard(Modifier.weight(1f))
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("object_inspector_grid_single_column"),
+                verticalArrangement = Arrangement.spacedBy(cardGap),
+            ) {
+                ownershipCard(Modifier.fillMaxWidth())
+                geometryCard(Modifier.fillMaxWidth())
+                permissionsCard(Modifier.fillMaxWidth())
+                scriptsCard(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObjectInspectorOwnershipCard(
+    description: String,
+    ownerName: String,
+    creatorName: String,
+    groupName: String?,
+    props: ObjectPropertiesInfo?,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedCard(
+        modifier = modifier.testTag("object_inspector_card_ownership"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_inspector_card_ownership),
+            )
+            DetailRow(stringResource(R.string.world_object_detail_description), description)
+            DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
+            DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
+            if (!groupName.isNullOrBlank()) {
+                DetailRow(stringResource(R.string.world_build_studio_perms_group), groupName)
+            }
+            if (props != null) {
+                DetailRow(
+                    stringResource(R.string.world_object_detail_sale),
+                    if (props.isForSale) {
+                        "${stringResource(formatSaleTypeLabel(props.saleType))} — " +
+                            LocaleFormatters.isolateLtr("L$${props.salePrice}")
+                    } else {
+                        stringResource(R.string.world_object_detail_not_for_sale)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObjectInspectorGeometryCard(
+    hit: PickHit,
+    kind: String,
+    traits: String,
+    primCount: Int?,
+    effectiveCostState: ResourceLoadState<ObjectCostData>?,
+    showWeightsBreakdown: Boolean,
+    onToggleWeightsBreakdown: () -> Unit,
+    onRefreshCost: (() -> Unit)?,
+    mediaDetailsContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val obj = hit.obj
+    val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
+    ThemedCard(
+        modifier = modifier.testTag("object_inspector_card_geometry"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_inspector_card_geometry),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_geometry),
+                stringResource(
+                    R.string.world_action_sheet_geometry_dimensions,
+                    kind,
+                    LocaleFormatters.formatDecimal(obj.scale.x, decimals = 2),
+                    LocaleFormatters.formatDecimal(obj.scale.y, decimals = 2),
+                    LocaleFormatters.formatDecimal(obj.scale.z, decimals = 2),
+                ),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_position),
+                LocaleFormatters.format(
+                    "(%1\$s, %2\$s, %3\$s)",
+                    LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
+                    LocaleFormatters.formatDecimal(hit.worldPoint.y, decimals = 1),
+                    LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
+                ),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_distance),
+                stringResource(
+                    R.string.world_unit_meters_format,
+                    LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
+                ),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_hit_face),
+                stringResource(
+                    R.string.world_action_sheet_hit_face_uv_st,
+                    hit.faceIndex,
+                    LocaleFormatters.formatDecimal(hit.uv.x, decimals = 2),
+                    LocaleFormatters.formatDecimal(hit.uv.y, decimals = 2),
+                    LocaleFormatters.formatDecimal(hit.st.x, decimals = 2),
+                    LocaleFormatters.formatDecimal(hit.st.y, decimals = 2),
+                ),
+            )
+            if (primCount != null && primCount > 0) {
+                DetailRow(
+                    stringResource(R.string.world_inspector_prim_count_label),
+                    LocaleFormatters.formatInteger(primCount),
+                )
+            }
+            DetailRow(stringResource(R.string.world_object_detail_traits), traits)
+            if (mediaDetailsContent != null) {
+                mediaDetailsContent()
+            }
+            DetailRow(
+                label = stringResource(R.string.world_object_weights_land_impact),
+                value = loadedCost?.landImpact?.let { LocaleFormatters.formatInteger(it) } ?: "—",
+            )
+            if (effectiveCostState != null) {
+                ThemedButton(
+                    onClick = onToggleWeightsBreakdown,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("world_details_weights_toggle"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (showWeightsBreakdown) {
+                                R.string.world_object_weights_less_info
+                            } else {
+                                R.string.world_object_weights_more_info
+                            },
+                        ),
+                    )
+                }
+                if (showWeightsBreakdown) {
+                    ObjectWeightsBreakdownCard(
+                        state = effectiveCostState,
+                        onRefresh = onRefreshCost,
+                        cardTestTag = "world_details_weights_card",
+                        refreshTestTag = "world_details_weights_refresh",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObjectInspectorPermissionsCard(
+    props: ObjectPropertiesInfo?,
+    onEditPermissions: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = modifier.testTag("object_inspector_card_permissions"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_inspector_card_permissions),
+            )
+            if (props != null) {
+                ObjectInspectorPermissionRow(
+                    label = stringResource(R.string.world_object_detail_your_perms),
+                    mask = props.ownerMask,
+                    rowTestTag = "object_inspector_perms_owner",
+                )
+                ObjectInspectorPermissionRow(
+                    label = stringResource(R.string.world_object_detail_next_owner),
+                    mask = props.nextOwnerMask,
+                    rowTestTag = "object_inspector_perms_next_owner",
+                )
+                if (onEditPermissions != null) {
+                    ThemedButton(
+                        onClick = onEditPermissions,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_details_edit_permissions"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_edit_permissions))
+                    }
+                }
+            } else {
+                Text(
+                    text = "—",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ObjectInspectorPermissionRow(
+    label: String,
+    mask: Long,
+    rowTestTag: String,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    val canMod = (mask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canCopy = (mask and InventoryPermissions.PERM_COPY) != 0L
+    val canTrans = (mask and InventoryPermissions.PERM_TRANSFER) != 0L
+    val modShort = stringResource(R.string.world_inspector_perm_mod_short)
+    val copyShort = stringResource(R.string.world_inspector_perm_copy_short)
+    val transShort = stringResource(R.string.world_inspector_perm_trans_short)
+    val modFull = stringResource(R.string.world_build_studio_perm_modify)
+    val copyFull = stringResource(R.string.world_build_studio_perm_copy)
+    val transFull = stringResource(R.string.world_build_studio_perm_transfer)
+    val noneLabel = stringResource(R.string.world_object_perm_none)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(rowTestTag),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 3),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+        ) {
+            ThemedStatusBadge(
+                label = modShort,
+                tone = if (canMod) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                stateDescriptionText = if (canMod) modFull else "$modFull: $noneLabel",
+                modifier = Modifier.testTag("${rowTestTag}_mod"),
+            )
+            ThemedStatusBadge(
+                label = copyShort,
+                tone = if (canCopy) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
+                stateDescriptionText = if (canCopy) copyFull else "$copyFull: $noneLabel",
+                modifier = Modifier.testTag("${rowTestTag}_copy"),
+            )
+            ThemedStatusBadge(
+                label = transShort,
+                tone = if (canTrans) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
+                stateDescriptionText = if (canTrans) transFull else "$transFull: $noneLabel",
+                modifier = Modifier.testTag("${rowTestTag}_trans"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ObjectInspectorScriptsCard(
+    hit: PickHit,
+    scriptCount: Int?,
+    effectiveCostState: ResourceLoadState<ObjectCostData>?,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isScripted = (hit.obj.updateFlags and FLAG_SCRIPTED_MASK) != 0L || (scriptCount != null && scriptCount > 0)
+    val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
+    val statusLabel = stringResource(
+        if (isScripted) R.string.world_area_search_scripted else R.string.world_inspector_script_unscripted,
+    )
+    ThemedCard(
+        modifier = modifier.testTag("object_inspector_card_scripts"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_inspector_card_scripts),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+            ) {
+                ThemedStatusBadge(
+                    label = statusLabel,
+                    icon = Icons.Filled.Code,
+                    tone = if (isScripted) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
+                    modifier = Modifier.testTag("object_inspector_script_badge"),
+                )
+            }
+            DetailRow(
+                label = stringResource(R.string.world_inspector_script_status_label),
+                value = statusLabel,
+            )
+            DetailRow(
+                label = stringResource(R.string.world_inspector_script_count_label),
+                value = scriptCount?.let { LocaleFormatters.formatInteger(it) } ?: "—",
+            )
+            DetailRow(
+                label = stringResource(R.string.world_inspector_server_weight_label),
+                value = loadedCost?.let { LocaleFormatters.formatDecimal(it.serverWeight, decimals = 2) } ?: "—",
+            )
+        }
+    }
+}
+
+/**
+ * Hero header card rendered at the top of the inline `INSPECT` view in [AreaSearchPanel],
+ * exposing the object UUID and primary actions (`Touch`, `Pay L$...`, `Reset Scripts`, `Derender`)
+ * alongside secondary navigation/commerce actions (`Teleport`, `Focus`, `Owner Profile`, `Buy`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ObjectInspectorHeroCard(
+    displayName: String,
+    objectId: UUID?,
+    touchLabel: String,
+    payEnabled: Boolean,
+    resetScriptsEnabled: Boolean,
+    derenderEnabled: Boolean,
+    canTeleport: Boolean,
+    canOpenOwnerProfile: Boolean,
+    salePrice: Int?,
+    buyEnabled: Boolean,
+    onTouch: () -> Unit,
+    onPay: () -> Unit,
+    onResetScripts: () -> Unit,
+    onDerenderTemporary: () -> Unit,
+    onDerenderPermanent: () -> Unit,
+    onTeleport: () -> Unit,
+    onFocus: () -> Unit,
+    onOwnerProfile: () -> Unit,
+    onBuy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    var derenderMenuExpanded by remember { mutableStateOf(false) }
+
+    val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
+    val focusLabel = stringResource(R.string.world_area_search_action_focus)
+    val payLabel = stringResource(R.string.world_area_search_action_pay)
+    val resetScriptsLabel = stringResource(R.string.world_inspector_action_reset_scripts)
+    val derenderLabel = stringResource(R.string.world_inspector_action_derender)
+    val ownerProfileLabel = stringResource(R.string.world_area_search_action_owner_profile)
+
+    ThemedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("area_search_inspect_hero"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${stringResource(R.string.world_inspector_uuid_label)}: ${objectId?.toString() ?: "—"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("area_search_inspect_uuid"),
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = onTouch,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                touchLabel,
+                                displayName,
+                            )
+                        }
+                        .testTag("area_search_inspect_touch"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TouchApp,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(touchLabel)
+                }
+
+                ThemedButton(
+                    onClick = onPay,
+                    enabled = payEnabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                payLabel,
+                                displayName,
+                            )
+                        }
+                        .testTag("area_search_inspect_pay"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AttachMoney,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(payLabel)
+                }
+
+                ThemedButton(
+                    onClick = onResetScripts,
+                    enabled = resetScriptsEnabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                resetScriptsLabel,
+                                displayName,
+                            )
+                        }
+                        .testTag("area_search_inspect_reset_scripts"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(resetScriptsLabel)
+                }
+
+                Box {
+                    ThemedButton(
+                        onClick = { derenderMenuExpanded = true },
+                        enabled = derenderEnabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    derenderLabel,
+                                    displayName,
+                                )
+                            }
+                            .testTag("area_search_inspect_derender"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(derenderLabel)
+                    }
+                    ThemedDropdownMenu(
+                        expanded = derenderMenuExpanded,
+                        onDismissRequest = { derenderMenuExpanded = false },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                            onClick = {
+                                derenderMenuExpanded = false
+                                onDerenderTemporary()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_inspect_derender_temp"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_action_derender_perm), color = cs.error) },
+                            onClick = {
+                                derenderMenuExpanded = false
+                                onDerenderPermanent()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_inspect_derender_perm"),
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                if (canTeleport) {
+                    ThemedButton(
+                        onClick = onTeleport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    teleportLabel,
+                                    displayName,
+                                )
+                            }
+                            .testTag("area_search_inspect_teleport"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Place,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(teleportLabel)
+                    }
+                }
+
+                ThemedButton(
+                    onClick = onFocus,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                focusLabel,
+                                displayName,
+                            )
+                        }
+                        .testTag("area_search_inspect_focus"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CenterFocusStrong,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(focusLabel)
+                }
+
+                if (canOpenOwnerProfile) {
+                    ThemedButton(
+                        onClick = onOwnerProfile,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    ownerProfileLabel,
+                                    displayName,
+                                )
+                            }
+                            .testTag("area_search_inspect_owner_profile"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(ownerProfileLabel)
+                    }
+                }
+
+                if (salePrice != null) {
+                    val buyLabel = stringResource(
+                        R.string.commerce_area_search_buy_price,
+                        LocaleFormatters.formatLinden(salePrice),
+                    )
+                    ThemedButton(
+                        onClick = onBuy,
+                        enabled = buyEnabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    buyLabel,
+                                    displayName,
+                                )
+                            }
+                            .testTag("area_search_inspect_buy"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ShoppingCart,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(buyLabel)
+                    }
+                }
+            }
+        }
+    }
+}

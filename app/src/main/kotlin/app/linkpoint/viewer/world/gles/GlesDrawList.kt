@@ -8,7 +8,6 @@ import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.LitMaterial
 import java.util.UUID
 import kotlin.math.cos
@@ -445,46 +444,6 @@ object GlesDrawListPlanner {
         a.skeletonGroupKey == b.skeletonGroupKey &&
         (a.alphaCutoff > 0f) == (b.alphaCutoff > 0f) &&
         quantizeOpaqueDepthBucket(a.distSq) == quantizeOpaqueDepthBucket(b.distSq)
-
-    fun selectNearestLights(
-        candidates: List<GlesLightUniform>,
-        eyePos: Vec3,
-        maxLights: Int = GlesShaderCatalog.MAX_POINT_LIGHTS,
-    ): List<GlesLightUniform> {
-        if (candidates.isEmpty() || maxLights <= 0) return emptyList()
-        val limit = minOf(maxLights, candidates.size)
-        val scores = FloatArray(limit)
-        val selected = ArrayList<GlesLightUniform>(limit)
-        for (i in candidates.indices) {
-            val light = candidates[i]
-            if (!(light.radius > 0.05f && light.intensity > 0.01f)) continue
-            val dx = light.x - eyePos.x
-            val dy = light.y - eyePos.y
-            val dz = light.z - eyePos.z
-            val distSq = dx * dx + dy * dy + dz * dz
-            // Prefer lights closer to the camera and larger in radius.
-            val score = distSq / (light.radius * light.radius).coerceAtLeast(1f)
-            val count = selected.size
-            if (count == limit && score.compareTo(scores[count - 1]) >= 0) {
-                continue
-            }
-            var pos =
-                if (count < limit) {
-                    selected += light
-                    count
-                } else {
-                    count - 1
-                }
-            while (pos > 0 && score.compareTo(scores[pos - 1]) < 0) {
-                scores[pos] = scores[pos - 1]
-                selected[pos] = selected[pos - 1]
-                pos--
-            }
-            scores[pos] = score
-            selected[pos] = light
-        }
-        return selected
-    }
 }
 
 /**
@@ -846,44 +805,6 @@ fun <T> applyUploadedTexturesToDrawItems(
 }
 
 /**
- * Runs a single [buildDrawItems] pass into [scratchItems], optionally drains foreground texture
- * uploads when pending textures remain, and patches [scratchItems] in place instead of running a
- * second full [buildDrawItems] pass in the same frame.
- *
- * Returns `true` when textures remain pending after the pass. If an incremental patch encounters a
- * structural change (avatar loading silhouette reveal, fully transparent hide, or debug highlight
- * transition), [onRequiresNextFrameRebuild] is invoked so the cache refreshes on the next frame
- * without re-running [buildDrawItems] twice in the same frame.
- */
-internal fun <T> buildDrawItemsSinglePassWithPostUploadPatch(
-    scratchItems: MutableList<GlesDrawItem<T>>,
-    buildDrawItems: () -> Boolean,
-    canAcceptForegroundUpload: () -> Boolean,
-    drainPostUploads: () -> Set<UUID>,
-    resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
-    onItemBecameTransparent: ((Long) -> Unit)? = null,
-    onRequiresNextFrameRebuild: () -> Unit,
-): Boolean {
-    val pending = buildDrawItems()
-    if (pending && canAcceptForegroundUpload()) {
-        val postUploaded = drainPostUploads()
-        if (postUploaded.isNotEmpty()) {
-            val result =
-                applyUploadedTexturesToDrawItems(
-                    items = scratchItems,
-                    uploadedIds = postUploaded,
-                    resolveBinding = resolveBinding,
-                    onItemBecameTransparent = onItemBecameTransparent,
-                )
-            if (result.requiresFullRebuild) {
-                onRequiresNextFrameRebuild()
-            }
-        }
-    }
-    return pending
-}
-
-/**
  * Reverse index mapping pending or preview world texture UUIDs to the region-local IDs of
  * drawn objects that depend on them.
  *
@@ -1240,42 +1161,6 @@ class RetainedGlesDrawCache<T>(
 
         objectPatchCount++
         return true
-    }
-
-    /**
-     * Incrementally binds newly uploaded textures ([uploadedIds]) into cached draw buckets without
-     * invalidating the draw list.
-     *
-     * - If the cache is empty/dirty or none of [uploadedIds] are referenced by any cached draw
-     *   item, this is an O([uploadedIds].size) no-op and returns `false`.
-     * - If a diffuse texture with alpha flips an opaque item to transparent, the item is moved in
-     *   place from `cachedOpaque` into `cachedTransparent` and transparent sorting is refreshed.
-     * - Returns `true` only when a structural change (avatar loading silhouette reveal, fully
-     *   transparent face hide, or debug highlight-transparent alpha transition) requires a full
-     *   rebuild on this frame.
-     */
-    fun applyUploadedTextures(
-        uploadedIds: Set<UUID>,
-        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
-        onItemBecameTransparent: ((Long) -> Unit)? = null,
-    ): Boolean {
-        if (dirty || cachedBuckets == null || uploadedIds.isEmpty() || referencedTextureUuids.isEmpty()) {
-            return false
-        }
-        var anyReferenced = false
-        for (id in uploadedIds) {
-            if (id in referencedTextureUuids) {
-                anyReferenced = true
-                break
-            }
-        }
-        if (!anyReferenced) return false
-        return applyIncrementalTextureUpdates(
-            uploadedIds = uploadedIds,
-            whiteTextureId = 0,
-            resolveBinding = resolveBinding,
-            onItemBecameTransparent = onItemBecameTransparent,
-        )
     }
 
     /**

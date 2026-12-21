@@ -109,6 +109,10 @@ class MockGrid(
     val textureRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val meshRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val soundRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val materialRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val extraMaterials = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
+    val extraTextures = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
+    val extraWorldObjects = java.util.concurrent.CopyOnWriteArrayList<ObjectSpec>()
 
     /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
     val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
@@ -501,16 +505,29 @@ class MockGrid(
             val id = ex.requestURI.query?.substringAfter("texture_id=")?.substringBefore('&').orEmpty()
             textureRequests += id
             val uuid = runCatching { UUID.fromString(id) }.getOrNull()
-            val file = uuid?.let { regionCatalog.textureFixtureFor(it) ?: TEXTURE_FILES[it] }
-            if (file == null) reply(ex, 404, "text/plain", ByteArray(0)) else reply(ex, 200, "image/x-j2c", resource(file))
+            val dynamicBytes = uuid?.let { extraTextures[it] }
+            if (dynamicBytes != null) {
+                reply(ex, 200, "image/x-j2c", dynamicBytes)
+            } else {
+                val file = uuid?.let { regionCatalog.textureFixtureFor(it) ?: TEXTURE_FILES[it] }
+                if (file == null) reply(ex, 404, "text/plain", ByteArray(0)) else reply(ex, 200, "image/x-j2c", resource(file))
+            }
         }
         http.createContext("/asset") { ex ->
             val query = ex.requestURI.query.orEmpty()
             val soundId = query.substringAfter("sound_id=", "").substringBefore('&')
             val notecardId = query.substringAfter("notecard_id=", "").substringBefore('&')
+            val materialId = query.substringAfter("material_id=", "").substringBefore('&')
             val bodypartId = query.substringAfter("bodypart_id=", "").substringBefore('&')
             val clothingId = query.substringAfter("clothing_id=", "").substringBefore('&')
             if (soundId.isNotEmpty()) soundRequests += soundId
+            if (materialId.isNotEmpty()) materialRequests += materialId
+            val materialBytes =
+                if (materialId.isNotEmpty()) {
+                    runCatching { UUID.fromString(materialId) }.getOrNull()?.let { extraMaterials[it] }
+                } else {
+                    null
+                }
             val wearableBytes = when {
                 bodypartId.isNotEmpty() -> runCatching { UUID.fromString(bodypartId) }.getOrNull()?.let { extraWearableAssets[it] }
                 clothingId.isNotEmpty() -> runCatching { UUID.fromString(clothingId) }.getOrNull()?.let { extraWearableAssets[it] }
@@ -527,6 +544,8 @@ class MockGrid(
                     )
                     reply(ex, 200, "application/vnd.ll.notecard", payload)
                 }
+
+                materialBytes != null -> reply(ex, 200, "application/llsd+binary", materialBytes)
 
                 else -> reply(ex, 404, "text/plain", ByteArray(0))
             }
@@ -1446,7 +1465,7 @@ class MockGrid(
             ObjectSpec(30, position = at(128f, 140f, 3f), scale = Vec3(2f, 2f, 2f), text = if (region.index == 0) "Mock sign" else "${region.name} sign", textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.95f, 0.95f, 0.95f, 1f)))),
             ObjectSpec(40, fullId = agent, pcode = PCode.AVATAR, position = at(122f, 122f, 1f), rotation = Quat.aroundZ(0.6f), scale = Vec3(0.45f, 0.6f, 1.9f)),
             ObjectSpec(41, fullId = OTHER_AVATAR, pcode = PCode.AVATAR, position = at(130f, 118f, 1f), scale = Vec3(0.45f, 0.6f, 1.9f)),
-        ) + extraSpecs
+        ) + extraSpecs + extraWorldObjects
         for ((i, s) in specs.withIndex()) {
             if (generation != scenarioGeneration.get()) return
             if (s.localId in setOf(8L, 9L, 10L)) send(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s), dest) else send(Msg.ObjectUpdate, ObjectPackets.full(s), dest)

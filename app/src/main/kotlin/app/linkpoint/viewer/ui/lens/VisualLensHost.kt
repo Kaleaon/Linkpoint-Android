@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.lens
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.view.SurfaceView
@@ -422,7 +421,7 @@ fun VisualLensHost(
     }
 
     fun copyToClipboard(text: String) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val cm = context.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText(defaultTitle, text))
         statusNotice = VisualLensStatusNotice(message = copiedStatus)
     }

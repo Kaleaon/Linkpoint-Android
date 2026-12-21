@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.PowerManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +28,11 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -40,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class GraphicsSettingsTierComposeRobolectricTest {
@@ -573,5 +577,295 @@ class GraphicsSettingsTierComposeRobolectricTest {
 
         assertTrue(host.predictiveTexturePreloading.value)
         assertEquals(2, host.shadowDetail.value)
+    }
+
+    @Test
+    fun osBatterySaverGatesGraphicsSettingsPanelWithoutEnablingInAppToggle() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+        try {
+            val host = createHostForTier("graphics_os_battery_saver_gating", DeviceTier.STANDARD)
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            )
+            host.setBatterySaverEnabled(false)
+            host.setDynamicResolutionEnabled(false)
+            host.setPredictiveTexturePreloading(true)
+            host.setGlowOn(true)
+            host.setShadowDetail(2)
+            host.displayPowerMonitor.refresh()
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                    }
+                }
+            }
+
+            // Panel subtitle reflects effective Battery Saver, while in-app Battery Saver switch stays off.
+            val _ = composeRule.onNodeWithText("· Battery Saver (30 FPS)", substring = true).assertExists()
+            val inAppToggle = composeRule.onNodeWithTag("settings_battery_saver_toggle")
+            val _ = inAppToggle.performScrollTo()
+            val _ = inAppToggle.assertIsOff()
+
+            val dynRes = composeRule.onNodeWithTag("settings_dynamic_res_toggle")
+            val _ = dynRes.performScrollTo()
+            val _ = dynRes.assertIsOn()
+            val _ = dynRes.assertIsNotEnabled()
+            val _ = dynRes.assertTextContains("Battery Saver", substring = true)
+
+            val preloadToggle = composeRule.onNodeWithTag("settings_predictive_preload_toggle")
+            val _ = preloadToggle.performScrollTo()
+            val _ = preloadToggle.assertIsOff()
+            val _ = preloadToggle.assertIsNotEnabled()
+            val _ = preloadToggle.assertTextContains("Battery Saver", substring = true)
+
+            val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+            val _ = lightingTab.performScrollTo()
+            val _ = lightingTab.performClick()
+            composeRule.waitForIdle()
+
+            val shadowProjectors = composeRule.onNodeWithTag("settings_shadow_detail_2")
+            val _ = shadowProjectors.performScrollTo()
+            val _ = shadowProjectors.assertIsNotEnabled()
+            val _ = shadowProjectors.assertTextContains("Battery Saver", substring = true)
+
+            val glowToggle = composeRule.onNodeWithTag("settings_glow_toggle")
+            val _ = glowToggle.performScrollTo()
+            val _ = glowToggle.assertIsOff()
+            val _ = glowToggle.assertIsNotEnabled()
+            val _ = glowToggle.assertTextContains("Battery Saver", substring = true)
+
+            // Stored user preferences remain intact.
+            assertFalse(host.batterySaverEnabled.value)
+            assertFalse(host.dynamicResolutionEnabled.value)
+            assertTrue(host.predictiveTexturePreloading.value)
+            assertTrue(host.glowOn.value)
+            assertEquals(2, host.shadowDetail.value)
+        } finally {
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+        }
+    }
+
+    @Test
+    fun thermalProtectionGatesGraphicsSettingsPanelAndRestoresCleanlyWhenCooled() {
+        val host = createHostForTier("graphics_thermal_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setDynamicResolutionEnabled(false)
+        host.setPredictiveTexturePreloading(true)
+        host.setDynamicSkyIbl(true)
+        host.setGlowOn(true)
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+        host.setSsaoQuality(SsaoQuality.HIGH)
+        host.setSsrEnabled(true)
+        host.setShadowDetail(2)
+        host.displayPowerMonitor.setThermalOverrideForTesting(
+            DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                    }
+                }
+            }
+
+            val dynRes = composeRule.onNodeWithTag("settings_dynamic_res_toggle")
+            val _ = dynRes.performScrollTo()
+            val _ = dynRes.assertIsOn()
+            val _ = dynRes.assertIsNotEnabled()
+            val _ = dynRes.assertTextContains("Thermal limit", substring = true)
+
+            val preloadToggle = composeRule.onNodeWithTag("settings_predictive_preload_toggle")
+            val _ = preloadToggle.performScrollTo()
+            val _ = preloadToggle.assertIsOff()
+            val _ = preloadToggle.assertIsNotEnabled()
+            val _ = preloadToggle.assertTextContains("Thermal limit", substring = true)
+
+            val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+            val _ = lightingTab.performScrollTo()
+            val _ = lightingTab.performClick()
+            composeRule.waitForIdle()
+
+            val shadowProjectors = composeRule.onNodeWithTag("settings_shadow_detail_2")
+            val _ = shadowProjectors.performScrollTo()
+            val _ = shadowProjectors.assertIsNotEnabled()
+            val _ = shadowProjectors.assertTextContains("Thermal limit", substring = true)
+
+            val glowToggle = composeRule.onNodeWithTag("settings_glow_toggle")
+            val _ = glowToggle.performScrollTo()
+            val _ = glowToggle.assertIsOff()
+            val _ = glowToggle.assertIsNotEnabled()
+            val _ = glowToggle.assertTextContains("Thermal limit", substring = true)
+
+            val aaTaa = composeRule.onNodeWithTag("settings_aa_taa")
+            val _ = aaTaa.performScrollTo()
+            val _ = aaTaa.assertIsNotEnabled()
+
+            val ssaoHigh = composeRule.onNodeWithTag("settings_ssao_high")
+            val _ = ssaoHigh.performScrollTo()
+            val _ = ssaoHigh.assertIsNotEnabled()
+
+            val ssrToggle = composeRule.onNodeWithTag("settings_ssr_toggle")
+            val _ = ssrToggle.performScrollTo()
+            val _ = ssrToggle.assertIsOff()
+            val _ = ssrToggle.assertIsNotEnabled()
+            val _ = ssrToggle.assertTextContains("Thermal limit", substring = true)
+
+            // Cooling down restores all controls and stored preferences automatically.
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            }
+            composeRule.waitForIdle()
+
+            val _ = ssrToggle.performScrollTo()
+            val _ = ssrToggle.assertIsEnabled()
+            val _ = ssrToggle.assertIsOn()
+            val _ = shadowProjectors.performScrollTo()
+            val _ = shadowProjectors.assertIsEnabled()
+            val _ = shadowProjectors.assertIsSelected()
+
+            assertFalse(host.dynamicResolutionEnabled.value)
+            assertTrue(host.predictiveTexturePreloading.value)
+            assertTrue(host.glowOn.value)
+            assertEquals(AntiAliasingMode.TAA, host.antiAliasingMode.value)
+            assertEquals(SsaoQuality.HIGH, host.ssaoQuality.value)
+            assertTrue(host.ssrEnabled.value)
+            assertEquals(2, host.shadowDetail.value)
+        } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        }
+    }
+
+    @Test
+    fun graphicsSettingsPanelMatchesLowPresetAndSavedPresetWithPbrDisabled() {
+        val host = createHostForTier("graphics_pbr_preset_matching", DeviceTier.CONSTRAINED)
+        host.applyGraphicsPreset(GraphicsPreset.LOW)
+        assertFalse(host.pbrMaterialsEnabled.value)
+        assertEquals(GraphicsPreset.LOW, WorldRenderOptimization.matchingPreset(host.currentGraphicsSnapshot()))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Low ·", substring = true).assertExists()
+        composeRule.onNodeWithText("Custom (~Low)", substring = true).assertDoesNotExist()
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.assertIsSelected()
+
+        // Saving a custom profile with pbrMaterialsEnabled = false matches the saved preset label.
+        composeRule.runOnUiThread {
+            host.setDrawDistanceMeters(80f)
+            host.setPbrMaterialsEnabled(false)
+            val _ = host.saveGraphicsPreset("Constrained No-PBR")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Preset: Constrained No-PBR ·", substring = true).assertExists()
+
+        // Flipping pbrMaterialsEnabled away from the saved preset drops the saved-preset match.
+        composeRule.runOnUiThread {
+            host.setPbrMaterialsEnabled(true)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Preset: Constrained No-PBR ·", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun phototoolsDrawerGatesUltraHdrAndPostFxUnderOsBatterySaverAndThermalProtection() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        val host = createHostForTier("phototools_power_thermal_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setBatterySaverEnabled(false)
+        host.setDynamicSkyIbl(true)
+        host.setGlowOn(true)
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+        host.setSsaoQuality(SsaoQuality.HIGH)
+        host.setSsrEnabled(true)
+
+        Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+        host.displayPowerMonitor.refresh()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = null,
+                        selectedFormat = SnapshotFormat.ULTRA_HDR,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Under OS Battery Saver: Ultra HDR is hidden/clamped to JPEG and chip shows Battery Saver.
+            composeRule.onNodeWithTag("phototools_fmt_ultra_hdr").assertDoesNotExist()
+            val jpegChip = composeRule.onNodeWithTag("phototools_fmt_jpeg")
+            val _ = jpegChip.performScrollTo()
+            val _ = jpegChip.assertIsSelected()
+            val capChip = composeRule.onNodeWithTag("phototools_backend_capability_chip")
+            val _ = capChip.performScrollTo()
+            val _ = composeRule.onNodeWithText("Battery Saver", substring = true).assertExists()
+
+            val _ = composeRule.onNodeWithTag("phototools_tab_environment").performClick()
+            composeRule.waitForIdle()
+            val postFxNotice = composeRule.onNodeWithTag("phototools_postfx_cap_notice")
+            val _ = postFxNotice.performScrollTo()
+            val _ = postFxNotice.assertTextContains("Battery Saver", substring = true)
+
+            val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+            composeRule.waitForIdle()
+            val offscreenNote = composeRule.onNodeWithTag("phototools_offscreen_disabled_note")
+            val _ = offscreenNote.performScrollTo()
+            val _ = offscreenNote.assertTextContains("Battery Saver", substring = true)
+            val qualityNote = composeRule.onNodeWithTag("phototools_quality_overrides_note")
+            val _ = qualityNote.performScrollTo()
+            val _ = qualityNote.assertTextContains("Battery Saver", substring = true)
+
+            // Transition to thermal protection (with OS Battery Saver off): Ultra HDR stays clamped,
+            // notices and capability chip explain thermal protection.
+            composeRule.runOnUiThread {
+                Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+                host.displayPowerMonitor.setThermalOverrideForTesting(
+                    DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = offscreenNote.performScrollTo()
+            val _ = offscreenNote.assertTextContains("thermal protection", substring = true)
+            val _ = qualityNote.performScrollTo()
+            val _ = qualityNote.assertTextContains("thermal protection", substring = true)
+
+            val _ = composeRule.onNodeWithTag("phototools_tab_capture").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_fmt_ultra_hdr").assertDoesNotExist()
+            val _ = capChip.performScrollTo()
+            val _ = composeRule.onNodeWithText("Thermal Limit", substring = true).assertExists()
+        } finally {
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        }
     }
 }

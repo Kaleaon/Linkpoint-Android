@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ScriptRunStatus
@@ -20,6 +21,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +35,28 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @After
+    fun tearDown() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSessionIdentity(app.host.session, selfId = null, activeGroupId = null)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun configureSessionIdentity(
+        session: ViewerSession,
+        selfId: UUID?,
+        activeGroupId: UUID? = null,
+    ) {
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, selfId)
+
+        val activeGroupField = ViewerSession::class.java.getDeclaredField("_activeGroupId")
+        activeGroupField.isAccessible = true
+        val activeGroupFlow = activeGroupField.get(session) as MutableStateFlow<UUID?>
+        activeGroupFlow.value = activeGroupId
+    }
 
     @Test
     fun noModifyPrimDisablesMutatingContentsActionsShowsBannerAndKeepsReadOnlyActionsEnabled() {
@@ -250,5 +275,154 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_edit_script")
             .assertIsEnabled()
             .assertTextEquals("Inspect")
+    }
+
+    @Test
+    fun nonOwnedPrimDisablesBulkCopyAndCopyWearButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val otherOwnerId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        configureSessionIdentity(app.host.session, selfId = selfId)
+
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 85L, fullId = objId, ownerId = otherOwnerId)
+        val otherOwnerInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = otherOwnerId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val copyableItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Neighbor Notecard",
+            description = "",
+            assetType = 7,
+            invType = 7,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerId = otherOwnerId,
+        )
+        val items = listOf(copyableItem)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        host = app.host,
+                        selectedObject = selected,
+                        inspectInfo = otherOwnerInfo,
+                        items = items,
+                        loadState = TaskInventoryLoadState.Loaded(items),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contents_copy_to_inventory").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_wear").assertIsNotEnabled()
+    }
+
+    @Test
+    fun ownedPrimWithZeroCopyEligibleItemsDisablesBulkCopyAndCopyWearButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        configureSessionIdentity(app.host.session, selfId = selfId)
+
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 86L, fullId = objId, ownerId = selfId)
+        val ownedInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = selfId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val noCopyItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "No-Copy Collectable",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            ownerId = selfId,
+        )
+        val items = listOf(noCopyItem)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        host = app.host,
+                        selectedObject = selected,
+                        inspectInfo = ownedInfo,
+                        items = items,
+                        loadState = TaskInventoryLoadState.Loaded(items),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contents_copy_to_inventory").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_wear").assertIsNotEnabled()
+    }
+
+    @Test
+    fun ownedAndGroupOwnedModifiablePrimsWithCopyableItemsEnableBulkCopyAndCopyWearButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        configureSessionIdentity(app.host.session, selfId = selfId, activeGroupId = groupId)
+
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 87L, fullId = objId, ownerId = null)
+        val groupOwnedModInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val copyableItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Group Outfit Shirt",
+            description = "",
+            assetType = 5,
+            invType = 5,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerId = null,
+        )
+        val noCopyItem = copyableItem.copy(
+            itemId = UUID.randomUUID(),
+            name = "No-Copy Accessory",
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+        )
+        val items = listOf(copyableItem, noCopyItem)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        host = app.host,
+                        selectedObject = selected,
+                        inspectInfo = groupOwnedModInfo,
+                        items = items,
+                        loadState = TaskInventoryLoadState.Loaded(items),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contents_copy_to_inventory").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_wear").assertIsEnabled()
     }
 }

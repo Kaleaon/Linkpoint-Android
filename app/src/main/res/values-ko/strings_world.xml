@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
+    <string name="automation_camera_preset_reset">초기화</string>
     <string name="automation_cancel_button">취소</string>
     <string name="automation_cancel_edit_button">편집 취소</string>
     <string name="automation_cooldown_section_title">재실행 대기 시간</string>
@@ -762,9 +763,11 @@
     <string name="world_ao_yield_hud_title">착용한 HUD AO에 양보</string>
     <string name="world_area_search_action_beacon">비콘</string>
     <string name="world_area_search_action_clear_beacon">비콘 지우기</string>
+    <string name="world_area_search_action_derez">제거</string>
     <string name="world_area_search_action_deselect">선택 해제</string>
     <string name="world_area_search_action_focus">초점</string>
     <string name="world_area_search_action_inspect">오브젝트 검사</string>
+    <string name="world_area_search_action_inspect_short">검사</string>
     <string name="world_area_search_action_more">추가 작업</string>
     <string name="world_area_search_action_owner_profile">소유자 프로필</string>
     <string name="world_area_search_action_pay">L$ 지불</string>
@@ -773,8 +776,12 @@
     <string name="world_area_search_action_stand">일어서기</string>
     <string name="world_area_search_action_teleport">텔레포트</string>
     <string name="world_area_search_action_touch">터치</string>
+    <string name="world_area_search_action_track">추적</string>
     <string name="world_area_search_avatars">아바타</string>
     <string name="world_area_search_back_to_nearby">주변으로 돌아가기</string>
+    <string name="world_area_search_badge_phantom">팬텀</string>
+    <string name="world_area_search_badge_physical">물리</string>
+    <string name="world_area_search_badge_temp">임시</string>
     <string name="world_area_search_browse_nearby">주변 찾아보기</string>
     <string name="world_area_search_build_studio_title">빌드 스튜디오</string>
     <string name="world_area_search_bulk_action_blacklist">블랙리스트</string>
@@ -827,19 +834,23 @@
     <string name="world_area_search_empty_offline">근처 오브젝트와 주민을 검색하려면 리전에 연결하세요.</string>
     <string name="world_area_search_empty_region">이 리전에서 아직 감지된 오브젝트나 주민이 없습니다.</string>
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
+    <string name="world_area_search_filter_all">전체</string>
     <string name="world_area_search_filter_click_action_any">모두</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
+    <string name="world_area_search_filter_display_header">표시 및 범위</string>
     <string name="world_area_search_filter_distance_header">거리 (m)</string>
     <string name="world_area_search_filter_exclude_header">제외</string>
     <string name="world_area_search_filter_group_placeholder">그룹 이름 또는 UUID…</string>
     <string name="world_area_search_filter_max_distance">최대 (m)</string>
     <string name="world_area_search_filter_min_distance">최소 (m)</string>
+    <string name="world_area_search_filter_mine">내 것</string>
     <string name="world_area_search_filter_my_objects">내 오브젝트</string>
     <string name="world_area_search_filter_object_flags_header">오브젝트 플래그</string>
     <string name="world_area_search_filter_owner_placeholder">소유자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_permissions_header">권한</string>
     <string name="world_area_search_filter_reset">필터 초기화</string>
+    <string name="world_area_search_filter_temp">임시</string>
     <string name="world_area_search_filters_subtitle">플래그, 클릭 동작, 거리, 메타데이터 및 판매로 필터링</string>
     <string name="world_area_search_filters_title">영역 검색 필터</string>
     <string name="world_area_search_freeze_order">Freeze 순서</string>
@@ -849,6 +860,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">가장 가까운 항목 검사</string>
     <string name="world_area_search_inspector_subtitle_empty">주변 목록에서 검사할 오브젝트를 선택하세요</string>
+    <string name="world_area_search_land_impact_short">부하 %1$d</string>
     <string name="world_area_search_lights">의 특징</string>
     <string name="world_area_search_matches_in_region">지역 내 %1$d개 일치</string>
     <string name="world_area_search_matches_within">%2$d m 이내 %1$d개 일치</string>
@@ -856,6 +868,9 @@
     <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
     <string name="world_area_search_order_frozen">정렬 고정됨</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
@@ -1781,6 +1796,7 @@
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
     <string name="world_gestures_done_selecting">완료</string>
+    <string name="world_gestures_enable_action">제스처 사용</string>
     <string name="world_gestures_enabled_label">제스처 활성화</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
     <string name="world_gestures_filter_active_only">활성 항목만</string>
@@ -1893,6 +1909,26 @@
     <string name="world_hud_stats_particles">%1$d 파티클</string>
     <string name="world_hud_stats_shadows_suffix"> · 그림자</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
+    <string name="world_inspector_action_derender">숨기기</string>
+    <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
+    <string name="world_inspector_card_geometry">변환 및 지오메트리</string>
+    <string name="world_inspector_card_ownership">소유권 및 제작</string>
+    <string name="world_inspector_card_permissions">권한 매트릭스</string>
+    <string name="world_inspector_card_scripts">스크립트 엔진 및 런타임</string>
+    <string name="world_inspector_perm_copy_short">복사</string>
+    <string name="world_inspector_perm_mod_short">수정</string>
+    <string name="world_inspector_perm_trans_short">양도</string>
+    <string name="world_inspector_prim_count_label">프림 수</string>
+    <string name="world_inspector_script_count_label">스크립트 수</string>
+    <string name="world_inspector_script_status_label">스크립트 상태</string>
+    <string name="world_inspector_script_unscripted">스크립트 없음</string>
+    <string name="world_inspector_server_weight_label">서버 가중치</string>
+    <string name="world_inspector_status_derendered">%1$s 숨김 처리됨</string>
+    <string name="world_inspector_status_no_scripts">오브젝트에 스크립트가 없습니다</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="other">스크립트 %1$d개 재설정됨</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">오브젝트 UUID</string>
     <string name="world_inventory_rez_in_world">세계 Rez</string>
     <string name="world_inventory_rez_in_world_desc">당신의 avatar의 정면에 있는 목표</string>
     <string name="world_joystick_mode_strafe">스트라프</string>
@@ -2123,14 +2159,17 @@
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
-    <string name="world_map_photo_memory_item_label">사진 %1$d</string>
+    <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
     <string name="world_map_photo_memory_remove">일지에서 삭제</string>
+    <string name="world_map_photo_memory_remove_confirm_body">이 항목을 여행 일지에서 삭제할까요? 기기 갤러리의 원본 사진은 삭제되지 않습니다.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">사진 추억을 삭제할까요?</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">텔레포트</string>
+    <string name="world_map_photo_memory_teleport_rejected">지금은 이 위치로 텔레포트를 시작할 수 없습니다.</string>
     <string name="world_map_photo_memory_title">사진 추억</string>
     <string name="world_map_places">팟캐스트</string>
     <string name="world_map_recenter_cd">지도 다시 중앙 맞춤</string>
@@ -2259,6 +2298,7 @@
     <string name="world_minimap_track">추적</string>
     <string name="world_minimap_waypoint_label">미니맵</string>
     <string name="world_minimap_world_map">월드맵</string>
+    <string name="world_mouselook_click_to_recapture">뷰포트를 클릭하여 마우스 캡처 복원</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
     <string name="world_nearby_resident">주변 거주자</string>
@@ -2674,6 +2714,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">개인정보 보호막이 활성화된 동안 숨겨짐(저장된 설정 유지)</string>
     <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
     <string name="world_quick_prefs_land_owners">토지 소유자</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">모든 발신 LookAt 패킷 전송 차단</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">LookAt 대상 전송 안 함</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">중립 전방 카메라 초점 전송</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">다른 사용자에게 LookAt 숨기기</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">내 카메라 조준선 제외</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">내 십자선 숨기기</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">주변 아바타 시선 마커 투영</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAt 십자선 표시</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">주변 아바타에서 점선 시선 그리기</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">시선 연결선 표시</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">십자선에 주민 이름 표시</string>
+    <string name="world_quick_prefs_lookat_show_names_title">아바타 이름 표시</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">최대 아바타 복잡도</string>
     <string name="world_quick_prefs_panel_title">빠른 설정</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>
@@ -2685,6 +2737,7 @@
     <string name="world_quick_prefs_property_lines">구획 경계선</string>
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_quick_prefs_sky_lighting">하늘 및 조명</string>
+    <string name="world_quick_prefs_sky_preset_custom">사용자 지정</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">골든 아워</string>
     <string name="world_quick_prefs_sky_preset_midday">정오</string>
     <string name="world_quick_prefs_sky_preset_midnight">자정</string>

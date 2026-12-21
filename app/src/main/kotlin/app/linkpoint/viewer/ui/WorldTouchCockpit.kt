@@ -140,6 +140,7 @@ data class TouchCockpitDriveState(
     val rlvaCanSitGround: Boolean = true,
     val rlvaCanUnsit: Boolean = true,
     val scriptControls: ScriptControlState = ScriptControlState(),
+    val inputEnabled: Boolean = true,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -1001,6 +1002,7 @@ private fun TouchCockpitDrivePadColumn(
                 horizontalMode = effectiveHorizontalMode,
                 onStateChanged = driveCallbacks.onTouchJoystickStateChange,
                 diameter = 136.dp,
+                inputEnabled = driveState.inputEnabled,
                 onDiscreteStep = { direction ->
                     when (
                         resolveTouchJoystickDiscreteStep(

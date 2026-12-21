@@ -6,6 +6,7 @@
     <string name="automation_builder_edit_title">تعديل الروتين</string>
     <string name="automation_builder_new_title">روتين جديد</string>
     <string name="automation_builtin_routines_heading">الروتين المدمج</string>
+    <string name="automation_camera_preset_reset">إعادة تعيين</string>
     <string name="automation_cancel_button">إلغاء</string>
     <string name="automation_cancel_edit_button">إلغاء التعديل</string>
     <string name="automation_cooldown_section_title">فترة التهدئة</string>
@@ -837,9 +838,11 @@
     <string name="world_ao_yield_hud_title">إعطاء الأولوية لـ HUD AO المرتدى</string>
     <string name="world_area_search_action_beacon">منارة</string>
     <string name="world_area_search_action_clear_beacon">مسح المنارة</string>
+    <string name="world_area_search_action_derez">حذف</string>
     <string name="world_area_search_action_deselect">إلغاء التحديد</string>
     <string name="world_area_search_action_focus">تركيز</string>
     <string name="world_area_search_action_inspect">فحص الكائن</string>
+    <string name="world_area_search_action_inspect_short">فحص</string>
     <string name="world_area_search_action_more">مزيد من الإجراءات</string>
     <string name="world_area_search_action_owner_profile">ملف المالك</string>
     <string name="world_area_search_action_pay">دفع L$</string>
@@ -848,8 +851,12 @@
     <string name="world_area_search_action_stand">وقوف</string>
     <string name="world_area_search_action_teleport">انتقال فوري</string>
     <string name="world_area_search_action_touch">لمس</string>
+    <string name="world_area_search_action_track">تتبع</string>
     <string name="world_area_search_avatars">الأفاتار</string>
     <string name="world_area_search_back_to_nearby">العودة إلى القريبة</string>
+    <string name="world_area_search_badge_phantom">شبحي</string>
+    <string name="world_area_search_badge_physical">فيزيائي</string>
+    <string name="world_area_search_badge_temp">مؤقت</string>
     <string name="world_area_search_browse_nearby">تصفّح القريبة</string>
     <string name="world_area_search_build_studio_title">استوديو البناء</string>
     <string name="world_area_search_bulk_action_blacklist">القائمة السوداء</string>
@@ -977,19 +984,23 @@
     <string name="world_area_search_empty_offline">اتصل بمنطقة للبحث عن الكائنات والمقيمين القريبين.</string>
     <string name="world_area_search_empty_region">لم يتم اكتشاف أي كائنات أو مقيمين في هذه المنطقة بعد.</string>
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
+    <string name="world_area_search_filter_all">الكل</string>
     <string name="world_area_search_filter_click_action_any">أي إجراء</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
+    <string name="world_area_search_filter_display_header">العرض والنطاق</string>
     <string name="world_area_search_filter_distance_header">المسافة (م)</string>
     <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
     <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
     <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
+    <string name="world_area_search_filter_mine">ملكي</string>
     <string name="world_area_search_filter_my_objects">أغراضي</string>
     <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
+    <string name="world_area_search_filter_temp">مؤقت</string>
     <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
     <string name="world_area_search_freeze_order">نظام التجميد</string>
@@ -1004,6 +1015,7 @@
     </plurals>
     <string name="world_area_search_inspect_nearest">فحص الأقرب</string>
     <string name="world_area_search_inspector_subtitle_empty">اختر كائناً من القريب للفحص</string>
+    <string name="world_area_search_land_impact_short">أثر %1$d</string>
     <string name="world_area_search_lights">الأضواء</string>
     <string name="world_area_search_matches_in_region">%1$d نتيجة في المنطقة</string>
     <string name="world_area_search_matches_within">%1$d نتيجة ضمن %2$d م</string>
@@ -1011,6 +1023,14 @@
     <string name="world_area_search_object_inspector_title">فاحص الكائنات</string>
     <string name="world_area_search_objects">الكائنات</string>
     <string name="world_area_search_order_frozen">الترتيب مجمّد</string>
+    <plurals name="world_area_search_prim_count">
+        <item quantity="zero">لا توجد أجزاء (%1$d)</item>
+        <item quantity="one">جزء واحد (%1$d)</item>
+        <item quantity="two">جزءان (%1$d)</item>
+        <item quantity="few">%1$d أجزاء</item>
+        <item quantity="many">%1$d جزءًا</item>
+        <item quantity="other">%1$d جزء</item>
+    </plurals>
     <string name="world_area_search_range_256m">256 م</string>
     <string name="world_area_search_range_512m">512 م</string>
     <string name="world_area_search_range_region">المنطقة</string>
@@ -2091,6 +2111,7 @@
     <string name="world_gestures_deactivate_cd">إلغاء تنشيط %1$s</string>
     <string name="world_gestures_disabled_banner">الإيماءات مكتومة. تم إيقاف مشغلات الدردشة والتشغيل مؤقتًا مع الاحتفاظ بإيماءاتك النشطة.</string>
     <string name="world_gestures_done_selecting">تم</string>
+    <string name="world_gestures_enable_action">تفعيل الإيماءات</string>
     <string name="world_gestures_enabled_label">الإيماءات مفعّلة</string>
     <string name="world_gestures_fallback_name">إيماءة %1$s</string>
     <string name="world_gestures_filter_active_only">النشطة فقط</string>
@@ -2238,6 +2259,31 @@
     <string name="world_hud_stats_particles">%1$d جسيمات</string>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
+    <string name="world_inspector_action_derender">إخفاء</string>
+    <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
+    <string name="world_inspector_card_geometry">التحويل والهندسة</string>
+    <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
+    <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
+    <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_perm_copy_short">نسخ</string>
+    <string name="world_inspector_perm_mod_short">تعديل</string>
+    <string name="world_inspector_perm_trans_short">نقل</string>
+    <string name="world_inspector_prim_count_label">الأجزاء</string>
+    <string name="world_inspector_script_count_label">السكربتات</string>
+    <string name="world_inspector_script_status_label">حالة السكربت</string>
+    <string name="world_inspector_script_unscripted">بدون سكربت</string>
+    <string name="world_inspector_server_weight_label">وزن الخادم</string>
+    <string name="world_inspector_status_derendered">تم إخفاء %1$s</string>
+    <string name="world_inspector_status_no_scripts">لا توجد سكربتات في الكائن</string>
+    <plurals name="world_inspector_status_scripts_reset">
+        <item quantity="zero">لم تتم إعادة ضبط أي سكربت (%1$d)</item>
+        <item quantity="one">تمت إعادة ضبط سكربت واحد (%1$d)</item>
+        <item quantity="two">تمت إعادة ضبط سكربتين (%1$d)</item>
+        <item quantity="few">تمت إعادة ضبط %1$d سكربتات</item>
+        <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
+        <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
+    </plurals>
+    <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
@@ -2488,7 +2534,7 @@
         <item quantity="other">%1$d صورة</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
-    <string name="world_map_photo_memory_item_label">صورة %1$d</string>
+    <string name="world_map_photo_memory_item_label">صورة %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
@@ -2499,8 +2545,11 @@
         <item quantity="other">%1$s، %2$d ذكرى صورة</item>
     </plurals>
     <string name="world_map_photo_memory_remove">إزالة من السجل</string>
+    <string name="world_map_photo_memory_remove_confirm_body">هل تريد إزالة هذا الإدخال من سجل الرحلات؟ لن يتم حذف الصورة الأصلية في معرض جهازك.</string>
+    <string name="world_map_photo_memory_remove_confirm_title">إزالة ذكرى الصورة؟</string>
     <string name="world_map_photo_memory_slurl_label">SLURL</string>
     <string name="world_map_photo_memory_teleport">انتقال فوري</string>
+    <string name="world_map_photo_memory_teleport_rejected">يتعذر بدء الانتقال الفوري إلى هذا الموقع حاليًا.</string>
     <string name="world_map_photo_memory_title">ذكرى صورة</string>
     <string name="world_map_places">الأماكن</string>
     <string name="world_map_recenter_cd">إعادة توسيط الخريطة</string>
@@ -2649,6 +2698,7 @@
     <string name="world_minimap_track">تتبع</string>
     <string name="world_minimap_waypoint_label">الخريطة المصغرة</string>
     <string name="world_minimap_world_map">خريطة العالم</string>
+    <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
     <string name="world_nearby_resident">مقيم قريب</string>
@@ -3109,6 +3159,18 @@
     <string name="world_quick_prefs_labels_hidden_by_privacy_shield">مخفي أثناء تفعيل درع الخصوصية (يُحتفظ بالإعداد المحفوظ)</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_summary">إيقاف إرسال جميع حزم نقطة النظر الصادرة</string>
+    <string name="world_quick_prefs_lookat_dont_send_any_title">عدم إرسال أي أهداف نظر</string>
+    <string name="world_quick_prefs_lookat_hide_others_summary">بث تركيز كاميرا أمامي محايد للآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_others_title">إخفاء نقطة النظر عن الآخرين</string>
+    <string name="world_quick_prefs_lookat_hide_own_summary">استبعاد مؤشر الكاميرا الخاص بك</string>
+    <string name="world_quick_prefs_lookat_hide_own_title">إخفاء مؤشر النظر الخاص بك</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_summary">إسقاط علامات تركيز الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_crosshairs_title">إظهار مؤشرات نقطة النظر</string>
+    <string name="world_quick_prefs_lookat_show_lines_summary">رسم خطوط رؤية متقطعة من الصور الرمزية القريبة</string>
+    <string name="world_quick_prefs_lookat_show_lines_title">إظهار خطوط الهدف</string>
+    <string name="world_quick_prefs_lookat_show_names_summary">عرض أسماء المقيمين على مؤشرات النظر</string>
+    <string name="world_quick_prefs_lookat_show_names_title">إظهار أسماء الصور الرمزية</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">أقصى تعقيد للأفاتار</string>
     <string name="world_quick_prefs_panel_title">تفضيلات سريعة</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
@@ -3120,6 +3182,7 @@
     <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
+    <string name="world_quick_prefs_sky_preset_custom">مخصص</string>
     <string name="world_quick_prefs_sky_preset_golden_hour">الساعة الذهبية</string>
     <string name="world_quick_prefs_sky_preset_midday">منتصف النهار</string>
     <string name="world_quick_prefs_sky_preset_midnight">منتصف الليل</string>
