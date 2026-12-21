@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -69,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.delay
 
@@ -204,7 +204,6 @@ internal fun WorldLagMeterOverlay(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LagMeterHeaderRow(
     worldStats: WorldStats,
@@ -237,21 +236,29 @@ private fun LagMeterHeaderRow(
     } else {
         stringResource(R.string.world_lag_meter_expand_cd)
     }
+    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onToggleExpanded)
-            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
-            .testTag("world_lag_meter_pill"),
+            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
     ) {
         FlowRow(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                .linkpointExpandableState(
+                    expanded = expanded,
+                    expandedStateLabel = expandedStateLabel,
+                    collapsedStateLabel = collapsedStateLabel,
+                )
+                .testTag("world_lag_meter_pill"),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_client_chip, clientMetric),
@@ -262,7 +269,7 @@ private fun LagMeterHeaderRow(
                     cs.onSurface
                 },
                 testTag = "world_lag_meter_client_indicator",
-                severityLabel = assessment.client.severity.name,
+                severityLabel = localizedLagSeverityLabel(assessment.client.severity),
             )
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_network_chip, pingMetric),
@@ -275,7 +282,7 @@ private fun LagMeterHeaderRow(
                     cs.onSurface
                 },
                 testTag = "world_lag_meter_network_indicator",
-                severityLabel = assessment.network.severity.name,
+                severityLabel = localizedLagSeverityLabel(assessment.network.severity),
             )
             LagStatusIndicator(
                 text = stringResource(R.string.world_lag_meter_server_chip, simFpsMetric),
@@ -288,15 +295,15 @@ private fun LagMeterHeaderRow(
                     cs.onSurface
                 },
                 testTag = "world_lag_meter_server_indicator",
-                severityLabel = assessment.server.severity.name,
+                severityLabel = localizedLagSeverityLabel(assessment.server.severity),
             )
         }
         ThemedIconButton(
             onClick = onToggleExpanded,
             stateDescription = if (expanded) {
-                stringResource(R.string.a11y_state_expanded)
+                expandedStateLabel
             } else {
-                stringResource(R.string.a11y_state_collapsed)
+                collapsedStateLabel
             },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -717,6 +724,7 @@ private fun LagSubsystemTile(
         null
     }
     val bgColor = highlightedColors?.containerColor ?: cs.surfaceContainer
+    val bottleneckStateLabel = stringResource(R.string.world_lag_meter_bottleneck_state)
     val tileModifier = modifier
         .clip(MaterialTheme.shapes.extraSmall)
         .background(bgColor)
@@ -731,29 +739,61 @@ private fun LagSubsystemTile(
                 Modifier
             },
         )
+        .semantics(mergeDescendants = true) {
+            if (highlighted) {
+                stateDescription = bottleneckStateLabel
+            }
+        }
         .padding(horizontal = 6.dp, vertical = 4.dp)
 
-    Row(
+    Column(
         modifier = tileModifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = highlightedColors?.textTint ?: cs.onSurface,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = highlightedColors?.textTint ?: cs.onSurface,
+                maxLines = 1,
+            )
+        }
+        if (highlighted) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = highlightedColors?.iconTint ?: highlightColor,
+                    modifier = Modifier.size(11.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_lag_meter_bottleneck_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = highlightedColors?.textTint ?: cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -771,6 +811,8 @@ private fun LagMeterCollapsibleSection(
     val layout = LocalLinkpointLayout.current
     val density = LocalLinkpointLook.current.densityTokens
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
+    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
     Column(
         modifier = Modifier
@@ -789,6 +831,11 @@ private fun LagMeterCollapsibleSection(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button, onClick = onToggle)
+                .linkpointExpandableState(
+                    expanded = expanded,
+                    expandedStateLabel = expandedStateLabel,
+                    collapsedStateLabel = collapsedStateLabel,
+                )
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag(headerTag),
             verticalAlignment = Alignment.CenterVertically,
@@ -833,6 +880,14 @@ private fun LagMeterCollapsibleSection(
             }
         }
     }
+}
+
+@Composable
+private fun localizedLagSeverityLabel(severity: LagSeverity): String = when (severity) {
+    LagSeverity.NORMAL -> stringResource(R.string.world_lag_meter_severity_normal)
+    LagSeverity.WARNING -> stringResource(R.string.world_lag_meter_severity_warning)
+    LagSeverity.CRITICAL -> stringResource(R.string.world_lag_meter_severity_critical)
+    LagSeverity.UNKNOWN -> stringResource(R.string.world_lag_meter_severity_unknown)
 }
 
 private fun lagSeverityColor(

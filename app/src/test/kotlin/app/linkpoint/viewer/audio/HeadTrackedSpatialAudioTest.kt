@@ -353,7 +353,7 @@ class HeadTrackedSpatialAudioTest {
         val src = screenFile.readText()
         assertTrue(src.contains("sound_head_tracked_spatial_switch"))
         assertTrue(src.contains("world_sound_head_tracked_spatial_audio"))
-        assertTrue(src.contains("host.soundController.spatializerStatus.collectAsState()"))
+        assertTrue(src.contains("host.soundController.spatializerStatus.collectAsStateWithLifecycle()"))
         assertTrue(src.contains("headTrackedSpatialAudio = on"))
     }
 
