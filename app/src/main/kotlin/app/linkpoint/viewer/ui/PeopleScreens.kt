@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -3409,6 +3410,7 @@ private fun RadarPlotCanvas(
             // Cardinal crosshair axes centered on self
             val crosshairColor = when (navChrome) {
                 NavChrome.PIP_BOY, NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
+                NavChrome.CYBERPUNK -> primary.copy(alpha = 0.45f)
                 else -> outline.copy(alpha = 0.40f)
             }
             drawLine(
@@ -3425,85 +3427,17 @@ private fun RadarPlotCanvas(
             )
 
             // Design-pack tactical perimeter accents aligned to polar shoutRadius
-            when (navChrome) {
-                NavChrome.PIP_BOY -> {
-                    for (i in 0 until 16) {
-                        val angleRad = (i * 22.5) * PI / 180.0
-                        val tickLen = if (i % 4 == 0) 9f else 4.5f
-                        val innerR = shoutRadius - tickLen
-                        val cosA = cos(angleRad).toFloat()
-                        val sinA = sin(angleRad).toFloat()
-                        drawLine(
-                            color = if (i % 4 == 0) primary else reticleStroke,
-                            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
-                            end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
-                            strokeWidth = if (i % 4 == 0) 2f else 1.2f,
-                        )
-                    }
-                }
-
-                NavChrome.STARGATE_COMMAND -> {
-                    for (i in 0 until 7) {
-                        val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
-                        val cosA = cos(angleRad).toFloat()
-                        val sinA = sin(angleRad).toFloat()
-                        val outer = shoutRadius + 4f
-                        val inner = shoutRadius - 8f
-                        drawLine(
-                            color = if (i == 0) primary else secondary,
-                            start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
-                            end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
-                            strokeWidth = if (i == 0) 3.2f else 2.2f,
-                        )
-                    }
-                }
-
-                NavChrome.LIQUID_GLASS -> {
-                    drawCircle(
-                        color = lp.reticleHalo,
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 3.5f),
-                    )
-                }
-
-                NavChrome.M3_EXPRESSIVE -> {
-                    drawCircle(
-                        color = primaryContainer.copy(alpha = 0.10f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                    )
-                }
-
-                NavChrome.WINAMP_CLASSIC -> {
-                    drawCircle(
-                        color = primary.copy(alpha = 0.50f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 1.5f),
-                    )
-                }
-
-                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
-                    drawCircle(
-                        color = specularHighlight.copy(alpha = 0.28f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 2.5f),
-                    )
-                }
-
-                NavChrome.PSP_XMB -> {
-                    drawCircle(
-                        color = primary.copy(alpha = 0.35f),
-                        radius = shoutRadius,
-                        center = scopeCenter,
-                        style = Stroke(width = 1.25f),
-                    )
-                }
-
-                else -> Unit
-            }
+            drawRadarTacticalPerimeter(
+                navChrome = navChrome,
+                scopeCenter = scopeCenter,
+                shoutRadius = shoutRadius,
+                primary = primary,
+                secondary = secondary,
+                primaryContainer = primaryContainer,
+                reticleStroke = reticleStroke,
+                reticleHalo = lp.reticleHalo,
+                specularHighlight = specularHighlight,
+            )
 
             // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
             drawCircle(
@@ -3534,6 +3468,7 @@ private fun RadarPlotCanvas(
             val coneAlpha = when (navChrome) {
                 NavChrome.PIP_BOY -> if (crtEnabled) 0.30f else 0.22f
                 NavChrome.STARGATE_COMMAND -> 0.26f
+                NavChrome.CYBERPUNK -> 0.28f
                 NavChrome.LIQUID_GLASS -> 0.18f
                 NavChrome.M3_EXPRESSIVE -> 0.26f
                 else -> 0.22f
@@ -3725,6 +3660,146 @@ private fun RadarPlotCanvas(
             drawCircle(selfHalo, 9.5f, scopeCenter)
             drawCircle(selfFill, 6.5f, scopeCenter)
         }
+    }
+}
+
+private fun DrawScope.drawRadarTacticalPerimeter(
+    navChrome: NavChrome,
+    scopeCenter: Offset,
+    shoutRadius: Float,
+    primary: Color,
+    secondary: Color,
+    primaryContainer: Color,
+    reticleStroke: Color,
+    reticleHalo: Color,
+    specularHighlight: Color,
+) {
+    when (navChrome) {
+        NavChrome.PIP_BOY -> {
+            for (i in 0 until 16) {
+                val angleRad = (i * 22.5) * PI / 180.0
+                val tickLen = if (i % 4 == 0) 9f else 4.5f
+                val innerR = shoutRadius - tickLen
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                drawLine(
+                    color = if (i % 4 == 0) primary else reticleStroke,
+                    start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+                    end = Offset(scopeCenter.x + cosA * shoutRadius, scopeCenter.y + sinA * shoutRadius),
+                    strokeWidth = if (i % 4 == 0) 2f else 1.2f,
+                )
+            }
+        }
+
+        NavChrome.STARGATE_COMMAND -> {
+            for (i in 0 until 7) {
+                val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+                val outer = shoutRadius + 4f
+                val inner = shoutRadius - 8f
+                drawLine(
+                    color = if (i == 0) primary else secondary,
+                    start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
+                    end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
+                    strokeWidth = if (i == 0) 3.2f else 2.2f,
+                )
+            }
+        }
+
+        NavChrome.LIQUID_GLASS -> {
+            drawCircle(
+                color = reticleHalo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 3.5f),
+            )
+        }
+
+        NavChrome.M3_EXPRESSIVE -> {
+            drawCircle(
+                color = primaryContainer.copy(alpha = 0.10f),
+                radius = shoutRadius,
+                center = scopeCenter,
+            )
+        }
+
+        NavChrome.WINAMP_CLASSIC -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.50f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.5f),
+            )
+        }
+
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
+            drawCircle(
+                color = specularHighlight.copy(alpha = 0.28f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 2.5f),
+            )
+        }
+
+        NavChrome.PSP_XMB -> {
+            drawCircle(
+                color = primary.copy(alpha = 0.35f),
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = 1.25f),
+            )
+        }
+
+        NavChrome.CYBERPUNK -> drawCyberpunkRadarPerimeter(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            primary = primary,
+            secondary = secondary,
+        )
+
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawCyberpunkRadarPerimeter(
+    scopeCenter: Offset,
+    shoutRadius: Float,
+    primary: Color,
+    secondary: Color,
+) {
+    // Octagonal chamfered wireframe perimeter aligned to shoutRadius (zero Path allocations)
+    val octColor = primary.copy(alpha = 0.55f)
+    for (i in 0 until 8) {
+        val a0 = (22.5 + i * 45.0) * PI / 180.0
+        val a1 = (22.5 + ((i + 1) % 8) * 45.0) * PI / 180.0
+        drawLine(
+            color = octColor,
+            start = Offset(
+                scopeCenter.x + cos(a0).toFloat() * shoutRadius,
+                scopeCenter.y + sin(a0).toFloat() * shoutRadius,
+            ),
+            end = Offset(
+                scopeCenter.x + cos(a1).toFloat() * shoutRadius,
+                scopeCenter.y + sin(a1).toFloat() * shoutRadius,
+            ),
+            strokeWidth = 1.6f,
+        )
+    }
+    // Radial neon sweep ticks at cardinal and diagonal angles
+    for (i in 0 until 8) {
+        val angleRad = (i * 45.0) * PI / 180.0
+        val isCardinal = i % 2 == 0
+        val innerR = shoutRadius - if (isCardinal) 10f else 6f
+        val outerR = shoutRadius + if (isCardinal) 4f else 2f
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        drawLine(
+            color = if (isCardinal) primary else secondary.copy(alpha = 0.75f),
+            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+            end = Offset(scopeCenter.x + cosA * outerR, scopeCenter.y + sinA * outerR),
+            strokeWidth = if (isCardinal) 2.2f else 1.4f,
+        )
     }
 }
 

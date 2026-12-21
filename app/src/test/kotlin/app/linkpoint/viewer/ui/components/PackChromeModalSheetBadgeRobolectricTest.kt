@@ -20,7 +20,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.PresetGroupHeaderStrip
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,7 @@ class PackChromeModalSheetBadgeRobolectricTest {
     private val representativePackKeys = listOf(
         "firestorm", // FLAT rounded
         "pipboy", // CHAMFER
+        "cyberpunk", // CHAMFER neon HUD
         "win95", // CAP
         "metro", // 0dp BOX
     )
@@ -155,5 +158,49 @@ class PackChromeModalSheetBadgeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_master_mute").performClick()
         composeRule.waitForIdle()
         assertTrue("Expected MasterAudioMuteButton click to toggle muted state", muted)
+    }
+
+    @Test
+    fun cyberpunkToolPanelSectionHeaderHudChipAndSettingsGroupHeaderRenderCleanly() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("neon_cyber"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedToolPanel(
+                        title = "Telemetry Panel",
+                        subtitle = "Active scan",
+                        modifier = Modifier.testTag("cyberpunk_tool_panel"),
+                    ) {
+                        ThemedSectionTitle(
+                            title = "Signal Matrix",
+                            modifier = Modifier.testTag("cyberpunk_section_title"),
+                        )
+                        ThemedHudChip(
+                            label = "Scan",
+                            active = false,
+                            onClick = {},
+                            modifier = Modifier.testTag("cyberpunk_inactive_chip"),
+                        )
+                    }
+                    PresetGroupHeaderStrip(
+                        family = PaletteFamily.TERMINAL_NEON,
+                        count = 4,
+                        modifier = Modifier.testTag("cyberpunk_settings_group_header"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("cyberpunk_tool_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("TELEMETRY PANEL").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cyberpunk_section_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("SIGNAL MATRIX").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cyberpunk_inactive_chip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cyberpunk_settings_group_header").assertIsDisplayed()
+        // Decorative telemetry marker "[//]" uses clearAndSetSemantics {} so screen readers do not announce it.
+        composeRule.onNodeWithText("[//]").assertDoesNotExist()
     }
 }
