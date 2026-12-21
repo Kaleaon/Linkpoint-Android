@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_live_face_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы передавать мимику аватару в реальном времени.</string>
+    <string name="camera_permission_recovery_live_face_title">Доступ к камере для живой мимики</string>
+    <string name="camera_permission_recovery_passthrough_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы использовать сквозной режим камеры в фотоинструментах.</string>
+    <string name="camera_permission_recovery_passthrough_title">Доступ к камере для сквозного режима камеры</string>
     <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
     <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
     <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
