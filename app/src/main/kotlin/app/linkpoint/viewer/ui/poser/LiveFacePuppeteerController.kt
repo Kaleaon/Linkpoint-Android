@@ -6,7 +6,6 @@ import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
@@ -67,7 +66,7 @@ data class LiveFaceGuardrailConditions(
         !inForeground -> LiveFacePauseReason.BACKGROUNDED
         privacyShield.isActive -> LiveFacePauseReason.PRIVACY_SHIELD
         powerState.isSevereThermal -> LiveFacePauseReason.SEVERE_THERMAL
-        powerState.osPowerSaveMode || powerState.appBatterySaver -> LiveFacePauseReason.BATTERY_SAVER
+        powerState.effectiveBatterySaver -> LiveFacePauseReason.BATTERY_SAVER
         freezeFrameEnabled -> LiveFacePauseReason.FREEZE_FRAME
         else -> LiveFacePauseReason.NONE
     }
@@ -110,7 +109,7 @@ class CameraXLiveFaceSessionFactory(
     ): LiveFaceCameraSession {
         val closed = AtomicBoolean(false)
         val analysisExecutor = Executors.newSingleThreadExecutor()
-        val mainExecutor = ContextCompat.getMainExecutor(appContext)
+        val mainExecutor = appContext.mainExecutor
         val landmarkerResult = FaceCaptureBridge.createStreamLandmarker(
             context = appContext,
         )

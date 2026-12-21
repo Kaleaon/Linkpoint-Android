@@ -3,10 +3,13 @@ package app.linkpoint.core.inventory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -1991,5 +1994,370 @@ class InventoryRepositoryTest {
             repo.resetAisFallback()
             assertTrue("resetAisFallback must re-enable UPDATE_ITEM_THUMBNAIL", repo.isItemThumbnailSupported)
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsRunsConcurrentlyRespectsMaxConcurrencyAndMergesVersions(): Unit = runTest {
+        val folderId = java.util.UUID.randomUUID()
+        val extraFolderId = java.util.UUID.randomUUID()
+        val updates = List(18) { idx ->
+            val itemId = java.util.UUID.randomUUID()
+            val desc = "@140$idx"
+            val item = app.linkpoint.core.model.InventoryItem(
+                id = itemId,
+                parentId = folderId,
+                name = "Layer $idx",
+                assetType = 24,
+                invType = 18,
+                description = desc,
+                assetId = java.util.UUID.randomUUID(),
+            )
+            item to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = desc)
+        }
+        val expectedOrder = updates.map { it.first.id.toString() }
+        val indexByItemId = expectedOrder.withIndex().associate { it.value to it.index }
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> {
+                val active = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    delay(100L)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+                val idx = indexByItemId.getValue(itemId)
+                // Return non-monotonic versions so mergeCategoryVersions must pick the max per folder.
+                val versions = buildMap {
+                    put(folderId.toString(), if (idx == 5) 99 else 10 + idx)
+                    if (idx % 3 == 0) {
+                        put(extraFolderId.toString(), 50 - idx)
+                    }
+                }
+                return AisMutationResult(value = itemId, categoryVersions = versions, usedAis = true)
+            }
+        }
+
+        val repo = InventoryRepository(ais, udpDataSource)
+        val startMs = currentTime
+        val result = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 6)
+        val elapsedMs = currentTime - startMs
+
+        assertEquals(expectedOrder, result.value)
+        assertTrue(result.usedAis)
+        assertEquals(6, peakInFlight.get())
+        assertEquals(
+            "18 updates at maxConcurrency=6 with 100ms simulated RTT must complete in 3 waves (300ms)",
+            300L,
+            elapsedMs,
+        )
+        assertEquals(
+            mapOf(folderId.toString() to 99, extraFolderId.toString() to 50),
+            result.updatedCategoryVersions,
+        )
+        assertTrue(udpDataSource.operationLog.isEmpty())
+    }
+
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsPreservesPartialSuccessesAndCategoryVersionsOnError(): Unit = runBlocking {
+        val folderId = java.util.UUID.randomUUID()
+        val items = List(3) { idx ->
+            app.linkpoint.core.model.InventoryItem(
+                id = java.util.UUID.randomUUID(),
+                parentId = folderId,
+                name = "Layer $idx",
+                assetType = 24,
+                invType = 18,
+                description = "@140$idx",
+                assetId = java.util.UUID.randomUUID(),
+            )
+        }
+        val updates = items.map { it to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = it.description) }
+        val id0 = items[0].id.toString()
+        val id1 = items[1].id.toString()
+        val id2 = items[2].id.toString()
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> = when (itemId) {
+                id0 -> AisMutationResult(id0, mapOf("cof" to 11), usedAis = true)
+                id1 -> throw AisHttpException(403, "Forbidden")
+                id2 -> AisMutationResult(id2, mapOf("cof" to 12, "extra" to 5), usedAis = true)
+                else -> error("unexpected item $itemId")
+            }
+        }
+
+        val repo = InventoryRepository(ais, udpDataSource)
+        try {
+            val _ = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 3)
+            fail("Expected PartialBatchUpdateItemPropertiesException when item 1 fails with 403")
+        } catch (e: PartialBatchUpdateItemPropertiesException) {
+            assertEquals(listOf(id0, null, id2), e.partialResult.value)
+            assertEquals(mapOf("cof" to 12, "extra" to 5), e.partialResult.updatedCategoryVersions)
+            assertTrue(e.partialResult.usedAis)
+            assertEquals(setOf(1), e.failedIndices)
+            assertTrue(e.firstError is AisHttpException)
+            assertEquals(403, (e.firstError as AisHttpException).statusCode)
+        }
+        assertTrue("HTTP 403 must not fall back to UDP", udpDataSource.operationLog.isEmpty())
+    }
+
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsHalfOpenBreakerProbesSingleItemBeforeParallelizing(): Unit = runTest {
+        var nowMs = 1_000L
+        val folderId = java.util.UUID.randomUUID()
+        val updates = List(8) { idx ->
+            val item = app.linkpoint.core.model.InventoryItem(
+                id = java.util.UUID.randomUUID(),
+                parentId = folderId,
+                name = "Layer $idx",
+                assetType = 24,
+                invType = 18,
+                description = "@140$idx",
+                assetId = java.util.UUID.randomUUID(),
+            )
+            item to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = "@140$idx")
+        }
+        val firstId = updates[0].first.id.toString()
+        var failWith410 = true
+        val inFlight = AtomicInteger(0)
+        val probeConcurrency = AtomicInteger(0)
+        val postProbePeakInFlight = AtomicInteger(0)
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> {
+                if (failWith410) {
+                    throw AisHttpException(410, "Capability gone")
+                }
+                val active = inFlight.incrementAndGet()
+                if (itemId == firstId) {
+                    val _ = probeConcurrency.accumulateAndGet(active, ::maxOf)
+                } else {
+                    val _ = postProbePeakInFlight.accumulateAndGet(active, ::maxOf)
+                }
+                try {
+                    delay(50L)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+                return AisMutationResult(itemId, mapOf(folderId.toString() to 25), usedAis = true)
+            }
+        }
+
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            cooldownMs = 5_000L,
+            clockMs = { nowMs },
+        )
+
+        // Trip breaker via HTTP 410.
+        val tripped = repo.updateItemPropertiesWithVersions(updates[0].first, updates[0].second)
+        assertFalse(tripped.usedAis)
+        assertTrue(repo.isAisDisabled)
+
+        // Advance past cooldown so breaker enters half-open state.
+        nowMs += 5_001L
+        failWith410 = false
+
+        val result = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 6)
+        assertTrue(result.usedAis)
+        assertFalse(repo.isAisDisabled)
+        assertEquals(updates.map { it.first.id.toString() }, result.value)
+        assertEquals("Half-open probe must execute alone before launching workers", 1, probeConcurrency.get())
+        assertEquals("Remaining 7 items must run concurrently up to maxConcurrency=6", 6, postProbePeakInFlight.get())
+    }
+
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsFallsBackPerItemToUdpAndInvokesFolderMutated(): Unit = runBlocking {
+        val folderA = java.util.UUID.randomUUID()
+        val folderB = java.util.UUID.randomUUID()
+        val item0 = app.linkpoint.core.model.InventoryItem(java.util.UUID.randomUUID(), folderA, "L0", 24, 18, "@1400", java.util.UUID.randomUUID())
+        val item1 = app.linkpoint.core.model.InventoryItem(java.util.UUID.randomUUID(), folderB, "L1", 24, 18, "@1401", java.util.UUID.randomUUID())
+        val item2 = app.linkpoint.core.model.InventoryItem(java.util.UUID.randomUUID(), folderA, "L2", 24, 18, "@1402", java.util.UUID.randomUUID())
+        val updates = listOf(item0, item1, item2).map {
+            it to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = it.description)
+        }
+        val mutatedFolders = mutableListOf<String>()
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> = when (itemId) {
+                item0.id.toString() -> AisMutationResult(itemId, mapOf(folderA.toString() to 11), usedAis = true)
+                item1.id.toString() -> throw AisHttpException(503, "Service Unavailable")
+                item2.id.toString() -> AisMutationResult(itemId, mapOf(folderA.toString() to 12), usedAis = true)
+                else -> error("unexpected $itemId")
+            }
+        }
+
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+        val result = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 3)
+        assertFalse("Mixed AIS + UDP fallback must report usedAis = false", result.usedAis)
+        assertEquals(listOf(item0.id.toString(), item1.id.toString(), item2.id.toString()), result.value)
+        assertEquals(mapOf(folderA.toString() to 12), result.updatedCategoryVersions)
+        assertEquals(listOf(folderB.toString()), mutatedFolders)
+        assertEquals(1, udpDataSource.operationLog.size)
+        assertFalse("Single 503 must not open the breaker", repo.isAisDisabled)
+    }
+
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsFallsBackToUdpOnUnsupportedOperationWithoutOpeningBreaker(): Unit = runBlocking {
+        val folderId = java.util.UUID.randomUUID()
+        val items = List(3) { idx ->
+            app.linkpoint.core.model.InventoryItem(
+                id = java.util.UUID.randomUUID(),
+                parentId = folderId,
+                name = "Layer $idx",
+                assetType = 24,
+                invType = 18,
+                description = "@140$idx",
+                assetId = java.util.UUID.randomUUID(),
+            )
+        }
+        val updates = items.map { it to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = it.description) }
+        val aisCalls = AtomicInteger(0)
+        val mutatedFolders = mutableListOf<String>()
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> {
+                val _ = aisCalls.incrementAndGet()
+                throw AisHttpException(501, "Not Implemented")
+            }
+        }
+
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+        val firstBatch = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 1)
+        assertFalse(firstBatch.usedAis)
+        assertEquals(items.map { it.id.toString() }, firstBatch.value)
+        assertEquals(1, aisCalls.get())
+        assertEquals(3, udpDataSource.operationLog.size)
+        assertEquals(List(3) { folderId.toString() }, mutatedFolders)
+        assertFalse("HTTP 501 must not open the global AIS breaker", repo.isAisDisabled)
+
+        // Subsequent batch must go straight to UDP without calling AIS again.
+        val secondBatch = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = 6)
+        assertFalse(secondBatch.usedAis)
+        assertEquals(1, aisCalls.get())
+        assertEquals(6, udpDataSource.operationLog.size)
+    }
+
+    @Test
+    fun testUpdateItemsPropertiesWithVersionsPropagatesCancellationWithoutStartingQueuedItems(): Unit = runBlocking {
+        val folderId = java.util.UUID.randomUUID()
+        val maxConcurrency = 6
+        val updates = List(18) { idx ->
+            val item = app.linkpoint.core.model.InventoryItem(
+                id = java.util.UUID.randomUUID(),
+                parentId = folderId,
+                name = "Layer $idx",
+                assetType = 24,
+                invType = 18,
+                description = "@140$idx",
+                assetId = java.util.UUID.randomUUID(),
+            )
+            item to app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = "@140$idx")
+        }
+        val startedCount = AtomicInteger(0)
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val reachedConcurrency = CompletableDeferred<Unit>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateItemPropertiesWithVersions(
+                itemId: String,
+                update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+            ): AisMutationResult<String> {
+                val _ = startedCount.incrementAndGet()
+                val cur = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(cur, ::maxOf)
+                if (cur >= maxConcurrency) {
+                    val _ = reachedConcurrency.complete(Unit)
+                }
+                return try {
+                    delay(5_000)
+                    AisMutationResult(itemId, emptyMap(), usedAis = true)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+        }
+
+        val repo = InventoryRepository(ais, udpDataSource)
+        val cancelledObserved = AtomicBoolean(false)
+        val job = launch(Dispatchers.Default) {
+            try {
+                val _ = repo.updateItemsPropertiesWithVersions(updates, maxConcurrency = maxConcurrency)
+            } catch (e: CancellationException) {
+                cancelledObserved.set(true)
+                throw e
+            }
+        }
+
+        reachedConcurrency.await()
+        job.cancelAndJoin()
+
+        assertTrue("Expected CancellationException to propagate", cancelledObserved.get())
+        assertEquals(maxConcurrency, peakInFlight.get())
+        assertEquals(maxConcurrency, startedCount.get())
+        assertTrue("Expected no UDP fallback after cancellation", udpDataSource.operationLog.isEmpty())
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -30,12 +31,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h900dp", application = TestLinkpointApp::class)
 class BalanceAndPaymentsDialogComposeRobolectricTest {
 
     @get:Rule
@@ -232,6 +231,7 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_button").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_button")
                 .performSemanticsAction(SemanticsActions.OnClick)
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeByFrame()
@@ -242,6 +242,7 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
 
             // Simulate simulator reply arriving with the exact same L$ balance (1,200).
             seqFlow.value += 1L
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeByFrame()
@@ -283,12 +284,14 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_button")
                 .performSemanticsAction(SemanticsActions.OnClick)
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeByFrame()
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_loading").assertIsDisplayed()
 
             composeRule.mainClock.advanceTimeBy(LindenPaymentModalDefaults.BALANCE_REFRESH_TIMEOUT_MS + 100L)
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.autoAdvance = true
@@ -327,12 +330,14 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_button")
                 .performSemanticsAction(SemanticsActions.OnClick)
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeByFrame()
             val _ = composeRule.onNodeWithTag("balance_dialog_refresh_loading").assertIsDisplayed()
 
             stateFlow.value = ConnectionState.RECONNECTING
+            Snapshot.sendApplyNotifications()
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeByFrame()

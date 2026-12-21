@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.SnapshotSource
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
 import app.linkpoint.viewer.world.VideoRecordingState
@@ -54,14 +55,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class MemoryTrimPipelineTest {
 
     @Test
@@ -182,7 +181,7 @@ class MemoryTrimPipelineTest {
             thumbnailDataUri = "",
             width = 1280,
             height = 720,
-            sourceLabel = "Live 3D Viewport",
+            source = SnapshotSource.LIVE_VIEWPORT,
         )
         try {
             for (tier in MemoryTrimTier.entries) {

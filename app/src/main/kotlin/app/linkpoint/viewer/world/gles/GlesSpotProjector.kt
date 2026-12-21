@@ -8,9 +8,9 @@ import app.linkpoint.core.scene.NearbyLight
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.projectorLod
 import app.linkpoint.core.scene.resolveFilamentLightsInto
 import app.linkpoint.core.scene.resolveSpotProjector
-import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import java.util.UUID
 
@@ -36,13 +36,6 @@ internal data class GlesActiveProjector(
     val projector: SpotProjector,
     val textureGlId: Int,
     val flipY: Boolean,
-)
-
-/** Budgeted per-frame point lights, ES 3.0 spot projectors, and non-resident projector textures to prefetch. */
-internal data class GlesResolvedLighting(
-    val pointLights: List<GlesLightUniform>,
-    val projectors: List<GlesActiveProjector>,
-    val prefetchTextureIds: List<UUID>,
 )
 
 /**
@@ -159,75 +152,6 @@ internal fun resolveGlesSpotProjectors(
     )
 }
 
-/**
- * Extract and budget omnidirectional point lights and ES 3.0 [SpotProjector]s from scene light
- * objects. Spotlights with resident projection textures are promoted into [GlesResolvedLighting.projectors]
- * (up to [resolveGlesProjectorBudget]) and excluded from point lights so they are not double-lit.
- * On ES 2.0, when over the projector budget, or while a projection texture is not yet resident,
- * spotlights remain in [GlesResolvedLighting.pointLights] so they fall back cleanly without blanking.
- */
-internal fun resolveGlesLightsAndProjectors(
-    entries: List<GlesLightSceneEntry>,
-    eye: Vec3,
-    effectsBudget: ResolvedEffectsBudget,
-    isEs3: Boolean,
-    studioLight: GlesLightUniform? = null,
-    resolveTexture: (UUID) -> GlesProjectorTextureHandle?,
-): GlesResolvedLighting {
-    val maxLights = effectsBudget.maxGlesLocalLights.coerceAtMost(GlesShaderCatalog.MAX_POINT_LIGHTS)
-    val resolvedProjectors =
-        resolveGlesSpotProjectors(
-            entries = entries,
-            eye = eye,
-            effectsBudget = effectsBudget,
-            isEs3 = isEs3,
-            resolveTexture = resolveTexture,
-        )
-
-    val pointCandidates = ArrayList<Pair<Long, GlesLightUniform>>(entries.size)
-    for (entry in entries) {
-        if (entry.light.radius <= 0.05f || entry.light.intensity <= 0.01f) continue
-        if (entry.localId in resolvedProjectors.activeLocalIds) continue
-        val l = entry.light
-        pointCandidates += entry.localId to
-            GlesLightUniform(
-                x = entry.position.x,
-                y = entry.position.y,
-                z = entry.position.z,
-                radius = l.radius,
-                r = l.colorR,
-                g = l.colorG,
-                b = l.colorB,
-                intensity = l.intensity,
-            )
-    }
-
-    val maxPointCandidates = if (studioLight != null) (maxLights - 1).coerceAtLeast(0) else maxLights
-    val selected =
-        LocalLightBudgeter.selectTopLights(
-            candidates = pointCandidates,
-            cameraPos = eye,
-            maxLights = maxPointCandidates,
-            maxRangeMeters = effectsBudget.maxLightRangeMeters,
-            idOf = { it.first },
-            posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
-            radiusOf = { it.second.radius },
-            intensityOf = { it.second.intensity },
-        )
-    val pointLights =
-        mergeGlesStudioLight(
-            selected = selected.map { it.second },
-            studio = studioLight,
-            maxLights = maxLights,
-        )
-
-    return GlesResolvedLighting(
-        pointLights = pointLights,
-        projectors = resolvedProjectors.projectors,
-        prefetchTextureIds = resolvedProjectors.prefetchTextureIds,
-    )
-}
-
 /** Reusable scratch arrays for uploading ES 3.0 [SpotProjector] frustum uniforms without per-frame allocation. */
 internal class GlesProjectorUniformBuffers {
     val originNear = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
@@ -239,6 +163,17 @@ internal class GlesProjectorUniformBuffers {
     val focusAmbLodFlip = FloatArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS * 4)
     var activeCount: Int = 0
         private set
+
+    fun clear() {
+        activeCount = 0
+        originNear.fill(0f)
+        axisTanHalf.fill(0f)
+        rightAspect.fill(0f)
+        upRange.fill(0f)
+        centerSize.fill(0f)
+        colorFalloff.fill(0f)
+        focusAmbLodFlip.fill(0f)
+    }
 
     fun pack(projectors: List<GlesActiveProjector>) {
         val count = minOf(projectors.size, GlesShaderCatalog.MAX_SPOT_PROJECTORS)
@@ -283,6 +218,73 @@ internal class GlesProjectorUniformBuffers {
             focusAmbLodFlip[off + 3] = if (active.flipY) 1f else 0f
         }
     }
+}
+
+/** Add all active spotlight projector texture UUIDs into [out] for texture-cache eviction protection. */
+internal fun collectActiveGlesProjectorTextures(
+    projectors: List<GlesActiveProjector>,
+    out: MutableSet<UUID>,
+) {
+    for (i in projectors.indices) {
+        val _ = out.add(projectors[i].projector.texture)
+    }
+}
+
+/**
+ * Scrub [activeProjectors] when GL texture [oldGlId] is about to be destroyed.
+ *
+ * When [replacementGlId] is a valid non-zero handle (preview-mip promotion or media texture
+ * replacement), matching entries are updated in place with the replacement handle,
+ * [replacementFlipY], and updated `projLod` (when [replacementWidth] is positive). When
+ * [replacementGlId] is null or zero (eviction/pruning), matching entries are removed. Whenever any
+ * entry changes, [buffers] is re-packed so subsequent draw passes never bind a deleted handle.
+ */
+internal fun scrubGlesActiveProjectorsOnTextureDestroy(
+    activeProjectors: MutableList<GlesActiveProjector>,
+    buffers: GlesProjectorUniformBuffers,
+    oldGlId: Int,
+    replacementGlId: Int?,
+    replacementFlipY: Boolean = false,
+    replacementWidth: Int? = null,
+): Boolean {
+    if (oldGlId == 0 || activeProjectors.isEmpty()) return false
+    val validReplacement = replacementGlId?.takeIf { it != 0 }
+    val updatedProjLod = replacementWidth?.takeIf { it > 0 }?.let { projectorLod(it) }
+    var changed = false
+    for (i in activeProjectors.lastIndex downTo 0) {
+        val entry = activeProjectors[i]
+        if (entry.textureGlId != oldGlId) continue
+        changed = true
+        if (validReplacement != null) {
+            val updatedProjector =
+                if (updatedProjLod != null) {
+                    entry.projector.copy(projLod = updatedProjLod)
+                } else {
+                    entry.projector
+                }
+            activeProjectors[i] =
+                entry.copy(
+                    projector = updatedProjector,
+                    textureGlId = validReplacement,
+                    flipY = replacementFlipY,
+                )
+        } else {
+            val _ = activeProjectors.removeAt(i)
+        }
+    }
+    if (changed) {
+        buffers.pack(activeProjectors)
+    }
+    return changed
+}
+
+/** Clear [activeProjectors] and reset [buffers] without issuing GL calls (safe for context loss and teardown). */
+internal fun clearGlesActiveProjectors(
+    activeProjectors: MutableList<GlesActiveProjector>,
+    buffers: GlesProjectorUniformBuffers,
+) {
+    activeProjectors.clear()
+    buffers.clear()
 }
 
 /** Upload ES 3.0 spotlight projector frustum uniforms and bind 2D projection textures to consecutive units. */

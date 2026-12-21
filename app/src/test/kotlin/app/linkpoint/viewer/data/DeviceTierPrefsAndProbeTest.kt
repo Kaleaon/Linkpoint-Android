@@ -21,7 +21,6 @@ import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.resolveDetectedTierLabelRes
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -48,12 +47,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
 class DeviceTierPrefsAndProbeTest {
 
     @Before
