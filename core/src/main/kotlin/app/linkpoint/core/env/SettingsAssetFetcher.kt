@@ -22,6 +22,8 @@ class SettingsAssetFetcher(
     maxConcurrent: Int = 4,
     diskCache: DiskByteCache? = null,
     maxCachedBytes: Long = DEFAULT_MAX_SETTINGS_CACHE_BYTES,
+    retryAfterMs: Long = 30_000L,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -36,6 +38,8 @@ class SettingsAssetFetcher(
         cacheKeyPrefix = "settings",
         maxCachedBytes = maxCachedBytes,
         sizeOf = ::estimateSettingsBytes,
+        retryAfterMs = retryAfterMs,
+        clock = clock,
         decode = EnvironmentSettingsParser::parse,
     )
 
@@ -49,11 +53,11 @@ class SettingsAssetFetcher(
     fun peek(id: UUID): ParsedEnvironmentSettings? = cache.peek(id)
 
     /** Start (or join) the download and LLSD XML parse. Returns null when neither capability nor disk cache is available. */
-    fun request(id: UUID): Deferred<Result<ParsedEnvironmentSettings>>? = cache.request(id)
+    fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<ParsedEnvironmentSettings>>? = cache.request(id, forceRetry = forceRetry)
 
     /** Fetch (or return cached) parsed settings asset, throwing [IOException] or [IllegalArgumentException] on failure. */
-    suspend fun fetch(id: UUID): ParsedEnvironmentSettings {
-        val deferred = request(id)
+    suspend fun fetch(id: UUID, forceRetry: Boolean = false): ParsedEnvironmentSettings {
+        val deferred = request(id, forceRetry = forceRetry)
             ?: throw IOException("This region does not advertise ViewerAsset")
         return deferred.await().getOrThrow()
     }

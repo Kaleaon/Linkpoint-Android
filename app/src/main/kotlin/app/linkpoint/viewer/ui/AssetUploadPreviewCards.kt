@@ -742,9 +742,8 @@ internal fun NonMeshAssetInspectionCard(
                         ) {
                             Text(
                                 text = inspection.previewSnippet,
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 6,
