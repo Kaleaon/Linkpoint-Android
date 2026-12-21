@@ -3450,4 +3450,609 @@ class AdaptiveOptimizationPipelineTest {
             assertTrue(batchDeferred)
         }
     }
+
+    @Test
+    fun `sticky static instance pool absorbs single-object removal and addition at index 0 of 150-object group with zero rebuilds`() {
+        data class FakeItem(
+            val id: Long,
+            val key: StaticInstanceBatchKey,
+            val posX: Float,
+            val posY: Float = 0f,
+            val posZ: Float = 0f,
+            val faces: List<String> = listOf("f0"),
+            val materials: List<String> = listOf("m0"),
+            val meshLod: String? = "high",
+        )
+
+        class FakeHandle(val entityId: Int) {
+            var uploads: Int = 0
+            var boundsUpdates: Int = 0
+            var destroyed: Boolean = false
+        }
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val key = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 42,
+            castShadows = true,
+        )
+        val pool = StickyStaticInstancePool<FakeItem, String, String, FakeHandle>()
+        var nextEntityId = 100
+        var buildCount = 0
+        var destroyCount = 0
+        val sceneAddBatch = EntityBatchBuffer()
+        val sceneRemoveBatch = EntityBatchBuffer()
+        val addFlushBatches = ArrayList<IntArray>()
+        val removeFlushBatches = ArrayList<IntArray>()
+
+        fun sync(items: List<FakeItem>, maxBatchCreations: Int = Int.MAX_VALUE): StaticInstanceBatchSyncResult {
+            val (groups, _) = StaticInstancingPolicy.partitionBatches(
+                candidates = items.map { it.key to it },
+                localIdOf = { it.id },
+            )
+            return pool.syncBatches(
+                groups = groups,
+                maxBatchCreations = maxBatchCreations,
+                localIdOf = { it.id },
+                batchKeyOf = { it.key },
+                facesOf = { it.faces },
+                materialsOf = { it.materials },
+                meshLodOf = { it.meshLod },
+                referencedTexturesOf = { emptySet() },
+                hasPreviewMipOf = { false },
+                localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+                posXOf = { it.posX },
+                posYOf = { it.posY },
+                posZOf = { it.posZ },
+                rotXOf = { 0f },
+                rotYOf = { 0f },
+                rotZOf = { 0f },
+                rotWOf = { 1f },
+                scaleXOf = { 1f },
+                scaleYOf = { 1f },
+                scaleZOf = { 1f },
+                buildBatch = { batchKey, template, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                    buildCount++
+                    val handle = FakeHandle(nextEntityId++)
+                    sceneAddBatch.add(handle.entityId)
+                    StickyStaticInstanceBatch(
+                        key = batchKey,
+                        handle = handle,
+                        faces = template.faces,
+                        materialInstances = template.materials,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = template.meshLod,
+                        referencedTextures = textures,
+                        hasPreviewMip = hasPreview,
+                        localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                        activeCount = activeCount,
+                    )
+                },
+                rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                    buildCount++
+                    val handle = FakeHandle(nextEntityId++)
+                    sceneAddBatch.add(handle.entityId)
+                    StickyStaticInstanceBatch(
+                        key = oldBatch.key,
+                        handle = handle,
+                        faces = oldBatch.faces,
+                        materialInstances = oldBatch.materialInstances,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = oldBatch.meshLod,
+                        referencedTextures = HashSet(oldBatch.referencedTextures),
+                        hasPreviewMip = oldBatch.hasPreviewMip,
+                        localHalfExtents = oldBatch.localHalfExtents,
+                        activeCount = activeCount,
+                    )
+                },
+                destroyBatch = { batch ->
+                    destroyCount++
+                    batch.handle.destroyed = true
+                    sceneAddBatch.removeIfPresent(batch.handle.entityId)
+                    sceneRemoveBatch.add(batch.handle.entityId)
+                },
+                onUploadTransforms = { batch -> batch.handle.uploads++ },
+                onUpdateBounds = { batch, _ -> batch.handle.boundsUpdates++ },
+                onFlushSceneMutations = {
+                    sceneRemoveBatch.flush { val _ = removeFlushBatches.add(it) }
+                    sceneAddBatch.flush { val _ = addFlushBatches.add(it) }
+                },
+            )
+        }
+
+        // Initial sync: 150 objects -> 3 batches with capacities 64, 64, 32 (10 vacant slots in batch 2).
+        val initialItems = (1L..150L).map { id -> FakeItem(id = id, key = key, posX = id.toFloat() * 2f) }
+        val r1 = sync(initialItems)
+        assertEquals(3, r1.createdOrRebuilt)
+        assertEquals(3, buildCount)
+        assertEquals(0, destroyCount)
+        assertEquals(150, pool.totalInstanceCount)
+        assertEquals(3, pool.totalBatchCount)
+        assertEquals(1, addFlushBatches.size)
+        assertEquals(3, addFlushBatches[0].size)
+
+        val initialSlots = HashMap<Long, Pair<StickyStaticInstanceBatch<String, String, FakeHandle>, Int>>()
+        for (id in 1L..150L) {
+            initialSlots[id] = requireNotNull(pool.slotOf(id))
+        }
+        val (removedBatch, removedSlot) = requireNotNull(initialSlots[1L])
+
+        // Remove object at index 0 (id = 1): 0 rebuilds, 0 budget, all 149 unaffected members keep exact (batch, slot).
+        val afterRemove = initialItems.drop(1)
+        val r2 = sync(afterRemove)
+        assertEquals(0, r2.createdOrRebuilt)
+        assertEquals(3, buildCount)
+        assertEquals(0, destroyCount)
+        assertEquals(149, pool.totalInstanceCount)
+        assertFalse(pool.hasMember(1L))
+        assertEquals(null, pool.meshLodFor(1L))
+        assertEquals(StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID, removedBatch.memberIds[removedSlot])
+        assertEquals(0f, removedBatch.memberBoundRadii[removedSlot], 0f)
+        val vacatedBase = removedSlot * 16
+        for (k in 0 until 15) {
+            assertEquals(0f, removedBatch.transforms[vacatedBase + k], 0f)
+        }
+        assertEquals(1f, removedBatch.transforms[vacatedBase + 15], 0f)
+        assertEquals(1, removedBatch.handle.uploads)
+        for (id in 2L..150L) {
+            assertEquals("Member $id must remain pinned to its original (batch, slot)", initialSlots[id], pool.slotOf(id))
+        }
+
+        // Add a new object at index 0 (id = 0): assigned into the vacated slot with 0 rebuilds and 0 budget.
+        val afterAddAt0 = listOf(FakeItem(id = 0L, key = key, posX = 0f)) + afterRemove
+        val r3 = sync(afterAddAt0)
+        assertEquals(0, r3.createdOrRebuilt)
+        assertEquals(3, buildCount)
+        assertEquals(0, destroyCount)
+        assertEquals(150, pool.totalInstanceCount)
+        assertEquals(removedBatch to removedSlot, pool.slotOf(0L))
+        for (id in 2L..150L) {
+            assertEquals("Member $id must remain pinned after insertion at index 0", initialSlots[id], pool.slotOf(id))
+        }
+
+        // Add a 151st object into the remaining tiered headroom (batch 2 capacity 32): still 0 rebuilds.
+        val afterAdd151 = afterAddAt0 + FakeItem(id = 151L, key = key, posX = 302f)
+        val r4 = sync(afterAdd151)
+        assertEquals(0, r4.createdOrRebuilt)
+        assertEquals(3, buildCount)
+        assertEquals(0, destroyCount)
+        assertEquals(151, pool.totalInstanceCount)
+        assertTrue(pool.hasMember(151L))
+
+        // Steady-state resync with identical inputs triggers 0 uploads, 0 rebuilds, 0 budget.
+        val uploadsBeforeSteady = removedBatch.handle.uploads
+        val r5 = sync(afterAdd151)
+        assertEquals(0, r5.createdOrRebuilt)
+        assertEquals(uploadsBeforeSteady, removedBatch.handle.uploads)
+        assertEquals(151, pool.totalInstanceCount)
+
+        // Clearing all items retires all 3 batches in a single batched sceneRemoveBatch flush.
+        val r6 = sync(emptyList())
+        assertEquals(0, r6.createdOrRebuilt)
+        assertEquals(3, destroyCount)
+        assertEquals(0, pool.totalBatchCount)
+        assertEquals(0, pool.totalInstanceCount)
+        assertEquals(1, removeFlushBatches.size)
+        assertEquals(3, removeFlushBatches[0].size)
+    }
+
+    @Test
+    fun `computeUnionBounds and dirty coordinator ignore vacant slots and totalInstanceCount reflects active members only`() {
+        val localHalf = Vec3(0.5f, 0.5f, 0.5f)
+        val memberIds = longArrayOf(
+            10L,
+            StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID,
+            20L,
+            StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID,
+        )
+        val transforms = FloatArray(4 * 16)
+        val radii = FloatArray(4)
+        val rActive = StaticInstancingPolicy.computeBoundRadius(1f, 1f, 1f, localHalf)
+        val tmp = FloatArray(16)
+
+        val _ = Geometry.transform(10f, 20f, 30f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, out = tmp)
+        tmp.copyInto(transforms, 0)
+        radii[0] = rActive
+
+        // Place extreme coordinates and huge radius in vacant slots to verify they are skipped.
+        val _ = Geometry.transform(9999f, -9999f, 9999f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, out = tmp)
+        tmp.copyInto(transforms, 16)
+        radii[1] = 500f
+
+        val _ = Geometry.transform(14f, 20f, 30f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, out = tmp)
+        tmp.copyInto(transforms, 32)
+        radii[2] = rActive
+
+        val _ = Geometry.transform(-8888f, 8888f, -8888f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, out = tmp)
+        tmp.copyInto(transforms, 48)
+        radii[3] = 500f
+
+        val bounds = StaticInstancingPolicy.computeUnionBounds(
+            transforms = transforms,
+            memberBoundRadii = radii,
+            count = 4,
+            memberIds = memberIds,
+        )
+        assertEquals(12f, bounds[0], 1e-4f)
+        assertEquals(20f, bounds[1], 1e-4f)
+        assertEquals(30f, bounds[2], 1e-4f)
+        assertEquals(2f + rActive, bounds[3], 1e-4f)
+        assertEquals(rActive, bounds[4], 1e-4f)
+        assertEquals(rActive, bounds[5], 1e-4f)
+
+        // Dirty coordinator must reject staging on vacant slots and ignore vacant slots when flushing bounds.
+        val key = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(
+                SimObject(
+                    localId = 1L,
+                    fullId = UUID(0L, 1L),
+                    pcode = PCode.PRIM,
+                    position = Vec3.ZERO,
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(1f, 1f, 1f),
+                ).params,
+                0,
+            ),
+            materialSignature = 99,
+            castShadows = true,
+        )
+        val stickyBatch = StickyStaticInstanceBatch(
+            key = key,
+            handle = Unit,
+            faces = listOf("f0"),
+            materialInstances = listOf("m0"),
+            memberIds = memberIds,
+            transforms = transforms,
+            memberTransformInputs = FloatArray(4 * StaticInstancingPolicy.TRANSFORM_INPUT_STRIDE),
+            memberBoundRadii = radii,
+            meshLod = null,
+            referencedTextures = HashSet(),
+            hasPreviewMip = false,
+            localHalfExtents = localHalf,
+            activeCount = 2,
+        )
+        val coordinator = StaticInstanceDirtyBatchCoordinator<StickyStaticInstanceBatch<String, String, Unit>>()
+        assertFalse(
+            coordinator.stageMemberTransform(
+                batch = stickyBatch,
+                memberIndex = 1,
+                posX = 500f,
+                posY = 500f,
+                posZ = 500f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 1f,
+                scaleY = 1f,
+                scaleZ = 1f,
+            ),
+        )
+        assertTrue(
+            coordinator.stageMemberTransform(
+                batch = stickyBatch,
+                memberIndex = 2,
+                posX = 18f,
+                posY = 20f,
+                posZ = 30f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                scaleX = 1f,
+                scaleY = 1f,
+                scaleZ = 1f,
+            ),
+        )
+        var flushedBounds: FloatArray? = null
+        val flushed = coordinator.flushDirtyBatches(
+            onUploadTransforms = {},
+            onUpdateBounds = { _, b -> flushedBounds = b.copyOf() },
+        )
+        assertEquals(1, flushed)
+        val actual = requireNotNull(flushedBounds)
+        assertEquals(14f, actual[0], 1e-4f)
+        assertEquals(4f + rActive, actual[3], 1e-4f)
+    }
+
+    @Test
+    fun `sticky static instance pool retires empty batches and compacts low-occupancy batches only past hysteresis`() {
+        data class SimpleItem(val id: Long, val key: StaticInstanceBatchKey, val x: Float)
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val key = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 77,
+            castShadows = true,
+        )
+        val hysteresisPasses = 3
+        val pool = StickyStaticInstancePool<SimpleItem, String, String, Int>(
+            compactionHysteresisPasses = hysteresisPasses,
+        )
+        var nextHandle = 1
+        var buildCount = 0
+        var destroyCount = 0
+
+        fun sync(items: List<SimpleItem>, maxBatchCreations: Int = Int.MAX_VALUE): StaticInstanceBatchSyncResult {
+            val (groups, _) = StaticInstancingPolicy.partitionBatches(
+                candidates = items.map { it.key to it },
+                localIdOf = { it.id },
+            )
+            return pool.syncBatches(
+                groups = groups,
+                maxBatchCreations = maxBatchCreations,
+                localIdOf = { it.id },
+                batchKeyOf = { it.key },
+                facesOf = { listOf("f0") },
+                materialsOf = { listOf("m0") },
+                meshLodOf = { "high" },
+                referencedTexturesOf = { emptySet() },
+                hasPreviewMipOf = { false },
+                localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+                posXOf = { it.x },
+                posYOf = { 0f },
+                posZOf = { 0f },
+                rotXOf = { 0f },
+                rotYOf = { 0f },
+                rotZOf = { 0f },
+                rotWOf = { 1f },
+                scaleXOf = { 1f },
+                scaleYOf = { 1f },
+                scaleZOf = { 1f },
+                buildBatch = { k, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                    buildCount++
+                    StickyStaticInstanceBatch(
+                        key = k,
+                        handle = nextHandle++,
+                        faces = listOf("f0"),
+                        materialInstances = listOf("m0"),
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = "high",
+                        referencedTextures = textures,
+                        hasPreviewMip = hasPreview,
+                        localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                        activeCount = activeCount,
+                    )
+                },
+                rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                    buildCount++
+                    StickyStaticInstanceBatch(
+                        key = oldBatch.key,
+                        handle = nextHandle++,
+                        faces = oldBatch.faces,
+                        materialInstances = oldBatch.materialInstances,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = oldBatch.meshLod,
+                        referencedTextures = HashSet(oldBatch.referencedTextures),
+                        hasPreviewMip = oldBatch.hasPreviewMip,
+                        localHalfExtents = oldBatch.localHalfExtents,
+                        activeCount = activeCount,
+                    )
+                },
+                destroyBatch = { destroyCount++ },
+                onUploadTransforms = {},
+                onUpdateBounds = { _, _ -> },
+            )
+        }
+
+        // Start with 64 members -> single batch of capacity 64.
+        val all64 = (1L..64L).map { SimpleItem(it, key, it.toFloat()) }
+        val _ = sync(all64)
+        assertEquals(1, buildCount)
+        assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+
+        // Drop to 20 active (31.25% >= 25% threshold): never compacts across 5 syncs.
+        val active20 = all64.take(20)
+        repeat(5) {
+            val res = sync(active20)
+            assertEquals(0, res.createdOrRebuilt)
+        }
+        assertEquals(1, buildCount)
+        assertEquals(0, destroyCount)
+        assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+        assertEquals(20, pool.totalInstanceCount)
+
+        // Drop to 10 active (15.6% < 25% threshold): wait 2 passes (< hysteresis), then recover to 20 to reset counter.
+        val active10 = all64.take(10)
+        repeat(hysteresisPasses - 1) {
+            val res = sync(active10)
+            assertEquals(0, res.createdOrRebuilt)
+            assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+        }
+        val _ = sync(active20)
+        assertEquals(0, pool.batchesByKey[key]!![0].lowOccupancySyncCount)
+
+        // Sustain 10 active for full hysteresisPasses: compacts to capacity tier 16 on the 3rd pass.
+        repeat(hysteresisPasses - 1) {
+            val res = sync(active10)
+            assertEquals(0, res.createdOrRebuilt)
+            assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+        }
+        val compactRes = sync(active10)
+        assertEquals(1, compactRes.createdOrRebuilt)
+        assertEquals(2, buildCount)
+        assertEquals(1, destroyCount)
+        assertEquals(1, pool.totalBatchCount)
+        assertEquals(16, pool.batchesByKey[key]!![0].capacity)
+        assertEquals(10, pool.totalInstanceCount)
+        for (item in active10) {
+            assertTrue(pool.hasMember(item.id))
+        }
+
+        // Drop to 1 member -> falls back to staticSingletons (MIN_INSTANCES_PER_BATCH = 2), retiring the empty batch.
+        val (singletonBatches, singletons) = StaticInstancingPolicy.partitionBatches(
+            candidates = listOf(key to active10[0]),
+            localIdOf = { it.id },
+        )
+        assertTrue(singletonBatches.isEmpty())
+        assertEquals(1, singletons.size)
+        val retireRes = sync(listOf(active10[0]))
+        assertEquals(0, retireRes.createdOrRebuilt)
+        assertEquals(2, destroyCount)
+        assertEquals(0, pool.totalBatchCount)
+        assertEquals(0, pool.totalInstanceCount)
+    }
+
+    @Test
+    fun `sticky static instance pool migrates low-occupancy batch into vacant slots with zero budget and retains deferred members`() {
+        data class SimpleItem(val id: Long, val key: StaticInstanceBatchKey, val x: Float)
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val keyA = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 101,
+            castShadows = true,
+        )
+        val keyB = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 202,
+            castShadows = true,
+        )
+        val pool = StickyStaticInstancePool<SimpleItem, String, String, Int>(compactionHysteresisPasses = 2)
+        var nextHandle = 1
+        var buildCount = 0
+        var destroyCount = 0
+
+        fun sync(
+            items: List<SimpleItem>,
+            maxBatchCreations: Int = Int.MAX_VALUE,
+            deferredIds: MutableSet<Long>? = null,
+        ): StaticInstanceBatchSyncResult {
+            val (groups, _) = StaticInstancingPolicy.partitionBatches(
+                candidates = items.map { it.key to it },
+                localIdOf = { it.id },
+            )
+            return pool.syncBatches(
+                groups = groups,
+                maxBatchCreations = maxBatchCreations,
+                deferredMemberIds = deferredIds,
+                localIdOf = { it.id },
+                batchKeyOf = { it.key },
+                facesOf = { listOf("f0") },
+                materialsOf = { listOf("m0") },
+                meshLodOf = { "high" },
+                referencedTexturesOf = { emptySet() },
+                hasPreviewMipOf = { false },
+                localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+                posXOf = { it.x },
+                posYOf = { 0f },
+                posZOf = { 0f },
+                rotXOf = { 0f },
+                rotYOf = { 0f },
+                rotZOf = { 0f },
+                rotWOf = { 1f },
+                scaleXOf = { 1f },
+                scaleYOf = { 1f },
+                scaleZOf = { 1f },
+                buildBatch = { k, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                    buildCount++
+                    StickyStaticInstanceBatch(
+                        key = k,
+                        handle = nextHandle++,
+                        faces = listOf("f0"),
+                        materialInstances = listOf("m0"),
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = "high",
+                        referencedTextures = textures,
+                        hasPreviewMip = hasPreview,
+                        localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                        activeCount = activeCount,
+                    )
+                },
+                rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                    buildCount++
+                    StickyStaticInstanceBatch(
+                        key = oldBatch.key,
+                        handle = nextHandle++,
+                        faces = oldBatch.faces,
+                        materialInstances = oldBatch.materialInstances,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = oldBatch.meshLod,
+                        referencedTextures = HashSet(oldBatch.referencedTextures),
+                        hasPreviewMip = oldBatch.hasPreviewMip,
+                        localHalfExtents = oldBatch.localHalfExtents,
+                        activeCount = activeCount,
+                    )
+                },
+                destroyBatch = { destroyCount++ },
+                onUploadTransforms = {},
+                onUpdateBounds = { _, _ -> },
+            )
+        }
+
+        // 128 items -> two 64-slot batches for keyA.
+        val all128 = (1L..128L).map { SimpleItem(it, keyA, it.toFloat()) }
+        val _ = sync(all128)
+        assertEquals(2, pool.totalBatchCount)
+        assertEquals(2, buildCount)
+
+        // Batch 0 drops to 40 active (24 vacant), batch 1 drops to 10 active (< 25%, fits in batch 0).
+        val reduced = all128.subList(0, 40) + all128.subList(64, 74)
+        val firstPass = sync(reduced, maxBatchCreations = 0)
+        assertEquals(0, firstPass.createdOrRebuilt)
+        assertEquals(2, pool.totalBatchCount)
+
+        // Second pass past hysteresis migrates batch 1's 10 members into batch 0 with 0 creation budget.
+        val secondPass = sync(reduced, maxBatchCreations = 0)
+        assertEquals(0, secondPass.createdOrRebuilt)
+        assertEquals(2, buildCount)
+        assertEquals(1, destroyCount)
+        assertEquals(1, pool.totalBatchCount)
+        assertEquals(50, pool.totalInstanceCount)
+        for (item in reduced) {
+            assertTrue(pool.hasMember(item.id))
+        }
+
+        // Deferred relocation: switching 2 existing members to keyB with maxBatchCreations = 0 keeps them in keyA without pop-out.
+        val relocated = reduced.map { item ->
+            if (item.id == 1L || item.id == 2L) item.copy(key = keyB) else item
+        }
+        val deferredIds = HashSet<Long>()
+        val deferredRes = sync(relocated, maxBatchCreations = 0, deferredIds = deferredIds)
+        assertTrue(deferredRes.deferred)
+        assertEquals(0, deferredRes.createdOrRebuilt)
+        assertTrue(1L in deferredIds && 2L in deferredIds)
+        assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(1L))
+        assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(2L))
+        assertEquals(50, pool.totalInstanceCount)
+    }
 }
