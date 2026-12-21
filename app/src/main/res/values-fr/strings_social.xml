@@ -696,6 +696,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Téléporter le groupe</string>
     <string name="social_contact_sets_title">Groupes de contacts</string>
+    <string name="social_contacts_delete_cd">Supprimer le contact %1$s</string>
     <string name="social_contacts_empty_hint">Enregistrez des amis depuis l\'onglet Personnes pour les conserver ici.</string>
     <string name="social_contacts_no_note_or_links">Aucune note ni lien</string>
     <string name="social_contacts_open_profile_cd">Ouvrir le profil de %1$s</string>

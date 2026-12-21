@@ -664,6 +664,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teleport Set</string>
     <string name="social_contact_sets_title">Contact Sets</string>
+    <string name="social_contacts_delete_cd">Delete contact %1$s</string>
     <string name="social_contacts_empty_hint">Save friends from the People tab to keep them here.</string>
     <string name="social_contacts_no_note_or_links">No note or links</string>
     <string name="social_contacts_open_profile_cd">Open profile for %1$s</string>

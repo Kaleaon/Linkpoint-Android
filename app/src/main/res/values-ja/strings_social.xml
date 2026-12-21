@@ -628,6 +628,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_delete_cd">連絡先 %1$s を削除</string>
     <string name="social_contacts_empty_hint">「人々」タブからフレンドを保存するとここに表示されます。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
