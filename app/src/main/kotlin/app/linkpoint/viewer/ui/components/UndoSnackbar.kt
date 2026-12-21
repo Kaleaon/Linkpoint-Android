@@ -240,7 +240,6 @@ suspend fun showUndoSnackbar(
             )
         } else {
             UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
-            UndoSnackbarTimeoutRegistry.resolve(hostState, timeoutMs)
         }
     val withDismissAction = effectiveTimeoutMs > UNDO_SNACKBAR_TIMEOUT_MS
     val resolvedUndoLabel = undoLabel ?: UndoSnackbarLabelRegistry.resolve(hostState) ?: defaultUndoLabel

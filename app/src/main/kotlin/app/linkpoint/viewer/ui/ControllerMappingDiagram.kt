@@ -1296,7 +1296,6 @@ fun AssignGamepadButtonDialog(
                     val existingNote = when {
                         action == currentAction -> stringResource(
                             R.string.settings_controller_mapping_currently_bound,
-                            R.string.settings_controller_mapping_currently_bound,
                             buttonSpec.shortGlyph,
                         )
 
