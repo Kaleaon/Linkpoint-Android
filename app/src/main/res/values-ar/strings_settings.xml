@@ -1839,6 +1839,24 @@
     <string name="settings_outfits_status_deleted_outfit">تم حذف الزي \"%1$s\"</string>
     <string name="settings_outfits_status_removed_outfit">تمت إزالة %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">تمت إعادة تسمية الزي إلى \"%1$s\"</string>
+    <string name="settings_overhead_chat_bubbles_fade_label">مدة التلاشي</string>
+    <plurals name="settings_overhead_chat_bubbles_fade_seconds">
+        <item quantity="zero">%1$d ثانية</item>
+        <item quantity="one">ثانية واحدة (%1$d)</item>
+        <item quantity="two">ثانيتان (%1$d)</item>
+        <item quantity="few">%1$d ثوانٍ</item>
+        <item quantity="many">%1$d ثانية</item>
+        <item quantity="other">%1$d ثانية</item>
+    </plurals>
+    <string name="settings_overhead_chat_bubbles_object_summary_off">متوقف — تعرض الصور الرمزية القريبة فقط فقاعات الدردشة العلوية</string>
+    <string name="settings_overhead_chat_bubbles_object_summary_on">نشط — تعرض الكائنات الناطقة في العالم أيضًا فقاعات متلاشية</string>
+    <string name="settings_overhead_chat_bubbles_object_title">إظهار فقاعات دردشة الكائنات المبرمجة</string>
+    <string name="settings_overhead_chat_bubbles_opacity_label">تعتيم الفقاعة</string>
+    <string name="settings_overhead_chat_bubbles_opacity_summary" formatted="false">ضبط شفافية فقاعات الكلام داخل العالم من 40% إلى 100%</string>
+    <string name="settings_overhead_chat_bubbles_section_title">فقاعات الدردشة العلوية داخل العالم</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_off">متوقف — يظهر الحديث المحلي القريب في لوحة الدردشة فقط</string>
+    <string name="settings_overhead_chat_bubbles_toggle_summary_on">نشط — تظهر فقاعات كلام عائمة فوق الصور الرمزية المتحدثة في المشهد ثلاثي الأبعاد (منفصلة عن فقاعات إشعارات أندرويد)</string>
+    <string name="settings_overhead_chat_bubbles_toggle_title">إظهار فقاعات الدردشة العلوية</string>
     <string name="settings_panel_category_appearance">المظهر</string>
     <string name="settings_panel_category_connectivity">الاتصال</string>
     <string name="settings_panel_category_controls">عناصر التحكم</string>

@@ -32,9 +32,10 @@ import androidx.compose.ui.unit.width
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,12 +44,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class GesturesScreenComposeRobolectricTest {
 
     @get:Rule
@@ -314,6 +313,49 @@ class GesturesScreenComposeRobolectricTest {
             composeRule.onAllNodesWithTag("gesture_active_hotkey_$unboundId")
                 .fetchSemanticsNodes()
                 .isEmpty(),
+        )
+    }
+
+    @Test
+    fun gestureRowsStaySilentOutsideSelectionModeAndEmitSelectionTickOnLongPressAndSelectionTap() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+        val clapId = inv[1].id
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    GesturesScreenContent(
+                        activeGestures = active,
+                        inventoryGestures = inv,
+                        filterDispatcher = filterDispatcher,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tapping active or inventory rows outside selection mode is a no-op and stays silent.
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performClick()
+        val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Long-pressing an active row enters selection mode and emits SELECTION_TICK.
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        // Tapping another active row and an inventory row in selection mode each emit SELECTION_TICK.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$spinId").performClick()
+        val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
+            captured,
         )
     }
 

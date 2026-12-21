@@ -44,7 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w840dp-h900dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @get:Rule

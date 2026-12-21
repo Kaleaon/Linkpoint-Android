@@ -787,4 +787,36 @@ class AdaptiveVSyncControllerTest {
             }
         }
     }
+
+    @Test
+    fun `DevicePowerState effectiveBatterySaver and AutomationContextSnapshot honor Game Mode Battery without regressing other modes`() {
+        val batteryModeState = DevicePowerState(gameMode = AndroidGameMode.BATTERY)
+        assertTrue(batteryModeState.effectiveBatterySaver)
+        assertTrue(batteryModeState.isEffectiveBatterySaver())
+        assertTrue(batteryModeState.isEffectiveBatterySaver(settingBatterySaver = false))
+        assertTrue(batteryModeState.isEffectiveBatterySaver(settingBatterySaver = true))
+        assertTrue(
+            app.linkpoint.viewer.buildAutomationContextSnapshot(powerState = batteryModeState).batterySaverActive,
+        )
+
+        val nonBatteryModes = listOf(
+            AndroidGameMode.STANDARD,
+            AndroidGameMode.PERFORMANCE,
+            AndroidGameMode.CUSTOM,
+            AndroidGameMode.UNSUPPORTED,
+        )
+        for (mode in nonBatteryModes) {
+            val state = DevicePowerState(gameMode = mode)
+            assertFalse("effectiveBatterySaver must be false for $mode", state.effectiveBatterySaver)
+            assertFalse("isEffectiveBatterySaver(false) must be false for $mode", state.isEffectiveBatterySaver(false))
+            assertTrue("isEffectiveBatterySaver(true) must be true for $mode", state.isEffectiveBatterySaver(true))
+            assertFalse(
+                "AutomationContextSnapshot.batterySaverActive must be false for $mode",
+                app.linkpoint.viewer.buildAutomationContextSnapshot(powerState = state).batterySaverActive,
+            )
+        }
+
+        assertTrue(DevicePowerState(appBatterySaver = true).effectiveBatterySaver)
+        assertTrue(DevicePowerState(osPowerSaveMode = true).effectiveBatterySaver)
+    }
 }

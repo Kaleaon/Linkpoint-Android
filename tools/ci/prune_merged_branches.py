@@ -58,6 +58,7 @@ DEFAULT_REMOTE = "origin"
 DEFAULT_BASE_BRANCH = "main"
 DEFAULT_PREFIX = "stitch/"
 DEFAULT_MIN_COMMITS_BEHIND = 500
+DEFAULT_MAX_POST_MERGE_RECOVERIES = 10
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
 POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
@@ -742,6 +743,41 @@ def classify_reconciliation_branch(
         )
 
     # No open or closed PRs exist for this unmerged branch.
+    if branch.startswith(FOLLOW_UP_BRANCH_PREFIX):
+        if tree_eval is not None and tree_eval.is_noop:
+            if stale_mode:
+                return BranchDecision(
+                    action="skip_handled_by_pr_reconciliation",
+                    reason=(
+                        f"PR-less follow-up branch '{branch}' merged tree equals '{base_branch}' "
+                        "(handled by merged/closed PR reconciliation)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                )
+            return BranchDecision(
+                action="delete_orphan_follow_up_noop",
+                reason=f"PR-less follow-up branch '{branch}' merged tree equals '{base_branch}' (no-op)",
+                branch=branch,
+                sha=current_sha,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+            )
+        if commits_behind is not None and commits_behind >= min_commits_behind:
+            return BranchDecision(
+                action="delete_orphan_follow_up_stale",
+                reason=(
+                    f"PR-less follow-up branch '{branch}' is {commits_behind} commits behind '{base_branch}' "
+                    f"(>= {min_commits_behind})"
+                ),
+                branch=branch,
+                sha=current_sha,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+            )
+
     if stale_mode:
         if commits_behind is not None and commits_behind >= min_commits_behind:
             return BranchDecision(
@@ -1128,7 +1164,6 @@ def build_post_merge_warning_comment(
         )
 
     if follow_up_compare_url or follow_up_branch:
-        recovery_branch = follow_up_branch or follow_up_branch_name(pr_number)
         compare_line = (
             f"- **Open follow-up PR:** [Compare & open pull request]({follow_up_compare_url})\n"
             if follow_up_compare_url
@@ -1136,22 +1171,38 @@ def build_post_merge_warning_comment(
         )
         reason_text = " ".join(pr_creation_blocked_reason.split()) if pr_creation_blocked_reason else ""
         reason_line = f"- **Blocked reason:** {reason_text}\n" if reason_text else ""
+        if follow_up_branch:
+            return (
+                f"{marker}\n"
+                f"### Post-merge push staged on recovery branch `{follow_up_branch}` (manual PR needed)\n\n"
+                f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
+                "and its unlanded diff applies cleanly onto `main`. "
+                f"The recovery branch `{follow_up_branch}` was pushed, but GitHub blocked automatic draft PR creation "
+                "with HTTP 403 (GitHub Actions is not permitted to create pull requests automatically on this repository).\n\n"
+                f"- **Source branch:** `{branch}`\n"
+                f"- **Commit SHA:** `{pushed_sha}`\n"
+                f"{actor_line}"
+                f"- **Recovery branch:** `{follow_up_branch}`\n"
+                f"{compare_line}"
+                f"{reason_line}"
+                "- **Action taken:** Pushed the clean recovery commit to the branch above targeting `main` and left the "
+                "source branch intact, but GitHub Actions is not permitted to create pull requests automatically on this "
+                "repository. Please open a follow-up pull request from that branch.\n"
+            )
         return (
             f"{marker}\n"
-            f"### Post-merge push staged on recovery branch `{recovery_branch}` (manual PR needed)\n\n"
+            f"### Post-merge push detected on `{branch}` (manual PR needed)\n\n"
             f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
-            "and its unlanded diff applies cleanly onto `main`. "
-            f"The recovery branch `{recovery_branch}` was pushed, but GitHub blocked automatic draft PR creation "
+            "and its unlanded diff applies cleanly onto `main`, but GitHub blocked automatic draft PR creation "
             "with HTTP 403 (GitHub Actions is not permitted to create pull requests automatically on this repository).\n\n"
             f"- **Source branch:** `{branch}`\n"
             f"- **Commit SHA:** `{pushed_sha}`\n"
             f"{actor_line}"
-            f"- **Recovery branch:** `{recovery_branch}`\n"
             f"{compare_line}"
             f"{reason_line}"
-            "- **Action taken:** Pushed the clean recovery commit to the branch above targeting `main` and left the "
-            "source branch intact, but GitHub Actions is not permitted to create pull requests automatically on this "
-            "repository. Please open a follow-up pull request from that branch.\n"
+            "- **Action taken:** Rolled back the temporary recovery branch so no orphaned `follow-up/pr-*` ref was "
+            "left behind, and kept the source branch intact. Please open a follow-up pull request manually from the "
+            "compare link above.\n"
         )
 
     conflict_note = ""
@@ -1532,7 +1583,8 @@ def collect_reconciliation_candidates(
                 tree_eval: TreeMergeEvaluation | None = None
                 behind: int | None = None
                 ordered_closed = _sort_prs_most_recent(closed_prs)
-                if ordered_closed and sha != ordered_closed[0].head_sha:
+                is_prless_follow_up = not ordered_closed and branch.startswith(FOLLOW_UP_BRANCH_PREFIX)
+                if (ordered_closed and sha != ordered_closed[0].head_sha) or is_prless_follow_up:
                     tree_eval = evaluator(base_ref, branch_ref)
                     behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
                 decision = classify_reconciliation_branch(
@@ -1545,6 +1597,7 @@ def collect_reconciliation_candidates(
                     extra_protected=extra_protected,
                     stale_mode=False,
                     commits_behind=behind,
+                    min_commits_behind=min_commits_behind,
                     tree_eval=tree_eval,
                 )
                 if decision.action in (
@@ -1552,6 +1605,8 @@ def collect_reconciliation_candidates(
                     "delete_closed_pr",
                     "delete_post_merge_noop",
                     "delete_closed_pr_noop",
+                    "delete_orphan_follow_up_noop",
+                    "delete_orphan_follow_up_stale",
                 ):
                     eligible.append(
                         BranchCandidate(
@@ -1591,7 +1646,8 @@ def collect_reconciliation_candidates(
         behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
         tree_eval = None
         ordered_closed = _sort_prs_most_recent(closed_prs)
-        if ordered_closed and sha != ordered_closed[0].head_sha:
+        is_prless_follow_up = not ordered_closed and branch.startswith(FOLLOW_UP_BRANCH_PREFIX)
+        if (ordered_closed and sha != ordered_closed[0].head_sha) or is_prless_follow_up:
             tree_eval = evaluator(base_ref, branch_ref)
         decision = classify_reconciliation_branch(
             branch=branch,
@@ -1606,13 +1662,13 @@ def collect_reconciliation_candidates(
             min_commits_behind=min_commits_behind,
             tree_eval=tree_eval,
         )
-        if decision.action == "delete_stale_prless":
+        if decision.action in ("delete_stale_prless", "delete_orphan_follow_up_stale"):
             eligible.append(
                 BranchCandidate(
                     branch=branch,
                     sha=sha,
                     commits_behind=behind,
-                    reason="stale-prless",
+                    reason="stale-prless" if decision.action == "delete_stale_prless" else decision.action,
                 )
             )
         elif decision.action == "skip_post_merge_commits":
@@ -1827,6 +1883,7 @@ def handle_post_merge_push(
     base_branch: str = DEFAULT_BASE_BRANCH,
     extra_protected: frozenset[str] = frozenset(),
     token: str | None = None,
+    pr_create_token: str | None = None,
     api_url: str = GITHUB_API_URL,
     dry_run: bool = False,
     fetch_for_tree_check: bool = False,
@@ -1912,8 +1969,10 @@ def handle_post_merge_push(
         follow_up_pr_number: int | None = None
         follow_up_pr_url: str | None = None
         follow_up_compare_url: str | None = None
+        comment_follow_up_branch: str | None = target_branch
         pr_creation_blocked_reason: str | None = None
         recovery_status = ""
+        effective_pr_create_token = (pr_create_token or "").strip() or token
 
         if existing_follow_ups:
             existing_pr = existing_follow_ups[0]
@@ -1926,7 +1985,8 @@ def handle_post_merge_push(
             )
         else:
             existing_ref_sha = fetch_ref_sha_via_rest(repo, target_branch, token=token, api_url=api_url)
-            if existing_ref_sha is None:
+            pushed_new_recovery_branch = existing_ref_sha is None
+            if pushed_new_recovery_branch:
                 recovery_sha = create_recovery_commit(
                     base_ref=base_ref,
                     merged_tree_oid=tree_eval.merged_tree_oid,
@@ -1949,25 +2009,50 @@ def handle_post_merge_push(
                         base_branch=base_branch,
                         actor=actor,
                     ),
-                    token=token,
+                    token=effective_pr_create_token,
                     api_url=api_url,
                 )
             except PruneError as exc:
                 if exc.http_status != 403:
                     raise
                 pr_creation_blocked_reason = str(exc)
-                follow_up_compare_url = build_compare_url(repo, base_branch, target_branch)
                 single_line_reason = " ".join(pr_creation_blocked_reason.split())
-                print(
-                    f"::warning title=Draft recovery PR blocked on {clean_branch}::"
-                    f"Pushed recovery branch '{target_branch}' for PR #{pr_number}, "
-                    f"but draft PR creation was blocked (HTTP 403): {single_line_reason}. "
-                    f"Open a follow-up PR manually at {follow_up_compare_url}"
-                )
-                recovery_status = (
-                    f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
-                    f"repository Actions permissions (HTTP 403; open manually: {follow_up_compare_url})"
-                )
+                rolled_back = False
+                if pushed_new_recovery_branch:
+                    try:
+                        delete_ref_via_rest(repo, target_branch, token=token, api_url=api_url)
+                        rolled_back = True
+                    except PruneError as rollback_exc:
+                        print(
+                            f"::warning title=Failed to roll back recovery branch {target_branch}::"
+                            f"{rollback_exc}"
+                        )
+                if rolled_back:
+                    comment_follow_up_branch = None
+                    follow_up_compare_url = build_compare_url(repo, base_branch, clean_branch)
+                    print(
+                        f"::warning title=Draft recovery PR blocked on {clean_branch}::"
+                        f"Draft PR creation for '{target_branch}' (PR #{pr_number}) was blocked (HTTP 403): "
+                        f"{single_line_reason}. Rolled back newly pushed recovery branch '{target_branch}' "
+                        f"and kept '{clean_branch}'. Open a follow-up PR manually at {follow_up_compare_url}"
+                    )
+                    recovery_status = (
+                        f"rolled back temporary recovery branch `{target_branch}` because draft PR auto-creation is "
+                        f"disabled by repository Actions permissions (HTTP 403; open manually from `{clean_branch}`: "
+                        f"{follow_up_compare_url})"
+                    )
+                else:
+                    follow_up_compare_url = build_compare_url(repo, base_branch, target_branch)
+                    print(
+                        f"::warning title=Draft recovery PR blocked on {clean_branch}::"
+                        f"Pushed recovery branch '{target_branch}' for PR #{pr_number}, "
+                        f"but draft PR creation was blocked (HTTP 403): {single_line_reason}. "
+                        f"Open a follow-up PR manually at {follow_up_compare_url}"
+                    )
+                    recovery_status = (
+                        f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
+                        f"repository Actions permissions (HTTP 403; open manually: {follow_up_compare_url})"
+                    )
             else:
                 recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
 
@@ -1981,7 +2066,7 @@ def handle_post_merge_push(
                 actor=actor,
                 follow_up_pr_number=follow_up_pr_number,
                 follow_up_pr_url=follow_up_pr_url,
-                follow_up_branch=target_branch,
+                follow_up_branch=comment_follow_up_branch,
                 follow_up_compare_url=follow_up_compare_url,
                 pr_creation_blocked_reason=pr_creation_blocked_reason,
                 tree_eval=tree_eval,
@@ -2052,6 +2137,93 @@ def handle_post_merge_push(
         ],
     )
     return 0
+
+
+def recover_clean_post_merge_from_report(
+    report_path: Path,
+    *,
+    repo: str,
+    max_recoveries: int = DEFAULT_MAX_POST_MERGE_RECOVERIES,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    extra_protected: frozenset[str] = frozenset(),
+    token: str | None = None,
+    pr_create_token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+    dry_run: bool = False,
+    cwd: Path | None = None,
+    summary_file: Path | None = None,
+) -> int:
+    """Process a bounded batch of clean `skipped_post_merge_commits` entries from a reconciliation JSON report."""
+    try:
+        payload = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise PruneError(f"unable to read --recover-from-report '{report_path}': {exc}") from exc
+
+    raw_items = payload.get("skipped_post_merge_commits", []) if isinstance(payload, Mapping) else []
+    if not isinstance(raw_items, list):
+        raise PruneError(f"invalid skipped_post_merge_commits list in '{report_path}'.")
+
+    clean_by_branch: dict[str, Mapping[str, Any]] = {}
+    for item in raw_items:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("merge_status") != "clean":
+            continue
+        branch = item.get("branch")
+        sha = item.get("sha")
+        if isinstance(branch, str) and branch.strip() and isinstance(sha, str) and sha.strip():
+            clean_by_branch.setdefault(branch.strip(), item)
+
+    ordered = sorted(
+        clean_by_branch.values(),
+        key=lambda item: (item.get("pr_number") or 0, str(item.get("branch") or "")),
+    )
+    if not ordered or max_recoveries == 0:
+        print("[branch-hygiene-recovery] No clean post-merge branches eligible for recovery.")
+        return 0
+
+    selected = ordered[:max_recoveries]
+    skipped_over_limit = len(ordered) - len(selected)
+    processed = 0
+    failed = 0
+    for item in selected:
+        branch = str(item["branch"]).strip()
+        sha = str(item["sha"]).strip()
+        try:
+            rc = handle_post_merge_push(
+                repo=repo,
+                branch=branch,
+                pushed_sha=sha,
+                deleted=False,
+                remote=remote,
+                base_branch=base_branch,
+                extra_protected=extra_protected,
+                token=token,
+                pr_create_token=pr_create_token,
+                api_url=api_url,
+                dry_run=dry_run,
+                fetch_for_tree_check=False,
+                cwd=cwd,
+                summary_file=summary_file,
+            )
+            if rc != 0:
+                failed += 1
+            else:
+                processed += 1
+        except PruneError as exc:
+            failed += 1
+            print(
+                f"[branch-hygiene-recovery] Error recovering '{branch}' ({sha}): {exc}",
+                file=sys.stderr,
+            )
+
+    suffix = f" ({skipped_over_limit} deferred by --max-recoveries={max_recoveries})" if skipped_over_limit else ""
+    print(
+        f"[branch-hygiene-recovery] Processed {processed}/{len(selected)} clean post-merge branch(es)"
+        f" (failed={failed}){suffix}."
+    )
+    return 1 if failed > 0 else 0
 
 
 def build_reconciliation_report_dict(
@@ -2295,6 +2467,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional path to write structured JSON reconciliation and triage output.",
     )
+    parser.add_argument(
+        "--recover-from-report",
+        type=Path,
+        default=None,
+        help="Batch recovery mode: process clean skipped_post_merge_commits entries from a --report-json file.",
+    )
+    parser.add_argument(
+        "--max-recoveries",
+        type=int,
+        default=DEFAULT_MAX_POST_MERGE_RECOVERIES,
+        help=f"Maximum clean post-merge branches to recover per --recover-from-report run (default: {DEFAULT_MAX_POST_MERGE_RECOVERIES}).",
+    )
     return parser
 
 
@@ -2303,10 +2487,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     extra_protected = frozenset(args.protect)
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    pr_create_token = (os.environ.get("PR_CREATE_TOKEN") or "").strip() or token
 
-    if args.handle_pr_close and args.handle_post_merge_push:
+    active_modes = sum(
+        bool(flag)
+        for flag in (args.handle_pr_close, args.handle_post_merge_push, args.recover_from_report is not None)
+    )
+    if active_modes > 1:
         print(
-            "prune_merged_branches error: --handle-pr-close and --handle-post-merge-push are mutually exclusive.",
+            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, and --recover-from-report are mutually exclusive.",
             file=sys.stderr,
         )
         return 2
@@ -2354,8 +2543,40 @@ def main(argv: Sequence[str] | None = None) -> int:
                 base_branch=args.base,
                 extra_protected=extra_protected,
                 token=token,
+                pr_create_token=pr_create_token,
                 dry_run=args.dry_run,
                 fetch_for_tree_check=args.fetch,
+                summary_file=args.summary_file,
+            )
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 1
+
+    if args.recover_from_report is not None:
+        if args.max_recoveries < 0:
+            print(
+                "prune_merged_branches error: --max-recoveries must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        resolved_repo = args.repo or infer_github_repo(args.remote)
+        if not resolved_repo:
+            print(
+                "prune_merged_branches error: --recover-from-report requires --repo or an inferable GitHub remote.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            return recover_clean_post_merge_from_report(
+                args.recover_from_report,
+                repo=resolved_repo,
+                max_recoveries=args.max_recoveries,
+                remote=args.remote,
+                base_branch=args.base,
+                extra_protected=extra_protected,
+                token=token,
+                pr_create_token=pr_create_token,
+                dry_run=args.dry_run,
                 summary_file=args.summary_file,
             )
         except PruneError as exc:
