@@ -1188,4 +1188,82 @@ class WorldPresentationAndCockpitTest {
             cameraRig.yaw < yawBeforeTrackpadKey,
         )
     }
+
+    @Test
+    fun `Theater Mode non-TRACKPAD tabs and modal overlays on TRACKPAD suppress touch and hardware movement through unified gate`() {
+        val input = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+
+        // TRACKPAD with no modal overlay allows both hardware and touch movement dispatch.
+        val trackpadSuppressed = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = false,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertFalse(trackpadSuppressed)
+        assertTrue(
+            shouldDispatchWorldInput(
+                isWorldResumed = true,
+                isWindowFocused = true,
+                overlaySuppressed = trackpadSuppressed,
+            ),
+        )
+        input.overlayOpen = trackpadSuppressed
+        assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(input.axes.value.moveForward > 0.5f)
+
+        // Switching to any non-TRACKPAD tab suppresses both hardware input and the touch movement loop through the same gate.
+        for (tab in listOf(
+            TouchCockpitTab.CHAT,
+            TouchCockpitTab.RADAR,
+            TouchCockpitTab.INVENTORY,
+            TouchCockpitTab.PHOTOTOOLS,
+        )) {
+            input.overlayOpen = false
+            assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            val suppressed = resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = false,
+                theaterCockpitActive = true,
+                theaterCockpitTab = tab,
+            )
+            assertTrue("$tab must set worldInputOverlaySuppressed=true", suppressed)
+            assertFalse(
+                "$tab must disable isWorldInputActive via shouldDispatchWorldInput",
+                shouldDispatchWorldInput(
+                    isWorldResumed = true,
+                    isWindowFocused = true,
+                    overlaySuppressed = suppressed,
+                ),
+            )
+            input.overlayOpen = suppressed
+            assertEquals("Hardware axes must clear on $tab", 0f, input.axes.value.moveForward, 0.0001f)
+            assertFalse("Hardware movement must be ignored on $tab", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        }
+
+        // Opening a modal overlay while on TRACKPAD suppresses both hardware and touch movement through the same gate.
+        input.overlayOpen = false
+        assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        val modalOnTrackpadSuppressed = resolveWorldInputOverlaySuppressed(
+            anyOverlayOpen = true,
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+        )
+        assertTrue("Modal overlay on TRACKPAD must set worldInputOverlaySuppressed=true", modalOnTrackpadSuppressed)
+        assertFalse(
+            "Modal overlay on TRACKPAD must disable isWorldInputActive via shouldDispatchWorldInput",
+            shouldDispatchWorldInput(
+                isWorldResumed = true,
+                isWindowFocused = true,
+                overlaySuppressed = modalOnTrackpadSuppressed,
+            ),
+        )
+        input.overlayOpen = modalOnTrackpadSuppressed
+        assertEquals("Hardware axes must clear when modal overlay opens on TRACKPAD", 0f, input.axes.value.moveForward, 0.0001f)
+        assertFalse(
+            "Hardware movement must be ignored when modal overlay opens on TRACKPAD",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
+        )
+    }
 }

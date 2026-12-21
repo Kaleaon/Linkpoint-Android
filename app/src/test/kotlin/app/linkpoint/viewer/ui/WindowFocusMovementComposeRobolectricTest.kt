@@ -2,11 +2,15 @@ package app.linkpoint.viewer.ui
 
 import android.os.Build
 import android.view.KeyEvent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -17,9 +21,12 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -38,7 +45,10 @@ import app.linkpoint.viewer.ui.components.WorldHapticBackend
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -222,6 +232,8 @@ class WindowFocusMovementComposeRobolectricTest {
     @Test
     fun worldInputGateHaltsOnWindowFocusLossWhilePreservingRenderVisibility() {
         assertTrue(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = true))
+        assertTrue(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = true, overlaySuppressed = false))
+        assertFalse(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = true, overlaySuppressed = true))
         assertFalse(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = false))
         assertFalse(shouldDispatchWorldInput(isWorldResumed = false, isWindowFocused = true))
         assertFalse(shouldDispatchWorldInput(isWorldResumed = false, isWindowFocused = false))
@@ -329,5 +341,196 @@ class WindowFocusMovementComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Fresh press after focus regain must dispatch movement", dispatchedForwards.size > dispatchesAtFocusLoss)
         assertEquals(-1, dispatchedForwards.last())
+    }
+
+    @Test
+    fun overlayOpenClearsTouchJoystickStepJobsFireStateCallsHaltMovementAndBlocksInputUntilClose() {
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        var anyOverlayOpen by mutableStateOf(false)
+        var touchJoystickState by mutableStateOf(TouchJoystickState.NEUTRAL)
+        var touchFirePressed by mutableStateOf(false)
+        var stepFwd by mutableIntStateOf(0)
+        var stepStrafe by mutableIntStateOf(0)
+        var stepTurn by mutableIntStateOf(0)
+        var stepUp by mutableIntStateOf(0)
+        var fwdStepJob: Job? = null
+        var strafeStepJob: Job? = null
+        var turnStepJob: Job? = null
+        var upStepJob: Job? = null
+        var haltCalls = 0
+        val dispatchedMoves = mutableListOf<Pair<Int, Boolean>>()
+        val forcedYawFlow = MutableSharedFlow<Float>(extraBufferCapacity = 4)
+        val cameraRig = CameraRig()
+        var syncedHudCount by mutableIntStateOf(0)
+        var triggerStepJobs: (() -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                    val scope = rememberCoroutineScope()
+                    val isWorldResumed = true
+                    val isWorldInputActive = shouldDispatchWorldInput(
+                        isWorldResumed = isWorldResumed,
+                        isWindowFocused = LocalWindowInfo.current.isWindowFocused,
+                        overlaySuppressed = anyOverlayOpen,
+                    )
+
+                    triggerStepJobs = {
+                        stepFwd = 1
+                        stepStrafe = 1
+                        stepTurn = -1
+                        stepUp = 1
+                        fwdStepJob = scope.launch {
+                            delay(5_000L)
+                            stepFwd = 0
+                        }
+                        strafeStepJob = scope.launch {
+                            delay(5_000L)
+                            stepStrafe = 0
+                        }
+                        turnStepJob = scope.launch {
+                            delay(5_000L)
+                            stepTurn = 0
+                        }
+                        upStepJob = scope.launch {
+                            delay(5_000L)
+                            stepUp = 0
+                        }
+                    }
+
+                    // Mirrors LaunchedEffect(isWorldResumed, renderer) for non-input forced-yaw & 10 Hz HUD sync.
+                    LaunchedEffect(isWorldResumed) {
+                        launch {
+                            forcedYawFlow.collect { forcedYaw ->
+                                cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(forcedYaw))
+                            }
+                        }
+                        while (true) {
+                            syncedHudCount++
+                            delay(96L)
+                        }
+                    }
+
+                    // Mirrors LaunchedEffect(isWorldInputActive, renderer) for 60 Hz movement dispatch + haltWorldInputs().
+                    LaunchedEffect(isWorldInputActive) {
+                        if (!isWorldInputActive) {
+                            fwdStepJob?.cancel()
+                            fwdStepJob = null
+                            strafeStepJob?.cancel()
+                            strafeStepJob = null
+                            turnStepJob?.cancel()
+                            turnStepJob = null
+                            upStepJob?.cancel()
+                            upStepJob = null
+                            stepFwd = 0
+                            stepStrafe = 0
+                            stepTurn = 0
+                            stepUp = 0
+                            touchFirePressed = false
+                            touchJoystickState = TouchJoystickState.NEUTRAL
+                            haltCalls++
+                            return@LaunchedEffect
+                        }
+                        while (true) {
+                            val stick = touchJoystickState
+                            val fwd = if (stick.active && stick.forwardDir != 0) stick.forwardDir else stepFwd
+                            if (fwd != 0 || touchFirePressed) {
+                                dispatchedMoves += fwd to touchFirePressed
+                            }
+                            delay(16L)
+                        }
+                    }
+
+                    Column {
+                        VirtualTouchJoystick(
+                            horizontalMode = JoystickHorizontalMode.TURN,
+                            onStateChanged = { touchJoystickState = it },
+                            inputEnabled = !anyOverlayOpen,
+                        )
+                        ContextualFireButton(
+                            pressed = touchFirePressed,
+                            onPressedChanged = { touchFirePressed = it },
+                            enabled = !anyOverlayOpen,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start active joystick input, active step pulse jobs, and active fire press.
+        val joystick = composeRule.onNodeWithTag("world_touch_joystick")
+        val fireButton = composeRule.onNodeWithTag("world_fire_button")
+        val _ = joystick.requestFocus()
+        composeRule.waitForIdle()
+        val _ = joystick.performKeyInput { keyDown(Key.DirectionUp) }
+        composeRule.runOnIdle {
+            triggerStepJobs?.invoke()
+            touchFirePressed = true
+        }
+        composeRule.mainClock.advanceTimeBy(64L)
+        composeRule.waitForIdle()
+
+        assertTrue("Expected movement dispatches while overlay is closed", dispatchedMoves.isNotEmpty())
+        assertTrue("Expected active joystick state before overlay opens", touchJoystickState.active)
+        assertTrue("Expected active fire state before overlay opens", touchFirePressed)
+        assertEquals(0, haltCalls)
+
+        // Open an in-window overlay while window focus and lifecycle remain resumed.
+        anyOverlayOpen = true
+        composeRule.waitForIdle()
+
+        assertEquals("haltWorldInputs must run immediately when anyOverlayOpen becomes true", 1, haltCalls)
+        assertEquals("touchJoystickState must reset to NEUTRAL", TouchJoystickState.NEUTRAL, touchJoystickState)
+        assertFalse("touchFirePressed must clear when overlay opens", touchFirePressed)
+        assertEquals("stepFwd must reset to 0", 0, stepFwd)
+        assertEquals("stepStrafe must reset to 0", 0, stepStrafe)
+        assertEquals("stepTurn must reset to 0", 0, stepTurn)
+        assertEquals("stepUp must reset to 0", 0, stepUp)
+        assertEquals(null, fwdStepJob)
+        assertEquals(null, strafeStepJob)
+        assertEquals(null, turnStepJob)
+        assertEquals(null, upStepJob)
+
+        val movesAtOverlayOpen = dispatchedMoves.size
+        val hudSyncsAtOverlayOpen = syncedHudCount
+
+        // Touching the disabled joystick and fire button behind a non-fullscreen overlay must emit zero movement or fire updates.
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+            up()
+        }
+        val _ = fireButton.performClick()
+        // Forced yaw event during teleport overlay must still apply to CameraRig, and 10 Hz HUD sync must keep running.
+        assertTrue(forcedYawFlow.tryEmit(1.25f))
+        composeRule.mainClock.advanceTimeBy(256L)
+        composeRule.waitForIdle()
+
+        assertEquals("Zero movement dispatches may occur while overlay is open", movesAtOverlayOpen, dispatchedMoves.size)
+        assertEquals("Disabled joystick must stay NEUTRAL on touch", TouchJoystickState.NEUTRAL, touchJoystickState)
+        assertFalse("Disabled fire button must not activate while overlay is open", touchFirePressed)
+        assertTrue("10 Hz HUD sync must keep running while overlay is open", syncedHudCount > hudSyncsAtOverlayOpen)
+        assertEquals(
+            "forcedYawEvents must still update CameraRig while teleport/overlay is open",
+            1.25f,
+            cameraRig.yaw,
+            0.01f,
+        )
+
+        // Closing the overlay must not replay stale movement until a fresh input starts.
+        anyOverlayOpen = false
+        composeRule.mainClock.advanceTimeBy(128L)
+        composeRule.waitForIdle()
+        assertEquals("Closing overlay must not replay stale movement", movesAtOverlayOpen, dispatchedMoves.size)
+
+        // Fresh input resumes movement normally.
+        val _ = joystick.requestFocus()
+        composeRule.waitForIdle()
+        val _ = joystick.performKeyInput { keyDown(Key.DirectionDown) }
+        composeRule.mainClock.advanceTimeBy(64L)
+        composeRule.waitForIdle()
+        assertTrue("Fresh input after overlay closes must dispatch movement", dispatchedMoves.size > movesAtOverlayOpen)
+        assertEquals(-1, dispatchedMoves.last().first)
     }
 }
