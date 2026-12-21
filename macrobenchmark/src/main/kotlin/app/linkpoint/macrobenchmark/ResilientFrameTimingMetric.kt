@@ -26,6 +26,15 @@ import androidx.benchmark.perfetto.PerfettoTraceProcessor
  */
 @OptIn(ExperimentalMetricApi::class, ExperimentalPerfettoTraceProcessorApi::class)
 internal class ResilientFrameTimingMetric : TraceMetric() {
+    enum class TimingSource(val label: String, val excludesGpuLatency: Boolean) {
+        SURFACE_FLINGER_FRAME_TIMELINE("surfaceflinger_frametimeline", excludesGpuLatency = false),
+        CPU_ONLY_FALLBACK("cpu_only_fallback_no_gpu_latency", excludesGpuLatency = true),
+    }
+
+    @Volatile
+    var lastTimingSource: TimingSource? = null
+        private set
+
     private data class TraceSlice(
         val name: String,
         val ts: Long,
@@ -92,6 +101,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
         val cpuDurationsMs = ArrayList<Double>()
         val overrunsMs = ArrayList<Double>()
+        var usedSurfaceFlingerFrameTimeline = false
 
         if (captureInfo.apiLevel >= 31 && actualSlices.isNotEmpty() && expectedSlices.isNotEmpty()) {
             val actualById = HashMap<Long, TraceSlice>(actualSlices.size)
@@ -121,14 +131,21 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 val _ = cpuDurationsMs.add(cpuNs / NS_PER_MS)
                 val _ = overrunsMs.add(overrunNs / NS_PER_MS)
             }
+            usedSurfaceFlingerFrameTimeline = cpuDurationsMs.isNotEmpty()
         }
 
-        if (cpuDurationsMs.isEmpty()) {
+        val usedCpuFallback: Boolean
+        if (!usedSurfaceFlingerFrameTimeline) {
+            usedCpuFallback = true
+            lastTimingSource = TimingSource.CPU_ONLY_FALLBACK
             Log.w(
                 TAG,
-                "SurfaceFlinger FrameTimeline slices unavailable for $pkg on API ${captureInfo.apiLevel} " +
-                    "(ui=${uiSlices.size}, rt=${rtSlices.size}, actual=${actualSlices.size}, " +
-                    "expected=${expectedSlices.size}); falling back to Choreographer+RenderThread pairing.",
+                "timingSource=${TimingSource.CPU_ONLY_FALLBACK.label}: " +
+                    "SurfaceFlinger FrameTimeline slices unavailable for $pkg on API ${captureInfo.apiLevel} " +
+                    "(frameTimingGpuBacked=0.0, ui=${uiSlices.size}, rt=${rtSlices.size}, " +
+                    "actual=${actualSlices.size}, expected=${expectedSlices.size}); " +
+                    "falling back to Choreographer+RenderThread pairing " +
+                    "(GPU and presentation latency excluded).",
             )
             val uiById = HashMap<Long, TraceSlice>(uiSlices.size)
             for (slice in uiSlices) {
@@ -146,6 +163,16 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 val _ = cpuDurationsMs.add(cpuMs)
                 val _ = overrunsMs.add(overrunMs)
             }
+        } else {
+            usedCpuFallback = false
+            lastTimingSource = TimingSource.SURFACE_FLINGER_FRAME_TIMELINE
+            Log.i(
+                TAG,
+                "timingSource=${TimingSource.SURFACE_FLINGER_FRAME_TIMELINE.label}: " +
+                    "paired ${cpuDurationsMs.size} SurfaceFlinger FrameTimeline frame(s) for $pkg " +
+                    "on API ${captureInfo.apiLevel} (frameTimingGpuBacked=1.0, " +
+                    "GPU and presentation latency included).",
+            )
         }
 
         check(cpuDurationsMs.isNotEmpty()) {
@@ -157,11 +184,15 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
             Measurement("frameDurationCpuMs", cpuDurationsMs),
             Measurement("frameOverrunMs", overrunsMs),
             Measurement("frameCount", cpuDurationsMs.size.toDouble()),
+            Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0),
+            Measurement(METRIC_CPU_FALLBACK, if (usedCpuFallback) 1.0 else 0.0),
         )
     }
 
     companion object {
+        internal const val METRIC_CPU_FALLBACK = "frameTimingCpuFallback"
         private const val TAG = "ResilientFrameTiming"
+        const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "

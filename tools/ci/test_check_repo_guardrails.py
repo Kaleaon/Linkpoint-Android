@@ -352,11 +352,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "      - name: Verify repository guardrails\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |"
         )
         replacement = (
             "      - name: Verify repository guardrails\n"
             "        if: steps.changes.outputs.code == 'true'\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |"
         )
         self.assertIn(target, content)
@@ -373,6 +379,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         guardrail_step = (
             "      - name: Verify repository guardrails\n"
+            "        env:\n"
+            "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+            "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
             "        run: |\n"
             "          test -x tools/ci/check_repo_guardrails.sh\n"
             "          ./tools/ci/check_repo_guardrails.sh\n"

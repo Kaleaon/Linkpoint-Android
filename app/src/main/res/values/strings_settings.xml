@@ -611,6 +611,8 @@
         <item quantity="other">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Storage, Caches (Up to 100 GB) &amp; Credentials</string>
+    <string name="settings_cache_switch_root_target_external">app-private external storage</string>
+    <string name="settings_cache_switch_root_target_internal">internal app cache</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Active</string>

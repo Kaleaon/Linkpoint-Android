@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,13 +74,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
@@ -118,7 +115,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -779,7 +778,7 @@ fun TransactionsScreen(
                 ) {
                     Text(
                         text = formattedReceipt,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         color = cs.onSurface,
                     )
                 }
@@ -868,7 +867,7 @@ private fun TransactionsHeroCard(
                         text = balance?.let { LocaleFormatters.formatLinden(it) }
                             ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = cs.primary,
@@ -1128,7 +1127,7 @@ private fun TransactionsMetricTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = valueColor,
@@ -1250,7 +1249,7 @@ private fun TransactionsInsightsSection(
                                 Text(
                                     text = LocaleFormatters.formatSignedLinden(-todayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = cs.onSurface,
@@ -1274,7 +1273,7 @@ private fun TransactionsInsightsSection(
                                 Text(
                                     text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = cs.onSurface,
@@ -1306,7 +1305,7 @@ private fun TransactionsInsightsSection(
                                     Text(
                                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
                                         style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                         ),
                                         color = if (overBy > 0) cs.error else cs.onSurface,
@@ -1357,7 +1356,7 @@ private fun TransactionsInsightsSection(
                                         Text(
                                             text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
                                             style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = FontFamily.Monospace,
+                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             color = cs.onSurface,
@@ -1625,7 +1624,7 @@ fun OfflineGridScreen(
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
-                            HorizontalDivider(color = cs.outlineVariant)
+                            ThemedHorizontalDivider()
                             if (localAccounts.isEmpty()) {
                                 LinkpointStateBlock(
                                     kind = StateBlockKind.EMPTY,
@@ -1665,7 +1664,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                             resetTarget?.let { target ->
@@ -1875,11 +1874,11 @@ fun OfflineGridScreen(
                                                     prim.sy.toString(),
                                                     prim.sz.toString(),
                                                 ),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                             )
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                         }
@@ -1949,7 +1948,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                                 ThemedButton(
                                     enabled = host != null && !isCacheBusy,
@@ -1967,7 +1966,7 @@ fun OfflineGridScreen(
                             }
                             val gridEntries = cacheOverview?.gridEntries.orEmpty()
                             if (gridEntries.isNotEmpty()) {
-                                HorizontalDivider(color = cs.outlineVariant)
+                                ThemedHorizontalDivider()
                                 Text(
                                     text = stringResource(R.string.offline_grid_cached_grids_title),
                                     style = MaterialTheme.typography.titleSmall,
@@ -2014,7 +2013,7 @@ fun OfflineGridScreen(
                                             }
                                         },
                                     )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                             }
                         }
@@ -2680,10 +2679,9 @@ fun GridConsoleScreen(
                             }
                             Text(
                                 text = "[${severity.name}] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     color = rowColor,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                             )
                         }

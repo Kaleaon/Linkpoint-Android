@@ -386,6 +386,8 @@
     <string name="outfits_worn_attachment_touch_desc">Déclencher les scripts de l\'accessoire ou le menu de taille</string>
     <string name="outfits_worn_attachment_touch_failed">Impossible de toucher %1$s.</string>
     <string name="outfits_worn_attachment_touched">%1$s touché.</string>
+    <string name="outfits_worn_layer">%1$s · Couche %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Partie du corps requise</string>
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>

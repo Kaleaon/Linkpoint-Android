@@ -82,6 +82,40 @@ class BvhToAnimCompilerTest {
     }
 
     @Test
+    fun prepareForUploadPassesLegacyV01AnimThroughUnchanged() {
+        val legacyV01 = AnimDecoderTest.buildLegacyV01Anim(
+            version = 0,
+            subVersion = 1,
+            duration = 2.0f,
+            joints = listOf(
+                AnimDecoderTest.RawV01Joint(
+                    name = "mPelvis",
+                    priority = 3,
+                    rotKeys = listOf(
+                        AnimDecoderTest.RawV01Key(0f, 0f, 0f, 0f),
+                        AnimDecoderTest.RawV01Key(2.0f, 0f, 0f, 0.70710677f),
+                    ),
+                    posKeys = listOf(
+                        AnimDecoderTest.RawV01Key(0f, 0f, 0f, 0f),
+                        AnimDecoderTest.RawV01Key(2.0f, 0.1f, 0.2f, 0.3f),
+                    ),
+                ),
+            ),
+        )
+        val passthrough = BvhToAnimCompiler.prepareForUpload(legacyV01)
+        assertArrayEquals(legacyV01, passthrough)
+
+        val tooLongLegacyV01 = AnimDecoderTest.buildLegacyV01Anim(
+            version = 0,
+            subVersion = 1,
+            duration = 65.0f,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            BvhToAnimCompiler.prepareForUpload(tooLongLegacyV01)
+        }
+    }
+
+    @Test
     fun rejectsBvhExceedingSecondLifeDurationLimit() {
         val tooLongBvh =
             """

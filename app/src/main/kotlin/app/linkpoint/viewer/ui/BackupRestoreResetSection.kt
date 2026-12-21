@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -327,7 +327,7 @@ internal fun BackupRestoreResetSection(
                     onSelectNone = { exportSelectedCategories = emptySet() },
                     buttonShape = buttonShape,
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 for (category in SettingsCategory.entries) {
                     val count = snapshotCounts[category] ?: 0
                     val summaryText = "${stringResource(category.summaryRes)} · ${
@@ -438,7 +438,7 @@ internal fun BackupRestoreResetSection(
                         onSelectNone = { restoreSelectedCategories = emptySet() },
                         buttonShape = buttonShape,
                     )
-                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedHorizontalDivider()
                     for (category in SettingsCategory.entries) {
                         val count = doc.entryCountFor(category)
                         if (count <= 0) continue
@@ -548,7 +548,7 @@ internal fun BackupRestoreResetSection(
                     },
                     modifier = Modifier.testTag("settings_backup_reset_all_checkbox"),
                 )
-                HorizontalDivider(color = cs.outlineVariant)
+                ThemedHorizontalDivider()
                 for (category in SettingsCategory.entries) {
                     ThemedCheckboxRow(
                         title = stringResource(category.titleRes),

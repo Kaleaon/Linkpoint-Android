@@ -608,6 +608,8 @@
         <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
+    <string name="settings_cache_switch_root_target_external">app-privater externer Speicher</string>
+    <string name="settings_cache_switch_root_target_internal">interner App-Cache</string>
     <string name="settings_cache_unit_gb">GB</string>
     <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Aktiv</string>
