@@ -769,6 +769,7 @@
     <string name="world_ao_sit_mode_smart_summary">Usa la seduta AO su sedie senza script; cede ai mobili scriptati</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflitto HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">In pausa in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Attivo · %1$s (nessuna sostituzione assegnata)</string>
     <string name="world_ao_subtitle_off">Spento · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">In pausa sulla seduta del mobile</string>
     <string name="world_ao_subtitle_yielded">Ceduto a %1$s</string>
@@ -2136,6 +2137,7 @@
     <string name="world_map_bookmark_save">Salva</string>
     <string name="world_map_canvas_cd">Mappa del mondo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">TU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2152,6 +2154,7 @@
     <string name="world_map_fwd">Avanti</string>
     <string name="world_map_go">Vai</string>
     <string name="world_map_grid_coords_fallback">Griglia %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mappa di regioni 5 per 5 centrata sulla regione attuale %1$s</string>
     <string name="world_map_ground_default_hint">Quota suolo predefinita (%1$d m)</string>
     <string name="world_map_home_set_failed">Impossibile impostare la posizione casa</string>
     <string name="world_map_home_set_success">Posizione casa impostata sulla posizione attuale</string>
@@ -2287,6 +2290,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teletrasportati alla regione o SLurl</string>
     <string name="world_map_teleporting_to">Teletrasporto verso %1$s</string>
     <string name="world_map_teleporting_to_friend">Teletrasporto da %1$s a %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, regione attuale</string>
+    <string name="world_map_tile_named">%1$s, griglia %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Tessera d\'acqua offline a %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Regione alla griglia %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">In attesa dei dati della regione.</string>
     <string name="world_minimap_about_land">Informazioni sul terreno</string>
     <string name="world_minimap_action_inspect_target">Ispeziona %1$s</string>
@@ -2886,6 +2893,7 @@
     <string name="world_shared_media_detail_state">Stato media</string>
     <string name="world_shared_media_details_heading">Dettagli oggetto e media</string>
     <string name="world_shared_media_dismiss_banner_cd">Chiudi avviso di stato</string>
+    <string name="world_shared_media_error_https_downgrade">La navigazione da una pagina HTTPS sicura a un indirizzo HTTP non crittografato è stata bloccata.</string>
     <string name="world_shared_media_error_navigation_blocked">La navigazione è stata bloccata dai permessi multimediali o dalla lista consentita di questo oggetto.</string>
     <string name="world_shared_media_error_navigation_disabled">La navigazione è disattivata dai permessi multimediali di questo oggetto.</string>
     <string name="world_shared_media_error_no_browser">Nessuna app browser disponibile per aprire questo link.</string>
@@ -2895,6 +2903,7 @@
     <string name="world_shared_media_error_touch_rlva">Il tocco è bloccato da RLVa oltre %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Il tocco è bloccato da RLVa a questa distanza.</string>
     <string name="world_shared_media_error_unsupported_scheme">Questo link utilizza un tipo di indirizzo non supportato ed è stato bloccato.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Questo flusso multimediale utilizza HTTP non crittografato ed è bloccato dai criteri di sicurezza.</string>
     <string name="world_shared_media_error_video_generic">Impossibile riprodurre questo flusso multimediale. Tocca Riprova.</string>
     <string name="world_shared_media_error_video_http_auth">Questo flusso multimediale richiede autorizzazione o l’accesso è stato negato (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Impossibile trovare questo flusso multimediale (HTTP %1$d).</string>

@@ -489,6 +489,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(hw.allowOffscreenPostProcessing)
         assertTrue(hw.allowShaderWarmup)
         assertTrue(hw.allowTerrainPbrArrays)
+        assertTrue(hw.allowEs3ShaderPipeline)
+        assertTrue(hw.allowEagerCoreShaderCompile)
         assertEquals(4096, hw.maxTerrainArrayDimension)
         assertEquals(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET, hw.maxShaderCompilesPerFrame)
         assertEquals(Int.MAX_VALUE, hw.maxTerrainChunksPerFrame)
@@ -502,6 +504,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertFalse(sw.allowOffscreenPostProcessing)
         assertFalse(sw.allowShaderWarmup)
         assertFalse(sw.allowTerrainPbrArrays)
+        assertFalse(sw.allowEs3ShaderPipeline)
+        assertFalse(sw.allowEagerCoreShaderCompile)
         assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, sw.maxTerrainArrayDimension)
         assertEquals(1, sw.maxShaderCompilesPerFrame)
         assertEquals(GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME, sw.maxTerrainChunksPerFrame)
@@ -511,6 +515,52 @@ class GlesTerrainPbrArraysAndPruningTest {
             maxTextureSize = 128,
         )
         assertEquals(128, swSmall.maxTerrainArrayDimension)
+    }
+
+    @Test
+    fun softwareOpenGlEsLazyShaderBudgetCompilesAtMostOneCoreShaderPerFrame() {
+        val compiled = ArrayList<GlesShaderProgramId>()
+        val lib = app.linkpoint.viewer.world.gles.GlesShaderLibrary(
+            preferEs3 = false,
+            deviceTier = DeviceTier.STANDARD,
+            shadowDetail = 0,
+            compilerDelegate = { id ->
+                compiled += id
+                app.linkpoint.viewer.world.gles.GlesProgram(
+                    id = id,
+                    handle = compiled.size,
+                    glslVersionLabel = "gles20",
+                    maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                ) to app.linkpoint.core.diagnostics.MaterialCompileRecord(
+                    name = id.programName,
+                    source = "gles20",
+                    sizeBytes = 128,
+                    compileMs = 1L,
+                    error = null,
+                )
+            },
+        )
+        val caps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 4096,
+        )
+        assertFalse(caps.allowEagerCoreShaderCompile)
+        assertTrue("No shaders should compile before first frame when eager compileCore is disabled", compiled.isEmpty())
+
+        // Frame 1: requesting all 4 core shaders compiles only 1 within the software budget.
+        lib.beginFrame(caps.maxShaderCompilesPerFrame)
+        assertTrue(lib[GlesShaderProgramId.SKY] != null)
+        assertEquals(null, lib[GlesShaderProgramId.TERRAIN])
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_LIT])
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_UNLIT])
+        assertEquals(listOf(GlesShaderProgramId.SKY), compiled)
+
+        // Frame 2: next core shader compiles without stalling on the remaining two.
+        lib.beginFrame(caps.maxShaderCompilesPerFrame)
+        assertTrue(lib[GlesShaderProgramId.SKY] != null)
+        assertTrue(lib[GlesShaderProgramId.TERRAIN] != null)
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_LIT])
+        assertEquals(listOf(GlesShaderProgramId.SKY, GlesShaderProgramId.TERRAIN), compiled)
     }
 
     @Test

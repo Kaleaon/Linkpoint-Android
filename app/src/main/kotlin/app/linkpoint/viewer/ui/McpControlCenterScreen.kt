@@ -50,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -520,7 +519,7 @@ fun McpControlCenterScreen(
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = primaryDisplayUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             )
                             if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
                                 Text(
@@ -531,7 +530,7 @@ fun McpControlCenterScreen(
                                     ),
                                     style =
                                     MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     ),
                                     color = cs.onSurfaceVariant,
                                 )
@@ -549,7 +548,7 @@ fun McpControlCenterScreen(
                         McpCodeBlockSurface {
                             Text(
                                 text = tlsFingerprint,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 modifier =
                                 Modifier
                                     .padding(10.dp)
@@ -584,7 +583,7 @@ fun McpControlCenterScreen(
                     McpCodeBlockSurface {
                         Text(
                             text = if (showToken) token else "••••••••••••••••••••••••••••••••",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             modifier = Modifier.padding(10.dp),
                         )
                     }
@@ -598,7 +597,7 @@ fun McpControlCenterScreen(
                         McpCodeBlockSurface {
                             Text(
                                 text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 modifier = Modifier.padding(10.dp),
                             )
                         }
@@ -1051,7 +1050,7 @@ fun McpControlCenterScreen(
                             val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
                             Text(
                                 text = "$auditTime · ${entry.action}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
@@ -1310,7 +1309,7 @@ private fun ExternalRoutineIntentCard(
                 Text(
                     text = maskedToken,
                     style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
                 Row(

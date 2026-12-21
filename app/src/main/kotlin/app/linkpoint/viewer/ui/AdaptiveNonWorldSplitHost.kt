@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,6 +64,7 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
     NavDestination.CHAT,
     NavDestination.INVENTORY,
     NavDestination.RADAR,
+    NavDestination.MAP,
     NavDestination.OUTFITS,
     NavDestination.OBJECTS,
     NavDestination.PARCEL,
@@ -114,7 +116,7 @@ internal fun shouldCyclePersistentPaneOnKeyEvent(
  * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world
  * destinations outside Login.
  *
- * Detail-capable destinations (`CHAT`, `INVENTORY`, `RADAR`, `OUTFITS`, `OBJECTS`, `PARCEL`,
+ * Detail-capable destinations (`CHAT`, `INVENTORY`, `RADAR`, `MAP`, `OUTFITS`, `OBJECTS`, `PARCEL`,
  * `TRANSACTIONS`, `MUTE_LIST`) render [NonWorldDetailSidePane] in the secondary pane; all other
  * non-Login destinations render [PersistentRadarMapPane] with a `BOTH` / `RADAR` / `MAP` toggle.
  */
@@ -383,6 +385,12 @@ internal fun NonWorldDetailSidePane(
             "${nearby.size} nearby",
         )
 
+        NavDestination.MAP -> Triple(
+            stringResource(R.string.tab_map),
+            region?.name ?: "—",
+            "${nearby.size} nearby",
+        )
+
         NavDestination.OUTFITS -> Triple(
             stringResource(R.string.tab_outfits),
             host.activeAccountLabel(),
@@ -482,13 +490,13 @@ internal fun PersistentRadarMapPane(
             .background(cs.surfaceContainerLow)
             .testTag("persistent_radar_map_pane"),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainer)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ThemedChip(
                 selected = true,

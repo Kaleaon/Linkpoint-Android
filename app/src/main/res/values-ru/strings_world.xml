@@ -783,6 +783,7 @@
     <string name="world_ao_sit_mode_smart_summary">Использует позу AO на обычных сиденьях и уступает скриптовой мебели</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
+    <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
     <string name="world_ao_subtitle_off">Выкл. · %1$s (%2$d аним.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>
@@ -2201,6 +2202,7 @@
     <string name="world_map_bookmark_save">Сохранить</string>
     <string name="world_map_canvas_cd">Карта мира</string>
     <string name="world_map_canvas_state">%1$s · масштаб %2$d%%</string>
+    <string name="world_map_center_badge_you">ВЫ</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2217,6 +2219,7 @@
     <string name="world_map_fwd">Вперёд</string>
     <string name="world_map_go">Вперёд</string>
     <string name="world_map_grid_coords_fallback">Сетка %1$d, %2$d</string>
+    <string name="world_map_grid_description">Карта регионов 5×5 с центром в текущем регионе %1$s</string>
     <string name="world_map_ground_default_hint">Уровень земли (%1$d м)</string>
     <string name="world_map_home_set_failed">Не удалось установить домашнюю точку</string>
     <string name="world_map_home_set_success">Домашняя точка установлена в текущей позиции</string>
@@ -2356,6 +2359,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
     <string name="world_map_teleporting_to">Телепортация в %1$s</string>
     <string name="world_map_teleporting_to_friend">Телепортация к %1$s в %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, текущий регион</string>
+    <string name="world_map_tile_named">%1$s, сетка %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Автономная водная плитка на %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Регион на сетке %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_minimap_about_land">О земле</string>
     <string name="world_minimap_action_inspect_target">Осмотреть %1$s</string>
@@ -2968,6 +2975,7 @@
     <string name="world_shared_media_detail_state">Состояние медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_dismiss_banner_cd">Скрыть уведомление о состоянии</string>
+    <string name="world_shared_media_error_https_downgrade">Переход с защищённой страницы HTTPS на незашифрованный адрес HTTP был заблокирован.</string>
     <string name="world_shared_media_error_navigation_blocked">Переход заблокирован правами мультимедиа или списком разрешённых адресов этого объекта.</string>
     <string name="world_shared_media_error_navigation_disabled">Навигация отключена правами мультимедиа этого объекта.</string>
     <string name="world_shared_media_error_no_browser">Нет доступного браузера для открытия этой ссылки.</string>
@@ -2977,6 +2985,7 @@
     <string name="world_shared_media_error_touch_rlva">Касание заблокировано RLVa далее %1$.1f м.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Касание на этом расстоянии заблокировано RLVa.</string>
     <string name="world_shared_media_error_unsupported_scheme">Эта ссылка использует неподдерживаемый тип адреса и была заблокирована.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Этот медиапоток использует незашифрованный протокол HTTP и заблокирован политикой безопасности.</string>
     <string name="world_shared_media_error_video_generic">Не удалось воспроизвести этот медиапоток. Нажмите «Повторить».</string>
     <string name="world_shared_media_error_video_http_auth">Для этого медиапотока требуется разрешение или доступ запрещён (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Этот медиапоток не найден (HTTP %1$d).</string>

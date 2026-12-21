@@ -769,6 +769,7 @@
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
+    <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
     <string name="world_ao_subtitle_off">Apagado · %1$s (%2$d anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
@@ -2136,6 +2137,7 @@
     <string name="world_map_bookmark_save">Guardar</string>
     <string name="world_map_canvas_cd">Mapa del mundo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">TÚ</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2152,6 +2154,7 @@
     <string name="world_map_fwd">Adel.</string>
     <string name="world_map_go">Vamos.</string>
     <string name="world_map_grid_coords_fallback">Cuadrícula %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mapa de regiones de 5 por 5 centrado en la región actual %1$s</string>
     <string name="world_map_ground_default_hint">Suelo predeterminado (%1$d m)</string>
     <string name="world_map_home_set_failed">No se pudo fijar la ubicación de inicio</string>
     <string name="world_map_home_set_success">Ubicación de inicio fijada en la posición actual</string>
@@ -2287,6 +2290,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Telepuerto a región o SLurl</string>
     <string name="world_map_teleporting_to">Teletransportando a %1$s</string>
     <string name="world_map_teleporting_to_friend">Teletransportando hacia %1$s en %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, región actual</string>
+    <string name="world_map_tile_named">%1$s, cuadrícula %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Casilla de agua sin conexión en %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Región en la cuadrícula %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Esperando datos de la región.</string>
     <string name="world_minimap_about_land">Acerca del terreno</string>
     <string name="world_minimap_action_inspect_target">Inspeccionar a %1$s</string>
@@ -2886,6 +2893,7 @@
     <string name="world_shared_media_detail_state">Estado de medios</string>
     <string name="world_shared_media_details_heading">Detalles de objeto y medios</string>
     <string name="world_shared_media_dismiss_banner_cd">Descartar aviso de estado</string>
+    <string name="world_shared_media_error_https_downgrade">Se bloqueó la navegación desde una página HTTPS segura a una dirección HTTP sin cifrar.</string>
     <string name="world_shared_media_error_navigation_blocked">La navegación fue bloqueada por los permisos de medios o la lista permitida de este objeto.</string>
     <string name="world_shared_media_error_navigation_disabled">La navegación está desactivada por los permisos de medios de este objeto.</string>
     <string name="world_shared_media_error_no_browser">No hay ninguna aplicación de navegador disponible para abrir este enlace.</string>
@@ -2895,6 +2903,7 @@
     <string name="world_shared_media_error_touch_rlva">El toque está bloqueado por RLVa más allá de %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">El toque está bloqueado por RLVa a esta distancia.</string>
     <string name="world_shared_media_error_unsupported_scheme">Este enlace usa un tipo de dirección no compatible y fue bloqueado.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Esta transmisión multimedia utiliza HTTP sin cifrar y está bloqueada por la política de seguridad.</string>
     <string name="world_shared_media_error_video_generic">No se pudo reproducir esta transmisión de medios. Pulsa Reintentar para intentarlo de nuevo.</string>
     <string name="world_shared_media_error_video_http_auth">Esta transmisión de medios requiere permiso o se denegó el acceso (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">No se pudo encontrar esta transmisión de medios (HTTP %1$d).</string>

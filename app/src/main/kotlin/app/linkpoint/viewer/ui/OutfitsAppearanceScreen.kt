@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +61,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -2064,10 +2062,11 @@ private fun OutfitsAndWornTab(
             }
 
             item(key = "sec_appearance_diagnostics") {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -2820,10 +2819,11 @@ private fun WornAttachmentRowCard(
     val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
     val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
     val showInlineTouch = isHud && liveLocalId != null
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier
             .audioClickable(
                 role = Role.Button,
@@ -3167,14 +3167,16 @@ private fun CurrentlyWornWearableRow(
     val slotLabel = stringResource(worn.wearableType.labelRes())
     val slotSubtitle =
         when {
-            isRequiredBodyPart -> "$slotLabel · Required body part"
-            slotLayers.size > 1 && layerIndex >= 0 -> "$slotLabel · Layer ${layerIndex + 1}"
+            isRequiredBodyPart -> stringResource(R.string.outfits_worn_required_body_part, slotLabel)
+            slotLayers.size > 1 && layerIndex >= 0 ->
+                stringResource(R.string.outfits_worn_layer, slotLabel, layerIndex + 1)
             else -> slotLabel
         }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -3280,7 +3282,7 @@ internal fun SavedOutfitLookbookCard(
         }
     ThemedCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
-        border = if (isActiveOutfit) BorderStroke(2.dp, cs.primary) else null,
+        border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
         contentPadding = PaddingValues(0.dp),
     ) {
@@ -4098,7 +4100,7 @@ internal fun AppearanceEditorTab(
                             shape = LocalLinkpointLook.current.chipShape,
                             color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            border = if (isSelected) null else BorderStroke(1.dp, cs.outlineVariant),
+                            borderColor = if (isSelected) null else cs.outlineVariant,
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -4184,10 +4186,10 @@ internal fun AppearanceEditorTab(
 
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
             item(key = "appearance_action_card") {
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainer,
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
                     Column(
@@ -4235,10 +4237,11 @@ internal fun AppearanceEditorTab(
                             }
                         }
                         if (wearableLoadFailed) {
-                            Surface(
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
-                                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                                borderColor = cs.error.copy(alpha = 0.55f),
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(
@@ -4696,10 +4699,10 @@ internal fun AppearanceEditorTab(
                     }
                 } else {
                     item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainer,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.outlineVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -4812,10 +4815,10 @@ internal fun AppearanceEditorTab(
                         ThemedSectionTitle(shapeCategoryLabel(category))
                     }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainer,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.outlineVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -4852,10 +4855,10 @@ internal fun AppearanceEditorTab(
                     )
                 }
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainer,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -5152,10 +5155,11 @@ private fun AppearanceEditorSyncStatusBanner(
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             val activeSyncStatusMessage = syncState.formatLocalized()
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_progress_banner"),
             ) {
                 Row(
@@ -5189,10 +5193,11 @@ private fun AppearanceEditorSyncStatusBanner(
         }
 
         activeSyncError != null -> {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
                 Row(
@@ -5243,10 +5248,11 @@ private fun AppearanceEditorSyncStatusBanner(
 
         syncState is AppearanceSyncState.Succeeded -> {
             val successMessage = syncState.formatLocalized()
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.primary.copy(alpha = 0.45f),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
             ) {
                 Row(

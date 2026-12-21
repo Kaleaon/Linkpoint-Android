@@ -755,6 +755,7 @@
     <string name="world_ao_sit_mode_smart_summary">Nutzt AO-Sitzpose auf ungeskripteten Sitzen; weicht geskripteten Möbeln</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD-Konflikt (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Im Mouselook pausiert</string>
+    <string name="world_ao_subtitle_no_override">Aktiv · %1$s (keine Überschreibung zugewiesen)</string>
     <string name="world_ao_subtitle_off">Aus · %1$s (%2$d Anim.)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
     <string name="world_ao_subtitle_yielded">Abgegeben an %1$s</string>
@@ -2071,6 +2072,7 @@
     <string name="world_map_bookmark_save">Speichern</string>
     <string name="world_map_canvas_cd">Weltkarte</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% Zoom</string>
+    <string name="world_map_center_badge_you">DU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2087,6 +2089,7 @@
     <string name="world_map_fwd">Vor</string>
     <string name="world_map_go">Los</string>
     <string name="world_map_grid_coords_fallback">Raster %1$d, %2$d</string>
+    <string name="world_map_grid_description">5×5-Regionskarte, zentriert auf die aktuelle Region %1$s</string>
     <string name="world_map_ground_default_hint">Standardboden (%1$d m)</string>
     <string name="world_map_home_set_failed">Zuhause konnte nicht gesetzt werden</string>
     <string name="world_map_home_set_success">Zuhause auf aktuelle Position gesetzt</string>
@@ -2218,6 +2221,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_map_teleporting_to">Teleportiere nach %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportiere zu %1$s bei %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, aktuelle Region</string>
+    <string name="world_map_tile_named">%1$s, Raster %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Offline-Wasserkachel bei %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Region bei Raster %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_minimap_about_land">Land-Info</string>
     <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>
@@ -2804,6 +2811,7 @@
     <string name="world_shared_media_detail_state">Medienstatus</string>
     <string name="world_shared_media_details_heading">Objekt &amp; Medien Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Statushinweis schließen</string>
+    <string name="world_shared_media_error_https_downgrade">Die Navigation von einer sicheren HTTPS-Seite zu einer unverschlüsselten HTTP-Adresse wurde blockiert.</string>
     <string name="world_shared_media_error_navigation_blocked">Die Navigation wurde durch die Medienberechtigungen oder die Zulassungsliste dieses Objekts blockiert.</string>
     <string name="world_shared_media_error_navigation_disabled">Die Navigation ist durch die Medienberechtigungen dieses Objekts deaktiviert.</string>
     <string name="world_shared_media_error_no_browser">Keine Browser-App zum Öffnen dieses Links verfügbar.</string>
@@ -2813,6 +2821,7 @@
     <string name="world_shared_media_error_touch_rlva">Berühren ist durch RLVa über %1$.1f m hinaus gesperrt.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Berühren ist in dieser Entfernung durch RLVa gesperrt.</string>
     <string name="world_shared_media_error_unsupported_scheme">Dieser Link verwendet einen nicht unterstützten Adresstyp und wurde blockiert.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">Dieser Medienstream verwendet unverschlüsseltes HTTP und wird durch die Sicherheitsrichtlinie blockiert.</string>
     <string name="world_shared_media_error_video_generic">Dieser Medienstream konnte nicht abgespielt werden. Tippe auf „Erneut versuchen“.</string>
     <string name="world_shared_media_error_video_http_auth">Für diesen Medienstream ist eine Berechtigung erforderlich oder der Zugriff wurde verweigert (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">Dieser Medienstream wurde nicht gefunden (HTTP %1$d).</string>

@@ -368,6 +368,8 @@
     <string name="outfits_worn_attachment_touch_desc">Trigger attachment scripts or resizer menu</string>
     <string name="outfits_worn_attachment_touch_failed">Could not touch %1$s.</string>
     <string name="outfits_worn_attachment_touched">Touched %1$s.</string>
+    <string name="outfits_worn_layer">%1$s · Layer %2$d</string>
+    <string name="outfits_worn_required_body_part">%1$s · Required body part</string>
     <string name="radar_action_derender">Derender</string>
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>

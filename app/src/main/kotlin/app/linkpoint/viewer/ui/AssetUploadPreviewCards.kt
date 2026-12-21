@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +49,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +59,7 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -75,6 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
@@ -122,13 +122,14 @@ internal fun ColladaToGltfPipelineCard(
         else -> cs.secondary
     }
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.72f),
+        borderColor = accent.copy(alpha = 0.55f),
     ) {
         Column(
             modifier = Modifier
@@ -321,10 +322,11 @@ internal fun ColladaToGltfPipelineCard(
 
                 // Multi-LOD & Physics Hull breakdown (matching Local Asset Upload Studio spec)
                 val pkg = mesh.lodPackage
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.7f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("upload_mesh_lod_breakdown"),
@@ -351,10 +353,11 @@ internal fun ColladaToGltfPipelineCard(
 
                 // Pre-flight 3D asset diagnostics summary (reversed normals / inverted UVs)
                 val diag = mesh.diagnostics
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
-                    color = if (diag.isHealthy) lp.ok.copy(alpha = 0.14f) else cs.subtleContainerTint(ContainerTone.ERROR),
-                    border = BorderStroke(1.dp, if (diag.isHealthy) lp.ok.copy(alpha = 0.5f) else cs.error.copy(alpha = 0.6f)),
+                    containerColor = if (diag.isHealthy) lp.ok.copy(alpha = 0.14f) else cs.subtleContainerTint(ContainerTone.ERROR),
+                    borderColor = if (diag.isHealthy) lp.ok.copy(alpha = 0.5f) else cs.error.copy(alpha = 0.6f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("upload_mesh_diagnostics_banner"),
@@ -404,9 +407,10 @@ internal fun ColladaToGltfPipelineCard(
                         )
                     }
                     AnimatedVisibility(visible = showGltfJson) {
-                        Surface(
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -416,7 +420,7 @@ internal fun ColladaToGltfPipelineCard(
                             Text(
                                 text = conv.gltfJson,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 modifier = Modifier
@@ -443,10 +447,11 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
         MeshConversionStage.DIRECT_GLTF_READY -> "glTF Ready" to lp.ok
         MeshConversionStage.CONVERSION_FAILED -> "Error" to cs.error
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraSmall,
-        color = lp.hudScrim,
-        border = BorderStroke(1.dp, tint),
+        containerColor = lp.hudScrim,
+        borderColor = tint,
     ) {
         Text(
             text = label,
@@ -487,7 +492,8 @@ private fun PipelineStepPill(
         active -> "▶"
         else -> stepNumber
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         modifier = modifier.semantics(
             mergeDescendants = true,
             properties = AccessibleControlsDefaults.buildMilestoneSemantics(
@@ -497,8 +503,11 @@ private fun PipelineStepPill(
             ),
         ),
         shape = MaterialTheme.shapes.small,
-        color = bg,
-        border = BorderStroke(if (active) 1.5.dp else 1.dp, border),
+        containerColor = bg,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = border,
+            width = if (active) 1.5.dp else 1.dp,
+        ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -508,7 +517,7 @@ private fun PipelineStepPill(
             Text(
                 text = stepGlyph,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = if (done) {
@@ -544,13 +553,14 @@ internal fun NonMeshAssetInspectionCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier
@@ -708,7 +718,7 @@ internal fun NonMeshAssetInspectionCard(
                                 LocaleFormatters.formatDecimal(bc.getOrElse(2) { 1f }, decimals = 2),
                                 LocaleFormatters.formatDecimal(bc.getOrElse(3) { 1f }, decimals = 2),
                             ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                         )
                     }
                     TelemetryStatRow(
@@ -735,16 +745,17 @@ internal fun NonMeshAssetInspectionCard(
                     TelemetryStatRow("Lines / Characters", "${inspection.lineCount} lines · ${inspection.charCount} chars")
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
                     if (inspection.previewSnippet.isNotBlank()) {
-                        Surface(
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 text = inspection.previewSnippet,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
                                 color = cs.onSurface,
                                 maxLines = 6,
@@ -777,13 +788,14 @@ internal fun UploadReceiptsCard(
     if (receipts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("upload_receipts_card"),
         shape = MaterialTheme.shapes.medium,
-        color = lp.ok.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.55f)),
+        containerColor = lp.ok.copy(alpha = 0.12f),
+        borderColor = lp.ok.copy(alpha = 0.55f),
     ) {
         Column(
             modifier = Modifier
@@ -821,7 +833,7 @@ internal fun UploadReceiptsCard(
                         Text(
                             text = r.assetId.toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = cs.onSurfaceVariant,
@@ -860,7 +872,7 @@ private fun TelemetryStatRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Medium,
             ),
@@ -875,10 +887,11 @@ private fun TelemetryStatRow(label: String, value: String) {
 private fun InlineWarningBanner(message: String) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = lp.warn.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.55f)),
+        containerColor = lp.warn.copy(alpha = 0.14f),
+        borderColor = lp.warn.copy(alpha = 0.55f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -933,20 +946,18 @@ internal fun ServerFeeQuoteTray(
     val remaining = AssetUploadLogic.remainingBalance(balanceLinden, quote)
     val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
         shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
-                quote != null -> lp.ok.copy(alpha = 0.55f)
-                else -> cs.outlineVariant
-            },
-        ),
+        containerColor = cs.surfaceContainerHigh,
+        borderColor = when {
+            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
+            quote != null -> lp.ok.copy(alpha = 0.55f)
+            else -> cs.outlineVariant
+        },
         tonalElevation = 4.dp,
     ) {
         Column(
@@ -987,10 +998,11 @@ internal fun ServerFeeQuoteTray(
 
                     is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to cs.error
                 }
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = badgeTint.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.45f)),
+                    containerColor = badgeTint.copy(alpha = 0.14f),
+                    borderColor = badgeTint.copy(alpha = 0.45f),
                 ) {
                     Text(
                         text = badgeLabel,
@@ -1019,7 +1031,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                     ),
                     color = cs.onSurfaceVariant,
@@ -1038,7 +1050,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = stringResource(R.string.commerce_upload_quoted_fee_remaining, feeText, remText),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.SemiBold,
                     ),

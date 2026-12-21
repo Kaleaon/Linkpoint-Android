@@ -741,6 +741,7 @@
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
+    <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
     <string name="world_ao_subtitle_off">꺼짐 · %1$s(%2$d개 애니메이션)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>
@@ -2006,6 +2007,7 @@
     <string name="world_map_bookmark_save">저장</string>
     <string name="world_map_canvas_cd">월드 맵</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% 급상승</string>
+    <string name="world_map_center_badge_you">나</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2022,6 +2024,7 @@
     <string name="world_map_fwd">전진</string>
     <string name="world_map_go">ᄋᄋ</string>
     <string name="world_map_grid_coords_fallback">그리드 %1$d, %2$d</string>
+    <string name="world_map_grid_description">현재 리전 %1$s 중심의 5×5 리전 지도</string>
     <string name="world_map_ground_default_hint">기본 지면 (%1$d m)</string>
     <string name="world_map_home_set_failed">홈 위치를 설정할 수 없습니다</string>
     <string name="world_map_home_set_success">현재 위치가 홈으로 설정되었습니다</string>
@@ -2149,6 +2152,10 @@
     <string name="world_map_teleport_to_region_or_slurl">지역 또는 SLurl에 텔레포트</string>
     <string name="world_map_teleporting_to">%1$s(으)로 텔레포트 중</string>
     <string name="world_map_teleporting_to_friend">%2$s의 %1$s에게 텔레포트 중</string>
+    <string name="world_map_tile_current_region">%1$s, 현재 리전</string>
+    <string name="world_map_tile_named">%1$s, 그리드 %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">%1$d, %2$d의 오프라인 물 타일</string>
+    <string name="world_map_tile_unnamed">그리드 %1$d, %2$d의 리전</string>
     <string name="world_map_waiting_region_data">지역 데이터를 기다리는 중입니다.</string>
     <string name="world_minimap_about_land">토지 정보</string>
     <string name="world_minimap_action_inspect_target">%1$s 살펴보기</string>
@@ -2722,6 +2729,7 @@
     <string name="world_shared_media_detail_state">미디어 상태</string>
     <string name="world_shared_media_details_heading">Object &amp; Media 세부 정보</string>
     <string name="world_shared_media_dismiss_banner_cd">상태 알림 닫기</string>
+    <string name="world_shared_media_error_https_downgrade">보안 HTTPS 페이지에서 암호화되지 않은 HTTP 주소로의 이동이 차단되었습니다.</string>
     <string name="world_shared_media_error_navigation_blocked">이 오브젝트의 미디어 권한 또는 허용 목록에 의해 탐색이 차단되었습니다.</string>
     <string name="world_shared_media_error_navigation_disabled">이 오브젝트의 미디어 권한으로 인해 탐색이 비활성화되어 있습니다.</string>
     <string name="world_shared_media_error_no_browser">이 링크를 열 수 있는 브라우저 앱이 없습니다.</string>
@@ -2731,6 +2739,7 @@
     <string name="world_shared_media_error_touch_rlva">%1$.1f m를 초과하는 터치는 RLVa에 의해 차단되었습니다.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">이 거리에서는 터치가 RLVa에 의해 차단되었습니다.</string>
     <string name="world_shared_media_error_unsupported_scheme">이 링크는 지원되지 않는 주소 형식을 사용하여 차단되었습니다.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">이 미디어 스트림은 암호화되지 않은 HTTP를 사용하므로 보안 정책에 의해 차단되었습니다.</string>
     <string name="world_shared_media_error_video_generic">이 미디어 스트림을 재생할 수 없습니다. 다시 시도를 탭하세요.</string>
     <string name="world_shared_media_error_video_http_auth">이 미디어 스트림은 권한이 필요하거나 액세스가 거부되었습니다(HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">이 미디어 스트림을 찾을 수 없습니다(HTTP %1$d).</string>

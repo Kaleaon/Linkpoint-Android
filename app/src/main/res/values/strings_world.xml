@@ -755,6 +755,7 @@
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
+    <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
     <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
@@ -2072,6 +2073,7 @@
     <string name="world_map_bookmark_save">Save</string>
     <string name="world_map_canvas_cd">World map</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
+    <string name="world_map_center_badge_you">YOU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -2088,6 +2090,7 @@
     <string name="world_map_fwd">Fwd</string>
     <string name="world_map_go">Go</string>
     <string name="world_map_grid_coords_fallback">Grid %1$d, %2$d</string>
+    <string name="world_map_grid_description">5 by 5 region map centered on current region %1$s</string>
     <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
     <string name="world_map_home_set_failed">Could not set Home location</string>
     <string name="world_map_home_set_success">Home location set to current position</string>
@@ -2219,6 +2222,10 @@
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
     <string name="world_map_teleporting_to">Teleporting to %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleporting to %1$s at %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, current region</string>
+    <string name="world_map_tile_named">%1$s, grid %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Offline water tile at %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Region at grid %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Waiting for region data.</string>
     <string name="world_minimap_about_land">About Land</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
@@ -2808,6 +2815,7 @@
     <string name="world_shared_media_detail_state">Media State</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
+    <string name="world_shared_media_error_https_downgrade">Navigation from a secure HTTPS page to an unencrypted HTTP address was blocked.</string>
     <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
     <string name="world_shared_media_error_navigation_disabled">Navigation is disabled by this object’s media permissions.</string>
     <string name="world_shared_media_error_no_browser">No browser app is available to open this link.</string>
@@ -2817,6 +2825,7 @@
     <string name="world_shared_media_error_touch_rlva">Touch is blocked by RLVa beyond %1$.1f m.</string>
     <string name="world_shared_media_error_touch_rlva_unknown_distance">Touch is blocked by RLVa at this distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">This link uses an unsupported address type and was blocked.</string>
+    <string name="world_shared_media_error_video_cleartext_blocked">This media stream uses unencrypted HTTP and is blocked by security policy.</string>
     <string name="world_shared_media_error_video_generic">Couldn’t play this media stream. Tap Retry to try again.</string>
     <string name="world_shared_media_error_video_http_auth">This media stream requires permission or access was denied (HTTP %1$d).</string>
     <string name="world_shared_media_error_video_http_not_found">This media stream could not be found (HTTP %1$d).</string>
