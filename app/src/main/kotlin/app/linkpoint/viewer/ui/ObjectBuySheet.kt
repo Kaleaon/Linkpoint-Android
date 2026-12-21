@@ -519,7 +519,6 @@ fun ObjectBuySheet(
                                 ObjectBuyTaskItemRow(
                                     name = item.name,
                                     assetType = item.assetType,
-                                    typeLabel = item.typeLabel,
                                     nextOwnerMask = item.nextOwnerMask,
                                 )
                                 if (index < contents.lastIndex) {
@@ -778,10 +777,10 @@ fun ObjectBuySheet(
 private fun ObjectBuyTaskItemRow(
     name: String,
     assetType: Int,
-    typeLabel: String,
     nextOwnerMask: Long,
 ) {
     val cs = MaterialTheme.colorScheme
+    val typeLabel = InventoryActionLogic.assetTypeLabel(assetType, LocalContext.current)
     Row(
         modifier = Modifier
             .fillMaxWidth()

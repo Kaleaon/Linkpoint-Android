@@ -199,6 +199,8 @@ class UiSemanticTokenGuardrailTest {
     private val densityTokenRefRegex = Regex("""\b(?:densityTokens|listSpacing|spacingUnit)\b|layout\.look\.gap""")
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
+    private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
 
     /**
      * Ratcheted legacy allowlist of UI files calling `Arrangement.spacedBy(` that have not yet
@@ -2497,6 +2499,92 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 zero-padding violations (unexempted line 1 and empty-reason line 2), got: $zeroPaddingViolations",
             zeroPaddingViolations.size == 2,
+        )
+    }
+
+    private fun findHardcodedFontSizeViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(hardcodedFontSizeRegex.find(code)) { it.next() }.forEach { match ->
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+
+            val checkFrom = (startLineIdx - 1).coerceAtLeast(0)
+            val exempted = (checkFrom..endLineIdx).any { lineIdx ->
+                inlineFontSizeExemptionRegex.find(lines[lineIdx]) != null
+            }
+            if (!exempted && reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiFileHardcodesLiteralSpFontSize() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findHardcodedFontSizeViolations(relPath, readSourceLines(file))
+        }
+
+        assertTrue(
+            "Found hardcoded literal `.sp` fontSize override(s) under viewer/ui/ " +
+                "(use MaterialTheme.typography semantic tokens so layout packs and Large Type scale consistently, " +
+                "or document a justified exception with `// guardrail-allow-hardcoded-font-size: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedFontSizeGuardrailRejectsLiteralsAndAllowsTokensDynamicAndExemptions() {
+        val sampleLines = listOf(
+            "Text(\"Retry\", fontSize = 12.sp)",
+            "val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+            "Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+            "Text(\"Exempt same line\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size: custom bitmap metric",
+            "// guardrail-allow-hardcoded-font-size: intentional optical alignment",
+            "Text(\"Exempt prev line\", fontSize = 16.sp)",
+            "Text(\"Dynamic lockup\", fontSize = titleSp.sp)",
+            "Text(\"Semantic token\", style = MaterialTheme.typography.labelMedium)",
+            "// Text(\"Commented out\", fontSize = 12.sp)",
+            "* KDoc example: fontSize = 13.sp",
+            "/* Block comment: fontSize = 15.sp */",
+            "/*",
+            "Text(\"Multiline block\", fontSize = 18.sp)",
+            "*/",
+            "val multiLine = TextStyle(",
+            "    fontSize =",
+            "        13.sp,",
+            ")",
+        )
+        val violations = findHardcodedFontSizeViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 4 unexempted hardcoded fontSize violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: Text(\"Retry\", fontSize = 12.sp)",
+                "SampleScreen.kt:2: val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
+                "SampleScreen.kt:3: Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
+                "SampleScreen.kt:16: fontSize =",
+            ),
+            violations,
         )
     }
 }
