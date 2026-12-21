@@ -13717,9 +13717,6 @@ class WorldRenderer(
         weatherRenderer.destroy()
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
-        if (shouldClearLegacyBumpLuminanceCacheOnTrim(tier)) {
-            legacyBumpCache.clearLuminanceCache()
-        }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
@@ -13828,12 +13825,8 @@ class WorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
-        val previousTier = deviceTier
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
-        if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier)) {
-            legacyBumpCache.clearLuminanceCache()
-        }
         destroyParticleBatches()
         weatherRenderer.destroy()
         weatherRenderer.updateDeviceTier(nextTier)
@@ -13989,9 +13982,6 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
-            if (legacyBumpCacheLazy.isInitialized()) {
-                legacyBumpCache.clearLuminanceCache()
-            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -14032,7 +14022,6 @@ class WorldRenderer(
         cachedHeightmapSnapshot = null
         cachedHeightmapSnapshotVersion = -1
         preparedStaticCandidateCache.clear()
-        legacyBumpCache.clearLuminanceCache()
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
@@ -14866,27 +14855,6 @@ internal fun resolveEffectiveLegacyBumpiness(
     val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
     return if (LegacySurfaceMaterial.isSupportedBump(masked)) masked else LegacySurfaceMaterial.BUMP_NONE
 }
-
-/**
- * Whether diffuse-derived legacy bump luminance caches should be cleared for a memory trim [tier].
- *
- * Keeps the luminance cache intact on early foreground [MemoryTrimTier.MODERATE] pressure and
- * evicts it on [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE] trims while preserving
- * the small shared procedural presets (`3..17`).
- */
-internal fun shouldClearLegacyBumpLuminanceCacheOnTrim(tier: MemoryTrimTier): Boolean = tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE
-
-/**
- * Whether diffuse-derived legacy bump luminance caches should be cleared on a [DeviceTier]
- * transition from [previousTier] to [nextTier].
- *
- * Clears on downgrades into [DeviceTier.CONSTRAINED] so previously synthesized luminance normal
- * maps do not linger outside constrained VRAM budgets.
- */
-internal fun shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
-    previousTier: DeviceTier,
-    nextTier: DeviceTier,
-): Boolean = previousTier != DeviceTier.CONSTRAINED && nextTier == DeviceTier.CONSTRAINED
 
 /**
  * Resolve whether a Filament face material should disable backface culling.
