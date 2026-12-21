@@ -561,16 +561,239 @@ class WorldHudCoordinatorTest {
 
     @Test
     fun shortViewportMinimapCapsCanvasHeightBeforeCollapsingToPill() {
-        // Intermediate open vertical gap (200dp) -> caps canvas to 200 - 96 = 104dp without collapsing.
-        val capped = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 200.dp)
-        assertFalse("200dp gap should cap minimap canvas rather than collapsing", capped.collapsedToPill)
-        assertEquals(104.dp, capped.canvasSizeDp)
-        assertEquals(200.dp, capped.totalHeightDp)
+        // Normal (124dp chrome): 240dp open vertical gap -> caps canvas to 240 - 124 = 116dp without collapsing.
+        val capped = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 240.dp)
+        assertFalse("240dp gap should cap minimap canvas rather than collapsing", capped.collapsedToPill)
+        assertEquals(116.dp, capped.canvasSizeDp)
+        assertEquals(240.dp, capped.totalHeightDp)
 
-        // Tight vertical gap below min canvas + chrome (184dp) -> collapses to 48dp pill.
-        val collapsed = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 120.dp)
-        assertTrue("120dp gap must collapse minimap to compact pill", collapsed.collapsedToPill)
+        // Normal (124dp chrome): tight gap below min canvas + chrome (88 + 124 = 212dp) -> collapses to 48dp pill.
+        val collapsed = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 200.dp)
+        assertTrue("200dp gap must collapse normal minimap to compact pill", collapsed.collapsedToPill)
         assertEquals(HUD_MINIMAP_COLLAPSED_PILL_HEIGHT, collapsed.totalHeightDp)
+
+        // Panned (124 + 54 = 178dp chrome): 290dp gap -> caps canvas to 290 - 178 = 112dp without collapsing.
+        val pannedCapped = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 290.dp, isPanned = true)
+        assertFalse("290dp gap should cap panned minimap canvas rather than collapsing", pannedCapped.collapsedToPill)
+        assertEquals(112.dp, pannedCapped.canvasSizeDp)
+        assertEquals(290.dp, pannedCapped.totalHeightDp)
+
+        // Panned (178dp chrome): 240dp gap is below min canvas + panned chrome (88 + 178 = 266dp) -> collapses to pill.
+        val pannedCollapsed = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 240.dp, isPanned = true)
+        assertTrue("240dp gap must collapse panned minimap to compact pill", pannedCollapsed.collapsedToPill)
+        assertEquals(HUD_MINIMAP_COLLAPSED_PILL_HEIGHT, pannedCollapsed.totalHeightDp)
+
+        // solveTopSlots propagates isPanned into minimap chrome budgeting (640 - 320 - 8 - 66 = 246dp gap).
+        val topNormal = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 640f,
+            minimapVisible = true,
+            bottomReservedHeightDp = 320f,
+            isPanned = false,
+        )
+        assertFalse("Unpanned minimap with 246dp gap (>= 212dp) must stay expanded", topNormal.minimapCollapsedToPill)
+        val topPanned = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 640f,
+            minimapVisible = true,
+            bottomReservedHeightDp = 320f,
+            isPanned = true,
+        )
+        assertTrue("Panned minimap with 246dp gap (< 266dp) must collapse to pill", topPanned.minimapCollapsedToPill)
+    }
+
+    @Test
+    fun midWidth600dpSeatedStandElevatesWhenHorizontalClearanceIsTightWhile720x360StaysOnBottomRow() {
+        // 600dp tablet/foldable seated with worn HUD: action cluster (228dp) + 12dp edge leaves only 52dp half-span
+        // after 8dp gutter (< 64dp half of 128dp Stand button), so Stand must elevate above bottom clusters.
+        val crowded600 = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            placement = ThumbstickPlacement.LEFT,
+            isSeated = true,
+            isGroundSitting = false,
+            hasWornHud = true,
+            chatBarVisible = true,
+        )
+        val stand600 = requireNotNull(crowded600.standButtonBounds)
+        assertFalse("600dp seated Stand must not overlap movement pad", stand600.overlaps(crowded600.movementPadBounds))
+        assertFalse("600dp seated Stand must not overlap opposing action cluster", stand600.overlaps(crowded600.actionClusterBounds))
+        assertTrue(
+            "600dp seated Stand must sit >= 8dp above movement pad when horizontally crowded",
+            stand600.verticalGapTo(crowded600.movementPadBounds) >= 8f,
+        )
+        assertTrue(
+            "600dp seated Stand must sit >= 8dp above action cluster when horizontally crowded",
+            stand600.verticalGapTo(crowded600.actionClusterBounds) >= 8f,
+        )
+
+        // Direct helper check for 600dp width with crowded opposing clusters (156dp + 312dp -> 108dp gap).
+        val elevatedPadding = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = 70.dp,
+            measuredMovementPadHeight = 192.dp,
+            measuredActionClusterHeight = 102.dp,
+            isCompactPhone = false,
+            bottomClustersVisible = true,
+            viewportWidthDp = 600.dp,
+            measuredMovementPadWidth = 156.dp,
+            measuredActionClusterWidth = 312.dp,
+        )
+        assertEquals(70.dp + 192.dp + HUD_SLOT_VERTICAL_GUTTER, elevatedPadding)
+
+        // 720x360dp landscape phone: horizontal clearance fits 128dp Stand + 8dp gutters, so Stand stays on bottom row.
+        for (hasWornHud in listOf(false, true)) {
+            val landscape720 = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = 720f,
+                viewportHeightDp = 360f,
+                placement = ThumbstickPlacement.LEFT,
+                isSeated = true,
+                isGroundSitting = false,
+                hasWornHud = hasWornHud,
+                chatBarVisible = true,
+            )
+            val stand720 = requireNotNull(landscape720.standButtonBounds)
+            assertEquals(
+                "720x360dp landscape Stand button must stay on bottom row (wornHud=$hasWornHud)",
+                70f,
+                landscape720.standButtonBottomPaddingDp,
+                1e-3f,
+            )
+            assertFalse("720x360dp Stand must not overlap movement pad", stand720.overlaps(landscape720.movementPadBounds))
+            assertFalse("720x360dp Stand must not overlap action cluster", stand720.overlaps(landscape720.actionClusterBounds))
+            assertTrue(
+                "720x360dp Stand must leave >= 8dp horizontal gap from movement pad",
+                landscape720.movementPadBounds.horizontalGapTo(stand720) >= 8f,
+            )
+            assertTrue(
+                "720x360dp Stand must leave >= 8dp horizontal gap from action cluster",
+                stand720.horizontalGapTo(landscape720.actionClusterBounds) >= 8f,
+            )
+        }
+    }
+
+    @Test
+    fun dockedTrailingDrawerElevatesSeatedStandAcross600To835dpViewports() {
+        for (widthDp in listOf(600f, 720f, 835f)) {
+            val dockedLayout = computeDockedToolHostLayout(
+                viewportWidthDp = widthDp.dp,
+                viewportHeightDp = 800.dp,
+                hudTopClearance = 66.dp,
+            )
+            assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, dockedLayout.placement)
+            val trailingClearance = dockedLayout.trailingReservedWidthDp
+
+            val elevatedPadding = computeBottomCenterBandBottomPadding(
+                hudBottomClearance = 70.dp,
+                measuredMovementPadHeight = 192.dp,
+                measuredActionClusterHeight = 48.dp,
+                isCompactPhone = false,
+                bottomClustersVisible = true,
+                viewportWidthDp = widthDp.dp,
+                measuredMovementPadWidth = 156.dp,
+                measuredActionClusterWidth = 160.dp,
+                trailingOcclusionWidthDp = trailingClearance,
+            )
+            assertEquals(
+                "Seated Stand on ${widthDp.toInt()}dp with docked trailing drawer must elevate above bottom clusters",
+                70.dp + 192.dp + HUD_SLOT_VERTICAL_GUTTER,
+                elevatedPadding,
+            )
+
+            val bottom = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = 800f,
+                placement = ThumbstickPlacement.LEFT,
+                isSeated = true,
+                isGroundSitting = false,
+                hasWornHud = false,
+                chatBarVisible = true,
+                trailingDrawerClearanceDp = trailingClearance.value,
+            )
+            val stand = requireNotNull(bottom.standButtonBounds)
+            assertFalse(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must not overlap movement pad",
+                stand.overlaps(bottom.movementPadBounds),
+            )
+            assertFalse(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must not overlap action cluster",
+                stand.overlaps(bottom.actionClusterBounds),
+            )
+            assertTrue(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must sit >= 8dp above movement pad",
+                stand.verticalGapTo(bottom.movementPadBounds) >= 8f,
+            )
+            assertTrue(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must sit >= 8dp above action cluster",
+                stand.verticalGapTo(bottom.actionClusterBounds) >= 8f,
+            )
+        }
+
+        // Wide tablet (960dp) with docked trailing drawer (360dp) still leaves 600dp unobstructed,
+        // enough for 128dp Stand + 8dp gutters between 156dp movement pad and 160dp action cluster.
+        val wideDockedLayout = computeDockedToolHostLayout(
+            viewportWidthDp = 960.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+        )
+        val wideBottom = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 960f,
+            viewportHeightDp = 800f,
+            placement = ThumbstickPlacement.LEFT,
+            isSeated = true,
+            isGroundSitting = false,
+            hasWornHud = false,
+            chatBarVisible = true,
+            trailingDrawerClearanceDp = wideDockedLayout.trailingReservedWidthDp.value,
+        )
+        val wideStand = requireNotNull(wideBottom.standButtonBounds)
+        assertEquals(70f, wideBottom.standButtonBottomPaddingDp, 1e-3f)
+        assertFalse("960dp seated Stand with trailing drawer must not overlap movement pad", wideStand.overlaps(wideBottom.movementPadBounds))
+        assertFalse("960dp seated Stand with trailing drawer must not overlap action cluster", wideStand.overlaps(wideBottom.actionClusterBounds))
+        assertTrue(
+            "960dp seated Stand with trailing drawer must keep >= 8dp gap from movement pad",
+            wideBottom.movementPadBounds.horizontalGapTo(wideStand) >= 8f,
+        )
+        assertTrue(
+            "960dp seated Stand with trailing drawer must keep >= 8dp gap from action cluster",
+            wideStand.horizontalGapTo(wideBottom.actionClusterBounds) >= 8f,
+        )
+    }
+
+    @Test
+    fun narrowRightHandMovementPadFallbackAccountsForTwoByTwoToolbarDpadAndAutoHide() {
+        // Narrow (< 430dp) joystick mode uses 2x2 toolbar (102dp tall) + 8dp spacing + 112dp joystick = 222dp
+        // (54dp taller than the previous 112 + 56 = 168dp undercount).
+        val (narrowJoyW, narrowJoyH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+        )
+        assertEquals(112.dp, narrowJoyW)
+        assertEquals(222.dp, narrowJoyH)
+
+        // D-pad mode uses single-row toolbar (48dp) + 8dp spacing + 152dp D-pad = 208dp.
+        val (dpadW, dpadH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = true,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+        )
+        assertEquals(152.dp, dpadW)
+        assertEquals(208.dp, dpadH)
+
+        // Auto-hidden unrevealed mode collapses to a single 48x48dp reveal button.
+        val (hiddenW, hiddenH) = computeMovementPadFallbackSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            movementPadRevealed = false,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+        )
+        assertEquals(48.dp, hiddenW)
+        assertEquals(48.dp, hiddenH)
     }
 
     @Test
@@ -789,5 +1012,206 @@ class WorldHudCoordinatorTest {
                 shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = true, destination = dest),
             )
         }
+    }
+
+    @Test
+    fun perClusterScalesEnforce48DpTouchTargetFloorsEvenAt75Percent() {
+        val minScale = app.linkpoint.viewer.data.HudOverlayLayoutSettings.MIN_CLUSTER_SCALE
+        assertEquals(HUD_MIN_TOUCH_TARGET, computeScaledTouchTargetDp(scale = minScale))
+        assertEquals(HUD_MIN_TOUCH_TARGET, computeScaledTouchTargetDp(scale = 0.10f))
+        assertTrue(
+            "140% scale must grow touch target above 48dp",
+            computeScaledTouchTargetDp(scale = app.linkpoint.viewer.data.HudOverlayLayoutSettings.MAX_CLUSTER_SCALE) > HUD_MIN_TOUCH_TARGET,
+        )
+
+        val viewports = listOf(360.dp to 800.dp, 720.dp to 360.dp, 1024.dp to 768.dp)
+        for ((w, h) in viewports) {
+            val joy = computeJoystickDiameter(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                scale = minScale,
+                extraHorizontalInsetDp = 24.dp,
+                extraBottomInsetDp = 24.dp,
+            )
+            assertTrue("Joystick diameter ($joy) must remain >= 48dp on ${w}x$h", joy >= HUD_MIN_TOUCH_TARGET)
+
+            val dpadBtn = computeDpadButtonSizeDp(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                scale = minScale,
+                extraHorizontalInsetDp = 24.dp,
+                extraBottomInsetDp = 24.dp,
+            )
+            assertTrue("D-pad button ($dpadBtn) must remain >= 48dp on ${w}x$h", dpadBtn >= HUD_MIN_TOUCH_TARGET)
+        }
+
+        val (narrowW, narrowH) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = true,
+            useDpad = false,
+            autoHideWhenIdle = true,
+            scale = minScale,
+        )
+        assertTrue("2-col movement toolbar width ($narrowW) must fit two >=48dp buttons", narrowW >= 96f)
+        assertTrue("2-row movement toolbar height ($narrowH) must fit two >=48dp buttons", narrowH >= 96f)
+    }
+
+    @Test
+    fun perClusterScalesMaintainZeroOverlapAndInBoundsAcross75_100_And140PercentOnAllViewports() {
+        val viewports = listOf(
+            360f to 800f,
+            720f to 360f,
+            1024f to 768f,
+        )
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val paddings = listOf(0f, 0.30f) // 0dp and 24dp extra edge insets
+
+        for ((width, height) in viewports) {
+            for (scale in scales) {
+                for (padding in paddings) {
+                    val layout = app.linkpoint.viewer.data.HudOverlayLayoutSettings(
+                        horizontalPadding = padding,
+                        topPadding = padding,
+                        bottomPadding = padding,
+                        topEssentialsScale = scale,
+                        movementPadScale = scale,
+                        actionClusterScale = scale,
+                        chatBarScale = scale,
+                        minimapScale = scale,
+                        perfOverlayScale = scale,
+                    ).normalized()
+
+                    val bottom = WorldHudSlotLayout.solveBottomSlots(
+                        viewportWidthDp = width,
+                        viewportHeightDp = height,
+                        placement = ThumbstickPlacement.LEFT,
+                        useDpad = false,
+                        movementPadRevealed = true,
+                        isSeated = false,
+                        hasWornHud = false,
+                        chatBarVisible = true,
+                        layoutSettings = layout,
+                    )
+                    val top = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = width,
+                        viewportHeightDp = height,
+                        zenMode = false,
+                        mcpKillSwitchVisible = true,
+                        mcpKillSwitchWidthDp = 112f,
+                        bannerActive = false,
+                        minimapVisible = true,
+                        bottomReservedHeightDp = (height - bottom.actionClusterBounds.top).coerceAtLeast(0f),
+                        layoutSettings = layout,
+                    )
+
+                    val label = "${width.toInt()}x${height.toInt()} scale=$scale pad=$padding"
+                    val topStart = requireNotNull(top.topStartBounds)
+                    val minimap = requireNotNull(top.minimapBounds)
+                    val chatBar = requireNotNull(bottom.chatBarBounds)
+
+                    // Zero collisions between neighboring slots
+                    assertFalse("Top-start overlaps top-end ($label)", topStart.overlaps(top.topEndBounds))
+                    assertFalse("Movement pad overlaps action cluster ($label)", bottom.movementPadBounds.overlaps(bottom.actionClusterBounds))
+                    assertFalse("Movement pad overlaps chat bar ($label)", bottom.movementPadBounds.overlaps(chatBar))
+                    assertFalse("Action cluster overlaps chat bar ($label)", bottom.actionClusterBounds.overlaps(chatBar))
+                    assertFalse("Minimap overlaps top-start ($label)", minimap.overlaps(topStart))
+                    assertFalse("Minimap overlaps top-end ($label)", minimap.overlaps(top.topEndBounds))
+
+                    // Every slot stays within viewport bounds
+                    for ((name, rect) in listOf(
+                        "topStart" to topStart,
+                        "topEnd" to top.topEndBounds,
+                        "minimap" to minimap,
+                        "movementPad" to bottom.movementPadBounds,
+                        "actionCluster" to bottom.actionClusterBounds,
+                        "chatBar" to chatBar,
+                    )) {
+                        assertTrue("$name left < 0 ($label): $rect", rect.left >= -0.01f)
+                        assertTrue("$name top < 0 ($label): $rect", rect.top >= -0.01f)
+                        assertTrue("$name right > $width ($label): $rect", rect.right <= width + 0.01f)
+                        assertTrue("$name bottom > $height ($label): $rect", rect.bottom <= height + 0.01f)
+                    }
+
+                    // Short 720x360dp landscape always falls back to 48dp minimap pill
+                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                        assertTrue(
+                            "720x360dp must collapse minimap to 48dp pill ($label)",
+                            top.minimapCollapsedToPill && minimap.height == HUD_MINIMAP_COLLAPSED_PILL_HEIGHT.value,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun perClusterScalesProportionallyResizeEachClusterAndPreserveDefaultViewportGuardrail() {
+        val small = app.linkpoint.viewer.data.HudOverlayLayoutSettings(
+            movementPadScale = 0.75f,
+            actionClusterScale = 0.75f,
+            chatBarScale = 0.75f,
+            minimapScale = 0.75f,
+            perfOverlayScale = 0.75f,
+        )
+        val normal = app.linkpoint.viewer.data.HudOverlayLayoutSettings.DEFAULT
+        val large = app.linkpoint.viewer.data.HudOverlayLayoutSettings(
+            movementPadScale = 1.40f,
+            actionClusterScale = 1.40f,
+            chatBarScale = 1.40f,
+            minimapScale = 1.40f,
+            perfOverlayScale = 1.40f,
+        )
+
+        // Minimap scales smoothly on tablet 1024x768dp
+        val mmSmall = computeMinimapBudget(1024.dp, 500.dp, scale = small.minimapScale)
+        val mmNormal = computeMinimapBudget(1024.dp, 500.dp, scale = normal.minimapScale)
+        val mmLarge = computeMinimapBudget(1024.dp, 500.dp, scale = large.minimapScale)
+        assertTrue("Minimap width should grow with scale: $mmSmall < $mmNormal < $mmLarge", mmSmall.widthDp < mmNormal.widthDp && mmNormal.widthDp < mmLarge.widthDp)
+        assertTrue("Minimap canvas should grow with scale: $mmSmall < $mmNormal < $mmLarge", mmSmall.canvasSizeDp < mmNormal.canvasSizeDp && mmNormal.canvasSizeDp < mmLarge.canvasSizeDp)
+
+        // Joystick diameter scales smoothly on tablet 1024x768dp
+        val joySmall = computeJoystickDiameter(1024.dp, 768.dp, scale = small.movementPadScale)
+        val joyNormal = computeJoystickDiameter(1024.dp, 768.dp, scale = normal.movementPadScale)
+        val joyLarge = computeJoystickDiameter(1024.dp, 768.dp, scale = large.movementPadScale)
+        assertTrue("Joystick diameter should grow with scale: $joySmall < $joyNormal < $joyLarge", joySmall < joyNormal && joyNormal < joyLarge)
+
+        // Chat bar max width scales smoothly on tablet 1024x768dp
+        val chatSmall = computeChatBarMaxWidthDp(1024.dp, scale = small.chatBarScale)
+        val chatNormal = computeChatBarMaxWidthDp(1024.dp, scale = normal.chatBarScale)
+        val chatLarge = computeChatBarMaxWidthDp(1024.dp, scale = large.chatBarScale)
+        assertTrue("Chat bar width should grow with scale: $chatSmall < $chatNormal < $chatLarge", chatSmall < chatNormal && chatNormal < chatLarge)
+
+        // Perf overlay width scales smoothly on tablet 1024x768dp
+        val perfSmall = computeTopStartAvailableWidth(1024.dp, topStartEndPadding = 120.dp, perfOverlayScale = small.perfOverlayScale)
+        val perfNormal = computeTopStartAvailableWidth(1024.dp, topStartEndPadding = 120.dp, perfOverlayScale = normal.perfOverlayScale)
+        val perfLarge = computeTopStartAvailableWidth(1024.dp, topStartEndPadding = 120.dp, perfOverlayScale = large.perfOverlayScale)
+        assertTrue("Perf overlay width should grow with scale: $perfSmall < $perfNormal < $perfLarge", perfSmall < perfNormal && perfNormal < perfLarge)
+
+        // Default 100% layout on 1024x768dp keeps >= 85% unobstructed 3D viewport when minimap is hidden (standard default chrome).
+        // Note: topStartBounds represents the full reserved slot width; actual essentials chips (Region + Tools) occupy <= 240dp.
+        val defaultTop = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            zenMode = false,
+            minimapVisible = false,
+            layoutSettings = normal,
+        )
+        val defaultBottom = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            chatBarVisible = true,
+            layoutSettings = normal,
+        )
+        val topEssentialsWidth = defaultTop.topStartBounds?.width?.coerceAtMost(240f) ?: 0f
+        val topArea = (topEssentialsWidth * (defaultTop.topStartBounds?.height ?: 0f)) +
+            (defaultTop.topEndBounds.width * defaultTop.topEndBounds.height)
+        val bottomArea = (defaultBottom.movementPadBounds.width * defaultBottom.movementPadBounds.height) +
+            (defaultBottom.actionClusterBounds.width * defaultBottom.actionClusterBounds.height) +
+            (defaultBottom.chatBarBounds?.let { it.width * it.height } ?: 0f)
+        val totalViewportArea = 1024f * 768f
+        val unobstructedRatio = 1f - ((topArea + bottomArea) / totalViewportArea)
+        assertTrue(
+            "Default 1.0f layout must preserve >= 85% unobstructed 3D viewport (got ${(unobstructedRatio * 100f)}%)",
+            unobstructedRatio >= 0.85f,
+        )
     }
 }

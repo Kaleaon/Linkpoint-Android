@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.AvatarLoadingSilhouetteMode
-import app.linkpoint.viewer.world.gles.glesDrawCacheHasPendingWork
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.resolveLiveGlesSilhouetteUniforms
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
@@ -358,7 +360,199 @@ class AvatarRevealCoordinatorTest {
     }
 
     @Test
-    fun `pruneAbsent clears hasLoadingOrRevealingAvatars and glesDrawCacheHasPendingWork when loading avatar departs`() {
+    fun `decoupled avatar reveal stepping advances timeout and sweep with live uniforms and zero full cache rebuilds`() {
+        val coord = SharedAvatarRevealCoordinator(revealDurationMs = 600L, loadTimeoutMs = 5_000L)
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val identity = FloatArray(16)
+        val avatarId = 901L
+        val attachmentId = 902L
+        val staticId = 1L
+
+        fun buildAvatarItems(nowMs: Long, pending: Boolean): List<GlesDrawItem<String>> {
+            val snap = coord.updateAvatar(
+                avatarLocalId = avatarId,
+                nowMs = nowMs,
+                worldPosZ = 25.0f,
+                avatarScaleZ = 1.8f,
+                hasPendingBodyTextures = pending,
+                hasPendingRiggedAttachments = false,
+                isJellyDolled = false,
+                mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+            return when (snap.phase) {
+                AvatarLoadPhase.LOADING -> listOf(
+                    GlesDrawItem(
+                        localId = avatarId,
+                        mesh = "av_sil",
+                        modelMatrix = identity,
+                        textureGlId = 1,
+                        colorR = 0.5f,
+                        colorG = 0.7f,
+                        colorB = 1f,
+                        colorA = 0.5f,
+                        isTransparent = true,
+                        isSilhouette = true,
+                        silhouetteRevealHeight = snap.revealWorldZ,
+                        silhouettePulsePhase = snap.pulsePhase,
+                    ),
+                )
+
+                AvatarLoadPhase.REVEALING -> listOf(
+                    GlesDrawItem(
+                        localId = avatarId,
+                        mesh = "av_body",
+                        modelMatrix = identity,
+                        textureGlId = 10,
+                        colorR = 1f,
+                        colorG = 1f,
+                        colorB = 1f,
+                        colorA = 1f,
+                    ),
+                    GlesDrawItem(
+                        localId = avatarId,
+                        mesh = "av_sil_sweep",
+                        modelMatrix = identity,
+                        textureGlId = 1,
+                        colorR = 0.5f,
+                        colorG = 0.7f,
+                        colorB = 1f,
+                        colorA = 0.5f,
+                        isTransparent = true,
+                        isSilhouette = true,
+                        silhouetteRevealHeight = snap.revealWorldZ,
+                        silhouettePulsePhase = snap.pulsePhase,
+                    ),
+                )
+
+                AvatarLoadPhase.READY -> listOf(
+                    GlesDrawItem(
+                        localId = avatarId,
+                        mesh = "av_body",
+                        modelMatrix = identity,
+                        textureGlId = 10,
+                        colorR = 1f,
+                        colorG = 1f,
+                        colorB = 1f,
+                        colorA = 1f,
+                    ),
+                )
+            }
+        }
+
+        fun buildAttachmentItems(): List<GlesDrawItem<String>> = if (coord.isAttachmentDisplayGated(avatarId)) {
+            emptyList()
+        } else {
+            listOf(
+                GlesDrawItem(
+                    localId = attachmentId,
+                    mesh = "rigged_hair",
+                    modelMatrix = identity,
+                    textureGlId = 20,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    isRigged = true,
+                    skeletonGroupKey = avatarId,
+                ),
+            )
+        }
+
+        // Frame 0: initial full build with avatar in LOADING (attachment gated).
+        val buckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            buildList {
+                add(
+                    GlesDrawItem(
+                        localId = staticId,
+                        mesh = "ground",
+                        modelMatrix = identity,
+                        textureGlId = 2,
+                        colorR = 1f,
+                        colorG = 1f,
+                        colorB = 1f,
+                        colorA = 1f,
+                    ),
+                )
+                addAll(buildAvatarItems(nowMs = 1_000L, pending = true))
+                addAll(buildAttachmentItems())
+            }
+        }
+        assertEquals(1L, cache.rebuildCount)
+        assertTrue(coord.isAttachmentDisplayGated(avatarId))
+        assertTrue(buckets.opaque.none { it.localId == attachmentId })
+
+        // Helper stepping only tracked loading/revealing avatars.
+        val revealIds = ArrayList<Long>()
+        val liveUniforms = FloatArray(3)
+        fun stepFrame(nowMs: Long, pending: Boolean) {
+            coord.copyLoadingOrRevealingAvatarIds(revealIds)
+            for (id in revealIds) {
+                val prevPhase = coord.snapshotFor(id).phase
+                val nextSnap = coord.updateAvatar(
+                    avatarLocalId = id,
+                    nowMs = nowMs,
+                    worldPosZ = 25.0f,
+                    avatarScaleZ = 1.8f,
+                    hasPendingBodyTextures = pending,
+                    hasPendingRiggedAttachments = false,
+                    isJellyDolled = false,
+                    mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                    batterySaverEnabled = false,
+                    governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                )
+                if (nextSnap.phase != prevPhase) {
+                    assertTrue(cache.replaceObjectItems(id, buildAvatarItems(nowMs, pending)))
+                    if (prevPhase == AvatarLoadPhase.LOADING) {
+                        assertTrue(cache.replaceObjectItems(attachmentId, buildAttachmentItems()))
+                    }
+                }
+            }
+            val _ = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("Avatar reveal progression must never trigger a full draw-cache rebuild")
+            }
+        }
+
+        // Frame 1 (still LOADING at t=2_000ms): zero patches, zero rebuilds, live pulsePhase advances.
+        stepFrame(nowMs = 2_000L, pending = true)
+        assertEquals(0L, cache.objectPatchCount)
+        assertEquals(1L, cache.rebuildCount)
+        val loadingSil = buckets.transparent.single { it.localId == avatarId }
+        resolveLiveGlesSilhouetteUniforms(loadingSil, coord.snapshotFor(avatarId), liveUniforms)
+        assertTrue("Live pulsePhase must advance from baked item value", liveUniforms[1] != loadingSil.silhouettePulsePhase)
+
+        // Frame 2 (load timeout at t=6_000ms, still pending): LOADING -> REVEALING, attachment ungates via patch!
+        stepFrame(nowMs = 6_000L, pending = true)
+        assertEquals(AvatarLoadPhase.REVEALING, coord.snapshotFor(avatarId).phase)
+        assertFalse(coord.isAttachmentDisplayGated(avatarId))
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(2L, cache.objectPatchCount)
+        assertTrue("Rigged attachment must ungate immediately on REVEALING", buckets.opaque.any { it.localId == attachmentId })
+
+        // Frame 3 (mid-sweep at t=6_300ms): zero patches, zero rebuilds, live revealWorldZ rises!
+        val sweepStartSil = buckets.transparent.single { it.localId == avatarId }
+        stepFrame(nowMs = 6_300L, pending = true)
+        assertEquals(2L, cache.objectPatchCount)
+        assertEquals(1L, cache.rebuildCount)
+        resolveLiveGlesSilhouetteUniforms(sweepStartSil, coord.snapshotFor(avatarId), liveUniforms)
+        assertTrue(
+            "Live revealWorldZ (${liveUniforms[2]}) must rise above baked feet Z (${sweepStartSil.silhouetteRevealHeight})",
+            liveUniforms[2] > sweepStartSil.silhouetteRevealHeight,
+        )
+
+        // Frame 4 (sweep finishes at t=6_600ms): REVEALING -> READY, silhouette removed via targeted patch!
+        stepFrame(nowMs = 6_600L, pending = true)
+        assertEquals(AvatarLoadPhase.READY, coord.snapshotFor(avatarId).phase)
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(4L, cache.reuseHits)
+        assertTrue("Silhouette item must be removed on READY", buckets.transparent.none { it.localId == avatarId })
+        assertTrue("Avatar body must remain opaque on READY", buckets.opaque.any { it.localId == avatarId })
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
+    }
+
+    @Test
+    fun `pruneAbsent clears hasLoadingOrRevealingAvatars and tracked reveal IDs when loading avatar departs`() {
         val coord = SharedAvatarRevealCoordinator()
         val _ = coord.updateAvatar(
             avatarLocalId = 710L,
@@ -372,24 +566,17 @@ class AvatarRevealCoordinatorTest {
             batterySaverEnabled = false,
             governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         )
+        val trackedIds = ArrayList<Long>()
         assertTrue(coord.hasLoadingOrRevealingAvatars())
-        assertTrue(
-            glesDrawCacheHasPendingWork(
-                hasPendingDrawTextures = false,
-                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
-            ),
-        )
+        coord.copyLoadingOrRevealingAvatarIds(trackedIds)
+        assertEquals(listOf(710L), trackedIds)
 
         // Simulate scene sync where avatar 710 departed and only non-avatar prim IDs remain in drawn.keys.
         coord.pruneAbsent(setOf(10_001L, 10_002L))
 
         assertFalse(coord.hasLoadingOrRevealingAvatars())
-        assertFalse(
-            glesDrawCacheHasPendingWork(
-                hasPendingDrawTextures = false,
-                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
-            ),
-        )
+        coord.copyLoadingOrRevealingAvatarIds(trackedIds)
+        assertTrue(trackedIds.isEmpty())
         assertFalse(coord.isAttachmentDisplayGated(710L))
     }
 
@@ -421,12 +608,9 @@ class AvatarRevealCoordinatorTest {
         assertTrue(coord.isAttachmentDisplayGated(721L))
         assertEquals(AvatarLoadPhase.LOADING, coord.snapshotFor(721L).phase)
         assertTrue(coord.hasLoadingOrRevealingAvatars())
-        assertTrue(
-            glesDrawCacheHasPendingWork(
-                hasPendingDrawTextures = false,
-                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
-            ),
-        )
+        val trackedIds = ArrayList<Long>()
+        coord.copyLoadingOrRevealingAvatarIds(trackedIds)
+        assertEquals(listOf(721L), trackedIds)
     }
 
     @Test

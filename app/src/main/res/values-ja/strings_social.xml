@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_calendar_error_title_required">イベントのタイトルを入力してください。</string>
+    <string name="social_calendar_save_event_chooser_title">イベントを保存</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s からの会議メッセージ: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s からの受信: %2$s</string>
@@ -1226,6 +1227,7 @@
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_caution_announcement">%2$s（所有者 %3$s）から：%1$s。%4$s</string>
     <string name="social_script_caution_debit_body">引き落とし権限を許可すると、このスクリプトは再確認なしであなたの口座からL$を直接引き落とせます。完全に信頼できる所有者のオブジェクトのみ許可してください。</string>
     <string name="social_script_caution_debit_title">スクリプトによるL$の引き落としを許可しますか？</string>
     <string name="social_script_caution_elevated_body">このスクリプトは高度な権限（%1$s）を要求しています。オブジェクトと所有者を信頼できる場合のみ許可してください。</string>

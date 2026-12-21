@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
@@ -1402,6 +1403,35 @@ internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): En
 
 internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
 
+@Composable
+private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val controller = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+    ) {
+        ChatVoiceDictationController(
+            context = context,
+            voiceController = host.session.voice,
+            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+            audioFocusCoordinator = host.audioFocusCoordinator,
+            systemAudioPolicyGate = host.systemAudioPolicyGate,
+        )
+    }
+    DisposableEffect(lifecycleOwner, controller) {
+        lifecycleOwner.lifecycle.addObserver(controller)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(controller)
+            controller.release()
+        }
+    }
+    return controller
+}
+
 /**
  * Persistent bottom local-chat dock for the 3D `WorldScreen`.
  * Lets residents speak in local chat (`Say`, `Shout`, `Whisper`, or `/channel`), view recent
@@ -1417,6 +1447,7 @@ fun WorldChatBar(
     onMessageSent: () -> Unit = {},
     onDismissed: () -> Unit = {},
     compactLayout: Boolean = false,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
     feedExpanded: Boolean? = null,
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
     onInputBarHeightChanged: ((Int) -> Unit)? = null,
@@ -1426,7 +1457,6 @@ fun WorldChatBar(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -1447,22 +1477,8 @@ fun WorldChatBar(
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, host.spokenReadout) {
-        ChatVoiceDictationController(
-            context = context,
-            voiceController = host.session.voice,
-            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
-        )
-    }
+    val dictationController = rememberWorldChatDictationController(host)
     val dictationState by dictationController.state.collectAsState()
-
-    DisposableEffect(lifecycleOwner, dictationController) {
-        lifecycleOwner.lifecycle.addObserver(dictationController)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(dictationController)
-            dictationController.release()
-        }
-    }
 
     val localLines = remember(allChat, mutedIds) {
         allChat
@@ -1923,19 +1939,16 @@ fun WorldChatBar(
             else -> Modifier.fillMaxWidth()
         }
 
+        val surfaceModifier = chatBarModifier
+            .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+            .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         Surface(
             shape = shape,
             color = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 4.dp else 0.dp,
-            modifier = chatBarModifier.then(
-                if (onInputBarHeightChanged != null) {
-                    Modifier.onSizeChanged { onInputBarHeightChanged(it.height) }
-                } else {
-                    Modifier
-                },
-            ),
+            modifier = surfaceModifier,
         ) {
             Row(
                 modifier = Modifier
@@ -2281,6 +2294,7 @@ fun WorldChatBar(
                                             compactOverflowExpanded = false
                                             onDictateClick()
                                         },
+                                        playInteractionSound = false,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .semantics { stateDescription = dictateStateLabel }
@@ -2314,6 +2328,7 @@ fun WorldChatBar(
                     if (speechRecognitionAvailable) {
                         ThemedIconButton(
                             onClick = onDictateClick,
+                            playInteractionSound = false,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { stateDescription = dictateStateLabel }

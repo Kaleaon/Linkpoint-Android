@@ -405,6 +405,7 @@
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use the form 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Enter an event title.</string>
+    <string name="social_calendar_save_event_chooser_title">Save event</string>
     <string name="social_chat_accept">Accept</string>
     <string name="social_chat_announce_incoming_conference_message_from">Incoming conference message from %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Incoming from %1$s: %2$s</string>
@@ -1282,6 +1283,7 @@
     <string name="social_rlva_guard_touch_max">Touch ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Object</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa Restriction Active</string>
+    <string name="social_script_caution_announcement">%1$s from %2$s, owner %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Granting Debit lets this script withdraw L$ directly from your account without asking again. Only allow objects from owners you completely trust.</string>
     <string name="social_script_caution_debit_title">Allow script to take your L$?</string>
     <string name="social_script_caution_elevated_body">This script is requesting elevated permissions (%1$s). Only allow if you trust this object and its owner.</string>

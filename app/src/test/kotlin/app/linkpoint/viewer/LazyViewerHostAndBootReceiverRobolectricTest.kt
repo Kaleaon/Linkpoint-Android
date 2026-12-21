@@ -508,14 +508,14 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
     }
 
     @Test
-    fun bubbleChatActivityInitializesHostOnceOnFirstAccess() {
+    fun bubbleChatActivityDoesNotInitializeHostWhenCold() {
         assertNull(app.hostOrNull)
-        val controller = Robolectric.buildActivity(BubbleChatActivity::class.java).create()
+        val controller = Robolectric.buildActivity(BubbleChatActivity::class.java).create().start()
         try {
-            assertNotNull("BubbleChatActivity must trigger lazy ViewerHost initialization", app.hostOrNull)
-            assertEquals(1, app.j2kInstallCalls.get())
+            assertNull("Cold BubbleChatActivity must not trigger lazy ViewerHost initialization", app.hostOrNull)
+            assertEquals(0, app.j2kInstallCalls.get())
         } finally {
-            val _ = controller.destroy()
+            val _ = controller.stop().destroy()
         }
     }
 
