@@ -6919,14 +6919,12 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onToggleFly = {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
-                            if (!nextFly || (rlvaCanFly && parcelAllowsFly)) {
-                                host.session.setFlying(nextFly)
-                                if (host.session.isFlying.value == nextFly) {
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    if (!nextFly) {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    }
+                            host.session.setFlying(nextFly)
+                            if (host.session.isFlying.value == nextFly) {
+                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                if (!nextFly) {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
                                 }
                             }
                         }
