@@ -966,6 +966,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
     PreviewCardChrome.BRUTALIST_FRAME,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.LCARS_CAP,
     PreviewCardChrome.CRT_TERMINAL,
     PreviewCardChrome.METRO_FLAT,
@@ -1038,6 +1039,7 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.STARGATE_COMMAND,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1063,6 +1065,9 @@ private fun LiveDesignPreviewCard(
 
         PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(cs.primary, width = 1.5.dp)
 
+        PreviewCardChrome.STARGATE_COMMAND ->
+            previewLook.borderStroke(previewLook.headerDividerColor, width = activeLayout.borderWidth.coerceAtLeast(1.5.dp))
+
         PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
         PreviewCardChrome.CRT_TERMINAL -> previewLook.borderStroke(cs.primary.copy(alpha = 0.85f), width = 1.5.dp)
@@ -1072,10 +1077,12 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             previewLook.borderStroke(cs.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
     }
-    val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
-        previewLook.cardElevation
-    } else {
-        0.dp
+    val cardElevation = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.STARGATE_COMMAND,
+        -> previewLook.cardElevation
+
+        else -> 0.dp
     }
 
     MaterialTheme(
@@ -1187,8 +1194,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1213,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),

@@ -177,6 +177,7 @@ enum class PreviewCardChrome {
     BRUTALIST_FRAME,
     SKEUOMORPH_TACTILE,
     CYBERPUNK_CHAMFER,
+    STARGATE_COMMAND,
     LCARS_CAP,
     MAC_AQUA_PINSTRIPE,
     CRT_TERMINAL,
@@ -504,14 +505,22 @@ object LookResolver {
      * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]
      * (linkpoint-design schema v4 `navIndicatorRadiusDp`).
      * LCARS uses asymmetric outer-end-cap pill rounding (`0 999dp 999dp 0`), Material 3 uses a
-     * symmetric `999.dp` pill, and sharp 0dp packs collapse to [RectangleShape].
+     * symmetric `999.dp` pill, chamfered packs ([CardStyle.CHAMFER]) use [CutCornerShape] when
+     * non-zero, and sharp 0dp packs collapse to [RectangleShape].
      */
     fun navIndicatorShapeFor(layout: LayoutPack): Shape {
         val radius = layout.navIndicatorRadius
-        return if (radius.isZero) {
-            RectangleShape
-        } else {
-            RoundedCornerShape(
+        return when {
+            radius.isZero -> RectangleShape
+
+            layout.look.card == CardStyle.CHAMFER -> CutCornerShape(
+                topStart = if (radius.topStart > 0.dp) radius.topStart.coerceAtLeast(4.dp) else 0.dp,
+                topEnd = if (radius.topEnd > 0.dp) radius.topEnd.coerceAtLeast(4.dp) else 0.dp,
+                bottomEnd = if (radius.bottomEnd > 0.dp) radius.bottomEnd.coerceAtLeast(4.dp) else 0.dp,
+                bottomStart = if (radius.bottomStart > 0.dp) radius.bottomStart.coerceAtLeast(4.dp) else 0.dp,
+            )
+
+            else -> RoundedCornerShape(
                 topStart = radius.topStart,
                 topEnd = radius.topEnd,
                 bottomEnd = radius.bottomEnd,
@@ -860,11 +869,12 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.BRUTALIST,
         NavChrome.PIP_BOY,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.TOP_PIVOT,
         -> RectangleShape
 
-        NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(6.dp)
 
         NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
 
@@ -1078,7 +1088,9 @@ object LookResolver {
 
         NavChrome.SKEUOMORPH -> PreviewCardChrome.SKEUOMORPH_TACTILE
 
-        NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> PreviewCardChrome.CYBERPUNK_CHAMFER
+        NavChrome.CYBERPUNK -> PreviewCardChrome.CYBERPUNK_CHAMFER
+
+        NavChrome.STARGATE_COMMAND -> PreviewCardChrome.STARGATE_COMMAND
 
         NavChrome.LCARS_SPLIT_FRAME -> PreviewCardChrome.LCARS_CAP
 
@@ -1253,6 +1265,7 @@ object LookResolver {
             when (look.card) {
                 CardStyle.FROSTED -> 6.dp
                 CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+                CardStyle.CHAMFER -> if (elevatedChrome) 4.dp else 2.dp
                 CardStyle.BEVEL -> if (isSharpBevel(layout)) 0.dp else 2.dp
                 else -> 0.dp
             }
