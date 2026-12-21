@@ -111,6 +111,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
@@ -438,6 +439,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
+    GESTURES(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
@@ -4618,6 +4620,7 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.GESTURES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.SCRIPT_DEBUG,
         ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -4931,7 +4934,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        defaultModifier = Modifier
+                        modifier = Modifier
                             .onSizeChanged {
                                 topEssentialsHeightPx = it.height
                                 if (perfLagCustom || !perfLagActive) {
@@ -4976,7 +4979,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopStart,
-                        defaultModifier = Modifier
+                        modifier = Modifier
                             .padding(
                                 start = 8.dp + extraHudPadH,
                                 top = topEssentialsBottomDp + 6.dp,
@@ -5213,7 +5216,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = Alignment.TopEnd,
-                        defaultModifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
+                        modifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
                         onCommitPosition = host::setHud2dClusterPosition,
                         onResetClusterPosition = host::clearHud2dClusterPosition,
                         onDragGuideChange = { active2dDragGuide = it },
@@ -5477,7 +5480,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.movementPadAlignment,
-                        defaultModifier = Modifier.padding(
+                        modifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -5553,7 +5556,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                         thumbstickPlacement = thumbstickPlacement,
                         protectedTopEndBounds = protectedTopEndBounds,
                         defaultAlignment = bottomSlots.camFlyAlignment,
-                        defaultModifier = Modifier.padding(
+                        modifier = Modifier.padding(
                             start = 12.dp + extraHudPadH,
                             end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
                                 maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
@@ -5716,7 +5719,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     thumbstickPlacement = thumbstickPlacement,
                     protectedTopEndBounds = protectedTopEndBounds,
                     defaultAlignment = Alignment.BottomCenter,
-                    defaultModifier = Modifier
+                    modifier = Modifier
                         .padding(
                             start = 8.dp + extraHudPadH,
                             end = 8.dp + extraHudPadH,
@@ -6394,6 +6397,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
+                        ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -6583,6 +6587,17 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                             activeTool = ActiveWorldTool.NONE
                                             host.openAbuseReportForIncident(incident)
                                         },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
+                                        host = host,
+                                        onOpenManager = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            onOpenMoreDestination("GESTURES")
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -10932,6 +10947,13 @@ internal fun WorldToolsMenuSheetContent(
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
                 ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_gestures_title),
+                    icon = Icons.Filled.RecordVoiceOver,
+                    selected = activeTool == ActiveWorldTool.GESTURES,
+                    onClick = { onSelectTool(ActiveWorldTool.GESTURES) },
+                    modifier = Modifier.testTag("world_gestures_chip"),
+                ),
             )
             val navigationWorldChips = listOf(
                 WorldToolChipSpec(
@@ -11051,24 +11073,28 @@ internal fun WorldToolsMenuSheetContent(
                         modifier = Modifier.testTag("world_avatar_health_chip"),
                     ),
                 )
-                add(
-                    WorldToolChipSpec(
-                        label = stringResource(R.string.world_tools_animation_explorer),
-                        icon = Icons.Filled.Animation,
-                        selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
-                        onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
-                        modifier = Modifier.testTag("world_animation_explorer_chip"),
-                    ),
-                )
-                add(
-                    WorldToolChipSpec(
-                        label = stringResource(R.string.world_script_debug_hud_chip),
-                        icon = Icons.Filled.BugReport,
-                        selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
-                        onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
-                        modifier = Modifier.testTag("world_script_debug_tools_chip"),
-                    ),
-                )
+                // Declutter slice 8 (#2444): developer diagnostics stay behind developerMode;
+                // user-facing lag/stats/cache/avatar-health chips above remain ungated.
+                if (developerMode) {
+                    add(
+                        WorldToolChipSpec(
+                            label = stringResource(R.string.world_tools_animation_explorer),
+                            icon = Icons.Filled.Animation,
+                            selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
+                            onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
+                            modifier = Modifier.testTag("world_animation_explorer_chip"),
+                        ),
+                    )
+                    add(
+                        WorldToolChipSpec(
+                            label = stringResource(R.string.world_script_debug_hud_chip),
+                            icon = Icons.Filled.BugReport,
+                            selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
+                            onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
+                            modifier = Modifier.testTag("world_script_debug_tools_chip"),
+                        ),
+                    )
+                }
                 if (developerMode) {
                     add(
                         WorldToolChipSpec(
@@ -11255,11 +11281,6 @@ internal fun WorldToolsMenuSheetContent(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        WorldToolMoreLinkPill(
-                            label = stringResource(R.string.world_tools_more_gestures),
-                            onClick = { onOpenMoreDestination("GESTURES") },
-                            modifier = Modifier.testTag("world_gestures_chip"),
-                        )
                         WorldToolMoreLinkPill(
                             label = stringResource(R.string.world_tools_more_area_search),
                             onClick = onOpenAreaSearch,

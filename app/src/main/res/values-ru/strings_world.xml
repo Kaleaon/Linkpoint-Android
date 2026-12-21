@@ -1939,6 +1939,7 @@
     <string name="world_gestures_loading_asset">загрузка ресурса…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Активных жестов пока нет. Активируйте жест из инвентаря ниже.</string>
     <string name="world_gestures_no_search_matches">Нет жестов по запросу «%1$s».</string>
+    <string name="world_gestures_open_manager">Открыть менеджер жестов</string>
     <string name="world_gestures_open_your_gestures_folder_in">Откройте папку «Жесты» в Инвентаре, если ваши жесты ещё не загрузились.</string>
     <string name="world_gestures_play_cd">Воспроизвести %1$s</string>
     <string name="world_gestures_search_placeholder">Поиск жестов или триггеров</string>
@@ -2187,6 +2188,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl скопирован: %1$s</string>
+    <string name="world_map_destination_invalid">Введите допустимое имя региона, Регион/x/y/z или SLurl</string>
     <string name="world_map_destination_label">Пункт назначения: %1$s</string>
     <string name="world_map_enter_valid_destination">Введите корректное имя региона, Region/x/y/z или SLurl</string>
     <string name="world_map_find">Найти</string>
@@ -3119,7 +3121,6 @@
     <string name="world_tools_more_area_search">Поиск в области</string>
     <string name="world_tools_more_asset_blacklist">Чёрный список ресурсов</string>
     <string name="world_tools_more_diagnostics">Диагностика</string>
-    <string name="world_tools_more_gestures">Жесты</string>
     <string name="world_tools_more_mcp_agent">MCP-агент</string>
     <string name="world_tools_panic_stop">Экстренная остановка</string>
     <string name="world_tools_photo">Фото</string>

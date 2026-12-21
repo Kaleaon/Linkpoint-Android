@@ -897,7 +897,6 @@
     <string name="social_inventory_complete_failed">Impossibile completare %1$s</string>
     <string name="social_inventory_notecard_load_failed">Impossibile caricare la notecard.</string>
     <string name="social_inventory_notecard_no_asset_id">Questa notecard incorporata non ha un ID risorsa leggibile.</string>
-    <string name="social_inventory_save_outfit_failed">Impossibile salvare l\'outfit.</string>
     <string name="social_inventory_save_outfit_not_connected">Non connesso a Second Life. Connettiti prima per salvare un outfit.</string>
     <plurals name="social_inventory_saved_outfit">
         <item quantity="one">Outfit \"%1$s\" salvato (%2$d elemento)</item>

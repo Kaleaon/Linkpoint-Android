@@ -1292,7 +1292,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
-    <string name="shell_notification_bell_unread_cd">%1$d sin leer</string>
     <string name="shell_notification_center_accept">Aceptar</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>

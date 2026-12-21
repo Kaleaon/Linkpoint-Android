@@ -67,7 +67,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
@@ -1249,9 +1249,9 @@ fun OutfitsAppearanceScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
-    val pendingWearableEdit by host.pendingWearableEdit.collectAsState()
+    val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(pendingWearableEdit) {
@@ -1312,27 +1312,27 @@ private fun OutfitsAndWornTab(
     subView: OutfitsSubViewMode,
     onOpenLayerManager: () -> Unit,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
-    val objectProps by host.session.objectProperties.collectAsState()
-    val connState by host.session.state.collectAsState()
-    val syncState by host.session.appearanceSyncState.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val pinnedIds by host.pinnedOutfitIds.collectAsState()
-    val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
+    val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
+    val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
-    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
     var editTagsTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
-    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsState()
+    val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
     var showSaveOutfit by remember { mutableStateOf(false) }
@@ -1428,9 +1428,9 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList) {
             wornWearablesList.map { it.itemId }.toSet()
         }
-    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
-    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsState()
-    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsState()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     var sortWornByArc by rememberSaveable { mutableStateOf(false) }
     val selfId = host.session.selfId
     val selfComplexity =
@@ -3729,14 +3729,14 @@ internal fun AppearanceEditorTab(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val hoverHeight by host.localHoverHeight.collectAsState()
-    val connState by host.session.state.collectAsState()
-    val syncState by host.session.appearanceSyncState.collectAsState()
-    val sessionSaveActive by host.session.appearanceSaveActive.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    val pendingWearableEdit by host.pendingWearableEdit.collectAsState()
-    val inv by host.session.inventory.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val hoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
+    val sessionSaveActive by host.session.appearanceSaveActive.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isConnected = connState == ConnectionState.CONNECTED
@@ -3771,7 +3771,7 @@ internal fun AppearanceEditorTab(
         }
     }
 
-    val editorState by host.appearanceDraft.state.collectAsState()
+    val editorState by host.appearanceDraft.state.collectAsStateWithLifecycle()
     LaunchedEffect(selfId) {
         host.appearanceDraft.bindSelfId(selfId, host.session.scene.avatarAppearance(selfId))
     }

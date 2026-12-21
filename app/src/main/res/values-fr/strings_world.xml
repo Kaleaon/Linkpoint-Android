@@ -1880,6 +1880,7 @@
     <string name="world_gestures_loading_asset">chargement de la ressource…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Pas encore de gestes actifs. Activez un geste de votre inventaire ci-dessous.</string>
     <string name="world_gestures_no_search_matches">Aucun geste ne correspond à \"%1$s\".</string>
+    <string name="world_gestures_open_manager">Ouvrir le gestionnaire de gestes</string>
     <string name="world_gestures_open_your_gestures_folder_in">Ouvrez votre dossier Gestures dans Inventory si vos gestes n\'ont pas encore été chargés.</string>
     <string name="world_gestures_play_cd">Lire %1$s</string>
     <string name="world_gestures_search_placeholder">Rechercher des gestes ou déclencheurs</string>
@@ -2124,6 +2125,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">SLurl copiée : %1$s</string>
+    <string name="world_map_destination_invalid">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_destination_label">Destination : %1$s</string>
     <string name="world_map_enter_valid_destination">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_find">Rechercher</string>
@@ -3035,7 +3037,6 @@
     <string name="world_tools_more_area_search">Recherche dans la zone</string>
     <string name="world_tools_more_asset_blacklist">Liste noire des actifs</string>
     <string name="world_tools_more_diagnostics">Diagnostic</string>
-    <string name="world_tools_more_gestures">Gestuelles</string>
     <string name="world_tools_more_mcp_agent">Agent MCP</string>
     <string name="world_tools_panic_stop">Arrêt de panique</string>
     <string name="world_tools_photo">Photo</string>

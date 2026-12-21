@@ -941,6 +941,8 @@
     <string name="inventory_share_empty_search">Type at least 2 characters to search the directory or enter a resident UUID below.</string>
     <string name="inventory_share_empty_search_no_matches">No residents matched your search.</string>
     <string name="inventory_share_failed">Could not share item.</string>
+    <string name="inventory_share_friend_status_offline">Offline</string>
+    <string name="inventory_share_friend_status_online">Online</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
     <string name="inventory_share_nocopy_confirm">Give Item</string>
     <string name="inventory_share_nocopy_title">Give no-copy item?</string>
@@ -1266,7 +1268,7 @@
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_tag_editor_add_cd">Add tag</string>
-    <string name="outfits_tag_editor_count_hint">%1$d / %2$d tags</string>
+    <string name="outfits_tag_editor_count_hint" tools:ignore="PluralsCandidate">%1$d / %2$d tags</string>
     <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
     <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>
@@ -1527,6 +1529,7 @@
     <string name="settings_local_region_clipboard_login_url_label">Local region login URL</string>
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
+    <string name="shell_more_back_cd">Back</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>

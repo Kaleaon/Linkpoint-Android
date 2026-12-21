@@ -902,6 +902,8 @@
     <string name="inventory_share_empty_search">ディレクトリを検索するには2文字以上入力するか、下に住人のUUIDを入力してください。</string>
     <string name="inventory_share_empty_search_no_matches">検索に一致する住人がいません。</string>
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
+    <string name="inventory_share_friend_status_offline">オフライン</string>
+    <string name="inventory_share_friend_status_online">オンライン</string>
     <string name="inventory_share_nocopy_body">「%1$s」はコピーされていません。%2$sに送ると、在庫から永久に削除されます。</string>
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
@@ -1468,6 +1470,7 @@
     <string name="settings_local_region_clipboard_login_url_label">ローカルリージョンのログインURL</string>
     <string name="settings_local_region_entity_invite_code">招待コード</string>
     <string name="settings_local_region_entity_login_url">ログインURL</string>
+    <string name="shell_more_back_cd">戻る</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>

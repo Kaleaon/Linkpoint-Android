@@ -1762,6 +1762,7 @@
     <string name="world_gestures_loading_asset">正在加载资源…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">还没有主动的手势。 请从下面的目录中激活手势 。</string>
     <string name="world_gestures_no_search_matches">没有与“%1$s”匹配的手势。</string>
+    <string name="world_gestures_open_manager">打开手势管理器</string>
     <string name="world_gestures_open_your_gestures_folder_in">如果您的手势尚未加载, 请在目录中打开您的手势文件夹 。</string>
     <string name="world_gestures_play_cd">播放 %1$s</string>
     <string name="world_gestures_search_placeholder">搜索手势或触发词</string>
@@ -1998,6 +1999,7 @@
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
     <string name="world_map_copied_slurl">已复制 SLurl：%1$s</string>
+    <string name="world_map_destination_invalid">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_destination_label">目的地：%1$s</string>
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
@@ -2867,7 +2869,6 @@
     <string name="world_tools_more_area_search">区域搜索</string>
     <string name="world_tools_more_asset_blacklist">资产黑名单</string>
     <string name="world_tools_more_diagnostics">诊断</string>
-    <string name="world_tools_more_gestures">手势</string>
     <string name="world_tools_more_mcp_agent">MCP 探员</string>
     <string name="world_tools_panic_stop">恐慌停止</string>
     <string name="world_tools_photo">图片</string>

@@ -540,29 +540,63 @@ fun ChatScreen(host: ViewerHost) {
                             onOpenSettings = { showPresenceDialog = true },
                         )
                         Spacer(Modifier.weight(1f))
+                        // Declutter slice 3 (#2444): the global chat bar keeps
+                        // presence + search visible; auto-translate and logs
+                        // collapse into one overflow menu instead of two
+                        // permanent chips stacking chrome above the transcript.
+                        val chromeActions: List<OverflowMenuAction> = buildList {
+                            if (activeSubView == "local") {
+                                val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+                                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                                val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+                                val detectedSourceLanguage: String? =
+                                    detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
+                                val autoTranslateLabel = when {
+                                    localAuto && !detectedSourceLanguage.isNullOrBlank() &&
+                                        detectedSourceLanguage != targetLang ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_pair,
+                                            detectedSourceLanguage.uppercase(),
+                                            targetLang.uppercase(),
+                                        )
+
+                                    localAuto ->
+                                        stringResource(
+                                            R.string.social_chat_auto_translate_target,
+                                            targetLang.uppercase(),
+                                        )
+
+                                    else -> stringResource(R.string.social_chat_auto_translate_chip)
+                                }
+                                add(
+                                    OverflowMenuAction(
+                                        label = autoTranslateLabel,
+                                        icon = Icons.Filled.Translate,
+                                        onClick = { host.setChatTranslationLocalAuto(!localAuto) },
+                                        testTag = "local_chat_auto_translate_chip",
+                                    ),
+                                )
+                            }
+                            add(
+                                OverflowMenuAction(
+                                    label = stringResource(R.string.social_chat_logs_chip),
+                                    icon = Icons.Filled.History,
+                                    onClick = { openLogsSheet() },
+                                    testTag = "chat_open_logs_chip",
+                                ),
+                            )
+                        }
                         if (activeSubView == "local") {
-                            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
-                            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                             TranscriptSearchHeaderButton(
                                 isOpen = localSearchState.isOpen,
                                 onClick = { localSearchState.toggle() },
                                 testTag = "local_chat_search_button",
                             )
-                            AutoTranslateHeaderChip(
-                                enabled = localAuto,
-                                targetLanguage = targetLang,
-                                detectedSourceLanguage = detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID],
-                                onToggle = { host.setChatTranslationLocalAuto(!localAuto) },
-                                testTag = "local_chat_auto_translate_chip",
-                            )
                         }
-                        ThemedHudChip(
-                            label = stringResource(R.string.social_chat_logs_chip),
-                            icon = Icons.Filled.History,
-                            checked = showLogsSheet,
-                            onClick = { openLogsSheet() },
-                            modifier = Modifier.testTag("chat_open_logs_chip"),
+                        ThemedOverflowActionMenu(
+                            actions = chromeActions,
+                            contentDescription = stringResource(R.string.tab_more),
+                            triggerTestTag = "chat_chrome_more_button",
                         )
                     }
                 }
