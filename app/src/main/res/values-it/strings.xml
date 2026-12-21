@@ -9893,6 +9893,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_bookmark_save">Salva</string>
     <string name="world_map_canvas_cd">Mappa del mondo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
+    <string name="world_map_center_badge_you">TU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -9909,6 +9910,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_fwd">Avanti</string>
     <string name="world_map_go">Vai</string>
     <string name="world_map_grid_coords_fallback">Griglia %1$d, %2$d</string>
+    <string name="world_map_grid_description">Mappa di regioni 5 per 5 centrata sulla regione attuale %1$s</string>
     <string name="world_map_ground_default_hint">Quota suolo predefinita (%1$d m)</string>
     <string name="world_map_home_set_failed">Impossibile impostare la posizione casa</string>
     <string name="world_map_home_set_success">Posizione casa impostata sulla posizione attuale</string>
@@ -10044,6 +10046,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Teletrasportati alla regione o SLurl</string>
     <string name="world_map_teleporting_to">Teletrasporto verso %1$s</string>
     <string name="world_map_teleporting_to_friend">Teletrasporto da %1$s a %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, regione attuale</string>
+    <string name="world_map_tile_named">%1$s, griglia %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Tessera d\'acqua offline a %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Regione alla griglia %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">In attesa dei dati della regione.</string>
     <string name="world_minimap_about_land">Informazioni sul terreno</string>
     <string name="world_minimap_action_inspect_target">Ispeziona %1$s</string>

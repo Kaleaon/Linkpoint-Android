@@ -9610,6 +9610,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_bookmark_save">Speichern</string>
     <string name="world_map_canvas_cd">Weltkarte</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% Zoom</string>
+    <string name="world_map_center_badge_you">DU</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -9626,6 +9627,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_fwd">Vor</string>
     <string name="world_map_go">Los</string>
     <string name="world_map_grid_coords_fallback">Raster %1$d, %2$d</string>
+    <string name="world_map_grid_description">5×5-Regionskarte, zentriert auf die aktuelle Region %1$s</string>
     <string name="world_map_ground_default_hint">Standardboden (%1$d m)</string>
     <string name="world_map_home_set_failed">Zuhause konnte nicht gesetzt werden</string>
     <string name="world_map_home_set_success">Zuhause auf aktuelle Position gesetzt</string>
@@ -9757,6 +9759,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
     <string name="world_map_teleporting_to">Teleportiere nach %1$s</string>
     <string name="world_map_teleporting_to_friend">Teleportiere zu %1$s bei %2$s</string>
+    <string name="world_map_tile_current_region">%1$s, aktuelle Region</string>
+    <string name="world_map_tile_named">%1$s, Raster %2$d, %3$d</string>
+    <string name="world_map_tile_offline_water">Offline-Wasserkachel bei %1$d, %2$d</string>
+    <string name="world_map_tile_unnamed">Region bei Raster %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_minimap_about_land">Land-Info</string>
     <string name="world_minimap_action_inspect_target">%1$s untersuchen</string>

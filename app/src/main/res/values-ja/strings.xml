@@ -9327,6 +9327,7 @@
     <string name="world_map_bookmark_save">保存</string>
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
+    <string name="world_map_center_badge_you">あなた</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -9343,6 +9344,7 @@
     <string name="world_map_fwd">フィフッド</string>
     <string name="world_map_go">ふるさと</string>
     <string name="world_map_grid_coords_fallback">グリッド %1$d, %2$d</string>
+    <string name="world_map_grid_description">現在のリージョン %1$s を中心とした 5×5 リージョンマップ</string>
     <string name="world_map_ground_default_hint">地表既定 (%1$d m)</string>
     <string name="world_map_home_set_failed">ホーム地点を設定できませんでした</string>
     <string name="world_map_home_set_success">現在地をホームに設定しました</string>
@@ -9470,6 +9472,10 @@
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
     <string name="world_map_teleporting_to">%1$s へテレポート中</string>
     <string name="world_map_teleporting_to_friend">%2$s の %1$s へテレポート中</string>
+    <string name="world_map_tile_current_region">%1$s、現在のリージョン</string>
+    <string name="world_map_tile_named">%1$s、グリッド %2$d、%3$d</string>
+    <string name="world_map_tile_offline_water">%1$d、%2$d のオフライン水タイル</string>
+    <string name="world_map_tile_unnamed">グリッド %1$d、%2$d のリージョン</string>
     <string name="world_map_waiting_region_data">リージョンデータを待機しています。</string>
     <string name="world_minimap_about_land">土地情報</string>
     <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
