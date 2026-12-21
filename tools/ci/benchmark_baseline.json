@@ -19,9 +19,9 @@
     "minSamples": 5
   },
   "commit": {
-    "sha": "7a110f1d4d3b48a6600241e7901b2d2fd8f8e507",
+    "sha": "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
     "ref": "main",
-    "timestampUtc": "2026-12-19T23:32:28.127994386Z"
+    "timestampUtc": "2026-12-21T18:06:59.601779778Z"
   },
   "benchmarks": {
     "AreaSearchCoroutineOffloadBenchmarkTest::main_thread_frame_latency": {
@@ -104,6 +104,24 @@
       "sampleCount": 860,
       "median": 0.08417,
       "p95": 0.240424
+    },
+    "BomAppearanceBenchmarkTest::appearance_bake_coordinator_ssa_cycle": {
+      "suite": "BomAppearanceBenchmarkTest",
+      "metric": "appearance_bake_coordinator_ssa_cycle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 5.028691,
+      "p95": 8.864036
+    },
+    "BomAppearanceBenchmarkTest::bom_11_layer_hash_and_composite": {
+      "suite": "BomAppearanceBenchmarkTest",
+      "metric": "bom_11_layer_hash_and_composite",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 10.473056,
+      "p95": 11.077808
     },
     "FrustumCullerBenchmarkTest::from_camera_2000_builds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -212,6 +230,24 @@
       "sampleCount": 9,
       "median": 11.513906,
       "p95": 14.756521
+    },
+    "InventorySyncBenchmarkTest::ais_batch_link_and_version_cycle": {
+      "suite": "InventorySyncBenchmarkTest",
+      "metric": "ais_batch_link_and_version_cycle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 2.586365,
+      "p95": 8.10073
+    },
+    "InventorySyncBenchmarkTest::cof_sync_replace_outfit_cycle": {
+      "suite": "InventorySyncBenchmarkTest",
+      "metric": "cof_sync_replace_outfit_cycle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 3.049346,
+      "p95": 6.502245
     },
     "J2kDecoderBenchmarkTest::decode_128x128_rgba_discard1": {
       "suite": "J2kDecoderBenchmarkTest",
@@ -330,6 +366,33 @@
       "median": 3.354004,
       "p95": 11.125197
     },
+    "LlsdXmlAndEventQueueBenchmarkTest::event_queue_poll_mockgrid": {
+      "suite": "LlsdXmlAndEventQueueBenchmarkTest",
+      "metric": "event_queue_poll_mockgrid",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 2.305514,
+      "p95": 3.198752
+    },
+    "LlsdXmlAndEventQueueBenchmarkTest::llsd_xml_parse_20ops": {
+      "suite": "LlsdXmlAndEventQueueBenchmarkTest",
+      "metric": "llsd_xml_parse_20ops",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 7.380984,
+      "p95": 12.22675
+    },
+    "LlsdXmlAndEventQueueBenchmarkTest::llsd_xml_serialize_20ops": {
+      "suite": "LlsdXmlAndEventQueueBenchmarkTest",
+      "metric": "llsd_xml_serialize_20ops",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 2.27347,
+      "p95": 4.240566
+    },
     "LslScriptEditorLogicBenchmarkTest::syntax_highlight_64kib": {
       "suite": "LslScriptEditorLogicBenchmarkTest",
       "metric": "syntax_highlight_64kib",
@@ -338,6 +401,51 @@
       "sampleCount": 25,
       "median": 2.265952,
       "p95": 2.644381
+    },
+    "MockGridNetworkFaultBenchmarkTest::mockgrid_congested5g_asset_cap_bundle": {
+      "suite": "MockGridNetworkFaultBenchmarkTest",
+      "metric": "mockgrid_congested5g_asset_cap_bundle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 353.563993,
+      "p95": 390.013923
+    },
+    "MockGridNetworkFaultBenchmarkTest::mockgrid_lte_asset_cap_bundle": {
+      "suite": "MockGridNetworkFaultBenchmarkTest",
+      "metric": "mockgrid_lte_asset_cap_bundle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 189.843732,
+      "p95": 197.888067
+    },
+    "MockGridNetworkFaultBenchmarkTest::mockgrid_wifi_asset_cap_bundle": {
+      "suite": "MockGridNetworkFaultBenchmarkTest",
+      "metric": "mockgrid_wifi_asset_cap_bundle",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 76.132115,
+      "p95": 94.888461
+    },
+    "RegionHandoffBenchmarkTest::handoff_dedup_and_supersede_batch_32": {
+      "suite": "RegionHandoffBenchmarkTest",
+      "metric": "handoff_dedup_and_supersede_batch_32",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 7.858634,
+      "p95": 10.154844
+    },
+    "RegionHandoffBenchmarkTest::handoff_region_switch_mockgrid": {
+      "suite": "RegionHandoffBenchmarkTest",
+      "metric": "handoff_region_switch_mockgrid",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.797625,
+      "p95": 2.457846
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::tiered_resort_1000_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -453,8 +561,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 255,
-      "median": 2.25214,
-      "p95": 5.589599
+      "median": 1.392448,
+      "p95": 3.407627
     },
     "TransportDnsPinningBenchmarkTest::pooled_http_and_caps_total_latency": {
       "suite": "TransportDnsPinningBenchmarkTest",
@@ -462,8 +570,44 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 172.771891,
-      "p95": 272.035879
+      "median": 86.689999,
+      "p95": 97.382612
+    },
+    "UdpPacketAndSceneIngestionBenchmarkTest::packet_decode_batch_64": {
+      "suite": "UdpPacketAndSceneIngestionBenchmarkTest",
+      "metric": "packet_decode_batch_64",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 1.358578,
+      "p95": 1.896546
+    },
+    "UdpPacketAndSceneIngestionBenchmarkTest::packet_encode_batch_64": {
+      "suite": "UdpPacketAndSceneIngestionBenchmarkTest",
+      "metric": "packet_encode_batch_64",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 0.598878,
+      "p95": 0.792613
+    },
+    "UdpPacketAndSceneIngestionBenchmarkTest::packet_encode_zerocoded_batch_64": {
+      "suite": "UdpPacketAndSceneIngestionBenchmarkTest",
+      "metric": "packet_encode_zerocoded_batch_64",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 0.959986,
+      "p95": 1.464226
+    },
+    "UdpPacketAndSceneIngestionBenchmarkTest::scene_store_ingest_batch_64": {
+      "suite": "UdpPacketAndSceneIngestionBenchmarkTest",
+      "metric": "scene_store_ingest_batch_64",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 25,
+      "median": 1.348287,
+      "p95": 2.209656
     }
   }
 }
