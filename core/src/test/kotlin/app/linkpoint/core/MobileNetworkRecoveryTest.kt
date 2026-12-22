@@ -32,6 +32,7 @@ import app.linkpoint.core.voice.VoiceEngine
 import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceSessionState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -61,6 +62,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.SocketException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -2416,6 +2418,340 @@ class MobileNetworkRecoveryTest {
                 )
             } finally {
                 s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    // ---- Circuit rebind error guards & teardown escalation -----------------------------------
+
+    @Test
+    fun circuitRebindReturnsFalseOnSocketExceptionPreservingSocketAndPingCounters(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sc = scope()
+        val socketCalls = AtomicInteger(0)
+        val circuit =
+            Circuit(
+                scope = sc,
+                remote = InetSocketAddress("127.0.0.1", peer.localPort),
+                pingSilenceMs = 0L,
+                pingIntervalMs = 20L,
+                pingTimeoutMs = 20L,
+                maxUnansweredPings = 2,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                socketFactory = {
+                    if (socketCalls.incrementAndGet() == 1) {
+                        DatagramSocket()
+                    } else {
+                        throw SocketException("Simulated ENETUNREACH during rebind")
+                    }
+                },
+            )
+        circuit.start()
+        try {
+            val portBefore = circuit.localPort
+            assertTrue("Expected bound port before rebind", portBefore > 0)
+
+            // Wait for keepalive pings to time out against the silent peer so ping counters are non-zero.
+            withTimeout(5_000) {
+                circuit.timedOut.first()
+            }
+            val unansweredBefore = circuit.unansweredPingCount
+            assertTrue("Expected unanswered pings before failed rebind", unansweredBefore >= 2)
+            assertTrue("Expected circuit to be timed out before failed rebind", circuit.isTimedOut)
+
+            assertFalse("rebind() must catch SocketException and return false", circuit.rebind())
+            assertEquals("Existing socket port must be preserved on failed rebind", portBefore, circuit.localPort)
+            assertFalse("Existing socket must remain open on failed rebind", circuit.isSocketClosed)
+            assertEquals("Unanswered ping count must not reset on failed rebind", unansweredBefore, circuit.unansweredPingCount)
+            assertTrue("Timed-out state must not reset on failed rebind", circuit.isTimedOut)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun childCircuitRebindFailureDoesNotBlockRootRebindHttpEvictionOrEventQueueRestart(): Unit = runBlocking {
+        FakeSim("RootHandoverSim").use { rootSim ->
+            FakeSim("ChildFailSim").use { neighborSim ->
+                val sc = scope()
+                val monitor = BasicNetworkMonitor(initialOnline = true)
+                val recovery = ErrorRecoveryManager(monitor, sc)
+                val seedPosts = AtomicInteger(0)
+                val eqPolls = AtomicInteger(0)
+                val firstPollStarted = CompletableDeferred<Unit>()
+                val firstPollCancelled = CompletableDeferred<Boolean>()
+                val secondPollStarted = CompletableDeferred<Unit>()
+                val evictCalls = AtomicInteger(0)
+
+                val delegateHttp =
+                    FakeHttp { url, _ ->
+                        when (url) {
+                            "http://127.0.0.1/seed" -> {
+                                val _ = seedPosts.incrementAndGet()
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://127.0.0.1/eq")).toByteArray(),
+                                )
+                            }
+
+                            "http://127.0.0.1/eq" -> {
+                                when (eqPolls.incrementAndGet()) {
+                                    1 -> {
+                                        val _ = firstPollStarted.complete(Unit)
+                                        try {
+                                            awaitCancellation()
+                                        } catch (ce: CancellationException) {
+                                            val _ = firstPollCancelled.complete(true)
+                                            throw ce
+                                        }
+                                    }
+
+                                    else -> {
+                                        val _ = secondPollStarted.complete(Unit)
+                                        HttpResponse(
+                                            200,
+                                            Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any?>())).toByteArray(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            else -> HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                val trackedHttp =
+                    object : Http by delegateHttp {
+                        override fun evictIdleConnections() {
+                            val _ = evictCalls.incrementAndGet()
+                        }
+                    }
+
+                val childSocketCalls = AtomicInteger(0)
+                var childCircuit: Circuit? = null
+                val s =
+                    ViewerSession(
+                        http = trackedHttp,
+                        scope = sc,
+                        circuitFactory = { circuitScope, host, port ->
+                            val factory: () -> DatagramSocket =
+                                if (port == neighborSim.socket.localPort) {
+                                    {
+                                        if (childSocketCalls.incrementAndGet() == 1) {
+                                            DatagramSocket()
+                                        } else {
+                                            throw SocketException("Simulated child rebind SocketException")
+                                        }
+                                    }
+                                } else {
+                                    ::DatagramSocket
+                                }
+                            Circuit(
+                                scope = circuitScope,
+                                remote = InetSocketAddress(InetAddress.getByName(host), port),
+                                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                                socketFactory = factory,
+                            ).also { created ->
+                                if (port == neighborSim.socket.localPort) {
+                                    childCircuit = created
+                                }
+                            }
+                        },
+                        networkMonitor = monitor,
+                        errorRecoveryManager = recovery,
+                        reconnectProbeMs = 200L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                try {
+                    s.connect(login(rootSim.socket.localPort, rootSim.agent, seed = "http://127.0.0.1/seed"))
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    withTimeout(5_000) { firstPollStarted.await() }
+
+                    val neighborHandle = (256_256L shl 32) or 256_000L
+                    s.enableChild("127.0.0.1", neighborSim.socket.localPort, circuitCode = 99, handle = neighborHandle)
+                    val attachedChild = requireNotNull(childCircuit)
+                    val childPortBefore = attachedChild.localPort
+                    val rootPortBefore = s.currentCircuit!!.localPort
+                    val rootClientsBefore = rootSim.distinctClients
+
+                    withTimeout(5_000) { s.probeOrReconnectAfterHandover() }
+
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    assertNotEquals("Root circuit must complete rebind", rootPortBefore, s.currentCircuit!!.localPort)
+                    assertTrue("Root simulator must receive rebound traffic", rootSim.distinctClients > rootClientsBefore)
+                    assertEquals("Failed child circuit must keep its previous socket", childPortBefore, attachedChild.localPort)
+                    assertTrue("evictIdleHttpConnections() must run after child failure", evictCalls.get() > 0)
+                    assertTrue("Stale EventQueueGet poll must be cancelled", withTimeout(5_000) { firstPollCancelled.await() })
+                    withTimeout(5_000) { secondPollStarted.await() }
+                    assertEquals("Single-use seed_capability must not be re-POSTed", 1, seedPosts.get())
+                    assertTrue(
+                        "Expected CHILD_CIRCUIT_REBIND_SKIPPED telemetry",
+                        recovery.telemetryLogs.value.any { it.code == "CHILD_CIRCUIT_REBIND_SKIPPED" },
+                    )
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun transportRecoveryCoordinatorResetsPendingStateWhenRunCycleThrows(): Unit = runBlocking {
+        val coordinator = TransportRecoveryCoordinator()
+        val sc = scope()
+        val cycleStarted = CompletableDeferred<Unit>()
+        val allowThrow = CompletableDeferred<Unit>()
+
+        try {
+            val failingJob =
+                sc.async {
+                    try {
+                        coordinator.requestRecovery(TransportRecoveryTrigger.WATCHDOG) { _, _ ->
+                            val _ = cycleStarted.complete(Unit)
+                            allowThrow.await()
+                            throw SocketException("Simulated cycle failure")
+                        }
+                        null
+                    } catch (e: SocketException) {
+                        e
+                    }
+                }
+
+            withTimeout(2_000) { cycleStarted.await() }
+            coordinator.enqueue(TransportRecoveryTrigger.HANDOVER)
+            assertTrue(coordinator.isActive)
+            assertTrue(coordinator.hasPending())
+            assertTrue(coordinator.shouldInterruptActiveProbe())
+            assertTrue(coordinator.interruptActiveProbeFlow.value)
+
+            val _ = allowThrow.complete(Unit)
+            val caught = withTimeout(2_000) { failingJob.await() }
+            assertNotNull("Expected SocketException to propagate out of drainPending", caught)
+
+            assertFalse("isActive must be false after exception", coordinator.isActive)
+            assertFalse("hasPending() must be cleared after exception", coordinator.hasPending())
+            assertFalse("shouldInterruptActiveProbe() must be cleared after exception", coordinator.shouldInterruptActiveProbe())
+            assertFalse("interruptActiveProbeFlow must be reset after exception", coordinator.interruptActiveProbeFlow.value)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun handoverAndManualNullRebindImmediatelyEscalateToTeardownWithoutWaitingForWatchdog(): Unit = runBlocking {
+        // Case 1: HANDOVER while CONNECTED when root Circuit.rebind() fails with SocketException.
+        FakeSim("HandoverFailRebindSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val rootSocketCalls = AtomicInteger(0)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    watchdogIntervalMs = 60_000L,
+                    circuitFactory = { circuitScope, host, port ->
+                        Circuit(
+                            scope = circuitScope,
+                            remote = InetSocketAddress(InetAddress.getByName(host), port),
+                            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            socketFactory = {
+                                if (rootSocketCalls.incrementAndGet() == 1) {
+                                    DatagramSocket()
+                                } else {
+                                    throw SocketException("Simulated root rebind failure")
+                                }
+                            },
+                        )
+                    },
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 120L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                withTimeout(2_000) { s.probeOrReconnectAfterHandover() }
+
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                assertTrue("Expected teardown(preserveVoiceIntent = true) reconnect snapshot", s.reconnectSnapshotActive.value)
+                val _ =
+                    notices.awaitStateValue(timeoutMs = 2_000, what = "Disconnected notice after HANDOVER rebind failure") {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
+                assertTrue(
+                    "Expected HANDOVER_RECONNECT_ESCALATED telemetry",
+                    recovery.telemetryLogs.value.any { it.code == "HANDOVER_RECONNECT_ESCALATED" },
+                )
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+
+        // Case 2: MANUAL recovery enters RECONNECTING after first silent probe, then retry rebind fails with SocketException.
+        FakeSim("ManualRetryFailRebindSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val rootSocketCalls = AtomicInteger(0)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    watchdogIntervalMs = 60_000L,
+                    circuitFactory = { circuitScope, host, port ->
+                        Circuit(
+                            scope = circuitScope,
+                            remote = InetSocketAddress(InetAddress.getByName(host), port),
+                            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            socketFactory = {
+                                if (rootSocketCalls.incrementAndGet() <= 2) {
+                                    DatagramSocket()
+                                } else {
+                                    throw SocketException("Simulated retry rebind failure")
+                                }
+                            },
+                        )
+                    },
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 80L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                sim.suppressUuidNameReply = true
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                val _ =
+                    s.chat.awaitState(timeoutMs = 5_000, what = "FakeSim welcome chat") {
+                        it.any { line -> line.text == "welcome" }
+                    }
+                // Close FakeSim so the first rebind probe sees silence and transitions to RECONNECTING,
+                // then the second rebind fails with SocketException.
+                sim.close()
+
+                withTimeout(2_000) { s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL) }
+
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                assertTrue("Expected teardown(preserveVoiceIntent = true) reconnect snapshot", s.reconnectSnapshotActive.value)
+                val _ =
+                    notices.awaitStateValue(timeoutMs = 2_000, what = "Disconnected notice after MANUAL retry rebind failure") {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
+                assertTrue(
+                    "Expected MANUAL_RECONNECT_ESCALATED telemetry",
+                    recovery.telemetryLogs.value.any { it.code == "MANUAL_RECONNECT_ESCALATED" },
+                )
+            } finally {
+                s.cancelConnection()
                 sc.cancel()
             }
         }
