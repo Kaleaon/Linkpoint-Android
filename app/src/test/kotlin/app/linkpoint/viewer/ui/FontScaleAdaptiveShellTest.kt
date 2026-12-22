@@ -388,7 +388,6 @@ class FontScaleAdaptiveShellTest {
                 design to "internal fun StargateCommandShell(",
                 design to "internal fun LiquidGlassShell(",
                 classic to "internal fun WinampClassicShell(",
-                classic to "internal fun Win95ClassicShell(",
                 classic to "internal fun FrutigerAeroShell(",
                 classic to "internal fun PspXmbShell(",
                 classic to "internal fun MacAquaShell(",

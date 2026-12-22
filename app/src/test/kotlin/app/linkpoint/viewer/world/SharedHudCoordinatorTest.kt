@@ -9,6 +9,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.ClickAction
@@ -683,7 +684,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> null },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ ->
                 tapInvocations++
                 tapResult
@@ -772,7 +773,7 @@ class SharedHudCoordinatorTest {
             },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> initialHit },
-            pickHud = { _, _, _, _, _ -> repickResult },
+            pickHud = { _, _, _, _, _, _ -> repickResult },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { localId, _, _, _, _ -> localId == 401L },
             beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
@@ -795,14 +796,18 @@ class SharedHudCoordinatorTest {
         controls.onHudGrabMove(1000, 1000, 520f, 480f)
         assertEquals(movedHit, controls.activeHudGrab)
 
-        // Repick miss falls back to HudLayout.touchPosition while preserving face/UV/ST
+        // Repick miss falls back to HudLayout.touchPosition and emits LSL invalid sentinels
         repickResult = null
         controls.onHudGrabUp(1000, 1000, 540f, 460f)
         assertNull(controls.activeHudGrab)
 
         assertEquals(listOf("begin", "update", "end"), touches.map { it.phase })
         assertEquals(401L, touches[2].localId)
-        assertEquals(2, touches[2].faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, touches[2].faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, touches[2].uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, touches[2].st)
+        assertEquals(Vec3.ZERO, touches[2].normal)
+        assertEquals(Vec3.ZERO, touches[2].binormal)
 
         // Hiding a HUD with an active grab cancels it cleanly
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
@@ -832,7 +837,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> null },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ -> false },
@@ -1009,6 +1014,7 @@ class SharedHudCoordinatorTest {
             position = Vec3(0f, 0.15f, 0.15f),
         )
         var repickResult: HudPickHit? = otherPrimHit
+        val requestedTargetLocalIds = ArrayList<Long?>()
 
         val controls = SharedHudControlCoordinator(
             multiHudState = multiHudState,
@@ -1022,7 +1028,10 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> initialHit },
-            pickHud = { _, _, _, _, _ -> repickResult },
+            pickHud = { _, _, _, _, _, targetLocalId ->
+                requestedTargetLocalIds += targetLocalId
+                repickResult
+            },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
@@ -1040,24 +1049,33 @@ class SharedHudCoordinatorTest {
         controls.setHudVisible(400L, true)
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
 
-        // Dragging onto another prim keeps activeHudGrab locked to 401L and uses live touchPosition
+        // Dragging onto another prim keeps activeHudGrab locked to 401L, requests targeted repick,
+        // uses live touchPosition, and emits LSL invalid sentinels.
         repickResult = otherPrimHit
         controls.onHudGrabMove(1000, 1000, 600f, 400f)
         val expectedCrossPos = HudLayout.touchPosition(hudCenterPoint, 600f, 400f, 1000f, 1000f)
+        assertEquals(401L, requestedTargetLocalIds.last())
         assertEquals(401L, controls.activeHudGrab?.pick?.localId)
-        assertEquals(2, controls.activeHudGrab?.pick?.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, controls.activeHudGrab?.pick?.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, controls.activeHudGrab?.pick?.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, controls.activeHudGrab?.pick?.st)
+        assertEquals(Vec3.ZERO, controls.activeHudGrab?.pick?.normal)
+        assertEquals(Vec3.ZERO, controls.activeHudGrab?.pick?.binormal)
         assertEquals(expectedCrossPos, controls.activeHudGrab?.position)
         val crossMoveTouch = touches.last()
         assertEquals("update", crossMoveTouch.phase)
         assertEquals(401L, crossMoveTouch.localId)
-        assertEquals(2, crossMoveTouch.faceIndex)
-        assertEquals(initialHit.pick.uv, crossMoveTouch.uv)
-        assertEquals(initialHit.pick.st, crossMoveTouch.st)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, crossMoveTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, crossMoveTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, crossMoveTouch.st)
+        assertEquals(Vec3.ZERO, crossMoveTouch.normal)
+        assertEquals(Vec3.ZERO, crossMoveTouch.binormal)
         assertEquals(expectedCrossPos, crossMoveTouch.position)
 
         // Moving back onto the initial prim updates face, UV, and ST
         repickResult = samePrimUpdatedHit
         controls.onHudGrabMove(1000, 1000, 520f, 480f)
+        assertEquals(401L, requestedTargetLocalIds.last())
         assertEquals(samePrimUpdatedHit, controls.activeHudGrab)
         val sameMoveTouch = touches.last()
         assertEquals(401L, sameMoveTouch.localId)
@@ -1065,29 +1083,38 @@ class SharedHudCoordinatorTest {
         assertEquals(samePrimUpdatedHit.pick.uv, sameMoveTouch.uv)
         assertEquals(samePrimUpdatedHit.pick.st, sameMoveTouch.st)
 
-        // Releasing over another prim still releases 401L with its last valid face/UV/ST
+        // Releasing off-prim still releases 401L with LSL invalid sentinels and live touchPosition
         repickResult = otherPrimHit
         controls.onHudGrabUp(1000, 1000, 650f, 350f)
         assertNull(controls.activeHudGrab)
+        assertEquals(401L, requestedTargetLocalIds.last())
         val expectedUpPos = HudLayout.touchPosition(hudCenterPoint, 650f, 350f, 1000f, 1000f)
         val upTouch = touches.last()
         assertEquals("end", upTouch.phase)
         assertEquals(401L, upTouch.localId)
-        assertEquals(3, upTouch.faceIndex)
-        assertEquals(samePrimUpdatedHit.pick.uv, upTouch.uv)
-        assertEquals(samePrimUpdatedHit.pick.st, upTouch.st)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, upTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, upTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, upTouch.st)
+        assertEquals(Vec3.ZERO, upTouch.normal)
+        assertEquals(Vec3.ZERO, upTouch.binormal)
         assertEquals(expectedUpPos, upTouch.position)
 
-        // Cancelling after a cross-prim move also releases the original prim
+        // Cancelling after an off-prim move releases the original prim with off-prim sentinels rather than stale coords
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         repickResult = otherPrimHit
         controls.onHudGrabMove(1000, 1000, 700f, 300f)
+        val expectedCancelPos = HudLayout.touchPosition(hudCenterPoint, 700f, 300f, 1000f, 1000f)
         controls.cancelActiveHudGrab()
         assertNull(controls.activeHudGrab)
         val cancelTouch = touches.last()
         assertEquals("end", cancelTouch.phase)
         assertEquals(401L, cancelTouch.localId)
-        assertEquals(2, cancelTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, cancelTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, cancelTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, cancelTouch.st)
+        assertEquals(Vec3.ZERO, cancelTouch.normal)
+        assertEquals(Vec3.ZERO, cancelTouch.binormal)
+        assertEquals(expectedCancelPos, cancelTouch.position)
     }
 
     @Test
@@ -1140,7 +1167,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> grabHit },
-            pickHud = { _, _, _, _, _ -> grabHit },
+            pickHud = { _, _, _, _, _, _ -> grabHit },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
@@ -1221,7 +1248,7 @@ class SharedHudCoordinatorTest {
                 pickCalls++
                 hit
             },
-            pickHud = { _, _, _, _, _ -> hit },
+            pickHud = { _, _, _, _, _, _ -> hit },
             onTap = { _, _, _, _ ->
                 tapCalls++
                 HudTapOutcome.HANDLED
@@ -1280,7 +1307,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> hit },
-            pickHud = { _, _, _, _, _ -> hit },
+            pickHud = { _, _, _, _, _, _ -> hit },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> true },
             beginTouchObject = { _, _, _, _, _, _, _ -> true },
@@ -1340,7 +1367,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> grabHit },
-            pickHud = { _, _, _, _, _ -> grabHit },
+            pickHud = { _, _, _, _, _, _ -> grabHit },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ ->
@@ -1484,7 +1511,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { viewWidth to viewHeight },
             pickAt = { _, _, _, _ -> hit },
-            pickHud = { _, _, _, _, _ -> null }, // Force touchPosition fallback on move & up
+            pickHud = { _, _, _, _, _, _ -> null }, // Force touchPosition fallback on move & up
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
@@ -1548,7 +1575,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> null },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ -> false },
@@ -1683,7 +1710,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> null },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ -> false },
@@ -1786,7 +1813,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> pickedHit },
-            pickHud = { _, _, _, _, _ -> pickedHit },
+            pickHud = { _, _, _, _, _, _ -> pickedHit },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { id, face, pos, uv, st, n, b ->
@@ -1870,7 +1897,7 @@ class SharedHudCoordinatorTest {
                     position = Vec3.ZERO,
                 )
             },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { id, face, pos, uv, st, n, b ->
@@ -2190,7 +2217,7 @@ class SharedHudCoordinatorTest {
                         position = Vec3.ZERO,
                     )
                 },
-                pickHud = { _, _, _, _, _ -> null },
+                pickHud = { _, _, _, _, _, _ -> null },
                 onTap = { _, _, _, _ -> HudTapOutcome.MISS },
                 activateVirtualPrim = { _, _, _, _, _ -> false },
                 beginTouchObject = { id, face, pos, uv, st, n, b ->
@@ -2441,7 +2468,7 @@ class SharedHudCoordinatorTest {
                 focusedHudNodeProvider = { null },
                 surfaceSizeProvider = { 1000 to 1000 },
                 pickAt = { _, _, _, _ -> null },
-                pickHud = { _, _, _, _, _ -> null },
+                pickHud = { _, _, _, _, _, _ -> null },
                 onTap = { _, _, _, _ -> HudTapOutcome.MISS },
                 activateVirtualPrim = { _, _, _, _, _ -> false },
                 beginTouchObject = { _, _, _, _, _, _, _ -> false },
@@ -2833,7 +2860,7 @@ class SharedHudCoordinatorTest {
                     position = Vec3(0f, 0.1f, 0.2f),
                 )
             },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { id, face, pos, uv, st, n, b ->
@@ -3288,7 +3315,7 @@ class SharedHudCoordinatorTest {
             },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { x, _, _, _ -> if (x < 500f) hitAlpha else hitBeta },
-            pickHud = { id, _, _, _, _ -> if (id == 810L) hitAlpha else hitBeta },
+            pickHud = { id, _, _, _, _, _ -> if (id == 810L) hitAlpha else hitBeta },
             onTap = { _, _, _, _ ->
                 tapCalls++
                 HudTapOutcome.HANDLED
@@ -3536,7 +3563,7 @@ class SharedHudCoordinatorTest {
                         position = Vec3.ZERO,
                     )
                 },
-                pickHud = { _, _, _, _, _ -> null },
+                pickHud = { _, _, _, _, _, _ -> null },
                 onTap = { _, _, _, _ -> HudTapOutcome.MISS },
                 activateVirtualPrim = { _, _, _, _, _ -> false },
                 onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
@@ -3589,7 +3616,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { _, _, _, _ -> null },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.MISS },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ -> false },
@@ -3710,7 +3737,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { x, _, _, _ -> if (x < 500f) alphaHit else betaHit },
-            pickHud = { _, _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> HudTapOutcome.HANDLED },
             activateVirtualPrim = { _, _, _, _, _ -> false },
             beginTouchObject = { _, _, _, _, _, _, _ -> true },
@@ -3810,7 +3837,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
-            pickHud = { id, x, y, w, h -> passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h) },
+            pickHud = { id, x, y, w, h, targetLocalId -> passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h, targetLocalId) },
             onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
             activateVirtualPrim = { id, cx, cy, w, h ->
                 passCoordinator.activateVirtualPrim(multiHudState.visibleHudIds, multiHudState::transformFor, id, cx, cy, w, h)
@@ -3978,7 +4005,7 @@ class SharedHudCoordinatorTest {
             focusedHudNodeProvider = { null },
             surfaceSizeProvider = { 1000 to 1000 },
             pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
-            pickHud = { id, x, y, w, h -> passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h) },
+            pickHud = { id, x, y, w, h, targetLocalId -> passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h, targetLocalId) },
             onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
             activateVirtualPrim = { id, cx, cy, w, h ->
                 passCoordinator.activateVirtualPrim(multiHudState.visibleHudIds, multiHudState::transformFor, id, cx, cy, w, h)
@@ -4241,6 +4268,401 @@ class SharedHudCoordinatorTest {
         assertEquals(planarHit.pick.st.y, touches[0].st.y, 1e-5f)
         assertEquals(planarHit.pick.uv.x, touches[0].uv.x, 1e-5f)
         assertEquals(planarHit.pick.uv.y, touches[0].uv.y, 1e-5f)
+    }
+
+    @Test
+    fun `mouselook hides HUDs by default, cancels grabs and edit mode on forced sit mouselook without mutating MultiHudState, and honors opt-in toggle and RLVa precedence`() {
+        val scene = SceneStore()
+        val hudAlphaUuid = UUID.randomUUID()
+        val hudBetaUuid = UUID.randomUUID()
+        val hudAlpha = SimObject(
+            localId = 960L,
+            fullId = hudAlphaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            clickAction = ClickAction.TOUCH,
+        )
+        val hudBeta = SimObject(
+            localId = 961L,
+            fullId = hudBetaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(hudAlpha)
+        scene.putForTest(hudBeta)
+
+        val multiHudState = MultiHudState().apply {
+            restore(
+                displayedHudId = 961L,
+                scaleFactor = 1.25f,
+                offsetX = 0.15f,
+                offsetY = -0.1f,
+                visibleIds = listOf(960L, 961L),
+                knownWornIds = listOf(960L, 961L),
+            )
+        }
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val cameraRig = CameraRig()
+        var showHudsInMouselook = false
+
+        var invalidations = 0
+        val touches = mutableListOf<String>()
+        var tapCalls = 0
+        var hudStateMutations = 0
+
+        val hitAlpha = HudPickHit(
+            hudRootId = 960L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!,
+            pick = HudPick(960L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 1f, Vec3(1f, 0f, 0f), Vec3(0f, 1f, 0f)),
+            position = Vec3(0f, 0.1f, 0.1f),
+        )
+        val hitBeta = HudPickHit(
+            hudRootId = 961L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!,
+            pick = HudPick(961L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 1f, Vec3(1f, 0f, 0f), Vec3(0f, 1f, 0f)),
+            position = Vec3(0f, -0.1f, 0.1f),
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, _, _, _ -> if (x < 500f) hitAlpha else hitBeta },
+            pickHud = { id, _, _, _, _, _ -> if (id == 960L) hitAlpha else hitBeta },
+            onTap = { _, _, _, _ ->
+                tapCalls++
+                HudTapOutcome.HANDLED
+            },
+            activateVirtualPrim = { _, _, _, _, _ -> true },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                touches += "begin:$id"
+                true
+            },
+            updateTouchObject = { id, _, _, _, _, _, _ -> touches += "update:$id" },
+            endTouchObject = { id, _, _, _, _, _, _ -> touches += "end:$id" },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            canShowHudProvider = {
+                SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlva.canShowHud(),
+                    cameraMode = cameraRig.mode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+            },
+            canTouchHudProvider = rlva::canTouchHud,
+            onHudStateMutated = { hudStateMutations++ },
+        )
+
+        // Baseline in ORBIT: both HUDs visible and interactive; start a grab on hudBeta
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertNotNull(controls.activeHudGrab)
+        controls.hudEditLayoutMode = true
+
+        val durableBeforeMouselook = multiHudState.durableStateRevision
+        val mutationsBeforeMouselook = hudStateMutations
+        val transformBeforeMouselook = multiHudState.transformFor(961L)
+
+        // Forced mouselook via CameraRig.applySitCamera cancels active grab, exits edit mode,
+        // invalidates virtual nodes, and hides HUDs without mutating MultiHudState.
+        cameraRig.applySitCamera(
+            eyeOffset = Vec3.ZERO,
+            atOffset = Vec3.ZERO,
+            forceMouselook = true,
+            targetId = UUID.randomUUID(),
+        )
+        assertEquals(CameraMode.MOUSELOOK, cameraRig.mode)
+        val invBeforeSync = invalidations
+        assertTrue(controls.syncHudVisibilityIfChanged())
+        assertFalse(controls.canShowHud())
+        assertTrue(controls.effectiveVisibleHudIds.isEmpty())
+        assertEquals(listOf(960L, 961L), controls.visibleHudIds)
+        assertNull(controls.activeHudGrab)
+        assertTrue(touches.contains("end:961"))
+        assertFalse(controls.hudEditLayoutMode)
+        assertFalse(controls.isHudEditActive())
+        assertTrue(invalidations > invBeforeSync)
+
+        // While hidden in mouselook, touch grabs, picks, and taps do not intercept viewport input.
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertNull(controls.pickVisibleHudAt(800f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertNull(controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(0, tapCalls)
+        assertEquals(durableBeforeMouselook, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeMouselook, hudStateMutations)
+
+        // Opt-in toggle re-enables HUDs in mouselook.
+        showHudsInMouselook = true
+        val invBeforeOptIn = invalidations
+        val _ = controls.syncHudVisibilityRestrictions()
+        assertTrue(invalidations > invBeforeOptIn)
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertTrue(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertEquals(true, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(1, tapCalls)
+
+        // RLVa @showhud=n always overrides showHudsInMouselook = true.
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
+        assertFalse(controls.canShowHud())
+        assertTrue(controls.effectiveVisibleHudIds.isEmpty())
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertNull(controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+
+        // Lifting @showhud=y and activating @touchhud=n blocks touches even with showHudsInMouselook = true.
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n")
+        assertTrue(controls.canShowHud())
+        assertFalse(controls.hitsVisibleHud(800f, 500f, 1000, 1000))
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+
+        // Exiting mouselook with showHudsInMouselook = false restores the exact HUD set and transforms.
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=y")
+        showHudsInMouselook = false
+        assertFalse(controls.canShowHud())
+        cameraRig.clearSitCamera()
+        assertEquals(CameraMode.ORBIT, cameraRig.mode)
+        val _ = controls.syncHudVisibilityIfChanged()
+        assertTrue(controls.canShowHud())
+        assertEquals(listOf(960L, 961L), controls.effectiveVisibleHudIds)
+        assertEquals(transformBeforeMouselook, multiHudState.transformFor(961L))
+        assertEquals(durableBeforeMouselook, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeMouselook, hudStateMutations)
+    }
+
+    @Test
+    fun `SharedHudPassCoordinator enforces unified mouselook gate across pickAt, onTap, virtualNodes, and projectedHoverLabels`() {
+        val scene = SceneStore()
+        val hudUuid = UUID.randomUUID()
+        val hudObj = SimObject(
+            localId = 970L,
+            fullId = hudUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.1f, 0.4f, 0.4f),
+            text = "Combat Status",
+            textColor = 0xFFFFFFFF.toInt(),
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(hudObj)
+
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        var cameraMode = CameraMode.ORBIT
+        var showHudsInMouselook = false
+        var touchCount = 0
+
+        val pass = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { "Combat HUD" },
+            touchObject = { _, _, _, _, _, _, _ -> touchCount++ },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+            canShowHudProvider = {
+                SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlva.canShowHud(),
+                    cameraMode = cameraMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+            },
+            canTouchHudProvider = rlva::canTouchHud,
+        )
+
+        // In ORBIT: picking, tapping, virtualNodes, and hover labels are active
+        assertNotNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.HANDLED, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(1, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+
+        // In MOUSELOOK with default preference (false): all pass queries return empty / MISS / null
+        cameraMode = CameraMode.MOUSELOOK
+        assertNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.MISS, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(1, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isEmpty())
+
+        // Enabling showHudsInMouselook restores pass queries in MOUSELOOK
+        showHudsInMouselook = true
+        assertNotNull(pass.pickAt(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(HudTapOutcome.HANDLED, pass.onTap(listOf(970L), { HudLayoutTransform() }, 500f, 500f, 1000, 1000))
+        assertEquals(2, touchCount)
+        assertTrue(pass.virtualNodes(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+        assertTrue(pass.projectedHoverLabels(listOf(970L), { HudLayoutTransform() }, 1000, 1000).isNotEmpty())
+    }
+
+    @Test
+    fun `targeted HUD drag repick bypasses closer sibling prim and emits LSL invalid sentinels off-prim`() {
+        val scene = SceneStore()
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val trackId = 960L
+        val knobId = 961L
+        val trackPrim = SimObject(
+            localId = trackId,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.4f, 0.4f),
+        )
+        // Knob starts offset to one side so the initial press at center hits trackPrim.
+        val knobInitial = SimObject(
+            localId = knobId,
+            fullId = UUID.randomUUID(),
+            parentId = trackId,
+            pcode = PCode.PRIM,
+            position = Vec3(-0.08f, -0.18f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.12f, 0.12f),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(trackPrim)
+        scene.putForTest(knobInitial)
+
+        val passCoordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val multiHudState = MultiHudState()
+        multiHudState.setVisible(trackId, true)
+        val touches = ArrayList<RecordedTouch>()
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            pickHud = { id, x, y, w, h, targetLocalId ->
+                passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h, targetLocalId)
+            },
+            onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("begin", id, face, pos, uv, st, n, b)
+                true
+            },
+            updateTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("update", id, face, pos, uv, st, n, b)
+            },
+            endTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("end", id, face, pos, uv, st, n, b)
+            },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+        )
+
+        // 1. Initial press at viewport center hits the track prim.
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertEquals(trackId, touches.last().localId)
+        val initialTouch = touches.last()
+        assertTrue("Expected valid initial faceIndex", initialTouch.faceIndex >= 0)
+
+        // 2. Script moves the closer child knob directly under the next drag point (x=540, y=500).
+        scene.putForTest(knobInitial.copy(position = Vec3(-0.08f, 0f, 0f), scale = Vec3(0.05f, 0.5f, 0.5f)))
+        // Verify untargeted pickAt / pickHud hits the closer sibling knob (preserving tap picking).
+        val untargetedHit = passCoordinator.pickHud(trackId, HudLayoutTransform(), 540f, 500f, 1000, 1000)
+        assertNotNull(untargetedHit)
+        assertEquals(knobId, untargetedHit!!.pick.localId)
+        val targetedHit = passCoordinator.pickHud(trackId, HudLayoutTransform(), 540f, 500f, 1000, 1000, targetLocalId = trackId)
+        assertNotNull(targetedHit)
+        assertEquals(trackId, targetedHit!!.pick.localId)
+
+        // 3. Drag move bypasses the occluding sibling knob and delivers updated UV/ST on the grabbed track.
+        controls.onHudGrabMove(1000, 1000, 540f, 500f)
+        val occludedMoveTouch = touches.last()
+        assertEquals("update", occludedMoveTouch.phase)
+        assertEquals(trackId, occludedMoveTouch.localId)
+        assertEquals(targetedHit.pick.faceIndex, occludedMoveTouch.faceIndex)
+        assertEquals(targetedHit.pick.uv, occludedMoveTouch.uv)
+        assertEquals(targetedHit.pick.st, occludedMoveTouch.st)
+        assertEquals(targetedHit.pick.normal, occludedMoveTouch.normal)
+        assertEquals(targetedHit.pick.binormal, occludedMoveTouch.binormal)
+        assertNotEquals(initialTouch.st.x, occludedMoveTouch.st.x, 1e-3f)
+
+        // 4. Dragging off the track emits TOUCH_INVALID_FACE / TOUCH_INVALID_TEXCOORD with live touchPosition.
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        controls.onHudGrabMove(1000, 1000, 20f, 20f)
+        val expectedOffMovePos = HudLayout.touchPosition(hudCenterPoint, 20f, 20f, 1000f, 1000f)
+        val offMoveTouch = touches.last()
+        assertEquals("update", offMoveTouch.phase)
+        assertEquals(trackId, offMoveTouch.localId)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, offMoveTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offMoveTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offMoveTouch.st)
+        assertEquals(Vec3.ZERO, offMoveTouch.normal)
+        assertEquals(Vec3.ZERO, offMoveTouch.binormal)
+        assertEquals(expectedOffMovePos, offMoveTouch.position)
+
+        // 5. Releasing off the track also emits LSL invalid sentinels with live touchPosition.
+        controls.onHudGrabUp(1000, 1000, 10f, 10f)
+        assertNull(controls.activeHudGrab)
+        val expectedOffUpPos = HudLayout.touchPosition(hudCenterPoint, 10f, 10f, 1000f, 1000f)
+        val offUpTouch = touches.last()
+        assertEquals("end", offUpTouch.phase)
+        assertEquals(trackId, offUpTouch.localId)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, offUpTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offUpTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offUpTouch.st)
+        assertEquals(Vec3.ZERO, offUpTouch.normal)
+        assertEquals(Vec3.ZERO, offUpTouch.binormal)
+        assertEquals(expectedOffUpPos, offUpTouch.position)
+
+        // 6. Cancelling after an off-prim move emits the stored off-prim sentinel state rather than stale coords.
+        scene.putForTest(knobInitial)
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        controls.onHudGrabMove(1000, 1000, 15f, 25f)
+        val expectedOffCancelPos = HudLayout.touchPosition(hudCenterPoint, 15f, 25f, 1000f, 1000f)
+        controls.cancelActiveHudGrab()
+        assertNull(controls.activeHudGrab)
+        val offCancelTouch = touches.last()
+        assertEquals("end", offCancelTouch.phase)
+        assertEquals(trackId, offCancelTouch.localId)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_FACE, offCancelTouch.faceIndex)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offCancelTouch.uv)
+        assertEquals(SharedHudControlCoordinator.TOUCH_INVALID_TEXCOORD, offCancelTouch.st)
+        assertEquals(Vec3.ZERO, offCancelTouch.normal)
+        assertEquals(Vec3.ZERO, offCancelTouch.binormal)
+        assertEquals(expectedOffCancelPos, offCancelTouch.position)
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
