@@ -114,6 +114,21 @@ class UiAudioPolicyCoordinator internal constructor(
     }
 
     /**
+     * Registers a callback invoked when active UI chime focus leases are preempted, lost
+     * externally, or interrupted by an `ACTION_AUDIO_BECOMING_NOISY` disconnect.
+     */
+    fun registerStopCallback(onStop: () -> Unit) {
+        audioFocusCoordinator.registerUiChimeStopCallback(onStop)
+    }
+
+    /**
+     * Unregisters a previously registered UI chime stop callback.
+     */
+    fun unregisterStopCallback(onStop: () -> Unit) {
+        audioFocusCoordinator.unregisterUiChimeStopCallback(onStop)
+    }
+
+    /**
      * Immediately abandons any held UI chime transient focus and invalidates outstanding leases
      * without invalidating cached OS audio policy state (for foreground call/ringtone preemption).
      */
