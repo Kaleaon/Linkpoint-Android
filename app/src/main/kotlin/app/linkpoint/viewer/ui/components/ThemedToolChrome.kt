@@ -192,7 +192,12 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
+    cardStyle: CardStyle? = null,
+    resolvedCardElevation: Dp? = null,
 ): ChromeElevation {
+    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+        return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    }
     val base = when (shadowPolicy) {
         ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
         ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
@@ -320,7 +325,7 @@ internal fun panelChromeStyle(
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT -> 4.dp
+        NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
         NavChrome.PIP_BOY -> 2.dp
         else -> 0.dp
     }
@@ -384,7 +389,7 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
 
             (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
-                typography.labelLarge.copy(letterSpacing = 1.1.sp)
+                typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
             look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
 
@@ -408,6 +413,7 @@ internal fun panelChromeStyle(
         else -> { s -> s }
     }
     val formatSubtitle: (String) -> String = when {
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL -> { s -> "> $s" }
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
@@ -1082,6 +1088,8 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
+        cardStyle = pack.look.card,
+        resolvedCardElevation = resolvedLook.cardElevation,
     )
 
     Surface(
@@ -1101,6 +1109,67 @@ fun ThemedHudSurface(
         } else {
             content()
         }
+    }
+}
+
+/**
+ * Framed wireframe terminal banner with a `1.dp` contrast-verified border, a bold `>` prompt
+ * cue, and a bottom rule matching the Terminal layout grid language.
+ */
+@Composable
+fun ThemedTerminalBanner(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val bannerSurface = look.headerBackground
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        bannerSurface,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+    val promptTextColor = ColorContrast.ensureMinContrast(
+        look.headerForeground,
+        bannerSurface,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val bannerLabel = label
+        .removePrefix("//")
+        .trimStart()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = bannerSurface,
+            border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = ">",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = promptTextColor,
+                )
+                Text(
+                    text = bannerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = promptTextColor,
+                )
+            }
+        }
+        ThemedHorizontalDivider()
     }
 }
 
@@ -1282,6 +1351,8 @@ fun ThemedToolPanel(
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = style.containerColor == Color.Transparent,
+            cardStyle = pack.look.card,
+            resolvedCardElevation = resolvedLook.cardElevation,
         )
         Surface(
             modifier = surfaceModifier,
@@ -1986,7 +2057,9 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
+    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+        pack.navChrome == NavChrome.WIN95_CLASSIC ||
+        pack.navChrome == NavChrome.SWISS_GRID
     Column(
         modifier = modifier
             .then(
