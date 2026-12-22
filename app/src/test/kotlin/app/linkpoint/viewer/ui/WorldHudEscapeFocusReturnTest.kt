@@ -47,6 +47,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -612,7 +613,7 @@ class WorldHudEscapeFocusReturnTest {
                         throw e
                     }
                 }
-                LinkpointTheme {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     Box(Modifier.fillMaxSize()) {
                         AndroidView(
                             factory = { ctx ->

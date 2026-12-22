@@ -1461,6 +1461,7 @@ internal fun ShellTabSurface(
         }
     }
 }
+
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**
