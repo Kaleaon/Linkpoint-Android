@@ -957,7 +957,11 @@ private fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
-                        if (!isZen) {
+                        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+                            navChrome = LocalLinkpointLayout.current.navChrome,
+                            screenKey = shellSubViewKey,
+                        )
+                        if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
                                 host = host,
                                 screenKey = shellSubViewKey,
@@ -1042,25 +1046,37 @@ private fun Main(
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
-                                val destinationBody: @Composable () -> Unit = {
-                                    RootDestinationBody(
-                                        host = host,
-                                        currentDestination = currentDestination,
-                                        isZen = isZen,
-                                        canSplit = canSplit,
-                                        splitMode = splitMode,
-                                        splitCockpitEnabled = splitCockpitEnabled,
-                                        mountWorldViewport = mountWorldViewport,
-                                        returnDestination = returnDestination,
-                                        toggleZen = toggleZen,
-                                        onExpandSplitCockpit = { splitCockpitEnabled = true },
-                                        onSelectDestination = handleSelectDestination,
-                                        onReturnToDestination = { target ->
-                                            handleSelectDestination(target)
-                                            returnDestination = null
-                                        },
-                                        worldViewport = worldViewport,
-                                    )
+                                val currentDestinationState = rememberUpdatedState(currentDestination)
+                                val currentIsZenState = rememberUpdatedState(isZen)
+                                val currentCanSplitState = rememberUpdatedState(canSplit)
+                                val currentSplitModeState = rememberUpdatedState(splitMode)
+                                val currentSplitCockpitEnabledState = rememberUpdatedState(splitCockpitEnabled)
+                                val currentMountWorldViewportState = rememberUpdatedState(mountWorldViewport)
+                                val currentReturnDestinationState = rememberUpdatedState(returnDestination)
+                                val currentToggleZenState = rememberUpdatedState(toggleZen)
+                                val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
+                                val currentWorldViewportState = rememberUpdatedState(worldViewport)
+                                val destinationBody = remember(host) {
+                                    movableContentOf {
+                                        RootDestinationBody(
+                                            host = host,
+                                            currentDestination = currentDestinationState.value,
+                                            isZen = currentIsZenState.value,
+                                            canSplit = currentCanSplitState.value,
+                                            splitMode = currentSplitModeState.value,
+                                            splitCockpitEnabled = currentSplitCockpitEnabledState.value,
+                                            mountWorldViewport = currentMountWorldViewportState.value,
+                                            returnDestination = currentReturnDestinationState.value,
+                                            toggleZen = currentToggleZenState.value,
+                                            onExpandSplitCockpit = { splitCockpitEnabled = true },
+                                            onSelectDestination = currentHandleSelectDestinationState.value,
+                                            onReturnToDestination = { target ->
+                                                currentHandleSelectDestinationState.value(target)
+                                                returnDestination = null
+                                            },
+                                            worldViewport = currentWorldViewportState.value,
+                                        )
+                                    }
                                 }
                                 if (nonWorldSplitMode != SplitCockpitMode.NONE) {
                                     NonWorldSplitHost(
@@ -1511,7 +1527,7 @@ private fun RootModalDialogs(
 }
 
 @Composable
-private fun RootSplitCockpitContent(
+internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
     currentPosture: WindowPostureState,
@@ -1530,7 +1546,6 @@ private fun RootSplitCockpitContent(
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
-    val density = LocalDensity.current
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
     val expandFullScreen: (() -> Unit)? =
@@ -1545,160 +1560,39 @@ private fun RootSplitCockpitContent(
 
             else -> null
         }
-    when (splitMode) {
-        SplitCockpitMode.TABLETOP -> {
-            val hingeBounds = currentPosture.hingeBoundsPx
-            val geometry =
-                hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.y,
-                            containerSizePx = containerMaxHeightPx,
-                            hingeStartPx = bounds.top.toFloat(),
-                            hingeEndPx = bounds.bottom.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
+    val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
+    FoldableTwoPaneScaffold(
+        splitMode = splitMode,
+        posture = currentPosture,
+        containerOriginInWindow = containerOriginInWindow,
+        containerWidthPx = containerMaxWidthPx,
+        containerHeightPx = containerMaxHeightPx,
+        primaryWeight = if (isWideTablet) 0.64f else worldWeight,
+        secondaryWeight = if (isWideTablet) 0.36f else dockedWeight,
+        tabletopFallbackPrimaryWeight = 0.5f,
+        tabletopFallbackSecondaryWeight = 1f,
+        bookFallbackPrimaryWeight = 0.5f,
+        bookFallbackSecondaryWeight = 1f,
+        primaryContent = { paneModifier ->
+            Box(paneModifier) {
+                if (mountWorldViewport) {
+                    worldViewport(true, false, toggleZen) {
+                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
                     }
                 }
-            val hingeGapDp =
-                with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-            Column(Modifier.fillMaxSize()) {
-                val topModifier =
-                    if (geometry != null) {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(with(density) { geometry.leadingSizePx.toDp() })
-                    } else {
-                        Modifier.fillMaxWidth().weight(0.5f)
-                    }
-                Box(topModifier) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(hingeGapDp)
-                        .background(MaterialTheme.colorScheme.background)
-                        .testTag("posture_hinge_spacer"),
-                ) {
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
             }
-        }
-
-        SplitCockpitMode.BOOK -> {
-            val hingeBounds = currentPosture.hingeBoundsPx
-            val geometry =
-                hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.x,
-                            containerSizePx = containerMaxWidthPx,
-                            hingeStartPx = bounds.left.toFloat(),
-                            hingeEndPx = bounds.right.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
-                    }
-                }
-            val hingeGapDp =
-                with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-            Row(Modifier.fillMaxSize()) {
-                val leadingModifier =
-                    if (geometry != null) {
-                        Modifier
-                            .width(with(density) { geometry.leadingSizePx.toDp() })
-                            .fillMaxHeight()
-                    } else {
-                        Modifier.weight(0.5f).fillMaxHeight()
-                    }
-                Box(leadingModifier) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .width(hingeGapDp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background)
-                        .testTag("posture_hinge_spacer"),
-                ) {
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    )
-                    ThemedVerticalDivider(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
-                }
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-        }
-
-        SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.DESKTOP_FLOATERS, SplitCockpitMode.NONE -> {
-            val isWideTablet = currentWindowWidthDp >= SPLIT_COCKPIT_WIDE_WIDTH_DP
-            Row(Modifier.fillMaxSize()) {
-                Box(
-                    if (isWideTablet) {
-                        Modifier.weight(0.64f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(worldWeight).fillMaxHeight()
-                    },
-                ) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                        }
-                    }
-                }
-                ThemedVerticalDivider()
-                AdaptiveSplitCockpitPane(
-                    host = host,
-                    selected = splitPaneTab,
-                    onSelect = onSelectSplitPaneTab,
-                    onCollapse = onCollapseSplitCockpit,
-                    onExpandFullScreen = expandFullScreen,
-                    modifier =
-                    if (isWideTablet) {
-                        Modifier.weight(0.36f).fillMaxHeight()
-                    } else {
-                        Modifier.weight(dockedWeight).fillMaxHeight()
-                    },
-                )
-            }
-        }
-    }
+        },
+        secondaryContent = { paneModifier ->
+            AdaptiveSplitCockpitPane(
+                host = host,
+                selected = splitPaneTab,
+                onSelect = onSelectSplitPaneTab,
+                onCollapse = onCollapseSplitCockpit,
+                onExpandFullScreen = expandFullScreen,
+                modifier = paneModifier,
+            )
+        },
+    )
 }
 
 internal fun selectShellDestinationWithAudio(
@@ -3688,18 +3582,20 @@ private fun PolishedGlassShell(
                 }
             },
             bottomBar = {
+                val dockPillRadius = 999.dp
+                val dockPillShape = RoundedCornerShape(dockPillRadius)
                 Box(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(cs.background)
                         .safeBottomBarPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
+                        shape = dockPillShape,
+                        cornerRadius = dockPillRadius,
                         border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
@@ -3728,11 +3624,11 @@ private fun PolishedGlassShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(dockPillShape)
                                     .background(pillBg)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = dockPillShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -5745,6 +5641,16 @@ private fun CompactDockShell(
         )
     }
 }
+
+/**
+ * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
+ * renders its own layout-specific sub-tab bar (for example, Pip-Boy Inventory docks sub-tabs in
+ * the bottom thumb zone above the shell telemetry bar).
+ */
+internal fun shouldSuppressTopSubViewBar(
+    navChrome: NavChrome,
+    screenKey: String?,
+): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
 
 /**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
