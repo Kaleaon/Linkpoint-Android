@@ -646,8 +646,7 @@ internal fun StargateCommandShell(
                             destinationLabel = destinationLabel,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(10.dp)
-                                .testTag("stargate_chevron_strip"),
+                                .height(10.dp),
                         )
                         Text(
                             text = stringResource(
