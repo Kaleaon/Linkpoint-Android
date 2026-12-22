@@ -1,10 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.util.Log
-import android.view.MotionEvent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,13 +52,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -84,41 +78,30 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.model.ScriptControlState
-import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraLookPreferences
-import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.input.InputAxesState
-import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -166,10 +149,8 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
-import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -179,7 +160,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.abs
 
 internal const val SHARED_RENDER_PROBE_TIMEOUT_MS: Long = 350L
 
@@ -674,221 +654,6 @@ internal fun WorldScreenHudTestHost(
     }
 }
 
-internal fun resolveWorldToolsGridColumns(
-    availableWidthDp: Dp,
-    fontScale: Float,
-): Int = if (availableWidthDp < 360.dp || fontScale >= 1.15f) 2 else 3
-
-internal data class RemappedHardwareAxes(
-    val strafeAxis: Float,
-    val turnAxis: Float,
-)
-
-internal fun remapHardwareTurnRateForCameraMode(mode: CameraMode, turnYaw: Float): Float = if (mode == CameraMode.MOUSELOOK) 0f else turnYaw
-
-internal fun remapHardwareMoveAxesForCameraMode(
-    mode: CameraMode,
-    moveStrafe: Float,
-    turnYaw: Float,
-): RemappedHardwareAxes = if (mode == CameraMode.MOUSELOOK) {
-    RemappedHardwareAxes(
-        strafeAxis = (moveStrafe + turnYaw).coerceIn(-1f, 1f),
-        turnAxis = 0f,
-    )
-} else {
-    RemappedHardwareAxes(
-        strafeAxis = moveStrafe,
-        turnAxis = turnYaw,
-    )
-}
-
-internal fun remapHardwareMovementPulseForCameraMode(
-    mode: CameraMode,
-    action: WorldAction,
-): WorldAction = if (mode == CameraMode.MOUSELOOK) {
-    when (action) {
-        WorldAction.TURN_LEFT -> WorldAction.STRAFE_LEFT
-        WorldAction.TURN_RIGHT -> WorldAction.STRAFE_RIGHT
-        else -> action
-    }
-} else {
-    action
-}
-
-internal fun effectiveJoystickHorizontalMode(
-    mode: CameraMode,
-    preferred: JoystickHorizontalMode,
-): JoystickHorizontalMode = if (mode == CameraMode.MOUSELOOK) {
-    JoystickHorizontalMode.STRAFE
-} else {
-    preferred
-}
-
-internal data class ResolvedTouchHorizontalMovement(
-    val activeTurnRate: Float,
-    val strafe: Int,
-    val turn: Int,
-    val stepTurn: Int,
-)
-
-internal fun resolveDpadStrafeActive(
-    theaterCockpitActive: Boolean,
-    mode: CameraMode,
-    preferredHorizontalMode: JoystickHorizontalMode,
-): Boolean = theaterCockpitActive &&
-    effectiveJoystickHorizontalMode(mode, preferredHorizontalMode) == JoystickHorizontalMode.STRAFE
-
-internal fun resolveTouchHorizontalMovementForCameraMode(
-    mode: CameraMode,
-    stick: TouchJoystickState,
-    uiTurn: Int,
-    stepStrafe: Int,
-    stepTurn: Int,
-    dpadStrafeActive: Boolean = false,
-): ResolvedTouchHorizontalMovement {
-    val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
-    return if (mode == CameraMode.MOUSELOOK) {
-        val strafe = when {
-            stick.active && stick.strafeDir != 0 -> stick.strafeDir
-            stickTurnDir != 0 -> stickTurnDir
-            uiTurn != 0 -> uiTurn
-            stepStrafe != 0 -> stepStrafe
-            else -> stepTurn
-        }
-        ResolvedTouchHorizontalMovement(
-            activeTurnRate = 0f,
-            strafe = strafe,
-            turn = 0,
-            stepTurn = 0,
-        )
-    } else {
-        val activeTurnRate = when {
-            stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-            !dpadStrafeActive && uiTurn != 0 -> uiTurn.toFloat()
-            else -> 0f
-        }
-        val strafe = when {
-            stick.active && stick.strafeDir != 0 -> stick.strafeDir
-            dpadStrafeActive && uiTurn != 0 -> uiTurn
-            else -> stepStrafe
-        }
-        val turn = when {
-            stickTurnDir != 0 -> stickTurnDir
-            !dpadStrafeActive && uiTurn != 0 -> uiTurn
-            else -> stepTurn
-        }
-        ResolvedTouchHorizontalMovement(
-            activeTurnRate = activeTurnRate,
-            strafe = strafe,
-            turn = turn,
-            stepTurn = stepTurn,
-        )
-    }
-}
-
-internal fun resolveTouchJoystickDiscreteStep(
-    mode: CameraMode,
-    preferred: JoystickHorizontalMode,
-    direction: JoystickDirection,
-): WorldAction = when (direction) {
-    JoystickDirection.FORWARD -> WorldAction.MOVE_FORWARD
-
-    JoystickDirection.BACKWARD -> WorldAction.MOVE_BACKWARD
-
-    JoystickDirection.LEFT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
-        WorldAction.TURN_LEFT
-    } else {
-        WorldAction.STRAFE_LEFT
-    }
-
-    JoystickDirection.RIGHT -> if (effectiveJoystickHorizontalMode(mode, preferred) == JoystickHorizontalMode.TURN) {
-        WorldAction.TURN_RIGHT
-    } else {
-        WorldAction.STRAFE_RIGHT
-    }
-}
-
-internal fun resolveDpadHorizontalTapAction(
-    mode: CameraMode,
-    isLeft: Boolean,
-): WorldAction = remapHardwareMovementPulseForCameraMode(
-    mode = mode,
-    action = if (isLeft) WorldAction.TURN_LEFT else WorldAction.TURN_RIGHT,
-)
-
-internal fun shouldDispatchWorldInput(
-    isWorldResumed: Boolean,
-    isWindowFocused: Boolean,
-    overlaySuppressed: Boolean = false,
-): Boolean = isWorldResumed && isWindowFocused && !overlaySuppressed
-
-internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
-
-internal fun shouldShowFireButton(
-    isMouselook: Boolean,
-    scriptControls: ScriptControlState,
-): Boolean = isMouselook || scriptControls.hasButtonCapture
-
-internal fun shouldShowVerticalButtons(
-    isSeated: Boolean,
-    scriptControls: ScriptControlState,
-): Boolean = !isSeated || scriptControls.hasVerticalCapture
-
-internal fun shouldUseFlightVerticalLabels(
-    isFlying: Boolean,
-    isSeated: Boolean,
-    scriptControls: ScriptControlState,
-): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
-
-/**
- * Resolves whether primary fire is active for the current frame.
- *
- * [rightTriggerPressed] is the contextual Mouselook / script button-capture fire fallback emitted
- * only when `KEYCODE_BUTTON_R2` keeps its default [WorldAction.ZOOM_IN] binding; explicit
- * [WorldAction.PRIMARY_FIRE] bindings (on R2 or any other control) arrive via [hardwarePrimaryFire].
- */
-internal fun resolvePrimaryFireActive(
-    touchFirePressed: Boolean,
-    hardwarePrimaryFire: Boolean,
-    rightTriggerPressed: Boolean,
-    isMouselook: Boolean,
-    scriptControls: ScriptControlState,
-): Boolean = touchFirePressed ||
-    hardwarePrimaryFire ||
-    ((isMouselook || scriptControls.hasButtonCapture) && rightTriggerPressed)
-
-internal fun resolveActiveZoomRate(
-    axes: InputAxesState,
-    uiZoom: Float,
-    isMouselook: Boolean,
-    scriptControls: ScriptControlState,
-): Float {
-    val hardwareZoomDelta = if (isMouselook || scriptControls.hasButtonCapture) {
-        axes.zoomDeltaWithoutRightTrigger
-    } else {
-        axes.zoomDelta
-    }
-    return if (abs(hardwareZoomDelta) > 0.01f) hardwareZoomDelta else uiZoom
-}
-
-internal fun isLocalTurnBlocked(
-    turnDirection: Int,
-    scriptControls: ScriptControlState,
-): Boolean = when {
-    turnDirection > 0 -> scriptControls.isBlocked(AgentControl.YAW_POS)
-    turnDirection < 0 -> scriptControls.isBlocked(AgentControl.YAW_NEG)
-    else -> false
-}
-
-internal fun resolveLocalTurnRate(
-    activeTurnRate: Float,
-    scriptControls: ScriptControlState,
-): Float = when {
-    activeTurnRate > 0f && scriptControls.isBlocked(AgentControl.YAW_POS) -> 0f
-    activeTurnRate < 0f && scriptControls.isBlocked(AgentControl.YAW_NEG) -> 0f
-    else -> activeTurnRate
-}
-
 @Composable
 internal fun ContextualFireButton(
     pressed: Boolean,
@@ -1363,352 +1128,6 @@ internal const val STEP_NUDGE_MS = 350L
 internal const val STEP_TURN_RAD = 0.28f
 internal const val KEY_TAP_PULSE_MS = 160L
 internal const val KEY_TAP_TURN_RAD = 0.08f
-
-internal data class SharedMediaTarget(
-    val hit: PickHit,
-    val faceIndex: Int,
-    val isHud: Boolean = false,
-)
-
-internal class WorldDragAndStylusState {
-    var stylusHoverState by mutableStateOf<StylusHoverState?>(null)
-    var activeWorldDropPreview by mutableStateOf<WorldDropAction?>(null)
-    var viewportOriginInRoot: Offset = Offset.Zero
-    private var stylusHoverPickJob: Job? = null
-    private var worldDropPickJob: Job? = null
-
-    fun clearStylusHover() {
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = null
-        stylusHoverState = null
-    }
-
-    fun clearAllJobs() {
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = null
-        worldDropPickJob?.cancel()
-        worldDropPickJob = null
-    }
-
-    fun onStylusHover(
-        action: Int,
-        x: Float,
-        y: Float,
-        enabled: Boolean,
-        renderer: WorldRenderEngine,
-        host: ViewerHost,
-        scope: CoroutineScope,
-    ) {
-        if (action == MotionEvent.ACTION_HOVER_EXIT || !enabled) {
-            val _ = renderer.onGizmoStylusHover(MotionEvent.ACTION_HOVER_EXIT, x, y)
-            clearStylusHover()
-            return
-        }
-        val gizmoHit = renderer.onGizmoStylusHover(action, x, y)
-        if (gizmoHit != null) {
-            stylusHoverPickJob?.cancel()
-            stylusHoverPickJob = null
-            val handleLabel = when (gizmoHit) {
-                is GizmoHandleId.Axis -> gizmoHit.axis.name
-                is GizmoHandleId.JointPin -> gizmoHit.displayName
-            }
-            stylusHoverState = StylusHoverState(
-                xPx = x,
-                yPx = y,
-                targetLabel = handleLabel,
-                isHudTarget = true,
-            )
-            return
-        }
-        val prev = stylusHoverState
-        stylusHoverState = StylusHoverState(
-            xPx = x,
-            yPx = y,
-            targetLabel = prev?.targetLabel,
-            isHudTarget = prev?.isHudTarget == true,
-        )
-        stylusHoverPickJob?.cancel()
-        stylusHoverPickJob = scope.launch {
-            val resolved = withContext(Dispatchers.Default) {
-                val hudLabel = renderer.pickHudLabelAtScreen(x, y)
-                if (hudLabel != null) {
-                    hudLabel to true
-                } else {
-                    val hit = renderer.pickAtScreen(x, y)
-                    if (hit != null) {
-                        if (!hit.isAvatar) {
-                            val targetId = hit.fullId ?: hit.obj.fullId
-                            if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                                host.session.requestObjectProperties(hit.obj.localId, targetId)
-                            }
-                        }
-                        resolveWorldPickTargetName(host, hit) to false
-                    } else {
-                        null
-                    }
-                }
-            }
-            if (stylusHoverState != null) {
-                stylusHoverState = StylusHoverState(
-                    xPx = x,
-                    yPx = y,
-                    targetLabel = resolved?.first,
-                    isHudTarget = resolved?.second == true,
-                )
-            }
-        }
-    }
-
-    fun createDropTarget(
-        context: Context,
-        renderer: WorldRenderEngine,
-        host: ViewerHost,
-        scope: CoroutineScope,
-        onFeedback: (message: String, isError: Boolean) -> Unit,
-    ): DragAndDropTarget = object : DragAndDropTarget {
-        private fun updatePreview(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            val androidEvent = event.toAndroidDragEvent()
-            val (localX, localY) = CockpitDropRouter.toViewportLocalCoordinates(
-                rootX = androidEvent.x,
-                rootY = androidEvent.y,
-                viewportOriginX = viewportOriginInRoot.x,
-                viewportOriginY = viewportOriginInRoot.y,
-            )
-            val inv = host.session.inventory.value
-            val item = inv.findItem(payload.itemId)
-            val effType = item?.let { inv.effectiveAssetType(it) } ?: payload.assetType
-            val needsRayPick = effType == InventoryActionLogic.ASSET_TEXTURE ||
-                effType == InventoryActionLogic.ASSET_OBJECT ||
-                effType == InventoryActionLogic.ASSET_MESH
-            if (!needsRayPick) {
-                worldDropPickJob?.cancel()
-                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit = null)
-                return
-            }
-            worldDropPickJob?.cancel()
-            worldDropPickJob = scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(localX, localY)
-                }
-                if (effType == InventoryActionLogic.ASSET_TEXTURE && hit != null && !hit.isAvatar) {
-                    val targetId = hit.fullId ?: hit.obj.fullId
-                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                        host.session.requestObjectProperties(hit.obj.localId, targetId)
-                    }
-                }
-                activeWorldDropPreview = evaluateWorldDrop(host, payload, hit)
-            }
-        }
-
-        override fun onEntered(event: DragAndDropEvent) {
-            updatePreview(event)
-        }
-
-        override fun onMoved(event: DragAndDropEvent) {
-            updatePreview(event)
-        }
-
-        override fun onExited(event: DragAndDropEvent) {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-        }
-
-        override fun onEnded(event: DragAndDropEvent) {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-        }
-
-        override fun onDrop(event: DragAndDropEvent): Boolean {
-            worldDropPickJob?.cancel()
-            worldDropPickJob = null
-            activeWorldDropPreview = null
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-            val androidEvent = event.toAndroidDragEvent()
-            val (dropX, dropY) = CockpitDropRouter.toViewportLocalCoordinates(
-                rootX = androidEvent.x,
-                rootY = androidEvent.y,
-                viewportOriginX = viewportOriginInRoot.x,
-                viewportOriginY = viewportOriginInRoot.y,
-            )
-            scope.launch {
-                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
-                    val eye = renderer.currentEyePosition()
-                    val picked = renderer.pickAtScreen(dropX, dropY)
-                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
-                    CockpitDropRouter.resolveOccludedWorldDropTarget(
-                        picked = picked,
-                        terrainPoint = terrain,
-                        eyePosition = eye,
-                    )
-                }
-                val inv = host.session.inventory.value
-                val droppedItem = inv.findItem(payload.itemId)
-                val isTextureDrop = droppedItem != null &&
-                    inv.effectiveAssetType(droppedItem) == InventoryActionLogic.ASSET_TEXTURE
-                val isConnected = host.session.state.value == ConnectionState.CONNECTED
-                var loadedInspectInfo: ObjectPropertiesInfo? = null
-                if (hit != null && !hit.isAvatar) {
-                    val nilUuid = UUID(0L, 0L)
-                    val resolvedTargetId = hit.fullId?.takeIf { it != nilUuid }
-                        ?: hit.obj.fullId?.takeIf { it != nilUuid }
-                        ?: host.session.scene.get(hit.obj.localId)?.fullId?.takeIf { it != nilUuid }
-                    val cachedProps = host.session.objectPropertiesFor(hit.obj.localId, resolvedTargetId)
-                    if (cachedProps != null) {
-                        loadedInspectInfo = cachedProps
-                    } else if (isTextureDrop && isConnected && resolvedTargetId != null) {
-                        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
-                            targetId = resolvedTargetId,
-                            objectProperties = host.session.objectProperties,
-                            requestProperties = {
-                                host.session.requestObjectProperties(
-                                    localId = hit.obj.localId,
-                                    fullId = resolvedTargetId,
-                                    force = true,
-                                )
-                            },
-                        )
-                        if (awaited == null) {
-                            if (host.session.state.value == ConnectionState.CONNECTED) {
-                                onFeedback(CockpitDropRouter.OBJECT_PROPERTIES_TIMEOUT_REASON, true)
-                                return@launch
-                            }
-                        } else {
-                            loadedInspectInfo = awaited
-                        }
-                    } else if (isConnected) {
-                        host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
-                    }
-                }
-                when (
-                    val action = evaluateWorldDrop(
-                        host = host,
-                        payload = payload,
-                        hit = hit,
-                        terrainPoint = terrainPoint,
-                        hitInspectInfoOverride = loadedInspectInfo,
-                    )
-                ) {
-                    is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(
-                            item = action.item,
-                            targetPosition = action.targetPosition,
-                            rayStart = renderer.currentEyePosition(),
-                            rayTargetId = action.rayTargetId,
-                            rayEndIsIntersection = action.targetPosition != null,
-                        )
-                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_rezzed_in_world, action.item.name)
-                        }
-                        onFeedback(msg, !result.isSuccess)
-                    }
-
-                    is WorldDropAction.WearItem -> {
-                        val result = host.session.wearItemResult(action.item, replace = false)
-                        val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_wearing_item, action.item.name)
-                        }
-                        onFeedback(msg, !result.isSuccess)
-                    }
-
-                    is WorldDropAction.ApplyTexture -> {
-                        val liveObj = host.session.scene.get(action.targetLocalId)
-                        if (liveObj == null) {
-                            onFeedback(context.getString(R.string.world_drop_target_out_of_range), true)
-                        } else {
-                            val te = liveObj.textures ?: TextureEntry(
-                                FaceAppearance(
-                                    textureId = FaceAppearance.BLANK_ID,
-                                    color = floatArrayOf(1f, 1f, 1f, 1f),
-                                    repeatU = 1f,
-                                    repeatV = 1f,
-                                    glow = 0f,
-                                ),
-                                emptyMap(),
-                            )
-                            val baseFace = if (action.faceIndex >= 0) {
-                                te.face(action.faceIndex)
-                            } else {
-                                te.default
-                            }
-                            val updatedFace = baseFace.copy(textureId = action.textureAssetId)
-                            val updatedTe = if (action.faceIndex >= 0) {
-                                te.withFace(action.faceIndex, updatedFace)
-                            } else {
-                                te.copyWithDefault(updatedFace, clearExplicit = true)
-                            }
-                            host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
-                            onFeedback(action.label.asString(context), false)
-                        }
-                    }
-
-                    is WorldDropAction.Rejected -> {
-                        onFeedback(action.reason.asString(context), true)
-                    }
-                }
-            }
-            return true
-        }
-    }
-}
-
-private fun resolveWorldPickTargetName(
-    host: ViewerHost,
-    hit: PickHit,
-    unnamedObjectLabel: String = "Unnamed object",
-    nearbyResidentLabel: String = "Nearby resident",
-): String {
-    val targetId = hit.fullId ?: hit.obj.fullId
-    if (hit.isAvatar) {
-        return targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: nearbyResidentLabel
-    }
-    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-    return props?.name?.takeIf { it.isNotBlank() }
-        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: hit.obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-        ?: unnamedObjectLabel
-}
-
-private fun evaluateWorldDrop(
-    host: ViewerHost,
-    payload: InventoryDragPayload,
-    hit: PickHit?,
-    terrainPoint: Vec3? = null,
-    hitInspectInfoOverride: ObjectPropertiesInfo? = null,
-): WorldDropAction {
-    val rlvaOn = host.rlvaEnabled.value
-    val rlvaEngine = host.session.rlva
-    val targetId = hit?.fullId ?: hit?.obj?.fullId
-    val inspectInfo = hitInspectInfoOverride ?: if (hit != null && !hit.isAvatar) {
-        host.session.objectPropertiesFor(hit.obj.localId, targetId)
-    } else {
-        null
-    }
-    val targetName = hit?.let {
-        hitInspectInfoOverride?.name?.takeIf { name -> name.isNotBlank() }
-            ?: resolveWorldPickTargetName(host, it)
-    }
-    return CockpitDropRouter.resolveWorldDropAction(
-        payload = payload,
-        inv = host.session.inventory.value,
-        isConnected = host.session.state.value == ConnectionState.CONNECTED,
-        hit = hit,
-        hitTargetName = targetName,
-        hitInspectInfo = inspectInfo,
-        selfId = host.session.selfId,
-        activeGroupId = host.session.activeGroupId.value,
-        rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = rlvaEngine.canRez(),
-        rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
-        rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
-        rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
-        terrainPoint = terrainPoint,
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal suspend fun captureViewportSnapshotBitmap(
