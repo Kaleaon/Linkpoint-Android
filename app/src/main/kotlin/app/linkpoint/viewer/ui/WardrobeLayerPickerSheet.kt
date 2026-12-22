@@ -444,6 +444,9 @@ private fun WardrobeCandidateRow(
                 }
             }
             ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {

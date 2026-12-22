@@ -179,24 +179,31 @@ internal fun AssetBlacklistScreen(
                 ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
                     horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.ALL,
                         onClick = { scopeFilter = BlacklistScopeFilter.ALL },
                         label = { Text(stringResource(R.string.blacklist_filter_all)) },
-                        modifier = Modifier.testTag("blacklist_scope_all"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_all"),
                     )
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
                         onClick = { scopeFilter = BlacklistScopeFilter.TEMPORARY },
                         label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
-                        modifier = Modifier.testTag("blacklist_scope_temporary"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_temporary"),
                     )
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
                         onClick = { scopeFilter = BlacklistScopeFilter.PERMANENT },
                         label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
-                        modifier = Modifier.testTag("blacklist_scope_permanent"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("blacklist_scope_permanent"),
                     )
                 }
                 FlowRow(

@@ -502,8 +502,10 @@ class ChatTranslationController(
     suspend fun translateAdHoc(
         text: String,
         allowMeteredDownload: Boolean = false,
+        sourceLanguageHint: String? = null,
     ): AdHocTranslationOutcome {
         val targetLang = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider()) ?: "en"
+        val normalizedHint = SupportedTranslationLanguages.normalizeCode(sourceLanguageHint)
         val wifiOnly = wifiOnlyProvider()
         val metered = isMeteredNetworkProvider()
         val lowStorage = governance?.hasSufficientFreeDisk() == false
@@ -511,6 +513,7 @@ class ChatTranslationController(
         val firstAttempt = engine.translate(
             text = text,
             targetLanguage = targetLang,
+            sourceLanguageHint = normalizedHint,
             allowDownload = false,
             requireWifi = wifiOnly && !allowMeteredDownload,
         )
