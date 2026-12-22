@@ -4,12 +4,16 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -27,22 +31,27 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,18 +90,21 @@ class SkinControlProfileComposeRobolectricTest {
             "skin_switch_compact",
             "skin_switch_m3_expressive",
             "skin_switch_polished",
+            "skin_switch_skeuomorph",
             "skin_checkbox_aero",
             "skin_checkbox_editorial",
             "skin_checkbox_orbital",
             "skin_checkbox_compact",
             "skin_checkbox_m3_expressive",
             "skin_checkbox_polished",
+            "skin_checkbox_skeuomorph",
             "skin_radio_aero",
             "skin_radio_editorial",
             "skin_radio_orbital",
             "skin_radio_compact",
             "skin_radio_m3_expressive",
             "skin_radio_polished",
+            "skin_radio_skeuomorph",
         )
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
@@ -452,5 +464,135 @@ class SkinControlProfileComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun skeuomorphControlsRenderTopLitRecessedLightingAndAnimatedSwitchTravelInLightAndDarkPalettes() {
+        val profile = LookResolver.controlProfileFor(LayoutPacks.SKEUOMORPH)
+        assertEquals(SwitchControlStyle.SKEUOMORPH_GROOVE, profile.switchStyle)
+        assertEquals(CheckboxControlStyle.SKEUOMORPH_WELL, profile.checkboxStyle)
+        assertEquals(RadioControlStyle.SKEUOMORPH_WELL, profile.radioStyle)
+        assertEquals(SliderThumbStyle.SKEUOMORPH_KNOB, profile.sliderThumbStyle)
+        assertEquals(SliderTrackStyle.TACTILE_GROOVE, profile.sliderTrackStyle)
+
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val palettes = listOf(lightPalette, darkPalette)
+        val narrowWidths = listOf(4.dp, 8.dp, 16.dp, 120.dp)
+
+        var activePalette by mutableStateOf(palettes.first())
+        var isChecked by mutableStateOf(false)
+        var isEnabled by mutableStateOf(true)
+        var capturedLighting by mutableStateOf<SkeuomorphRecessedLighting?>(null)
+        var capturedBaseFills by mutableStateOf<List<Color>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = activePalette, layout = LayoutPacks.SKEUOMORPH) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                capturedLighting = resolveSkeuomorphRecessedLighting(
+                    isLight = lp.isLight,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                )
+                capturedBaseFills = listOf(
+                    look.controlTrackOn,
+                    look.controlTrackOff,
+                    cs.surfaceContainerLowest,
+                    lp.trackFill,
+                )
+
+                Column {
+                    SkinSwitchIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinCheckboxIndicator(checked = isChecked, enabled = isEnabled)
+                    SkinRadioIndicator(selected = isChecked, enabled = isEnabled)
+                    for (width in narrowWidths) {
+                        Box(modifier = Modifier.width(width)) {
+                            SkinSlider(
+                                value = if (isChecked) 0.75f else 0.25f,
+                                onValueChange = {},
+                                enabled = isEnabled,
+                                modifier = Modifier.testTag("skeuomorph_slider_${width.value.toInt()}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (palette in palettes) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+                isChecked = false
+                isEnabled = true
+            }
+            composeRule.waitForIdle()
+
+            val lighting = requireNotNull(capturedLighting)
+            val ctx = "${palette.key} (light=${palette.light})"
+            assertTrue(
+                "$ctx top shadow stop must be darker than bottom catchlight stop",
+                lighting.topShadowColor.luminance() < lighting.bottomCatchlightColor.luminance(),
+            )
+            assertTrue(
+                "$ctx top shadow alpha must be positive",
+                lighting.topShadowColor.alpha > 0f,
+            )
+            assertTrue(
+                "$ctx bottom catchlight alpha must be positive",
+                lighting.bottomCatchlightColor.alpha > 0f,
+            )
+            for (baseFill in capturedBaseFills) {
+                val topComposite = lighting.topShadowColor.compositeOver(baseFill)
+                val bottomComposite = lighting.bottomCatchlightColor.compositeOver(baseFill)
+                assertTrue(
+                    "$ctx composited top stop must be darker than bottom stop over $baseFill",
+                    topComposite.luminance() < bottomComposite.luminance(),
+                )
+            }
+
+            val offThumbBounds = composeRule
+                .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+                .assertExists()
+                .getBoundsInRoot()
+
+            composeRule.runOnUiThread {
+                isChecked = true
+            }
+            composeRule.waitForIdle()
+
+            val onThumbBounds = composeRule
+                .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+                .assertExists()
+                .getBoundsInRoot()
+            assertTrue(
+                "$ctx animated switch thumb must travel right when toggled on (off=${offThumbBounds.left}, on=${onThumbBounds.left})",
+                onThumbBounds.left > offThumbBounds.left,
+            )
+
+            for (enabledState in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    isEnabled = enabledState
+                }
+                composeRule.waitForIdle()
+
+                for (tag in listOf("skin_switch_skeuomorph", "skin_checkbox_skeuomorph", "skin_radio_skeuomorph")) {
+                    val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
+                    assertTrue("$ctx $tag width > 0", (bounds.right - bounds.left) > 0.dp)
+                    assertTrue("$ctx $tag height > 0", (bounds.bottom - bounds.top) > 0.dp)
+                }
+                val thumbNodes = composeRule.onAllNodesWithTag("skin_slider_thumb_skeuomorph", useUnmergedTree = true)
+                thumbNodes.assertCountEquals(narrowWidths.size)
+                for (width in narrowWidths) {
+                    val sliderBounds = composeRule
+                        .onNodeWithTag("skeuomorph_slider_${width.value.toInt()}")
+                        .assertExists()
+                        .getBoundsInRoot()
+                    assertTrue("$ctx slider at $width width > 0", (sliderBounds.right - sliderBounds.left) > 0.dp)
+                    assertTrue("$ctx slider at $width height > 0", (sliderBounds.bottom - sliderBounds.top) > 0.dp)
+                }
+            }
+        }
     }
 }
