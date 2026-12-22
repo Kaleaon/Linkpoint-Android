@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -195,6 +197,38 @@ class LookTokenAndControlContractTest {
                 )
             }
         }
+
+        val win95PaletteJson = root.getValue("palettes").jsonArray
+            .map { it.jsonObject }
+            .firstOrNull { it.getValue("canonicalId").jsonPrimitive.content == "win95_classic" }
+        assertNotNull("Expected win95_classic entry in canonical-tokens.json", win95PaletteJson)
+        val win95ShadowsJson = win95PaletteJson!!
+            .getValue("effects").jsonObject
+            .getValue("shadows").jsonObject
+        val win95Blur = win95ShadowsJson.getValue("blur").jsonPrimitive.content.toFloat()
+        assertEquals("win95_classic in canonical-tokens.json must use zero-blur shadows", 0f, win95Blur, 0f)
+    }
+
+    @Test
+    fun win95ClassicPresetMaintainsZeroBlurShadowsAndSharpBevelComboParity() {
+        val palette = Palettes.byKey("win95_classic")
+        assertEquals("win95_classic", palette.key)
+        val shadowEffect = palette.effects?.shadows
+        assertNotNull("Palettes.byKey(\"win95_classic\") must declare effects.shadows", shadowEffect)
+        assertEquals("win95_classic ShadowEffect.blur must be 0f", 0f, shadowEffect!!.blur, 0f)
+
+        val combo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "win95_desktop" }
+        assertNotNull("Expected win95_desktop in LayoutPacks.FEATURED_COMBOS", combo)
+        assertEquals(LayoutPacks.WIN95.key, combo!!.layoutKey)
+        assertEquals("win95_classic", combo.paletteKey)
+
+        val win95Layout = LayoutPacks.byKey(combo.layoutKey)
+        assertEquals(CornerProfile.SHARP, win95Layout.cornerProfile)
+        assertEquals(ShadowPolicy.BEVEL, win95Layout.shadowPolicy)
+        assertEquals(CardStyle.BEVEL, win95Layout.look.card)
+        assertEquals(0.dp, win95Layout.cornerSmall)
+        assertEquals(0.dp, win95Layout.cornerMedium)
+        assertEquals(0.dp, win95Layout.cornerLarge)
     }
 
     @Test
@@ -2073,6 +2107,58 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun frutigerAeroUsesCurvedButtonAndSegShapesDedicatedControlProfileAndCurvedWireframeCorner() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        val liquidGlassPack = LayoutPacks.LIQUID_GLASS
+        val palette = Palettes.ALL.first()
+
+        // Requirement 1: FRUTIGER_AERO uses curved 12dp buttonShape & segShape while other CardStyle.GLOSS packs keep 999dp pill
+        val nonAeroGlossPack = aeroPack.copy(navChrome = NavChrome.MAC_AQUA)
+        assertEquals(RoundedCornerShape(aeroPack.cornerSmall), LookResolver.buttonShapeFor(aeroPack))
+        assertEquals(RoundedCornerShape(12.dp), LookResolver.buttonShapeFor(aeroPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(nonAeroGlossPack))
+        assertEquals(RoundedCornerShape(macAquaPack.cornerSmall.coerceAtLeast(8.dp)), LookResolver.buttonShapeFor(macAquaPack))
+
+        val aeroLook = LookResolver.resolve(
+            aeroPack,
+            buildLinkpointColorScheme(palette, aeroPack),
+            buildLinkpointExtraColors(palette, aeroPack),
+        )
+        assertEquals(RoundedCornerShape(12.dp), aeroLook.buttonShape)
+        assertEquals(RoundedCornerShape(12.dp), aeroLook.segShape)
+
+        val macAquaLook = LookResolver.resolve(
+            macAquaPack,
+            buildLinkpointColorScheme(palette, macAquaPack),
+            buildLinkpointExtraColors(palette, macAquaPack),
+        )
+        assertEquals(LookResolver.buttonShapeFor(macAquaPack), macAquaLook.buttonShape)
+        assertEquals(LookResolver.buttonShapeFor(macAquaPack), macAquaLook.segShape)
+
+        // Requirement 5: FRUTIGER_AERO maps to dedicated AERO_GLOSS controls; MAC_AQUA and LIQUID_GLASS keep AQUA_GEL
+        val aeroControls = LookResolver.controlProfileFor(aeroPack)
+        assertEquals(SwitchControlStyle.AERO_GLOSS, aeroControls.switchStyle)
+        assertEquals(CheckboxControlStyle.AERO_GLOSS, aeroControls.checkboxStyle)
+        assertEquals(RadioControlStyle.AERO_GLOSS, aeroControls.radioStyle)
+
+        for (aquaPack in listOf(macAquaPack, liquidGlassPack)) {
+            val aquaControls = LookResolver.controlProfileFor(aquaPack)
+            assertEquals(SwitchControlStyle.AQUA_GEL, aquaControls.switchStyle)
+            assertEquals(CheckboxControlStyle.AQUA_GEL, aquaControls.checkboxStyle)
+            assertEquals(RadioControlStyle.AQUA_GEL, aquaControls.radioStyle)
+        }
+
+        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO to curved corner radius (not 2f fallback)
+        val aeroPreviewRadius = wireframeOuterCornerRadius(NavChrome.FRUTIGER_AERO)
+        assertEquals(CornerRadius(8f, 8f), aeroPreviewRadius)
+        assertTrue(
+            "FRUTIGER_AERO preview corner radius must be curved (> 2f)",
+            aeroPreviewRadius.x > 2f && aeroPreviewRadius.y > 2f,
+        )
     }
 
     @Test

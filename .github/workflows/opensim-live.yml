@@ -179,11 +179,12 @@ jobs:
         if: steps.decision.outputs.run_opensim == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: true
 
-      - name: Cache OpenSim 0.9.3.0 distribution
+      - name: Restore OpenSim 0.9.3.0 distribution
+        id: restore-opensim-dist
         if: steps.decision.outputs.run_opensim == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
           key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
@@ -252,6 +253,13 @@ jobs:
           else
             python3 tools/opensim/live.py "${BUDGET_FLAGS[@]}"
           fi
+
+      - name: Save OpenSim 0.9.3.0 distribution
+        if: success() && steps.decision.outputs.run_opensim == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
       - name: Publish JUnit test summary and failure annotations
         if: always() && steps.decision.outputs.run_opensim == 'true'
@@ -355,11 +363,12 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: true
 
-      - name: Cache OpenSim 0.9.3.0 distribution
+      - name: Restore OpenSim 0.9.3.0 distribution
+        id: restore-opensim-dist
         if: steps.select.outputs.run_profile == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
           key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
@@ -380,6 +389,13 @@ jobs:
             --profile "${{ matrix.profile }}" \
             --report-dir build/opensim-workload-reports \
             "${BUDGET_FLAGS[@]}"
+
+      - name: Save OpenSim 0.9.3.0 distribution
+        if: success() && steps.select.outputs.run_profile == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
       - name: Compare workload benchmark against baseline
         id: compare-workload-baseline
