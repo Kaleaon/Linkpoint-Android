@@ -148,7 +148,7 @@ class TaskInventoryUnpackTest {
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
         assertTrue(worldActionSrc.contains("world_action_unpack"))
         assertTrue(worldActionSrc.contains("host.unpackRezzedObject("))
-        assertTrue(worldActionSrc.contains("host.unpackProgress.collectAsState()"))
+        assertTrue(worldActionSrc.contains("host.unpackProgress.collectAsStateWithLifecycle()"))
         assertTrue(worldActionSrc.contains("enabled = !unpackRunning"))
     }
 

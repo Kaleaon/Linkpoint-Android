@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
@@ -72,12 +72,20 @@ internal fun shouldScrollSegmentedSubViewBar(
     )
 
 /**
+ * Identifies the [app.linkpoint.viewer.ScreenSubViewRegistry] screen key whose sub-views are
+ * currently rendered by the wide LCARS side rail (`shell_lcars_rail`), or `null` when no LCARS
+ * side rail is actively hosting sub-views.
+ */
+val LocalLcarsRailHostedSubViewKey = compositionLocalOf<String?> { null }
+
+/**
  * Unified segmented sub-view bar driven by [LocalLinkpointLook] and [SegStyle].
  * Renders filled pill/box segments for [SegStyle.FILL], transparent lowercase pivot headers
  * for [SegStyle.PIVOT], and transparent bottom-underlined tabs for [SegStyle.TEXT].
  *
- * Automatically hides on [NavChrome.LCARS_SPLIT_FRAME] (when [hideOnLcars] is true) because
- * LCARS renders indented sub-segments directly beneath the active spine block.
+ * Defaults to visible (`hideOnLcars = false`). When a caller opts into `hideOnLcars = true`,
+ * the bar suppresses itself only while [LocalLcarsRailHostedSubViewKey] indicates that the wide
+ * LCARS side rail is actively hosting sub-views.
  */
 @Composable
 fun ThemedSegmentedSubViewBar(
@@ -85,16 +93,20 @@ fun ThemedSegmentedSubViewBar(
     selectedId: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hideOnLcars: Boolean = true,
+    hideOnLcars: Boolean = false,
     scrollable: Boolean = entries.size > 3,
+    compact: Boolean = false,
+    rowTestTag: String? = null,
+    enabledProvider: (SubViewEntry) -> Boolean = { true },
     labelProvider: @Composable (SubViewEntry) -> String = { it.label },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
 ) {
     if (entries.isEmpty()) return
+    val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
+    if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
-    if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
 
     val segStyle = look.look.seg
     val segShape = look.segShape
@@ -117,15 +129,23 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
     }
     val densityTokens = look.densityTokens
-    val outerHorizontalPadding = when (segStyle) {
-        SegStyle.FILL -> densityTokens.listSpacing
-        SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
-        SegStyle.TEXT -> densityTokens.listSpacing
+    val outerHorizontalPadding = if (compact) {
+        0.dp
+    } else {
+        when (segStyle) {
+            SegStyle.FILL -> densityTokens.listSpacing
+            SegStyle.PIVOT -> densityTokens.menuItemHorizontalPadding
+            SegStyle.TEXT -> densityTokens.listSpacing
+        }
     }
-    val outerVerticalPadding = when (segStyle) {
-        SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
-        SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
-        SegStyle.TEXT -> 0.dp
+    val outerVerticalPadding = if (compact) {
+        0.dp
+    } else {
+        when (segStyle) {
+            SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+            SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
+            SegStyle.TEXT -> 0.dp
+        }
     }
     val containerModifier = modifier
         .fillMaxWidth()
@@ -155,7 +175,7 @@ fun ThemedSegmentedSubViewBar(
         val innerPadding = if (segStyle == SegStyle.FILL) densityTokens.controlVerticalPadding / 2 else 0.dp
         val itemSpacing = when (segStyle) {
             SegStyle.FILL -> densityTokens.listSpacing / 2
-            SegStyle.PIVOT -> densityTokens.controlHorizontalPadding
+            SegStyle.PIVOT -> if (compact) densityTokens.listSpacing else densityTokens.controlHorizontalPadding
             SegStyle.TEXT -> densityTokens.listSpacing
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
@@ -190,6 +210,8 @@ fun ThemedSegmentedSubViewBar(
                     .fillMaxWidth()
                     .selectableGroup()
                     .padding(innerPadding)
+            }.let { base ->
+                if (rowTestTag != null) base.testTag(rowTestTag) else base
             }
 
             Row(
@@ -199,6 +221,7 @@ fun ThemedSegmentedSubViewBar(
             ) {
                 entries.forEach { entry ->
                     val selected = entry.id == selectedId
+                    val enabled = enabledProvider(entry)
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(selected, useScroll) {
                         if (useScroll && selected) {
@@ -212,8 +235,14 @@ fun ThemedSegmentedSubViewBar(
                         SegStyle.FILL, SegStyle.TEXT ->
                             if (look.uppercaseLabels) rawLabel.uppercase() else rawLabel
                     }
-                    val segBg = if (selected) activeContainer else inactiveContainer
-                    val segFg = if (selected) activeContent else inactiveContent
+                    val segBg = if (selected) {
+                        if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
+                    } else {
+                        inactiveContainer
+                    }
+                    val baseFg = if (selected) activeContent else inactiveContent
+                    val segFg = if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
+                    val underlineColor = if (enabled) activeContent else activeContent.copy(alpha = 0.38f)
 
                     val itemBaseModifier = if (useScroll) {
                         Modifier
@@ -237,7 +266,7 @@ fun ThemedSegmentedSubViewBar(
                             Modifier.drawBehind {
                                 val barPx = 3.dp.toPx()
                                 drawRect(
-                                    color = activeContent,
+                                    color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
                                     size = Size(size.width, barPx),
                                 )
@@ -250,7 +279,7 @@ fun ThemedSegmentedSubViewBar(
                             Modifier.drawBehind {
                                 val barPx = 2.dp.toPx()
                                 drawRect(
-                                    color = activeContent,
+                                    color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
                                     size = Size(size.width, barPx),
                                 )
@@ -261,7 +290,12 @@ fun ThemedSegmentedSubViewBar(
                     }
 
                     val textStyle = when (segStyle) {
-                        SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+                        SegStyle.PIVOT -> if (compact) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.headlineSmall
+                        }
+
                         SegStyle.FILL, SegStyle.TEXT -> MaterialTheme.typography.labelMedium
                     }
                     val textWeight = when (segStyle) {
@@ -276,7 +310,11 @@ fun ThemedSegmentedSubViewBar(
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
-                    val verticalItemPad = densityTokens.controlVerticalPadding
+                    val verticalItemPad = if (compact) {
+                        densityTokens.controlVerticalPadding / 2
+                    } else {
+                        densityTokens.controlVerticalPadding
+                    }
 
                     val badgeCount = badgeCountProvider(entry)
                     val badgeTag = badgeTagProvider(entry)
@@ -288,6 +326,7 @@ fun ThemedSegmentedSubViewBar(
                                 .then(underlineModifier)
                                 .audioSelectable(
                                     selected = selected,
+                                    enabled = enabled,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
                                     onClick = { onSelect(entry.id) },
