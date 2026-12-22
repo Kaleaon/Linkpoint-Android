@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -33,15 +36,19 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.TimeZone
 
 /**
  * Parameterized catalog form-factor matrix Robolectric suite covering all 23 canonical screens in
@@ -68,10 +75,37 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun advanceDeterministicFrames() {
-        repeat(4) {
+    private lateinit var previousTimeZone: TimeZone
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(expectedHostTag: String? = null) {
+        val maxAttempts = if (expectedHostTag != null) 16 else 6
+        var settledAfterFound = 0
+        for (attempt in 0 until maxAttempts) {
+            ShadowLooper.idleMainLooper()
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            if (expectedHostTag != null) {
+                val present = composeRule
+                    .onAllNodesWithTag(expectedHostTag, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+                if (present) {
+                    settledAfterFound++
+                    if (settledAfterFound >= 3) break
+                }
+            }
         }
     }
 
@@ -103,7 +137,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                         activeEntry = entry
                     }
                 }
-                advanceDeterministicFrames()
+                advanceDeterministicFrames(
+                    expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
+                )
                 allFailures += CatalogScreenRegistry.collectInvariantFailures(
                     composeRule = composeRule,
                     entry = entry,
@@ -136,6 +172,144 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
             ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "standard_phone_412dp",
+                viewportWidthDp = 412f,
+                viewportHeightDp = 915f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapePhone640dpAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "landscape_phone_640dp",
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun collectInvariantFailuresReportsOverflowClippingAndSmallTouchTargets() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_check",
+            displayName = "Synthetic Check",
+            tier = "tooling",
+            composableName = "SyntheticCheck",
+            primaryRootTag = "synthetic_root",
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_root"),
+                ) {
+                    Text(
+                        text = "Overflowing label",
+                        modifier = Modifier
+                            .offset(x = 320.dp, y = 16.dp)
+                            .size(width = 80.dp, height = 24.dp)
+                            .testTag("overflow_child"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 64.dp)
+                            .size(width = 24.dp, height = 24.dp)
+                            .clickable(onClick = {})
+                            .testTag("tiny_touch_target"),
+                    )
+                    Text(
+                        text = "Clipped footer",
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 780.dp)
+                            .size(width = 120.dp, height = 40.dp)
+                            .testTag("clipped_child"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_phone_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val failures = CatalogScreenRegistry.collectInvariantFailures(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected horizontal overflow failure with screen ID, config name, and node tag; got:\n" +
+                failures.joinToString("\n"),
+            failures.any {
+                it.contains("screen=synthetic_check") &&
+                    it.contains("config=synthetic_phone_360dp") &&
+                    it.contains("child horizontal overflow") &&
+                    it.contains("overflow_child")
+            },
+        )
+        assertTrue(
+            "Expected sub-48dp interactive touch target failure with screen ID, config name, and node tag; got:\n" +
+                failures.joinToString("\n"),
+            failures.any {
+                it.contains("screen=synthetic_check") &&
+                    it.contains("config=synthetic_phone_360dp") &&
+                    it.contains("interactive node smaller than 48dp") &&
+                    it.contains("tiny_touch_target")
+            },
+        )
+        assertTrue(
+            "Expected vertical clipping failure with screen ID, config name, and node tag; got:\n" +
+                failures.joinToString("\n"),
+            failures.any {
+                it.contains("screen=synthetic_check") &&
+                    it.contains("config=synthetic_phone_360dp") &&
+                    it.contains("vertical clipping") &&
+                    it.contains("clipped_child")
+            },
         )
     }
 
