@@ -233,6 +233,7 @@
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
+    <string name="inventory_create_bulk_upload_assets">Bulk Upload Assets</string>
     <string name="inventory_create_menu">Create</string>
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>

@@ -653,6 +653,7 @@
     <string name="world_action_creator_fallback">Ersteller</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
+    <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
@@ -785,12 +786,10 @@
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -2090,12 +2089,16 @@
     <string name="world_highlight_transparent_title">Transparentes hervorheben</string>
     <string name="world_hud_action_adjust">Anpassen</string>
     <string name="world_hud_action_detach">Ablösung</string>
+    <string name="world_hud_action_drop">Ablegen</string>
     <string name="world_hud_action_front">Vordergrund</string>
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
+    <string name="world_hud_drop_confirm_action">HUD ablegen</string>
+    <string name="world_hud_drop_confirm_body">„%1$s“ auf dem Boden ablegen? Du kannst es in der Welt wieder aufnehmen oder anlegen, falls die Parzelle das Bauen erlaubt.</string>
+    <string name="world_hud_drop_confirm_title">HUD auf dem Boden ablegen?</string>
     <string name="world_hud_empty_attached">Derzeit keine HUDs angelegt</string>
     <string name="world_hud_exit_stereo_chip">Stereo beenden</string>
     <string name="world_hud_front_badge">Vordergrund</string>
@@ -2134,6 +2137,7 @@
         <item quantity="other">%1$d Partikel</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
+    <string name="world_hud_status_drop_requested">Ablegen für %1$s angefordert.</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>

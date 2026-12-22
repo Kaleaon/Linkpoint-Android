@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalAbsoluteTonalElevation
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +57,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -826,6 +830,74 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
             }
         }
+    }
+
+    @Test
+    fun frostedChromeSurfaces_restoreNonZeroTonalElevationWhenGlassEffectsDisabled() {
+        var glassEnabled by mutableStateOf(true)
+        var topBarTonalElevation = (-1).dp
+        var bottomBarTonalElevation = (-1).dp
+        var hudTonalElevation = (-1).dp
+        var panelTonalElevation = (-1).dp
+
+        val metroMagenta = Palettes.ALL.first { it.key == "metro_magenta" }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = metroMagenta, layout = LayoutPacks.ORBITAL) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val cs = MaterialTheme.colorScheme
+                    Box(Modifier.size(width = 400.dp, height = 800.dp)) {
+                        ShellTopBarFrame(
+                            host = testHost(),
+                            applyStatusBarsPadding = false,
+                            applySurfaceTreatment = true,
+                            containerColor = cs.surfaceContainerHigh,
+                            shape = RoundedCornerShape(20.dp),
+                            tonalElevation = 6.dp,
+                            shadowElevation = 6.dp,
+                        ) {
+                            topBarTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital Canopy")
+                        }
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = cs.surfaceContainerHigh,
+                            applySystemBarPadding = false,
+                            applySurfaceTreatment = true,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 6.dp,
+                        ) {
+                            bottomBarTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital Dock")
+                        }
+                        ThemedHudSurface {
+                            hudTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Orbital HUD Card")
+                        }
+                        ThemedToolPanel(title = "Orbital Panel") {
+                            panelTonalElevation = LocalAbsoluteTonalElevation.current
+                            Text("Panel Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Glass ON: DecoratedChromeSurface zeroes tonalElevation while shader backdrop owns the fill.
+        assertEquals(0.dp, topBarTonalElevation)
+        assertEquals(0.dp, bottomBarTonalElevation)
+
+        // Glass OFF: DecoratedChromeSurface restores opaque elevated Surface tonalElevation,
+        // and ThemedHudSurface / ThemedToolPanel remain elevated.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(6.dp, topBarTonalElevation)
+        assertEquals(6.dp, bottomBarTonalElevation)
+        assertTrue("Expected ThemedHudSurface tonalElevation > 0.dp when glass is off, got $hudTonalElevation", hudTonalElevation > 0.dp)
+        assertTrue("Expected ThemedToolPanel tonalElevation > 0.dp when glass is off, got $panelTonalElevation", panelTonalElevation > 0.dp)
     }
 
     @Test
@@ -1651,6 +1723,138 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithText("Welcome Island · 128,128").assertDoesNotExist()
         for (dest in NavDestination.ALL_ITEMS) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun compactDockShell_renders72DpSlimWideRailWith48DpTargetsAndPreservesPhoneBottomDock() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("compact")) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.COMPACT_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Compact Dock body")
+                    }
+                }
+            }
+        }
+
+        // Narrow phone (360dp): preserves bottom dock bar without left rail and keeps >= 48dp touch targets.
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertExists()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact Dock phone tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Compact Dock phone tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        // Wide (840dp): renders ultra-slim 72dp rail (narrower than LCARS 76dp) with >= 48dp targets.
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_compact_rail").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+        assertTrue(
+            "Compact Dock wide rail width ${railBounds.width} must resolve to 72.dp (within 68.dp..74.dp)",
+            railBounds.width >= 68.dp && railBounds.width <= 74.dp,
+        )
+        assertTrue(
+            "Compact Dock wide rail width ${railBounds.width} must be strictly narrower than LCARS 76.dp",
+            railBounds.width < 75.5.dp,
+        )
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact Dock wide rail tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp",
+                tabBounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Compact Dock wide rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Compact Dock wide rail click should select WORLD", NavDestination.WORLD, selected)
+    }
+
+    @Test
+    fun compactDockLayoutWireframePreview_rendersSlimLeftRailGeometry() {
+        val rects = computeCompactDockWireframeRects(widthPx = 48f, heightPx = 32f)
+        assertEquals(2f, rects.railTopLeft.x, 0.01f)
+        assertEquals(2f, rects.railTopLeft.y, 0.01f)
+        assertTrue(
+            "Compact Dock wireframe rail width ${rects.railSize.width} must be slim (positive and < 9f)",
+            rects.railSize.width > 0f && rects.railSize.width < 9f,
+        )
+        assertEquals(28f, rects.railSize.height, 0.01f)
+        assertTrue(
+            "Divider x (${rects.dividerX}) must sit to the right of the left rail",
+            rects.dividerX > rects.railTopLeft.x + rects.railSize.width,
+        )
+        assertTrue(
+            "Top bar and content must sit to the right of the divider without overlap",
+            rects.topBarTopLeft.x > rects.dividerX && rects.contentTopLeft.x == rects.topBarTopLeft.x,
+        )
+        assertTrue(
+            "Content viewport must sit below compact top bar with positive area",
+            rects.contentTopLeft.y > rects.topBarTopLeft.y + rects.topBarSize.height &&
+                rects.contentSize.width > rects.railSize.width &&
+                rects.contentSize.height > 0f,
+        )
+
+        // Degenerate zero size must not produce negative dimensions.
+        val zeroRects = computeCompactDockWireframeRects(widthPx = 0f, heightPx = 0f)
+        assertEquals(0f, zeroRects.railSize.width, 0.01f)
+        assertEquals(0f, zeroRects.railSize.height, 0.01f)
+        assertEquals(0f, zeroRects.contentSize.width, 0.01f)
+        assertEquals(0f, zeroRects.contentSize.height, 0.01f)
+
+        var selected by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("compact")) {
+                LayoutWireframePreview(
+                    chrome = NavChrome.COMPACT_DOCK,
+                    selected = selected,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 32.dp)
+                        .testTag("compact_dock_wireframe_preview"),
+                )
+            }
+        }
+
+        for (isSelected in listOf(true, false)) {
+            composeRule.runOnUiThread { selected = isSelected }
+            composeRule.waitForIdle()
+            val previewBounds = composeRule
+                .onNodeWithTag("compact_dock_wireframe_preview")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(48f, previewBounds.width.value, 0.5f)
+            assertEquals(32f, previewBounds.height.value, 0.5f)
         }
     }
 }
