@@ -133,6 +133,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1566,7 +1567,7 @@ private fun ColumnScope.LoginStatusBanners(
     if (queuedActionLabel != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.primaryContainer.copy(alpha = 0.2f),
+            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f),
             contentColor = cs.primary,
             borderColor = cs.primary.copy(alpha = 0.35f),
             modifier = Modifier
@@ -2307,7 +2308,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("last") },
                 modifier = Modifier
-                    .background(if (isLastSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                    .background(if (isLastSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_last"),
             )
             val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
@@ -2340,7 +2341,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("home") },
                 modifier = Modifier
-                    .background(if (isHomeSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                    .background(if (isHomeSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_home"),
             )
             if (favoriteOptions.isNotEmpty()) {
@@ -2400,7 +2401,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectFavorite(fav) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_favorite_$index"),
                     )
                 }
@@ -2462,7 +2463,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectRecent(recent) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_recent_$index"),
                     )
                 }

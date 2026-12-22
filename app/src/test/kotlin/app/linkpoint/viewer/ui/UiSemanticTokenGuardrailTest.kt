@@ -1798,7 +1798,7 @@ class UiSemanticTokenGuardrailTest {
 
         generateSequence(semanticContainerCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
             val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
-            if (alpha <= 0.22f || alpha >= 1.0f) return@forEach
+            if (alpha <= 0f || alpha >= 1.0f) return@forEach
             if (borderRanges.any { match.range.first in it }) return@forEach
 
             val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
@@ -1828,7 +1828,7 @@ class UiSemanticTokenGuardrailTest {
         }
 
         assertTrue(
-            "Found forbidden mid-alpha (> 0.22f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
+            "Found forbidden translucent (> 0f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
                 "(use cs.opaqueContainerColors(...) for high-emphasis surfaces, cs.subtleContainerTint(...) for subtle " +
                 "selection tints, or add a documented '// guardrail-allow-container-alpha: <reason>' exemption):\n" +
                 violations.joinToString("\n"),
@@ -1886,13 +1886,15 @@ class UiSemanticTokenGuardrailTest {
         )
         val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
         assertEquals(
-            "Expected exactly 7 unexempted mid-alpha violations with accurate starting lines, got: $violations",
+            "Expected exactly 9 unexempted translucent container fill violations with accurate starting lines, got: $violations",
             listOf(
                 "SampleScreen.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
                 "SampleScreen.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
                 "SampleScreen.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
                 "SampleScreen.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
                 "SampleScreen.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+                "SampleScreen.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
+                "SampleScreen.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
                 "SampleScreen.kt:12: val k = cs.primaryContainer.copy(",
                 "SampleScreen.kt:15: val l = cs.tertiaryContainer.copy(",
             ),
