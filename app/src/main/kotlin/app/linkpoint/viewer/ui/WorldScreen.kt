@@ -547,6 +547,13 @@ internal fun VulkanAutoSelectionReason.formatLocalized(): String = when (this) {
 
     VulkanAutoSelectionReason.RuntimeCrashLatched ->
         stringResource(R.string.render_auto_reason_runtime_crash_latched)
+
+    is VulkanAutoSelectionReason.InitFailureLatched ->
+        if (detail.isNotBlank()) {
+            stringResource(R.string.render_auto_reason_init_failure_latched, detail)
+        } else {
+            stringResource(R.string.render_auto_reason_init_failure_latched_generic)
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -671,15 +678,18 @@ fun WorldScreen(
                 glesMajor = major
                 glesMinor = minor
                 vulkanCapability = capability
+                val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                    prefs = host.prefs,
+                    currentAppVersion = RenderBackendProbe.currentAppVersionToken(ctx),
+                )
                 val preFlight = RenderBackendProbe.evaluatePreFlight(
                     requested = renderEngineBackend,
                     glesMajor = glesMajor,
                     glesMinor = glesMinor,
                     filamentApiPreference = filamentGraphicsApi,
                     vulkanCapability = vulkanCapability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        host.prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackActive = activeLatch != null,
+                    vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
@@ -7390,8 +7400,8 @@ internal const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
-private const val CAMERA_ZOOM_STEP_METERS = 1.4f
-private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
+internal const val CAMERA_ZOOM_STEP_METERS = 1.4f
+internal const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24

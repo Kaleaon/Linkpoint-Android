@@ -293,6 +293,8 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -3977,9 +3979,7 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
                 )
             }
         },
@@ -11688,9 +11688,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -11707,9 +11705,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -11750,9 +11746,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -11993,9 +11987,7 @@ class ViewerHost(
                 glesMinor = cur.detectedGlesMinor,
                 filamentApiPreference = filamentGraphicsApi.value,
                 vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             ).copy(noticeDismissed = true)
         } else if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)

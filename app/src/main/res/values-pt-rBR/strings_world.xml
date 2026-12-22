@@ -444,6 +444,8 @@
     <string name="render_auto_reason_driver_denylisted">O modo automático escolheu OpenGL ES porque este driver de GPU (%1$s) está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">O modo automático escolheu OpenGL ES porque o driver de GPU deste dispositivo está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">O modo automático escolheu OpenGL ES porque o nome do driver de GPU ainda não pôde ser verificado.</string>
+    <string name="render_auto_reason_init_failure_latched">O modo automático mudou para OpenGL ES após uma falha ao inicializar o Vulkan nesta versão do sistema e do aplicativo (%1$s). Toque em Tentar Vulkan novamente para testar outra vez.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">O modo automático mudou para OpenGL ES após uma falha ao inicializar o Vulkan nesta versão do sistema e do aplicativo. Toque em Tentar Vulkan novamente para testar outra vez.</string>
     <string name="render_auto_reason_runtime_crash_latched">O modo automático mudou para OpenGL ES após uma falha nativa anterior do Vulkan nesta compilação do sistema. Toque em Tentar Vulkan novamente para testar outra vez.</string>
     <string name="render_auto_reason_sdk_too_old">O modo automático escolheu OpenGL ES porque o Vulkan automático exige Android API %1$d+ (o dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">O modo automático escolheu OpenGL ES porque o suporte de hardware Vulkan 1.1+ não está disponível neste dispositivo.</string>

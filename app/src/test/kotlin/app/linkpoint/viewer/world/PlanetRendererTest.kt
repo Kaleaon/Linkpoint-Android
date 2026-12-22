@@ -527,6 +527,90 @@ class PlanetRendererTest {
     }
 
     @Test
+    fun `createPlanetRendererWithFallbackInternal latches Vulkan init failure only in Auto mode and skips Vulkan on next launch`() {
+        val eligibleVulkan = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 34)
+        val initFailure = RenderFallbackReason.VulkanInitFailed("VK_ERROR_INCOMPATIBLE_DRIVER")
+
+        // 1. Auto mode Vulkan init failure invokes the latch callback and reports InitFailureLatched.
+        var latchedReason: RenderFallbackReason? = null
+        val (autoRenderer, autoStatus) = RenderBackendProbe.createPlanetRendererWithFallbackInternal(
+            settings = PlanetRenderSettings(
+                renderEngineBackend = RenderEngineBackend.FILAMENT,
+                filamentGraphicsApi = FilamentGraphicsApi.AUTO,
+            ),
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanCapability = eligibleVulkan,
+            filamentInitError = null,
+            onVulkanAutoFallback = { latchedReason = it },
+            createFilament = { requestedApi ->
+                assertEquals(FilamentBackendApi.VULKAN, requestedApi)
+                Triple("filament:recovered-gles", FilamentBackendApi.OPENGL_ES, initFailure)
+            },
+            createGles = { "gles" },
+        )
+        assertEquals("filament:recovered-gles", autoRenderer)
+        assertEquals(initFailure, latchedReason)
+        assertTrue(autoStatus.fallbackOccurred)
+        assertEquals(FilamentBackendApi.OPENGL_ES, autoStatus.activeFilamentApi)
+        assertEquals(
+            VulkanAutoSelectionReason.InitFailureLatched("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            autoStatus.autoSelectionReason,
+        )
+
+        // 2. Subsequent Auto mode launch with the persisted latch starts directly on Filament OpenGL ES.
+        val persistedLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = RenderBackendProbe.extractVulkanFallbackDetail(latchedReason!!),
+        )
+        var requestedApiOnSecondLaunch: FilamentBackendApi? = null
+        var secondLaunchLatched = false
+        val (secondRenderer, secondStatus) = RenderBackendProbe.createPlanetRendererWithFallbackInternal(
+            settings = PlanetRenderSettings(
+                renderEngineBackend = RenderEngineBackend.FILAMENT,
+                filamentGraphicsApi = FilamentGraphicsApi.AUTO,
+            ),
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanCapability = eligibleVulkan,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = persistedLatch,
+            onVulkanAutoFallback = { secondLaunchLatched = true },
+            createFilament = { requestedApi ->
+                requestedApiOnSecondLaunch = requestedApi
+                Triple("filament:$requestedApi", requestedApi, null)
+            },
+            createGles = { "gles" },
+        )
+        assertEquals("filament:OPENGL_ES", secondRenderer)
+        assertEquals(FilamentBackendApi.OPENGL_ES, requestedApiOnSecondLaunch)
+        assertFalse(secondLaunchLatched)
+        assertEquals(
+            VulkanAutoSelectionReason.InitFailureLatched("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            secondStatus.autoSelectionReason,
+        )
+
+        // 3. Explicit Vulkan mode does NOT invoke the Auto-mode latch callback.
+        var explicitLatched = false
+        val (_, explicitStatus) = RenderBackendProbe.createPlanetRendererWithFallbackInternal(
+            settings = PlanetRenderSettings(
+                renderEngineBackend = RenderEngineBackend.FILAMENT,
+                filamentGraphicsApi = FilamentGraphicsApi.VULKAN,
+            ),
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanCapability = eligibleVulkan,
+            filamentInitError = null,
+            onVulkanAutoFallback = { explicitLatched = true },
+            createFilament = { Triple("filament:recovered-gles", FilamentBackendApi.OPENGL_ES, initFailure) },
+            createGles = { "gles" },
+        )
+        assertFalse(explicitLatched)
+        assertNull(explicitStatus.autoSelectionReason)
+    }
+
+    @Test
     fun `writeAvatarTransform writes column-major T times R and safely reuses buffer across frames`() {
         val buf = FloatArray(16) { 99f }
 

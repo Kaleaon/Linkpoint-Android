@@ -5,8 +5,14 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_APP_VERSION
+import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_DETAIL
+import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_REASON
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
+import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
+import app.linkpoint.viewer.data.vulkanAutoFallbackReason
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import com.google.android.filament.filamat.MaterialBuilder
@@ -1342,5 +1348,166 @@ class FilamentVulkanBackendTest {
         assertEquals("", prefs4.vulkanAutoFallbackFingerprint)
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_RENDER_CRASH_RECOVERY_NOTICE))
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT))
+    }
+
+    @Test
+    fun `init failure latch persists sanitized reason metadata, resets on OS or app update, and ignores explicit Vulkan`() {
+        val backingSp = InMemorySharedPreferences()
+        val prefs = Prefs(backingSp)
+        val fp1 = "google/husky/husky:15/AP3A.241005.015/1234567:user/release-keys"
+        val fp2 = "google/husky/husky:15/AP4A.241205.013/12621605:user/release-keys"
+        val ver1 = "1.2.3:100"
+        val ver2 = "1.2.4:101"
+        val rawDetail = "Vulkan init failed at /data/user/0/app.linkpoint.viewer/cache/shaders/core.bin\n" +
+            "VK_ERROR_INCOMPATIBLE_DRIVER " + "x".repeat(160)
+
+        RenderBackendProbe.recordVulkanAutoFallback(
+            prefs = prefs,
+            currentFingerprint = fp1,
+            currentAppVersion = ver1,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = rawDetail,
+        )
+
+        assertEquals(fp1, prefs.vulkanAutoFallbackFingerprint)
+        assertEquals(ver1, prefs.vulkanAutoFallbackAppVersion)
+        assertEquals(VulkanAutoFallbackLatchCategory.INIT_FAILURE.key, prefs.vulkanAutoFallbackReason)
+        assertTrue(prefs.vulkanAutoFallbackDetail.contains("[path]"))
+        assertFalse(prefs.vulkanAutoFallbackDetail.contains("/data/user/0"))
+        assertFalse(prefs.vulkanAutoFallbackDetail.contains("\n"))
+        assertTrue(prefs.vulkanAutoFallbackDetail.length <= RenderBackendProbe.MAX_VULKAN_FALLBACK_DETAIL_LENGTH)
+
+        val resolved = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs,
+            currentFingerprint = fp1,
+            currentAppVersion = ver1,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = prefs.vulkanAutoFallbackDetail,
+            ),
+            resolved,
+        )
+
+        val eligibleCap = vulkanCapability(
+            major = 1,
+            minor = 3,
+            patch = 0,
+            hardwareLevel = 1,
+            sdkInt = 35,
+            gpuRenderer = "Adreno (TM) 740",
+        )
+        val autoStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = eligibleCap,
+            vulkanRuntimeFallbackActive = resolved != null,
+            vulkanRuntimeFallbackLatch = resolved,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, autoStatus.activeFilamentApi)
+        assertTrue(autoStatus.fallbackOccurred)
+        assertEquals(
+            VulkanAutoSelectionReason.InitFailureLatched(prefs.vulkanAutoFallbackDetail),
+            autoStatus.autoSelectionReason,
+        )
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed(prefs.vulkanAutoFallbackDetail),
+            autoStatus.fallbackReason,
+        )
+
+        // Explicit Vulkan ignores the Auto-mode latch and leaves persisted prefs untouched.
+        val explicitStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            vulkanCapability = eligibleCap,
+            vulkanRuntimeFallbackActive = resolved != null,
+            vulkanRuntimeFallbackLatch = resolved,
+        )
+        assertEquals(FilamentBackendApi.VULKAN, explicitStatus.activeFilamentApi)
+        assertFalse(explicitStatus.fallbackOccurred)
+        assertNull(explicitStatus.autoSelectionReason)
+        assertEquals(fp1, prefs.vulkanAutoFallbackFingerprint)
+
+        // App version update automatically invalidates and clears the latch.
+        assertNull(
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = prefs,
+                currentFingerprint = fp1,
+                currentAppVersion = ver2,
+            ),
+        )
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
+        assertEquals("", prefs.vulkanAutoFallbackAppVersion)
+        assertEquals("", prefs.vulkanAutoFallbackReason)
+        assertEquals("", prefs.vulkanAutoFallbackDetail)
+
+        // OS fingerprint update automatically invalidates and clears the latch.
+        RenderBackendProbe.recordVulkanAutoFallback(
+            prefs = prefs,
+            currentFingerprint = fp1,
+            currentAppVersion = ver1,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_DEVICE_LOST",
+        )
+        assertNull(
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = prefs,
+                currentFingerprint = fp2,
+                currentAppVersion = ver1,
+            ),
+        )
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
+        assertEquals("", prefs.vulkanAutoFallbackAppVersion)
+        assertEquals("", prefs.vulkanAutoFallbackReason)
+        assertEquals("", prefs.vulkanAutoFallbackDetail)
+
+        // Manual clear removes all four keys, and all four are excluded from settings backup.
+        RenderBackendProbe.recordVulkanAutoFallback(
+            prefs = prefs,
+            currentFingerprint = fp1,
+            currentAppVersion = ver1,
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_DEVICE_LOST",
+        )
+        RenderBackendProbe.clearVulkanAutoFallback(prefs)
+        val reloaded = Prefs(backingSp)
+        assertEquals("", reloaded.vulkanAutoFallbackFingerprint)
+        assertEquals("", reloaded.vulkanAutoFallbackAppVersion)
+        assertEquals("", reloaded.vulkanAutoFallbackReason)
+        assertEquals("", reloaded.vulkanAutoFallbackDetail)
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(KEY_VULKAN_AUTO_FALLBACK_APP_VERSION))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(KEY_VULKAN_AUTO_FALLBACK_REASON))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(KEY_VULKAN_AUTO_FALLBACK_DETAIL))
+    }
+
+    @Test
+    fun `buildVulkanInitFailureFallback marks InitFailureLatched only in Auto mode`() {
+        val reason = RenderFallbackReason.VulkanInitFailed("VK_ERROR_INITIALIZATION_FAILED")
+        val autoFallback = RenderBackendProbe.buildVulkanInitFailureFallback(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            reason = reason,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+        )
+        assertEquals(
+            VulkanAutoSelectionReason.InitFailureLatched("VK_ERROR_INITIALIZATION_FAILED"),
+            autoFallback.autoSelectionReason,
+        )
+
+        val explicitFallback = RenderBackendProbe.buildVulkanInitFailureFallback(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            reason = reason,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+        )
+        assertNull(explicitFallback.autoSelectionReason)
     }
 }

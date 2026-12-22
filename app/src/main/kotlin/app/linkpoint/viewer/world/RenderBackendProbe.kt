@@ -21,8 +21,15 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.viewer.AppVersion
+import app.linkpoint.viewer.AppVersionInfo
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.clearVulkanAutoFallbackLatch
+import app.linkpoint.viewer.data.setVulkanAutoFallbackLatch
+import app.linkpoint.viewer.data.vulkanAutoFallbackAppVersion
+import app.linkpoint.viewer.data.vulkanAutoFallbackDetail
+import app.linkpoint.viewer.data.vulkanAutoFallbackReason
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -48,7 +55,33 @@ sealed interface VulkanAutoSelectionReason {
     data class DriverDenylisted(val driverLabel: String) : VulkanAutoSelectionReason
     data object GpuRendererUnverified : VulkanAutoSelectionReason
     data object RuntimeCrashLatched : VulkanAutoSelectionReason
+    data class InitFailureLatched(val detail: String = "") : VulkanAutoSelectionReason
 }
+
+/**
+ * Persisted category describing why [FilamentGraphicsApi.AUTO] latched onto Filament OpenGL ES
+ * for the current device build fingerprint and app version.
+ */
+enum class VulkanAutoFallbackLatchCategory(val key: String) {
+    NATIVE_CRASH("native_crash"),
+    INIT_FAILURE("init_failure"),
+    ;
+
+    companion object {
+        fun byKey(key: String?): VulkanAutoFallbackLatchCategory = when (key?.trim()?.lowercase()) {
+            INIT_FAILURE.key -> INIT_FAILURE
+            else -> NATIVE_CRASH
+        }
+    }
+}
+
+/**
+ * Active persisted Vulkan Auto-mode fallback latch resolved from [Prefs].
+ */
+data class VulkanAutoFallbackLatch(
+    val category: VulkanAutoFallbackLatchCategory = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
+    val detail: String = "",
+)
 
 /**
  * Detected Android Vulkan hardware capability metadata queried via [PackageManager]
@@ -690,6 +723,47 @@ object RenderBackendProbe {
     internal const val VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL: String =
         "previous Vulkan session crashed natively"
 
+    internal const val VULKAN_INIT_FAILURE_FALLBACK_DETAIL: String =
+        "previous Vulkan initialization failed"
+
+    internal const val MAX_VULKAN_FALLBACK_DETAIL_LENGTH: Int = 120
+
+    private val FILE_PATH_REGEX = Regex("""(?:file://)?(?:/[A-Za-z0-9._~+-]+){2,}""")
+    private val WHITESPACE_AND_CONTROL_REGEX = Regex("""[\u0000-\u001F\u007F\s]+""")
+
+    /** Format an [AppVersionInfo] into a compact token for latch invalidation across app updates. */
+    internal fun formatAppVersionToken(info: AppVersionInfo): String {
+        val name = info.versionName.trim().ifEmpty { "unknown" }
+        return "$name:${info.versionCode}"
+    }
+
+    /** Resolve the current app version token from [context] (or [BuildConfig] fallback). */
+    internal fun currentAppVersionToken(context: Context? = null): String = formatAppVersionToken(AppVersion.read(context))
+
+    /**
+     * Sanitize and truncate an exception or fallback detail before writing it to `SharedPreferences`
+     * so unbounded strings, control characters, and sensitive file paths are never persisted.
+     */
+    internal fun sanitizeVulkanFallbackDetail(raw: String?): String {
+        val collapsed = raw
+            ?.replace(WHITESPACE_AND_CONTROL_REGEX, " ")
+            ?.trim()
+            ?: return ""
+        if (collapsed.isEmpty()) return ""
+        return collapsed
+            .replace(FILE_PATH_REGEX, "[path]")
+            .trim()
+            .take(MAX_VULKAN_FALLBACK_DETAIL_LENGTH)
+    }
+
+    /** Extract a short sanitized detail string from a [RenderFallbackReason]. */
+    internal fun extractVulkanFallbackDetail(reason: RenderFallbackReason): String = when (reason) {
+        is RenderFallbackReason.VulkanInitFailed -> sanitizeVulkanFallbackDetail(reason.detail)
+        is RenderFallbackReason.FilamentInitFailed -> sanitizeVulkanFallbackDetail(reason.detail)
+        is RenderFallbackReason.VulkanUnsupported -> "Vulkan ${reason.major}.${reason.minor} unsupported"
+        is RenderFallbackReason.GlesVersionTooLow -> "OpenGL ES ${reason.major}.${reason.minor} too low"
+    }
+
     /**
      * Returns `true` when [stackTrace] or [message] from an `ApplicationExitInfo`
      * `REASON_CRASH_NATIVE` record indicates a Filament Vulkan backend native crash.
@@ -708,44 +782,114 @@ object RenderBackendProbe {
 
     /**
      * Returns `true` when a previously latched Vulkan Auto-mode fallback applies to the current
-     * device build fingerprint. Automatically resets when `Build.FINGERPRINT` changes after an
-     * OS/driver update.
+     * device build fingerprint and app version. Automatically invalidates when `Build.FINGERPRINT`
+     * changes after an OS/driver update or when the app version changes after a Linkpoint update.
      */
     fun isVulkanAutoFallbackActive(
         storedFingerprint: String,
         currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        storedAppVersion: String = "",
+        currentAppVersion: String = "",
     ): Boolean {
         val stored = storedFingerprint.trim()
         val current = currentFingerprint.trim()
         if (stored.isEmpty()) return false
-        return if (current.isEmpty()) true else stored == current
+        val fingerprintMatches = if (current.isEmpty()) true else stored == current
+        if (!fingerprintMatches) return false
+        val currentVer = currentAppVersion.trim()
+        if (currentVer.isEmpty()) return true
+        val storedVer = storedAppVersion.trim()
+        return storedVer == currentVer
     }
+
+    /**
+     * Resolve an active persisted Vulkan Auto-mode fallback latch from [prefs], or return `null`
+     * when no latch applies. Clears stale latch metadata automatically when [currentFingerprint]
+     * or [currentAppVersion] no longer matches the persisted values.
+     */
+    fun resolveVulkanAutoFallbackLatch(
+        prefs: Prefs,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(),
+    ): VulkanAutoFallbackLatch? {
+        val storedFingerprint = prefs.vulkanAutoFallbackFingerprint
+        if (storedFingerprint.isBlank()) return null
+        val active = isVulkanAutoFallbackActive(
+            storedFingerprint = storedFingerprint,
+            currentFingerprint = currentFingerprint,
+            storedAppVersion = prefs.vulkanAutoFallbackAppVersion,
+            currentAppVersion = currentAppVersion,
+        )
+        if (!active) {
+            clearVulkanAutoFallback(prefs)
+            return null
+        }
+        return VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.byKey(prefs.vulkanAutoFallbackReason),
+            detail = sanitizeVulkanFallbackDetail(prefs.vulkanAutoFallbackDetail),
+        )
+    }
+
+    /** Convenience overload reading the active Vulkan Auto-mode fallback latch using [context] app version. */
+    fun resolveVulkanAutoFallbackLatch(
+        prefs: Prefs,
+        context: Context,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+    ): VulkanAutoFallbackLatch? = resolveVulkanAutoFallbackLatch(
+        prefs = prefs,
+        currentFingerprint = currentFingerprint,
+        currentAppVersion = currentAppVersionToken(context),
+    )
+
+    /** Convenience overload reading the active Vulkan Auto-mode fallback latch safely from [context]. */
+    fun resolveVulkanAutoFallbackLatch(
+        context: Context,
+        currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(context),
+    ): VulkanAutoFallbackLatch? = runCatching {
+        resolveVulkanAutoFallbackLatch(
+            prefs = Prefs(context),
+            currentFingerprint = currentFingerprint,
+            currentAppVersion = currentAppVersion,
+        )
+    }.getOrNull()
 
     /** Convenience check reading [Prefs.vulkanAutoFallbackFingerprint] safely from [context]. */
     fun isVulkanAutoFallbackActive(
         context: Context,
         currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
-    ): Boolean {
-        val stored = runCatching { Prefs(context).vulkanAutoFallbackFingerprint }.getOrDefault("")
-        return isVulkanAutoFallbackActive(stored, currentFingerprint)
-    }
+        currentAppVersion: String = currentAppVersionToken(context),
+    ): Boolean = resolveVulkanAutoFallbackLatch(
+        context = context,
+        currentFingerprint = currentFingerprint,
+        currentAppVersion = currentAppVersion,
+    ) != null
 
-    /** Latch the Auto-mode Vulkan -> OpenGL ES fallback for the current build fingerprint. */
+    /**
+     * Latch the Auto-mode Vulkan -> OpenGL ES fallback for the current build fingerprint and app
+     * version, recording [category] and a short sanitized [detail] synchronously.
+     */
     fun recordVulkanAutoFallback(
         prefs: Prefs,
         currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+        currentAppVersion: String = currentAppVersionToken(),
+        category: VulkanAutoFallbackLatchCategory = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
+        detail: String = "",
     ) {
-        val normalized = currentFingerprint.trim().ifEmpty { "unknown" }
-        if (prefs.vulkanAutoFallbackFingerprint != normalized) {
-            prefs.vulkanAutoFallbackFingerprint = normalized
-        }
+        val normalizedFingerprint = currentFingerprint.trim().ifEmpty { "unknown" }
+        val normalizedAppVersion = currentAppVersion.trim()
+        val sanitizedDetail = sanitizeVulkanFallbackDetail(detail)
+        prefs.setVulkanAutoFallbackLatch(
+            fingerprint = normalizedFingerprint,
+            appVersion = normalizedAppVersion,
+            reason = category.key,
+            detail = sanitizedDetail,
+        )
     }
 
-    /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback when the user explicitly retries Vulkan. */
+    /** Clear any latched Auto-mode Vulkan -> OpenGL ES fallback and its reason metadata. */
     fun clearVulkanAutoFallback(prefs: Prefs) {
-        if (prefs.vulkanAutoFallbackFingerprint.isNotEmpty()) {
-            prefs.vulkanAutoFallbackFingerprint = ""
-        }
+        prefs.clearVulkanAutoFallbackLatch()
     }
 
     /**
@@ -762,6 +906,7 @@ object RenderBackendProbe {
         vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
         filamentInitError: Throwable? = FilamentRuntimeState.initError,
         vulkanRuntimeFallbackActive: Boolean = false,
+        vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
     ): RenderBackendStatus {
         if (requested == RenderEngineBackend.FILAMENT && filamentInitError != null) {
             return buildInitFailureFallback(
@@ -839,19 +984,34 @@ object RenderBackendProbe {
                     else -> null
                 }
                 val eligibleAutoVulkan = autoDowngradeReason == null
-                if (eligibleAutoVulkan && vulkanRuntimeFallbackActive) {
+                val effectiveLatch = vulkanRuntimeFallbackLatch ?: if (vulkanRuntimeFallbackActive) {
+                    VulkanAutoFallbackLatch(category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH)
+                } else {
+                    null
+                }
+                if (eligibleAutoVulkan && effectiveLatch != null) {
+                    val sanitizedDetail = sanitizeVulkanFallbackDetail(effectiveLatch.detail)
+                    val (fallbackDetail, selectionReason) = when (effectiveLatch.category) {
+                        VulkanAutoFallbackLatchCategory.NATIVE_CRASH ->
+                            VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL to VulkanAutoSelectionReason.RuntimeCrashLatched
+
+                        VulkanAutoFallbackLatchCategory.INIT_FAILURE -> {
+                            val detail = sanitizedDetail.ifEmpty { VULKAN_INIT_FAILURE_FALLBACK_DETAIL }
+                            detail to VulkanAutoSelectionReason.InitFailureLatched(sanitizedDetail)
+                        }
+                    }
                     RenderBackendStatus(
                         requestedBackend = requested,
                         activeBackend = RenderEngineBackend.FILAMENT,
                         detectedGlesMajor = glesMajor,
                         detectedGlesMinor = glesMinor,
                         fallbackOccurred = true,
-                        fallbackReason = RenderFallbackReason.VulkanInitFailed(VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL),
+                        fallbackReason = RenderFallbackReason.VulkanInitFailed(fallbackDetail),
                         noticeDismissed = false,
                         requestedFilamentApi = filamentApiPreference,
                         activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
-                        autoSelectionReason = VulkanAutoSelectionReason.RuntimeCrashLatched,
+                        autoSelectionReason = selectionReason,
                     )
                 } else {
                     RenderBackendStatus(
@@ -949,6 +1109,11 @@ object RenderBackendProbe {
         requestedFilamentApi = filamentApiPreference,
         activeFilamentApi = FilamentBackendApi.OPENGL_ES,
         vulkanCapability = vulkanCapability,
+        autoSelectionReason = if (filamentApiPreference == FilamentGraphicsApi.AUTO) {
+            VulkanAutoSelectionReason.InitFailureLatched(extractVulkanFallbackDetail(reason))
+        } else {
+            null
+        },
     )
 
     /** Encode a crash-recovery marker for an in-flight Filament attempt. */
@@ -1062,6 +1227,7 @@ object RenderBackendProbe {
         glesMinor: Int,
         vulkanCapability: VulkanCapabilityInfo,
         vulkanRuntimeFallbackActive: Boolean = false,
+        vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
     ): RenderBackendStatus {
         val sameGles = glesMajor <= 0 ||
             (current.detectedGlesMajor == glesMajor && current.detectedGlesMinor == glesMinor)
@@ -1082,6 +1248,7 @@ object RenderBackendProbe {
             filamentApiPreference = filamentApiPreference,
             vulkanCapability = vulkanCapability,
             vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+            vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
         ).copy(noticeDismissed = current.noticeDismissed)
     }
 
@@ -1120,13 +1287,15 @@ object RenderBackendProbe {
             detectDeviceGlEsVersion(context)
         }
         val vulkanCapability = detectedVulkanCapability ?: detectDeviceVulkanCapability(context)
+        val activeLatch = resolveVulkanAutoFallbackLatch(context)
         val preFlight = evaluatePreFlight(
             requested = requested,
             glesMajor = major,
             glesMinor = minor,
             filamentApiPreference = filamentApiPreference,
             vulkanCapability = vulkanCapability,
-            vulkanRuntimeFallbackActive = isVulkanAutoFallbackActive(context),
+            vulkanRuntimeFallbackActive = activeLatch != null,
+            vulkanRuntimeFallbackLatch = activeLatch,
         )
         if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
             if (preFlight.fallbackOccurred) {
@@ -1173,6 +1342,18 @@ object RenderBackendProbe {
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")
+                if (filamentApiPreference == FilamentGraphicsApi.AUTO) {
+                    runCatching {
+                        recordVulkanAutoFallback(
+                            prefs = Prefs(context),
+                            currentAppVersion = currentAppVersionToken(context),
+                            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                            detail = extractVulkanFallbackDetail(reason),
+                        )
+                    }.onFailure { err ->
+                        Log.w(TAG, "Failed to persist Vulkan Auto fallback latch", err)
+                    }
+                }
                 buildVulkanInitFailureFallback(
                     requested = requested,
                     glesMajor = major,
@@ -1235,13 +1416,27 @@ object RenderBackendProbe {
             detectDeviceGlEsVersion(context)
         }
         val vulkanCapability = detectedVulkanCapability ?: detectDeviceVulkanCapability(context)
+        val activeLatch = resolveVulkanAutoFallbackLatch(context)
         return createPlanetRendererWithFallbackInternal(
             settings = settings,
             glesMajor = major,
             glesMinor = minor,
             vulkanCapability = vulkanCapability,
             filamentInitError = FilamentRuntimeState.initError,
-            vulkanRuntimeFallbackActive = isVulkanAutoFallbackActive(context),
+            vulkanRuntimeFallbackActive = activeLatch != null,
+            vulkanRuntimeFallbackLatch = activeLatch,
+            onVulkanAutoFallback = { reason ->
+                runCatching {
+                    recordVulkanAutoFallback(
+                        prefs = Prefs(context),
+                        currentAppVersion = currentAppVersionToken(context),
+                        category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                        detail = extractVulkanFallbackDetail(reason),
+                    )
+                }.onFailure { err ->
+                    Log.w(TAG, "Failed to persist PlanetRenderer Vulkan Auto fallback latch", err)
+                }
+            },
             createFilament = { activeFilamentApi ->
                 val filament = PlanetRenderer(
                     context = context,
@@ -1284,6 +1479,8 @@ object RenderBackendProbe {
         vulkanCapability: VulkanCapabilityInfo,
         filamentInitError: Throwable? = FilamentRuntimeState.initError,
         vulkanRuntimeFallbackActive: Boolean = false,
+        vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
+        onVulkanAutoFallback: (RenderFallbackReason) -> Unit = {},
         createFilament: (FilamentBackendApi) -> Triple<T, FilamentBackendApi, RenderFallbackReason?>,
         createGles: () -> T,
         onLog: (String, Throwable?) -> Unit = { _, _ -> },
@@ -1296,6 +1493,7 @@ object RenderBackendProbe {
             vulkanCapability = vulkanCapability,
             filamentInitError = filamentInitError,
             vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+            vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
         )
         if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
             if (preFlight.fallbackOccurred) {
@@ -1307,6 +1505,9 @@ object RenderBackendProbe {
             val (filament, activeApi, vulkanFallback) = createFilament(preFlight.activeFilamentApi)
             val resolvedStatus = vulkanFallback?.let { reason ->
                 onLog("PlanetRenderer Filament Vulkan fell back to OpenGL ES: $reason", null)
+                if (settings.filamentGraphicsApi == FilamentGraphicsApi.AUTO) {
+                    onVulkanAutoFallback(reason)
+                }
                 buildVulkanInitFailureFallback(
                     requested = settings.renderEngineBackend,
                     glesMajor = glesMajor,

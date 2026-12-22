@@ -447,6 +447,8 @@
     <string name="render_auto_reason_driver_denylisted">Авторежим выбрал OpenGL ES, так как этот драйвер GPU (%1$s) находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Авторежим выбрал OpenGL ES, так как драйвер GPU этого устройства находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Авторежим выбрал OpenGL ES, так как имя драйвера GPU пока не удалось проверить.</string>
+    <string name="render_auto_reason_init_failure_latched">Авторежим переключился на OpenGL ES после ошибки инициализации Vulkan в этой версии ОС и приложения (%1$s). Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
+    <string name="render_auto_reason_init_failure_latched_generic">Авторежим переключился на OpenGL ES после ошибки инициализации Vulkan в этой версии ОС и приложения. Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
     <string name="render_auto_reason_runtime_crash_latched">Авторежим переключился на OpenGL ES после предыдущего нативного сбоя Vulkan в этой сборке ОС. Нажмите «Повторить Vulkan», чтобы проверить снова.</string>
     <string name="render_auto_reason_sdk_too_old">Авторежим выбрал OpenGL ES, так как для автоматического Vulkan требуется Android API %1$d+ (на устройстве API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">Авторежим выбрал OpenGL ES, так как аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве.</string>

@@ -14,6 +14,8 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -85,6 +87,10 @@ internal class ViewerHostSettingsBackupController(
         host.renderEngineBackend.value = nextBackend
         host.filamentGraphicsApi.value = nextFilamentApi
         val cachedVulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(host.app, allowEglProbe = false)
+        val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs,
+            currentAppVersion = RenderBackendProbe.currentAppVersionToken(host.app),
+        )
         host.renderBackendStatus.value = RenderBackendProbe.detectDeviceGlEsVersion(host.app).let { (major, minor) ->
             RenderBackendProbe.evaluatePreFlight(
                 requested = nextBackend,
@@ -92,6 +98,8 @@ internal class ViewerHostSettingsBackupController(
                 glesMinor = minor,
                 filamentApiPreference = nextFilamentApi,
                 vulkanCapability = cachedVulkanCapability,
+                vulkanRuntimeFallbackActive = activeLatch != null,
+                vulkanRuntimeFallbackLatch = activeLatch,
             )
         }
         if (cachedVulkanCapability.gpuRenderer.isBlank()) {
