@@ -1122,10 +1122,11 @@ class AccessibleControlsTest {
         assertTrue(cacheSource.contains("onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) }"))
         assertTrue(cacheSource.contains("settings_cache_clear_\${bucket.dirName}"))
 
-        // Verify GroupsScreen clickable Surface rows in InfoScreens.kt carry Role.Button and 48.dp minimum height
+        // Verify GroupsScreen clickable Surface rows in GroupsScreen.kt carry Role.Button and 48.dp minimum height
         val infoSource =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",

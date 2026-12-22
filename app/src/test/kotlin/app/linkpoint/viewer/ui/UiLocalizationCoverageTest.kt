@@ -564,6 +564,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
