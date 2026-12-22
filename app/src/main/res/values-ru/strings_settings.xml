@@ -742,6 +742,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Как в приложении (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
@@ -2233,6 +2234,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>

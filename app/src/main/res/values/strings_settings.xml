@@ -707,6 +707,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
     <string name="settings_chat_translation_manage_packs_action">Manage Offline Language Packs</string>
@@ -2144,6 +2145,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Music stream</string>

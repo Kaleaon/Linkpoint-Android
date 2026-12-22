@@ -780,6 +780,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
+    <string name="settings_chat_translation_follow_app_language_summary">اتباع لغة التطبيق (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
     <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
@@ -2327,6 +2328,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>
     <string name="settings_sound_music_stream_title">بث الموسيقى</string>

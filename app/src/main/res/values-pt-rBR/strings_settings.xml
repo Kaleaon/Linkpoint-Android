@@ -723,6 +723,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Ativado — transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar status de digitação no chat local</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Seguir o idioma do aplicativo (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>
@@ -2186,6 +2187,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Mostrar HUDs em primeira pessoa</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Fluxo de música</string>

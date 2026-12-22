@@ -211,4 +211,97 @@ class SelfAvatarComplexityPublishingTest {
         val sorted = sortMergedWornAttachmentsByArc(listOf(hudRow, coatRow, hairRow), report)
         assertEquals(listOf("hair", "coat", "hud"), sorted.map { it.key })
     }
+
+    @Test
+    fun coordinatorPublishesThrottledNearbyComplexitySnapshotAndClearsImmediately() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val nearbyAId = UUID.randomUUID()
+        val nearbyBId = UUID.randomUUID()
+        val meshAId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 128f, 25f)))
+        scene.putForTest(SimObject(localId = 2L, fullId = nearbyAId, pcode = PCode.AVATAR, position = Vec3(132f, 128f, 25f)))
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = UUID.randomUUID(),
+                parentId = 2L,
+                attachmentPoint = 2,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(meshAId, type = 5),
+            ),
+        )
+        scene.putForTest(SimObject(localId = 3L, fullId = nearbyBId, pcode = PCode.AVATAR, position = Vec3(140f, 128f, 25f)))
+
+        val decodedTris = HashMap<UUID, Int>()
+        val triangleLookup: (SimObject) -> Int = { obj ->
+            val sculpt = obj.sculpt
+            if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                decodedTris[sculpt.assetId] ?: AvatarComplexity.defaultTriangleEstimate(obj)
+            } else {
+                AvatarComplexity.defaultTriangleEstimate(obj)
+            }
+        }
+
+        val snapshots = ArrayList<Map<UUID, AvatarComplexityReport>>()
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.maxAvatarComplexity = 50_000
+        coordinator.onNearbyComplexityUpdated = { snapshots += it }
+
+        val t0 = 1_000_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = t0,
+            ownAvatarId = selfId,
+            triangleLookup = triangleLookup,
+            meshDecodeVersion = 1L,
+        )
+        assertEquals("Initial frame should publish nearby complexity snapshot", 1, snapshots.size)
+        assertEquals(setOf(selfId, nearbyAId, nearbyBId), snapshots.last().keys)
+        assertEquals(snapshots.last()[nearbyAId], coordinator.complexityReportForLocalId(2L))
+
+        // Within 250ms throttle window, mesh decode update must be coalesced and not published immediately.
+        decodedTris[meshAId] = 25_000
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = t0 + 100_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triangleLookup,
+            meshDecodeVersion = 2L,
+        )
+        assertEquals("Change inside 250ms throttle window should wait", 1, snapshots.size)
+
+        // Past 250ms throttle window, pending dirty snapshot publishes updated score and JellyDoll flag.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = t0 + 300_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triangleLookup,
+            meshDecodeVersion = 2L,
+        )
+        assertEquals(2, snapshots.size)
+        val updatedA = snapshots.last().getValue(nearbyAId)
+        assertTrue("25k tris mesh should exceed 50k ARC ceiling", updatedA.score > 50_000)
+        assertTrue("Bystander above ceiling should be JellyDolled", updatedA.isJellyDoll)
+
+        // Idle frame after publish must not emit another snapshot.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = t0 + 700_000_000L,
+            ownAvatarId = selfId,
+            triangleLookup = triangleLookup,
+            meshDecodeVersion = 2L,
+        )
+        assertEquals(2, snapshots.size)
+
+        // Clearing coordinator publishes an empty snapshot immediately.
+        coordinator.clear()
+        assertEquals(3, snapshots.size)
+        assertTrue(snapshots.last().isEmpty())
+    }
 }
