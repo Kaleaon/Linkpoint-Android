@@ -1588,8 +1588,8 @@ internal fun MetroCompactPivotTab(
     badgeCount: Int,
     compactWorldMode: Boolean,
     navShape: Shape,
-    itemModifier: Modifier,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1599,7 +1599,7 @@ internal fun MetroCompactPivotTab(
         PaddingValues(top = 2.dp, bottom = 4.dp)
     }
     Column(
-        modifier = itemModifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(navShape)

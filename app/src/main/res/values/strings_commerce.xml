@@ -485,7 +485,7 @@
     <string name="upload_bulk_add_files">Add Files</string>
     <string name="upload_bulk_add_photos">Add Photos</string>
     <string name="upload_bulk_clear">Clear</string>
-    <string name="upload_bulk_complete_notice">Bulk upload finished: %1$d uploaded, %2$d failed, %3$d skipped.</string>
+    <string name="upload_bulk_complete_notice" tools:ignore="PluralsCandidate">Bulk upload finished: %1$d uploaded, %2$d failed, %3$d skipped.</string>
     <plurals name="upload_bulk_confirm_free">
         <item quantity="one">Confirm Free Upload (%1$d Item)</item>
         <item quantity="other">Confirm Free Upload (%1$d Items)</item>
@@ -514,8 +514,8 @@
     <string name="upload_bulk_next_owner_label">Next Owner</string>
     <string name="upload_bulk_preparing">Preparing…</string>
     <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
-    <string name="upload_bulk_queue_summary">Upload Queue · %1$d compatible, %2$d skipped</string>
-    <string name="upload_bulk_queue_summary_compatible_only">Upload Queue · %1$d compatible</string>
+    <string name="upload_bulk_queue_summary" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible, %2$d skipped</string>
+    <string name="upload_bulk_queue_summary_compatible_only" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible</string>
     <plurals name="upload_bulk_quote_and_upload">
         <item quantity="one">Quote &amp; Upload %1$d Item</item>
         <item quantity="other">Quote &amp; Upload %1$d Items</item>

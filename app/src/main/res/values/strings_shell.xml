@@ -344,7 +344,7 @@
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d prims · %2$d selected</string>
+    <string name="offline_build_studio_prim_count" tools:ignore="PluralsCandidate">%1$d prims · %2$d selected</string>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
@@ -630,7 +630,6 @@
     <string name="parcel_prim_remaining_label">%1$s remaining</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
-    <string name="parcel_shared_media_no_url">No shared media URL configured</string>
     <string name="parcel_shared_media_title">Shared Media</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
@@ -729,8 +728,8 @@
     <string name="service_live_update_chip_voice_connecting">Voice…</string>
     <string name="service_live_update_chip_voice_listen_only">Listen</string>
     <string name="service_live_update_chip_voice_muted">Muted</string>
-    <string name="service_live_update_rally_content">Rally · %1$s · %2$d/%3$d arrived</string>
-    <string name="service_live_update_rally_content_short">Rally · %1$d/%2$d arrived</string>
+    <string name="service_live_update_rally_content" tools:ignore="PluralsCandidate">Rally · %1$s · %2$d/%3$d arrived</string>
+    <string name="service_live_update_rally_content_short" tools:ignore="PluralsCandidate">Rally · %1$d/%2$d arrived</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <string name="service_status_connected">Connected</string>
@@ -1529,7 +1528,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
-    <string name="shell_stargate_chevron_strip_state">Chevron %1$d of %2$d locked: %3$s (%4$s)</string>
+    <string name="shell_stargate_chevron_strip_state" tools:ignore="PluralsCandidate">Chevron %1$d of %2$d locked: %3$s (%4$s)</string>
     <string name="shell_stargate_sector_armory">Armory</string>
     <string name="shell_stargate_sector_cartography">Cartography</string>
     <string name="shell_stargate_sector_command">Command</string>

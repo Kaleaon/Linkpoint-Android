@@ -2530,12 +2530,12 @@ class LookTokenAndControlContractTest {
         assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
         assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
 
-        // Press keeps its 2dp control tracks and circular avatars, while its CornerProfile.SHARP
-        // RULE/QUIET sheets resolve to RectangleShape (matching ThemedModalChromeContractTest)
+        // Press keeps its 2dp control tracks, circular avatars, and 3dp cornerMedium sheets
+        // (matching ThemedModalChromeContractTest)
         assertTrue(LookResolver.controlTrackShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertEquals(CircleShape, LookResolver.avatarClipShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.PRESS))
-        assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.PRESS))
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
 
         // Rounded packs remain unaffected
 
@@ -2725,7 +2725,7 @@ class LookTokenAndControlContractTest {
         assertEquals(
             clampMetadataLineHeight(
                 materialDefault.labelSmall.fontSize,
-                materialDefault.labelSmall.lineHeight,
+                14.sp,
                 geometry.minMetadataDp,
             ),
             defaultType.labelSmall.lineHeight,

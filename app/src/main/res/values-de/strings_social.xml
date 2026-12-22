@@ -232,6 +232,7 @@
     <string name="inventory_action_new_notecard">Neue Notizkarte</string>
     <string name="inventory_action_sheet_close_cd">%1$s schließen</string>
     <string name="inventory_action_upload_local_asset">Lokale Datei hochladen</string>
+    <string name="inventory_create_bulk_upload_assets">Assets im Stapel hochladen</string>
     <string name="inventory_create_menu">Erstellen</string>
     <string name="inventory_create_menu_title">In %1$s erstellen</string>
     <string name="inventory_create_new_body_parts">Neue Körperteile</string>

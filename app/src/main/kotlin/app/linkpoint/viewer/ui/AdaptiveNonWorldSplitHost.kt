@@ -575,11 +575,11 @@ internal fun NonWorldSplitHost(
 internal fun NonWorldDetailSidePane(
     host: ViewerHost,
     destination: NavDestination,
+    modifier: Modifier = Modifier,
     paneMode: PersistentSidePaneMode =
         complementaryDefaultSidePaneModeFor(destination) ?: PersistentSidePaneMode.BOTH,
     onCyclePaneMode: () -> Unit = {},
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val region by host.session.region.collectAsState()

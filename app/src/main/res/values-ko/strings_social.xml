@@ -220,6 +220,7 @@
     <string name="inventory_action_new_notecard">새 노트카드</string>
     <string name="inventory_action_sheet_close_cd">%1$s 닫기</string>
     <string name="inventory_action_upload_local_asset">로컬 에셋 업로드</string>
+    <string name="inventory_create_bulk_upload_assets">에셋 일괄 업로드</string>
     <string name="inventory_create_menu">만들기</string>
     <string name="inventory_create_menu_title">%1$s에 만들기</string>
     <string name="inventory_create_new_body_parts">새 신체 부위</string>

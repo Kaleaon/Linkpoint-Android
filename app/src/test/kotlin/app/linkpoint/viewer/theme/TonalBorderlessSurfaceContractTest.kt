@@ -54,12 +54,12 @@ class TonalBorderlessSurfaceContractTest {
                 }
 
                 CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER,
-                CardStyle.GLOSS, CardStyle.FROSTED,
+                CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED,
                 -> {
                     assertNotNull("${pack.key} panelBorder must remain non-null", resolved.panelBorder)
                 }
 
-                CardStyle.SOFT, CardStyle.RULE, CardStyle.QUIET -> {
+                CardStyle.RULE, CardStyle.QUIET -> {
                     if (pack.borderWidth > 0.dp) {
                         assertNotNull("${pack.key} panelBorder must remain non-null", resolved.panelBorder)
                     } else {

@@ -220,6 +220,7 @@
     <string name="inventory_action_new_notecard">新しいノートカード</string>
     <string name="inventory_action_sheet_close_cd">%1$sを閉じる</string>
     <string name="inventory_action_upload_local_asset">ローカルアセットをアップロード</string>
+    <string name="inventory_create_bulk_upload_assets">アセットを一括アップロード</string>
     <string name="inventory_create_menu">作成</string>
     <string name="inventory_create_menu_title">%1$sに作成</string>
     <string name="inventory_create_new_body_parts">新しいボディパーツ</string>
