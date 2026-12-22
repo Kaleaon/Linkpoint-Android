@@ -753,6 +753,22 @@ fun FavoritesBar(
     }
 }
 
+@Composable
+private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
+    if (LocalLinkpointLayout.current.navChrome != NavChrome.STARGATE_COMMAND) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    StargateChevronTelemetryAccent(
+        activeIndex = effectiveTab.ordinal % 7,
+        accentColor = cs.primary,
+        surfaceBackground = look.panelSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .testTag("places_drawer_stargate_chevron_accent"),
+    )
+}
+
 /**
  * Unified Places drawer providing one-tap access to Favorites (`typeDefault == 23`),
  * Landmarks (`typeDefault == 3`), recent teleport History (`recentTeleportLocations`),
@@ -1210,6 +1226,7 @@ fun PlacesDrawer(
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
         ) {
+            PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -3563,9 +3580,6 @@ private fun PlacesPanelHeaderActions(
     onToggleCollapsed: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (LocalLinkpointLayout.current.navChrome == NavChrome.STARGATE_COMMAND) {
-        StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = LocalLinkpointLook.current.panelSurface, compact = true, modifier = Modifier.padding(end = 4.dp))
-    }
     val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
     if (regionName != null) {
         ThemedIconButton(
