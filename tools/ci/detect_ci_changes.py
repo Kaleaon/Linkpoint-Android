@@ -239,7 +239,6 @@ IMPORT_BUILD_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
-    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
