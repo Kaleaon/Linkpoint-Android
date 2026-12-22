@@ -1844,6 +1844,7 @@ internal object SkinContractsVerifier {
                     "MAC_AQUA_PINSTRIPE",
                     "CRT_TERMINAL",
                     "METRO_FLAT",
+                    "PSP_XMB_FROSTED",
                 ),
         )
     private const val UPSTREAM_DESIGN_RAW_BASE_URL =

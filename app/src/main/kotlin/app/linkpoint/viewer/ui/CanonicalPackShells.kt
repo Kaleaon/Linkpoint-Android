@@ -44,7 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
 private const val SWISS_WORDMARK_LINE_TOP = "LINK"
@@ -359,7 +359,7 @@ internal fun BrutalistShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
+                            .defaultMinSize(minHeight = dockBarHeight)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -405,7 +405,7 @@ internal fun BrutalistShell(
                 ) {
                     ShellHeaderRow(
                         state = state,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit),
                         titleText = state.title.uppercase(),
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleMedium,
@@ -419,9 +419,9 @@ internal fun BrutalistShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outline),
                     modifier = Modifier.testTag("shell_brutalist_bar"),
                 ) {
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                     AdaptiveCompactNavBar(
                         contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                         horizontalArrangement = Arrangement.Start,
@@ -436,10 +436,9 @@ internal fun BrutalistShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surface,
                                 contentColor = if (active) cs.onPrimary else cs.onSurface,
-                                border = BorderStroke(chromeRuleWidth, cs.outline),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
-                                    .defaultMinSize(minHeight = 52.dp)
+                                    .defaultMinSize(minHeight = dockBarHeight)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -535,7 +534,11 @@ internal fun SkeuomorphShell(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
                             .clip(navShape)
-                            .bevel3DFrame(raised = !active, thickness = 1.5.dp)
+                            .roundedTactileBevel(
+                                cornerRadius = pack.navIndicatorRadius.topStart,
+                                raised = !active,
+                                drawRim = false,
+                            )
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -621,7 +624,11 @@ internal fun SkeuomorphShell(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(navShape)
-                                    .bevel3DFrame(raised = !active, thickness = 1.5.dp)
+                                    .roundedTactileBevel(
+                                        cornerRadius = pack.navIndicatorRadius.topStart,
+                                        raised = !active,
+                                        drawRim = false,
+                                    )
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
