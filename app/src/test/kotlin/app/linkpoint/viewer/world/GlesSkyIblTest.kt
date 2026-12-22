@@ -330,11 +330,11 @@ class GlesSkyIblTest {
 
     @Test
     fun textureUnitAssignmentsDoNotOverlapExistingSamplers() {
-        // Lit shader uses units 0..4 (albedo/normal/mr/emissive/shadow) + 5..6 (projectors) -> IBL on 7 & 8.
-        assertEquals(7, GlesSkyIblManager.LIT_ENV_MAP_TEXTURE_UNIT)
-        assertEquals(8, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
-        // Terrain ES 3.0 uses units 0..5 (comp/detail/normal/mr/emissive/shadow) + 6..7 (projectors) -> IBL on 8 & 9.
-        assertEquals(8, GlesSkyIblManager.TERRAIN_ENV_MAP_TEXTURE_UNIT)
-        assertEquals(9, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
+        // Lit shader uses units 0..4 (albedo/normal/mr/emissive/shadow) + 5..7 (projectors + projector shadow) -> IBL on 8 & 9.
+        assertEquals(8, GlesSkyIblManager.LIT_ENV_MAP_TEXTURE_UNIT)
+        assertEquals(9, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+        // Terrain ES 3.0 uses units 0..5 (comp/detail/normal/mr/emissive/shadow) + 6..8 (projectors + projector shadow) -> IBL on 9 & 10.
+        assertEquals(9, GlesSkyIblManager.TERRAIN_ENV_MAP_TEXTURE_UNIT)
+        assertEquals(10, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
     }
 }

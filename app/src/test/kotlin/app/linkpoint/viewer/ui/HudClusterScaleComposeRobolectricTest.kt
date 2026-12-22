@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -30,6 +32,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -244,5 +247,149 @@ class HudClusterScaleComposeRobolectricTest {
             multiHudState.transformFor(501L).scaleFactor,
             1e-5f,
         )
+    }
+
+    @Test
+    fun scalingPerfAndLagOverlaysTo140PercentGrowsWidthOnWideViewportAndHeightOnCappedPhone() {
+        val sampleStats = WorldStats(
+            fps = 58,
+            targetFps = 60,
+            frameTimeMs = 17.2f,
+            vramUsedMb = 412,
+            drawCalls = 1240,
+            triangleCount = 185_000,
+            drawn = 310,
+            objectsInRegion = 520,
+            avatars = 24,
+            frameSampleCount = 60,
+            p50FrameMs = 16.5f,
+            p95FrameMs = 19.8f,
+        )
+        val sampleSim = SimTelemetry(
+            simFps = 44.5f,
+            timeDilation = 1.0f,
+            physicsFps = 45.0f,
+            pingRttMs = 42L,
+            packetLossRatio = 0f,
+            updatedAtMs = 49_000L,
+        )
+        var perfScale by mutableStateOf(1.0f)
+        var viewportWidth by mutableStateOf(1024.dp)
+        var showLagOverlay by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val maxWidth = computeTopStartAvailableWidth(
+                    viewportWidthDp = viewportWidth,
+                    topStartEndPadding = 64.dp,
+                    perfOverlayScale = perfScale,
+                )
+                Box(modifier = Modifier.width(viewportWidth)) {
+                    if (!showLagOverlay) {
+                        WorldPerformanceMonitorOverlay(
+                            stats = sampleStats,
+                            vramBudgetMb = 512,
+                            preloadTelemetry = PredictivePreloadTelemetry(),
+                            diagnosticHudEnabled = false,
+                            onDisableOverlay = {},
+                            maxWidth = maxWidth,
+                            scale = perfScale,
+                        )
+                    } else {
+                        WorldLagMeterOverlay(
+                            worldStats = sampleStats,
+                            simTelemetry = sampleSim,
+                            regionName = "Sandbox",
+                            vramBudgetMb = 512,
+                            onDisableOverlay = {},
+                            maxWidth = maxWidth,
+                            initialExpanded = true,
+                            nowMsOverride = 50_000L,
+                            scale = perfScale,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Performance monitor width grows beyond 360dp on wide viewport at 1.40x.
+        val perfNormalWide = composeRule.onNodeWithTag("world_performance_monitor_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread { perfScale = 1.40f }
+        composeRule.waitForIdle()
+        val perfLargeWide = composeRule.onNodeWithTag("world_performance_monitor_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Performance monitor width must grow beyond 360dp at 1.40x (${perfLargeWide.width} > ${perfNormalWide.width})",
+            perfLargeWide.width > perfNormalWide.width && perfLargeWide.width > HUD_PERF_OVERLAY_MAX_WIDTH,
+        )
+
+        // 2. Performance monitor visibly scales text/padding height at 1.40x even on capped 360dp phone.
+        composeRule.runOnUiThread {
+            viewportWidth = 360.dp
+            perfScale = 1.0f
+        }
+        composeRule.waitForIdle()
+        val perfNormalPhone = composeRule.onNodeWithTag("world_performance_monitor_overlay").getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread { perfScale = 1.40f }
+        composeRule.waitForIdle()
+        val perfLargePhone = composeRule.onNodeWithTag("world_performance_monitor_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Performance monitor must visibly scale height/text at 1.40x even on capped 360dp phone (${perfLargePhone.height} > ${perfNormalPhone.height})",
+            perfLargePhone.height > perfNormalPhone.height,
+        )
+
+        // Downscaling to 0.75x preserves >= 48dp touch targets.
+        composeRule.runOnUiThread { perfScale = 0.75f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button").assertHeightIsAtLeast(48.dp)
+
+        // 3. Lag meter width grows beyond 360dp on wide viewport at 1.40x.
+        composeRule.runOnUiThread {
+            showLagOverlay = true
+            viewportWidth = 1024.dp
+            perfScale = 1.0f
+        }
+        composeRule.waitForIdle()
+        val lagNormalWide = composeRule.onNodeWithTag("world_lag_meter_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread { perfScale = 1.40f }
+        composeRule.waitForIdle()
+        val lagLargeWide = composeRule.onNodeWithTag("world_lag_meter_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Lag meter width must grow beyond 360dp at 1.40x (${lagLargeWide.width} > ${lagNormalWide.width})",
+            lagLargeWide.width > lagNormalWide.width && lagLargeWide.width > HUD_PERF_OVERLAY_MAX_WIDTH,
+        )
+
+        // 4. Lag meter visibly scales text/padding height at 1.40x even on capped 360dp phone.
+        composeRule.runOnUiThread {
+            viewportWidth = 360.dp
+            perfScale = 1.0f
+        }
+        composeRule.waitForIdle()
+        val lagNormalPhone = composeRule.onNodeWithTag("world_lag_meter_overlay").getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread { perfScale = 1.40f }
+        composeRule.waitForIdle()
+        val lagLargePhone = composeRule.onNodeWithTag("world_lag_meter_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Lag meter must visibly scale height/text at 1.40x even on capped 360dp phone (${lagLargePhone.height} > ${lagNormalPhone.height})",
+            lagLargePhone.height > lagNormalPhone.height,
+        )
+
+        // Downscaling to 0.75x preserves >= 48dp touch targets.
+        composeRule.runOnUiThread { perfScale = 0.75f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_close_button").assertHeightIsAtLeast(48.dp)
     }
 }

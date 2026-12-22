@@ -746,10 +746,10 @@ internal class GlesSkyIblManager(
     }
 
     companion object {
-        const val LIT_ENV_MAP_TEXTURE_UNIT: Int = 7
-        const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 8
-        const val TERRAIN_ENV_MAP_TEXTURE_UNIT: Int = 8
-        const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 9
+        const val LIT_ENV_MAP_TEXTURE_UNIT: Int = 8
+        const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 9
+        const val TERRAIN_ENV_MAP_TEXTURE_UNIT: Int = 9
+        const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 10
 
         fun bindTerrainOrReset(
             skyIbl: GlesSkyIblManager?,

@@ -8,10 +8,12 @@ import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -269,6 +271,32 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
+
+        // Liquid Glass pack: 0dp elevation when translucent glass is active, opaque 6dp elevation when glass is disabled.
+        val palette = Palettes.ALL.first()
+        val liquidPack = LayoutPacks.LIQUID_GLASS
+        val liquidCs = buildLinkpointColorScheme(palette, liquidPack)
+        val liquidExtra = buildLinkpointExtraColors(palette, liquidPack)
+        val liquidLook = LookResolver.resolve(liquidPack, liquidCs, liquidExtra)
+        assertEquals(SurfaceTreatment.FROSTED, liquidLook.surfaceTreatment)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            liquidLook.cardElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = false,
+            ),
+        )
     }
 
     @Test
@@ -786,6 +814,33 @@ class ShellErgonomicsAndA11yContractTest {
                 "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
+        )
+
+        // 11. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
+        //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
+        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        assertFalse(
+            "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
+            "border = chromeBorder" in terminalBody,
+        )
+        assertNull(
+            "TerminalWireframeShell ShellBottomBarContainer must not set a four-sided border",
+            Regex("""ShellBottomBarContainer\([\s\S]*?border\s*=""").find(terminalBody),
+        )
+        assertTrue(
+            "TerminalWireframeShell must keep ThemedHorizontalDivider as the single top border",
+            "ThemedHorizontalDivider(" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
+            Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
+            "state.layout.uppercaseHeaders" in terminalBody &&
+                "\"[ \${state.title.uppercase()} ]\"" in terminalBody,
         )
     }
 

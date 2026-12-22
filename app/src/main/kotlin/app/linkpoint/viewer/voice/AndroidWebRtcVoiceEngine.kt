@@ -497,6 +497,8 @@ private class AndroidPeerConnection(
     @Volatile private var userMicrophoneEnabled: Boolean = true
 
     @Volatile private var focusSuspended: Boolean = false
+
+    @Volatile private var iceConnectionState: PeerConnection.IceConnectionState? = null
     private var hasMicrophoneTrack: Boolean = false
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
@@ -620,6 +622,7 @@ private class AndroidPeerConnection(
     private val pcObserver = object : PeerConnection.Observer {
         override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
         override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
+            iceConnectionState = newState
             when (newState) {
                 PeerConnection.IceConnectionState.DISCONNECTED -> listener?.onIceConnectionDisconnected()
 
@@ -910,8 +913,16 @@ private class AndroidPeerConnection(
         }
     }
 
+    override fun isIceConnected(): Boolean {
+        if (closed.get()) return false
+        val state = iceConnectionState
+        return state == PeerConnection.IceConnectionState.CONNECTED ||
+            state == PeerConnection.IceConnectionState.COMPLETED
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        iceConnectionState = null
         onClosed()
         listener = null
         synchronized(peerLock) {
