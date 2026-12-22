@@ -1,0 +1,403 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.DesktopCameraHudTokens
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+
+internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
+internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
+internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 184.dp
+internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
+
+/**
+ * Six interactive actions exposed by the 3x2 [DesktopCameraHud] control grid,
+ * matching `linkpoint-design/docs/react/src/components/FloatersDesktop.jsx:L271-L485`.
+ */
+internal enum class DesktopCameraHudAction {
+    ORBIT_UP,
+    TOGGLE_MODE,
+    ORBIT_DOWN,
+    ORBIT_LEFT,
+    RESET,
+    ORBIT_RIGHT,
+}
+
+/**
+ * Returns the next [CameraMode] when toggling between `ORB` ([CameraMode.ORBIT]) and
+ * `LOOK` ([CameraMode.MOUSELOOK]) from the floating desktop camera HUD.
+ */
+internal fun nextDesktopCameraHudMode(currentMode: CameraMode): CameraMode = if (currentMode == CameraMode.MOUSELOOK) CameraMode.ORBIT else CameraMode.MOUSELOOK
+
+/**
+ * Applies a [DesktopCameraHudAction] directly to [CameraRig] without touching tool drawers,
+ * chat bar visibility, or sound radar suppression.
+ */
+internal fun applyDesktopCameraHudAction(
+    cameraRig: CameraRig,
+    action: DesktopCameraHudAction,
+    avatarYawRadians: Float? = null,
+) {
+    when (action) {
+        DesktopCameraHudAction.ORBIT_UP -> cameraRig.orbit(
+            deltaYaw = 0f,
+            deltaPitch = DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD,
+        )
+
+        DesktopCameraHudAction.ORBIT_DOWN -> cameraRig.orbit(
+            deltaYaw = 0f,
+            deltaPitch = -DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD,
+        )
+
+        DesktopCameraHudAction.ORBIT_LEFT -> cameraRig.orbit(
+            deltaYaw = DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD,
+            deltaPitch = 0f,
+        )
+
+        DesktopCameraHudAction.ORBIT_RIGHT -> cameraRig.orbit(
+            deltaYaw = -DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD,
+            deltaPitch = 0f,
+        )
+
+        DesktopCameraHudAction.TOGGLE_MODE -> {
+            val nextMode = nextDesktopCameraHudMode(cameraRig.mode)
+            cameraRig.selectMode(nextMode, avatarYawRadians)
+        }
+
+        DesktopCameraHudAction.RESET -> cameraRig.resetToDefault(avatarYawRadians)
+    }
+}
+
+/**
+ * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow].
+ */
+internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudTokens): Dp = when (tokens.shadow) {
+    ShadowPolicy.NONE -> 0.dp
+    ShadowPolicy.BEVEL -> 1.dp
+    ShadowPolicy.ELEVATED -> 6.dp
+}
+
+/**
+ * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
+ * taskbar. Uses [LayoutPack.cameraHud] tokens (`panelRadius`, `buttonRadius`, `shadow`) and
+ * renders a 3x2 grid:
+ * - Row 1: Orbit Up, `ORB`/`LOOK` mode toggle, Orbit Down
+ * - Row 2: Orbit Left, Reset View, Orbit Right
+ */
+@Composable
+internal fun DesktopCameraHud(
+    camMode: CameraMode,
+    onAction: (DesktopCameraHudAction) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val tokens = layout.cameraHud
+    val panelShape: Shape = layout.cameraHudPanelShape()
+    val buttonShape: Shape = layout.cameraHudButtonShape()
+    val shadowElevation = resolveDesktopCameraHudShadowElevation(tokens)
+    val hudTitle = stringResource(R.string.desktop_camera_hud_title)
+    val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
+        stringResource(R.string.desktop_camera_hud_mode_look)
+    } else {
+        stringResource(R.string.desktop_camera_hud_mode_orb)
+    }
+    val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
+    val panelModifier = modifier
+        .width(DESKTOP_CAMERA_HUD_WIDTH)
+        .then(
+            if (shadowElevation > 0.dp) {
+                Modifier.shadow(elevation = shadowElevation, shape = panelShape, clip = false)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (tokens.shadow == ShadowPolicy.BEVEL) {
+                Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+            } else {
+                Modifier
+            },
+        )
+        .semantics { paneTitle = hudTitle }
+        .testTag("desktop_camera_hud")
+
+    Surface(
+        modifier = panelModifier,
+        shape = panelShape,
+        color = cs.surfaceContainerHigh,
+        contentColor = cs.onSurface,
+        border = BorderStroke(
+            width = layout.borderWidth.coerceAtLeast(1.dp),
+            color = cs.outlineVariant,
+        ),
+        tonalElevation = if (tokens.shadow == ShadowPolicy.ELEVATED) 3.dp else 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onClose()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_close"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.ORBIT_UP)
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_orbit_up"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
+                    )
+                }
+
+                ThemedButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.TOGGLE_MODE)
+                    },
+                    variant = if (camMode == CameraMode.MOUSELOOK) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.TONAL
+                    },
+                    shape = buttonShape,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .semantics { contentDescription = modeToggleCd }
+                        .testTag("desktop_camera_hud_mode_toggle"),
+                ) {
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.ORBIT_DOWN)
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_orbit_down"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
+                    )
+                }
+            }
+
+            // Row 2: Orbit Left | Reset View | Orbit Right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.ORBIT_LEFT)
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_orbit_left"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                    )
+                }
+
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CONFIRM)
+                        onAction(DesktopCameraHudAction.RESET)
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_reset"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                    )
+                }
+
+                ThemedFilledTonalIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.ORBIT_RIGHT)
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("desktop_camera_hud_orbit_right"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Desktop taskbar `CAM HUD` toggle button that shows or hides [DesktopCameraHud]
+ * independently of [WorldCameraControlsSheetContent] and [ActiveWorldTool] mutual exclusion.
+ */
+@Composable
+internal fun DesktopCameraHudTaskbarToggle(
+    visible: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "desktop_taskbar_cam_hud_toggle",
+) {
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+    val buttonShape = layout.cameraHudButtonShape()
+    val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
+    val label = stringResource(R.string.desktop_taskbar_cam_hud)
+
+    ThemedChip(
+        selected = visible,
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            onToggle()
+        },
+        shape = buttonShape,
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Videocam,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
+        modifier = modifier
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .then(
+                if (layout.cameraHud.shadow == ShadowPolicy.BEVEL) {
+                    Modifier.bevel3DFrame(sunken = visible, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
+            .semantics { contentDescription = toggleCd }
+            .testTag(testTag),
+    )
+}

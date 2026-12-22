@@ -63,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -244,6 +245,7 @@ internal fun WorldMapPhotoMemorySheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         modifier = modifier.testTag("world_map_photo_memory_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

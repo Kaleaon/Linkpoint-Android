@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
@@ -389,6 +390,7 @@ internal fun AdaptiveCompactNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .focusGroup()
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -414,8 +416,8 @@ internal fun AdaptiveCompactNavBar(
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
-                                if (focusState.isFocused) {
-                                    scope.launch { bringIntoViewRequester.bringIntoView() }
+                                if (focusState.hasFocus) {
+                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
                                 }
                             }
                     } else {
@@ -480,6 +482,7 @@ internal fun <T> AdaptiveCompactNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .focusGroup()
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -500,8 +503,8 @@ internal fun <T> AdaptiveCompactNavBar(
                         .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            if (focusState.hasFocus) {
+                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
                             }
                         }
                 } else {
@@ -518,6 +521,59 @@ internal fun <T> AdaptiveCompactNavBar(
             fadeColor = overflowFadeColor,
             modifier = Modifier.matchParentSize(),
         )
+    }
+}
+
+/**
+ * Scope for [FocusableHorizontalStrip] providing [stripFocusableItem] so each focusable child
+ * automatically scrolls into the horizontal viewport when it (or any descendant) gains focus.
+ */
+internal interface FocusableHorizontalStripScope : RowScope {
+    @Composable
+    fun Modifier.stripFocusableItem(): Modifier
+}
+
+/**
+ * Shared focus-aware horizontally scrollable strip container for tool pills, filter chips,
+ * breadcrumbs, and horizontal carousels. Groups focus traversal with [Modifier.focusGroup] and
+ * ensures every focused child stays visible inside the viewport via [BringIntoViewRequester] on
+ * `focusState.hasFocus` (WCAG 2.2 SC 2.4.7, SC 2.4.11).
+ */
+@Composable
+internal fun FocusableHorizontalStrip(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.Top,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable FocusableHorizontalStripScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier = modifier
+            .focusGroup()
+            .horizontalScroll(scrollState)
+            .padding(contentPadding),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        val rowScope: RowScope = this
+        val stripScope = remember(rowScope, scope) {
+            object : FocusableHorizontalStripScope, RowScope by rowScope {
+                @Composable
+                override fun Modifier.stripFocusableItem(): Modifier {
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    return this
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.hasFocus) {
+                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
+                }
+            }
+        }
+        stripScope.content()
     }
 }
 
@@ -926,6 +982,8 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopCameraHudVisible: Boolean = true,
+    val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -1196,6 +1254,8 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRectangularEdgeChrome = shape == RectangleShape
+    val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius
     val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
         pack = pack,
         color = color,
@@ -1213,8 +1273,9 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
-                    cornerRadius = cornerRadius,
-                    drawRim = border == null,
+                    cornerRadius = resolvedCornerRadius,
+                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
         } else {
