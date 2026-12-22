@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 조명 일치를 위한 카메라 접근</string>
     <string name="camera_permission_recovery_live_face_body">카메라 권한이 꺼져 있습니다. 아바타에 실시간 표정을 스트리밍하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_live_face_title">실시간 표정 추적용 카메라 접근</string>
     <string name="camera_permission_recovery_passthrough_body">카메라 권한이 꺼져 있습니다. 포토툴에서 카메라 패스스루를 사용하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
@@ -434,6 +436,14 @@
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
     <string name="social_alt_switch_biometric_title">저장된 계정 잠금 해제</string>
+    <string name="social_batch_teleport_adhoc_title">선택한 친구</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="other">선택한 친구 %1$d명이 오프라인입니다. 대신 SLURL IM을 보내려면 아래 스위치를 켜세요.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="other">오프라인 친구 %1$d명 건너뜀 — 대신 SLURL IM 보내기</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">현재 리전의 SLURL이 포함됩니다(최대 20명 한도 내에서 전송 속도 제한).</string>
     <string name="social_blocked_list_empty">차단된 사용자나 항목이 없습니다.</string>
     <string name="social_blocked_list_filter_empty">현재 필터와 일치하는 차단 항목이 없습니다.</string>
     <string name="social_calendar_error_minutes_required">분 단위로 길이를 입력하세요.</string>
@@ -471,7 +481,6 @@
     <string name="social_chat_announce_you_sender">나</string>
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
     <string name="social_chat_auto_replace_undo">실행 취소</string>
-    <string name="social_chat_auto_translate_cd">수신 메시지 자동 번역</string>
     <string name="social_chat_auto_translate_chip">자동 번역</string>
     <string name="social_chat_auto_translate_pair">자동 번역: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">자동 번역 -&gt; %1$s</string>
@@ -584,6 +593,8 @@
     <string name="social_conference_selected_hint">2명 이상의 주민을 선택하세요</string>
     <string name="social_conference_start">회의 시작</string>
     <string name="social_conference_start_count">회의 시작 (%1$d)</string>
+    <string name="social_conference_teleport">텔레포트</string>
+    <string name="social_conference_teleport_count">텔레포트 (%1$d)</string>
     <string name="social_confirm_remove_account_action">계정 제거</string>
     <string name="social_confirm_remove_account_message">\"%1$s\"(%2$s) 및 이 장치에 저장된 모든 Keystore-encrypted 암호를 제거합니다.</string>
     <string name="social_confirm_remove_account_title">Saved 계정 제거?</string>
@@ -1231,6 +1242,23 @@
     <string name="social_radar_summary_nearest_here_roles">지역 레이더: %1$s, 현재 위치에서 가장 가까움 %2$s, %3$s</string>
     <string name="social_radar_summary_nearest_roles">지역 레이더: %1$s, 가장 가까움 %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">지역 레이더: %1$s, %2$s</string>
+    <string name="social_rally_action_conference">컨퍼런스</string>
+    <string name="social_rally_action_details">세부 정보</string>
+    <string name="social_rally_action_dismiss">닫기</string>
+    <string name="social_rally_action_resend">다시 보내기</string>
+    <string name="social_rally_card_title">텔레포트 집결</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="other">오프라인 SLURL %1$d건 전송됨</item>
+    </plurals>
+    <string name="social_rally_progress_summary">%1$d / %2$d 도착</string>
+    <string name="social_rally_sheet_message_label">초대: %1$s</string>
+    <string name="social_rally_sheet_region_label">호스트 리전: %1$s</string>
+    <string name="social_rally_status_accepted">수락됨</string>
+    <string name="social_rally_status_arrived">도착함</string>
+    <string name="social_rally_status_declined">거절됨</string>
+    <string name="social_rally_status_invited">초대됨</string>
+    <string name="social_rally_status_offline_slurl_sent">오프라인 SLURL 전송됨</string>
+    <string name="social_rally_status_queued">대기 중</string>
     <string name="social_recent_clear">지우기</string>
     <string name="social_recent_clear_confirm_action">최근 지우기</string>
     <string name="social_recent_clear_confirm_message">이 기기의 현재 계정에서 최근에 만난 모든 주민이 삭제됩니다.</string>

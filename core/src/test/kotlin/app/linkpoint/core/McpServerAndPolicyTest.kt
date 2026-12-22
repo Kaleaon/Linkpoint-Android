@@ -52,6 +52,7 @@ import javax.net.ssl.X509TrustManager
 class McpServerAndPolicyTest {
     private class FakeBridge : McpSessionBridge {
         val executedTools = CopyOnWriteArrayList<Pair<String, JsonObject>>()
+        val readResources = CopyOnWriteArrayList<String>()
         val killCount = AtomicInteger(0)
 
         override suspend fun executeTool(
@@ -62,7 +63,10 @@ class McpServerAndPolicyTest {
             return McpExecutionResult(text = "{\"ok\":true,\"tool\":\"$toolName\"}")
         }
 
-        override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{\"uri\":\"$uri\",\"status\":\"CONNECTED\"}")
+        override suspend fun readResource(uri: String): McpExecutionResult {
+            readResources += uri
+            return McpExecutionResult(text = "{\"uri\":\"$uri\",\"status\":\"CONNECTED\"}")
+        }
 
         override fun onKillSwitchTriggered() {
             killCount.incrementAndGet()
@@ -1598,6 +1602,257 @@ class McpServerAndPolicyTest {
                 val _ = runCatching { sock.close() }
             }
             val _ = clientPool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `every catalog resource maps to a valid governing tool in TOOLS_BY_NAME`() {
+        assertEquals(12, McpCatalog.RESOURCES.size)
+        assertEquals(McpCatalog.RESOURCES.size, McpCatalog.RESOURCES_BY_URI.size)
+        for (resource in McpCatalog.RESOURCES) {
+            assertEquals(resource, McpCatalog.RESOURCES_BY_URI[resource.uri])
+            assertTrue(
+                "Resource '${resource.uri}' references unknown governing tool '${resource.governingToolName}'",
+                resource.governingToolName in McpCatalog.TOOLS_BY_NAME,
+            )
+        }
+    }
+
+    @Test
+    fun `all 12 resources fail closed when governing tool is OFF and reject unknown URIs`() = runBlocking {
+        for (resource in McpCatalog.RESOURCES) {
+            val policy = McpPolicyController()
+            val bridge = FakeBridge()
+            policy.setPermission(resource.governingToolName, McpToolPermission.OFF)
+
+            val result = policy.authorizeAndReadResource("TestClient", resource.uri, bridge)
+            assertTrue("Expected ${resource.uri} to fail closed when ${resource.governingToolName} is OFF", result.isError)
+            assertTrue("Bridge must not be invoked for ${resource.uri} when OFF", bridge.readResources.isEmpty())
+
+            val audit = policy.auditLog.value.firstOrNull { it.action == "read:${resource.uri}" }
+            assertNotNull("Expected audit entry for ${resource.uri}", audit)
+            assertEquals(McpAuditDecision.DENIED_BY_POLICY, audit!!.decision)
+        }
+
+        // Unknown resource URIs must fail closed before calling bridge.readResource
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val unknownResult = policy.authorizeAndReadResource("TestClient", "linkpoint://unknown/secret", bridge)
+        assertTrue(unknownResult.isError)
+        assertTrue(bridge.readResources.isEmpty())
+        val unknownAudit = policy.auditLog.value.firstOrNull { it.action == "read:linkpoint://unknown/secret" }
+        assertNotNull(unknownAudit)
+        assertEquals(McpAuditDecision.ERROR, unknownAudit!!.decision)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `all 12 resources route through ASK approval and fail closed on deny timeout or session reset`() = runTest {
+        // Verify every single catalog resource routes through ASK approval (both DENY and APPROVE_ONCE)
+        for (resource in McpCatalog.RESOURCES) {
+            val denyPolicy = McpPolicyController(approvalTimeoutMs = 5_000L, clock = { testScheduler.currentTime })
+            val denyBridge = FakeBridge()
+            denyPolicy.setPermission(resource.governingToolName, McpToolPermission.ASK)
+
+            val deniedDeferred = async {
+                denyPolicy.authorizeAndReadResource("AskClient", resource.uri, denyBridge)
+            }
+            runCurrent()
+            val denyPending = denyPolicy.pendingApprovals.value.single()
+            assertEquals(resource.governingToolName, denyPending.toolName)
+            assertEquals(resource.uri, denyPending.argumentsSummary)
+            assertTrue(denyPolicy.resolveApproval(denyPending.id, McpApprovalChoice.DENY))
+            val deniedResult = deniedDeferred.await()
+            assertTrue("Expected DENY to block ${resource.uri}", deniedResult.isError)
+            assertTrue(denyBridge.readResources.isEmpty())
+            assertTrue(
+                denyPolicy.auditLog.value.any {
+                    it.action == "read:${resource.uri}" && it.decision == McpAuditDecision.DENIED_BY_USER
+                },
+            )
+
+            val allowPolicy = McpPolicyController(approvalTimeoutMs = 5_000L, clock = { testScheduler.currentTime })
+            val allowBridge = FakeBridge()
+            allowPolicy.setPermission(resource.governingToolName, McpToolPermission.ASK)
+
+            val allowedDeferred = async {
+                allowPolicy.authorizeAndReadResource("AskClient", resource.uri, allowBridge)
+            }
+            runCurrent()
+            val allowPending = allowPolicy.pendingApprovals.value.single()
+            assertTrue(allowPolicy.resolveApproval(allowPending.id, McpApprovalChoice.APPROVE_ONCE))
+            val allowedResult = allowedDeferred.await()
+            assertFalse("Expected APPROVE_ONCE to allow ${resource.uri}", allowedResult.isError)
+            assertEquals(listOf(resource.uri), allowBridge.readResources.toList())
+            assertTrue(
+                allowPolicy.auditLog.value.any {
+                    it.action == "read:${resource.uri}" && it.decision == McpAuditDecision.APPROVED_ONCE
+                },
+            )
+        }
+
+        // Timeout fails closed without invoking bridge
+        val timeoutPolicy = McpPolicyController(approvalTimeoutMs = 5_000L, clock = { testScheduler.currentTime })
+        val timeoutBridge = FakeBridge()
+        timeoutPolicy.setPermission("get_nearby_avatars", McpToolPermission.ASK)
+        val timeoutDeferred = async {
+            timeoutPolicy.authorizeAndReadResource("AskClient", "linkpoint://scene/nearby-avatars", timeoutBridge)
+        }
+        runCurrent()
+        assertEquals(1, timeoutPolicy.pendingApprovals.value.size)
+        advanceTimeBy(5_001L)
+        runCurrent()
+        val timeoutResult = timeoutDeferred.await()
+        assertTrue(timeoutResult.isError)
+        assertTrue(timeoutBridge.readResources.isEmpty())
+        assertTrue(
+            timeoutPolicy.auditLog.value.any {
+                it.action == "read:linkpoint://scene/nearby-avatars" && it.decision == McpAuditDecision.TIMED_OUT
+            },
+        )
+
+        // Session reset cancels pending resource approval without invoking bridge
+        val resetPolicy = McpPolicyController(approvalTimeoutMs = 5_000L, clock = { testScheduler.currentTime })
+        val resetBridge = FakeBridge()
+        resetPolicy.setPermission("get_recent_chat", McpToolPermission.ASK)
+        val resetDeferred = async {
+            resetPolicy.authorizeAndReadResource("AskClient", "linkpoint://chat/recent", resetBridge)
+        }
+        runCurrent()
+        assertEquals(1, resetPolicy.pendingApprovals.value.size)
+        resetPolicy.resetSessionState(reason = "account_switch", clearAuditLog = false)
+        val resetResult = resetDeferred.await()
+        assertTrue(resetResult.isError)
+        assertTrue(resetBridge.readResources.isEmpty())
+
+        // APPROVE_FOR_SESSION grants session parity across the resource and its governing tool
+        val sessionPolicy = McpPolicyController(approvalTimeoutMs = 5_000L, clock = { testScheduler.currentTime })
+        val sessionBridge = FakeBridge()
+        sessionPolicy.setPermission("get_recent_chat", McpToolPermission.ASK)
+        val firstDeferred = async {
+            sessionPolicy.authorizeAndReadResource("AskClient", "linkpoint://chat/recent", sessionBridge)
+        }
+        runCurrent()
+        val sessionPending = sessionPolicy.pendingApprovals.value.single()
+        assertTrue(sessionPolicy.resolveApproval(sessionPending.id, McpApprovalChoice.APPROVE_FOR_SESSION))
+        assertFalse(firstDeferred.await().isError)
+        // Subsequent resource read and tool call succeed without prompting
+        assertFalse(sessionPolicy.authorizeAndReadResource("AskClient", "linkpoint://chat/recent", sessionBridge).isError)
+        assertFalse(
+            sessionPolicy.authorizeAndExecuteTool(
+                clientName = "AskClient",
+                toolName = "get_recent_chat",
+                arguments = JsonObject(emptyMap()),
+                bridge = sessionBridge,
+            ).isError,
+        )
+        assertEquals(2, sessionBridge.readResources.size)
+        assertEquals(1, sessionBridge.executedTools.size)
+    }
+
+    @Test
+    fun `http resources read enforces OFF and ASK without leaking canary payloads`() {
+        val policy = McpPolicyController(approvalTimeoutMs = 150L)
+        policy.setPermission("get_recent_chat", McpToolPermission.OFF)
+        policy.setPermission("get_nearby_avatars", McpToolPermission.ASK)
+
+        val resourceReads = AtomicInteger(0)
+        val canaryBridge =
+            object : McpSessionBridge {
+                override suspend fun executeTool(
+                    toolName: String,
+                    arguments: JsonObject,
+                ): McpExecutionResult = McpExecutionResult(text = "{}")
+
+                override suspend fun readResource(uri: String): McpExecutionResult {
+                    resourceReads.incrementAndGet()
+                    return when (uri) {
+                        "linkpoint://chat/recent" ->
+                            McpExecutionResult(text = """{"messages":["PRIVATE_IM_CANARY_MARKER"]}""")
+
+                        "linkpoint://scene/nearby-avatars" ->
+                            McpExecutionResult(text = """{"avatars":["NEARBY_AVATAR_CANARY_MARKER"]}""")
+
+                        else -> McpExecutionResult(text = """{"uri":"$uri"}""")
+                    }
+                }
+
+                override fun onKillSwitchTriggered() = Unit
+            }
+
+        val token = McpLocalServer.generateBearerToken()
+        McpLocalServer(policy = policy, bridge = canaryBridge, bearerToken = token, port = 0).start().use { server ->
+            val port = server.endpoint.port
+
+            val chatResp =
+                postMcpRaw(
+                    port,
+                    """{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"linkpoint://chat/recent"}}""",
+                    token,
+                )
+            assertEquals(200, chatResp.statusCode)
+            assertFalse(chatResp.body.contains("PRIVATE_IM_CANARY_MARKER"))
+            val chatContent =
+                Json
+                    .parseToJsonElement(chatResp.body)
+                    .jsonObject["result"]!!
+                    .jsonObject["contents"]!!
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("text/plain", chatContent["mimeType"]?.jsonPrimitive?.content)
+
+            val radarResp =
+                postMcpRaw(
+                    port,
+                    """{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"linkpoint://scene/nearby-avatars"}}""",
+                    token,
+                )
+            assertEquals(200, radarResp.statusCode)
+            assertFalse(radarResp.body.contains("NEARBY_AVATAR_CANARY_MARKER"))
+            val radarContent =
+                Json
+                    .parseToJsonElement(radarResp.body)
+                    .jsonObject["result"]!!
+                    .jsonObject["contents"]!!
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("text/plain", radarContent["mimeType"]?.jsonPrimitive?.content)
+
+            val unknownResp =
+                postMcpRaw(
+                    port,
+                    """{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"linkpoint://unknown/resource"}}""",
+                    token,
+                )
+            assertEquals(200, unknownResp.statusCode)
+            val unknownContent =
+                Json
+                    .parseToJsonElement(unknownResp.body)
+                    .jsonObject["result"]!!
+                    .jsonObject["contents"]!!
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("text/plain", unknownContent["mimeType"]?.jsonPrimitive?.content)
+
+            assertEquals(0, resourceReads.get())
+            assertTrue(
+                policy.auditLog.value.any {
+                    it.action == "read:linkpoint://chat/recent" && it.decision == McpAuditDecision.DENIED_BY_POLICY
+                },
+            )
+            assertTrue(
+                policy.auditLog.value.any {
+                    it.action == "read:linkpoint://scene/nearby-avatars" && it.decision == McpAuditDecision.TIMED_OUT
+                },
+            )
+            assertTrue(
+                policy.auditLog.value.any {
+                    it.action == "read:linkpoint://unknown/resource" && it.decision == McpAuditDecision.ERROR
+                },
+            )
         }
     }
 }

@@ -194,7 +194,10 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(fs.contains("precision mediump sampler2DArray;"))
 
         val samplers = samplerDeclarations(fs)
-        assertTrue("ES 3.0 terrain must bind <= 9 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow), got $samplers", samplers.size <= 9)
+        assertTrue(
+            "ES 3.0 terrain must bind <= 11 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow + 2 IBL, within ES 3.0 min 16), got $samplers",
+            samplers.size <= 11,
+        )
         assertEquals(
             setOf(
                 "uComposition",
@@ -206,6 +209,8 @@ class GlesTerrainPbrArraysAndPruningTest {
                 "uProjMap0",
                 "uProjMap1",
                 "uProjShadowMap",
+                "uIblEnvMap",
+                "uBrdfLut",
             ),
             samplers.toSet(),
         )
