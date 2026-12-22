@@ -33,6 +33,8 @@ import app.linkpoint.viewer.data.SnapshotAttachment
 import app.linkpoint.viewer.data.SnapshotQuat
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.ui.handleDressingRoomTrimEvent
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
@@ -1719,5 +1721,247 @@ class OfflineDressingRoomRendererTest {
         assertTrue(RenderMemoryTrimmable::class.java.isAssignableFrom(OfflineDressingRoomRenderer::class.java))
         assertTrue(maxOfflineGpuTexturesForTier(DeviceTier.CONSTRAINED) < maxOfflineGpuTexturesForTier(DeviceTier.STANDARD))
         assertTrue(maxOfflineGpuTexturesForTier(DeviceTier.STANDARD) < maxOfflineGpuTexturesForTier(DeviceTier.HIGH_END))
+    }
+
+    @Test
+    fun renderProfileReactsToBatterySaverThermalTiersGameModeAndPreservesSoftwareGlesGate() {
+        val standardNormal = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertFalse(standardNormal.capTo30Fps)
+        assertTrue(standardNormal.antiAliasingEnabled)
+        assertFalse(standardNormal.resolutionProfile.enabled)
+
+        val batterySaver = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            batterySaverEnabled = true,
+        )
+        assertTrue(batterySaver.capTo30Fps)
+        assertFalse(batterySaver.antiAliasingEnabled)
+        assertTrue(batterySaver.resolutionProfile.enabled)
+        assertTrue(batterySaver.resolutionProfile.maxScale <= WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE)
+
+        val preThrottle = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertFalse(preThrottle.capTo30Fps)
+        assertTrue(preThrottle.antiAliasingEnabled)
+        assertTrue(preThrottle.resolutionProfile.enabled)
+        assertTrue(preThrottle.resolutionProfile.maxScale <= WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_RES_SCALE)
+
+        val throttled = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertTrue(throttled.capTo30Fps)
+        assertFalse(throttled.antiAliasingEnabled)
+        assertTrue(throttled.resolutionProfile.enabled)
+        assertTrue(throttled.resolutionProfile.maxScale <= WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE)
+
+        val gameModeBattery = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            gameMode = AndroidGameMode.BATTERY,
+        )
+        assertTrue(gameModeBattery.capTo30Fps)
+        assertFalse(gameModeBattery.antiAliasingEnabled)
+        assertTrue(gameModeBattery.resolutionProfile.enabled)
+
+        val softwareGlesThrottled = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = false,
+            batterySaverEnabled = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            gameMode = AndroidGameMode.BATTERY,
+        )
+        assertTrue(softwareGlesThrottled.capTo30Fps)
+        assertFalse(softwareGlesThrottled.antiAliasingEnabled)
+        assertFalse(
+            "Software OpenGL ES gate must keep dynamic resolution disabled even under battery/thermal pressure",
+            softwareGlesThrottled.resolutionProfile.enabled,
+        )
+    }
+
+    @Test
+    fun frameSchedulerWakesFromIdleOnViewQualityDirtyAndReturnsToIdleAfterOneFrame() {
+        var postedCallbacks = 0
+        val scheduler = DressingRoomFrameScheduler(
+            postFrameCallback = { postedCallbacks++ },
+            removeFrameCallback = {},
+        )
+        val vsync60 = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        scheduler.onStarted()
+        scheduler.onSurfaceReady()
+        val initialRendered = scheduler.onDoFrame(1_000_000_000L, vsync60) { _, _, _, _, _ -> true }
+        assertTrue(initialRendered)
+        assertFalse(scheduler.isAnyDirty)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+        val postsAtIdle = postedCallbacks
+
+        scheduler.markViewQualityDirty()
+        assertTrue(scheduler.viewQualityDirty)
+        assertTrue(scheduler.isAnyDirty)
+        assertTrue(scheduler.isFrameCallbackScheduled)
+        assertEquals(postsAtIdle + 1, postedCallbacks)
+
+        var renderedAfterQualityChange = 0
+        val didRender = scheduler.onDoFrame(1_050_000_000L, vsync60) { _, _, _, _, _ ->
+            renderedAfterQualityChange++
+            true
+        }
+        assertTrue(didRender)
+        assertEquals(1, renderedAfterQualityChange)
+        assertFalse(scheduler.viewQualityDirty)
+        assertFalse(scheduler.isAnyDirty)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+        assertEquals(postsAtIdle + 1, postedCallbacks)
+    }
+
+    @Test
+    fun sharedPacingCoordinatorDrivesDressingRoomTierPowerThermalAndHintTransitions() {
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            settings: DressingRoomRenderSettings,
+            forceSync: Boolean = false,
+        ): Pair<DressingRoomRenderProfile, SharedFramePacingCoordinator.TelemetrySyncResult> {
+            val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                batterySaverEnabled = settings.batterySaverEnabled,
+                powerState = telemetry.powerState,
+            )
+            val profile = resolveDressingRoomRenderProfile(
+                deviceTier = coordinator.currentDeviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalTier = telemetry.powerState.thermalTier,
+                gameMode = telemetry.powerState.gameMode,
+            )
+            val effectiveCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+                userFrameRateCap = settings.frameRateCap,
+                capTo30Fps = profile.capTo30Fps,
+            )
+            val syncResult = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry,
+                vsyncMode = settings.vsyncMode,
+                frameRateCap = effectiveCap,
+                batterySaverEnabled = settings.batterySaverEnabled,
+                forceSync = forceSync,
+            )
+            if (syncResult.vsyncDirty) {
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = syncResult.decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(syncResult.decision.targetFps)
+            }
+            if (syncResult.preferPowerEfficiencyChanged || forceSync) {
+                hintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+            }
+            return profile to syncResult
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val defaultSettings = DressingRoomRenderSettings()
+        val (initialProfile, initialSync) = sync(nominal120, defaultSettings, forceSync = true)
+        assertTrue(initialProfile.antiAliasingEnabled)
+        assertFalse(initialProfile.capTo30Fps)
+        assertFalse(initialSync.preferPowerEfficiency)
+        assertEquals(listOf(false), powerEfficiencyStates)
+
+        // 1. User frameRateCap = 45 FPS and VSyncMode.STRICT take effect immediately.
+        val capped45Settings = DressingRoomRenderSettings(
+            batterySaverEnabled = false,
+            frameRateCap = FrameRateCap.FPS_45,
+            vsyncMode = VSyncMode.STRICT,
+        )
+        val (_, capped45Sync) = sync(nominal120, capped45Settings, forceSync = true)
+        assertTrue(capped45Sync.decision.targetFps <= 45f)
+
+        // 2. Runtime DeviceTier downgrade to CONSTRAINED disables FXAA, enables dynamic res, and caps to 30 FPS.
+        val tierUpdate = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(tierUpdate.tierChanged)
+        val (constrainedProfile, constrainedSync) = sync(nominal120, defaultSettings, forceSync = true)
+        assertFalse(constrainedProfile.antiAliasingEnabled)
+        assertTrue(constrainedProfile.resolutionProfile.enabled)
+        assertTrue(constrainedProfile.capTo30Fps)
+        assertEquals(30f, constrainedSync.decision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+
+        // 3. Restoring STANDARD + enabling OS Power Save Mode / thermal throttling activates preferPowerEfficiency.
+        val _ = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        val osPowerSaveTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val (ecoProfile, ecoSync) = sync(osPowerSaveTelemetry, defaultSettings, forceSync = true)
+        assertTrue(ecoProfile.capTo30Fps)
+        assertFalse(ecoProfile.antiAliasingEnabled)
+        assertTrue(ecoProfile.resolutionProfile.enabled)
+        assertEquals(30f, ecoSync.decision.targetFps, 0.01f)
+        assertTrue(ecoSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 4. Resetting surface frame rate applier allows re-applying hint on recreated surface, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoSync.decision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
     }
 }
