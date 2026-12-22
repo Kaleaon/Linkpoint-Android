@@ -1490,17 +1490,17 @@ class InventoryActionLogicTest {
         )
     }
 
+    private fun readUiFile(name: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+        )
+        return candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate $name")
+    }
+
     @Test
     fun outfitScreensAndDialogsEnforceFocusCleanupInteractiveBomChipsAndTypedErrors() {
-        fun readUiFile(name: String): String {
-            val candidates = listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
-            )
-            return candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate $name")
-        }
-
         val dialogsSrc = readUiFile("OutfitBomDialogs.kt")
         assertTrue("Save/Rename dialogs must use worldTextInputFocus", dialogsSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertFalse("OutfitBomDialogs must not manually assign textInputFocused", dialogsSrc.contains("textInputFocused ="))
@@ -1515,7 +1515,8 @@ class InventoryActionLogicTest {
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
 
-        val infoSrc = readUiFile("InfoScreens.kt") + readUiFile("InventoryModalsHost.kt")
+        val infoSrc = readUiFile("InventoryScreen.kt") + readUiFile("InventoryModalsHost.kt") +
+            readUiFile("InventorySearchAndStatusSection.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
         assertTrue("InfoScreens must use link-aware primaryTapDecision", infoSrc.contains("InventoryActionLogic.primaryTapDecision(inv, item)"))
@@ -1905,20 +1906,14 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val modalCandidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
-        )
-        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InventoryModalsHost.kt")
-        val infoSrc = (
-            candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate InfoScreens.kt")
-            ) + modalSrc
+        val infoSrc = listOf(
+            "InventoryScreen.kt",
+            "InventoryModalsHost.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
+            "InventoryContentListSection.kt",
+            "InventoryFolderAndItemRows.kt",
+            "InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readUiFile)
         assertTrue("Must expose multi-select toggle", infoSrc.contains("inventory_multi_select_toggle"))
         assertTrue("Must expose Select All control", infoSrc.contains("inventory_multi_select_select_all"))
         assertTrue("Must expose Clear selection control", infoSrc.contains("inventory_multi_select_clear"))
@@ -2258,12 +2253,10 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryActionBottomSheetGatesActiveActionsOnCanUseItemActionsAndPreservesCleanupActions() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = listOf(
+            "InventoryScreen.kt",
+            "InventoryActionBottomSheet.kt",
+        ).joinToString("\n", transform = ::readUiFile)
         val sheetSrc = infoSrc.substringAfter("private fun InventoryActionBottomSheet(")
 
         assertTrue("Action sheet must gate active item actions on caps.canUseItemActions", sheetSrc.contains("if (caps.canUseItemActions)"))
@@ -2532,12 +2525,11 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryScreenWiresFolderLinkNavigationAndOutfitActions() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = listOf(
+            "InventoryScreen.kt",
+            "InventoryActionBottomSheet.kt",
+            "InventoryActionSheetRows.kt",
+        ).joinToString("\n", transform = ::readUiFile)
         val openLinkedBlock = infoSrc.substringAfter("InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {")
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
@@ -2564,8 +2556,8 @@ class InventoryActionLogicTest {
             sheetFolderLinkBlock.contains("InventoryLinkedFolderOutfitActions(") &&
                 sheetFolderLinkBlock.contains("onWearFolderOutfit = onWearFolderOutfit"),
         )
-        val linkedFolderActionsBlock = infoSrc.substringAfter("private fun InventoryLinkedFolderOutfitActions(")
-            .substringBefore("private fun InventoryActionFolderCreateRows(")
+        val linkedFolderActionsBlock = infoSrc.substringAfter("internal fun InventoryLinkedFolderOutfitActions(")
+            .substringBefore("internal fun InventoryActionFolderCreateRows(")
         assertTrue(
             "InventoryLinkedFolderOutfitActions must invoke onWearFolderOutfit for Wear",
             linkedFolderActionsBlock.contains("onWearFolderOutfit(linkedFolder, true)"),
@@ -2581,6 +2573,8 @@ class InventoryActionLogicTest {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
         )
         val modalCandidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
@@ -2588,10 +2582,9 @@ class InventoryActionLogicTest {
         )
         val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
             ?: error("Could not locate InventoryModalsHost.kt")
-        val infoSrc = (
-            candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate InfoScreens.kt")
-            ) + modalSrc
+        val infoSrc = candidates.filter { it.exists() }
+            .joinToString("") { it.readText() }
+            .ifEmpty { error("Could not locate InfoScreens.kt") } + modalSrc
         assertTrue(
             "Must define shared InventoryDestinationFolderPickerDialog helper",
             infoSrc.contains("internal fun InventoryDestinationFolderPickerDialog("),
@@ -2790,12 +2783,11 @@ class InventoryActionLogicTest {
         assertFalse("Current Outfit subfolder must disable canCreateInFolder", cofSubContext.canCreateInFolder)
         assertFalse("Current Outfit subfolder must disable canWearFolderOutfit", cofSubContext.canWearFolderOutfit)
 
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = listOf(
+            "InventoryScreen.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
+            "InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readUiFile)
         assertTrue(
             "InventoryScreen must resolve tabContext via InventoryActionLogic.resolveTabFolderContext",
             infoSrc.contains("InventoryActionLogic.resolveTabFolderContext("),

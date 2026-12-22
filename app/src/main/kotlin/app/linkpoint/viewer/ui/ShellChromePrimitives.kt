@@ -47,7 +47,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -133,6 +132,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -975,6 +976,7 @@ internal data class ShellTelemetrySummary(
     val fps: Int? = null,
     val simStatus: String? = null,
     val regionName: String? = null,
+    val regionMaturity: String? = null,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
 )
 
@@ -1081,9 +1083,22 @@ internal fun rememberShellTelemetrySummary(
                 }
                 .distinctUntilChanged(),
             session.region
-                .map { region -> if (hideLocation) null else region?.name?.takeIf(String::isNotBlank) }
+                .map { region ->
+                    if (hideLocation) {
+                        null to null
+                    } else {
+                        val name = region?.name?.takeIf(String::isNotBlank)
+                        val maturity = when (MapTiles.ratingKind(region?.access)) {
+                            RegionRatingKind.GENERAL -> "G"
+                            RegionRatingKind.MODERATE -> "M"
+                            RegionRatingKind.ADULT -> "A"
+                            else -> null
+                        }
+                        name to maturity
+                    }
+                }
                 .distinctUntilChanged(),
-        ) { fps, connectionState, _, regionName ->
+        ) { fps, connectionState, _, regionPair ->
             val simStatus = resolveShellSimStatus(
                 connectionState = connectionState,
                 simTelemetry = session.simTelemetry.value,
@@ -1091,17 +1106,30 @@ internal fun rememberShellTelemetrySummary(
             ShellTelemetrySummary(
                 fps = fps,
                 simStatus = simStatus,
-                regionName = regionName,
+                regionName = regionPair.first,
+                regionMaturity = regionPair.second,
                 connectionState = connectionState,
             )
         }.distinctUntilChanged()
     }
     val initialSnapshot = remember(host, session, hideLocation) {
         val currentState = session.state.value
+        val currentRegion = session.region.value
+        val initialMaturity = if (hideLocation) {
+            null
+        } else {
+            when (MapTiles.ratingKind(currentRegion?.access)) {
+                RegionRatingKind.GENERAL -> "G"
+                RegionRatingKind.MODERATE -> "M"
+                RegionRatingKind.ADULT -> "A"
+                else -> null
+            }
+        }
         ShellTelemetrySummary(
             fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
             simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
-            regionName = if (hideLocation) null else session.region.value?.name?.takeIf(String::isNotBlank),
+            regionName = if (hideLocation) null else currentRegion?.name?.takeIf(String::isNotBlank),
+            regionMaturity = initialMaturity,
             connectionState = currentState,
         )
     }
@@ -1133,10 +1161,12 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopChrome: DesktopChromeState = DesktopChromeState(),
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
+    val isDesktopMode: Boolean get() = isWide && desktopChrome.enabled
     val isUltraCompact: Boolean
         get() = isUltraCompactWidth || isCompactHeight
 
@@ -2211,7 +2241,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = CircleShape,
+            shape = LocalLinkpointLook.current.buttonShape,
             color = if (selected) indicatorColor else Color.Transparent,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
@@ -2531,8 +2561,8 @@ internal fun MetroCompactPivotTab(
     badgeCount: Int,
     compactWorldMode: Boolean,
     navShape: Shape,
-    itemModifier: Modifier,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2542,7 +2572,7 @@ internal fun MetroCompactPivotTab(
         PaddingValues(top = 2.dp, bottom = 4.dp)
     }
     Column(
-        modifier = itemModifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(navShape)

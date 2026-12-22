@@ -261,11 +261,12 @@ class ChatHistoryHydrationAndDividerTest {
             "ViewerHost must clear historical chat on disconnect and clearChatLogs",
             viewerHost.contains("session.clearHistoricalChat()"),
         )
-        assertTrue(
-            "ViewerHost log and sound collectors must skip isHistorical entries",
-            viewerHost.contains("if (e.isHistorical) continue") &&
-                viewerHost.contains("if (g.isHistorical) continue"),
-        )
+        listOf("if (e.isHistorical) continue", "if (g.isHistorical) continue").forEach { marker ->
+            assertTrue(
+                "ViewerHost log and sound collectors must skip isHistorical entries: $marker",
+                viewerHost.contains(marker),
+            )
+        }
 
         val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(
@@ -273,7 +274,11 @@ class ChatHistoryHydrationAndDividerTest {
             bgNotif.contains("filterNot { it.isHistorical }"),
         )
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatScreen = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(
             "ChatScreen must render PreviousSessionDivider with string resources",
             chatScreen.contains("PreviousSessionDivider(") &&

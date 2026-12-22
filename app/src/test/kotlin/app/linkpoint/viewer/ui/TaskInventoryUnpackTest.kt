@@ -137,7 +137,8 @@ class TaskInventoryUnpackTest {
         assertFalse("BoxUnpackCoordinator must never call deleteObject", coordinatorSrc.contains("deleteObject"))
         assertTrue("BoxUnpackCoordinator must use selectRezzedBoxCandidate", coordinatorSrc.contains("selectRezzedBoxCandidate"))
 
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
         assertTrue(buildSrc.contains("world_build_studio_copy_all_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_item"))
@@ -240,7 +241,7 @@ class TaskInventoryUnpackTest {
         assertTrue(shoppingUiSrc.contains("hasNoCopyContents"))
         assertTrue(shoppingUiSrc.contains("host.deleteUnpackedBox("))
 
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt")
         // Unpack row is disabled while an unpack is running AND when rez is not
         // permitted; pin the exact combined guard, not just the running half.
         val missingInfoMarkers = listOf(

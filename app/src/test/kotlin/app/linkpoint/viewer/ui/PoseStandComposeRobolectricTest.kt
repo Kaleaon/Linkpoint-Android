@@ -16,11 +16,11 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

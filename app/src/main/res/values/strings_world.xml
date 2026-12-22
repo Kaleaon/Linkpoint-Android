@@ -1164,7 +1164,7 @@
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
-    <string name="world_build_rez_studio_plan_blocker_capacity">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
@@ -1175,8 +1175,8 @@
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
     </plurals>
-    <string name="world_build_rez_studio_plan_capacity_label">Prim capacity: %1$d required / %2$d remaining</string>
-    <string name="world_build_rez_studio_plan_capacity_unknown">Prim capacity: %1$d required / — remaining</string>
+    <string name="world_build_rez_studio_plan_capacity_label" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / %2$d remaining</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / — remaining</string>
     <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
     <string name="world_build_rez_studio_plan_close_button">Close</string>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -2972,6 +2972,7 @@
     <string name="world_planet_leave_confirm_title">Leave world?</string>
     <string name="world_pose_stand_ao_paused">AO Paused</string>
     <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
     <string name="world_pose_stand_hud_ao_hint">Scripted HUD AO (%1$s) may override Pose Stand until paused.</string>
     <string name="world_pose_stand_local_preview">Local preview · %1$s</string>
     <string name="world_pose_stand_off">Pose Stand: Off</string>
@@ -3346,6 +3347,8 @@
     <string name="world_sound_ears_avatar_summary">3D panning follows your avatar body position &amp; facing</string>
     <string name="world_sound_ears_camera_summary">3D panning follows your camera position &amp; look direction</string>
     <string name="world_sound_enter_an_http_or_https">Enter an http:// or https:// stream URL.</string>
+    <string name="world_sound_environment_acoustics">Environment acoustics</string>
+    <string name="world_sound_environment_acoustics_summary">Apply underwater muffling, indoor room reverb, and storm air damping to 3D world audio</string>
     <string name="world_sound_explorer_blacklist_perm">Blacklist (Permanent)</string>
     <string name="world_sound_explorer_blacklist_temp">Blacklist (Session)</string>
     <string name="world_sound_explorer_blacklisted">Blacklisted</string>

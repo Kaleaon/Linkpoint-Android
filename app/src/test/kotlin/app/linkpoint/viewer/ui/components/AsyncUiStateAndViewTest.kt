@@ -215,15 +215,21 @@ class AsyncUiStateAndViewTest {
         assertTrue(inventoryDialogs.contains("actionFeedback: AsyncActionFeedback"))
         assertTrue(inventoryDialogs.contains("LinkpointInlineStatusBanner("))
 
-        val infoScreens = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoScreens = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("propertiesFeedback"))
         assertTrue(infoScreens.contains("R.string.inventory_attach_failed"))
         assertTrue(infoScreens.contains("R.string.inventory_takeoff_failed"))
 
-        val buildStudio = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").readText()
-        assertTrue(buildStudio.contains("AsyncActionFeedback"))
-        assertTrue(buildStudio.contains("LinkpointLoadingState("))
-        assertTrue(buildStudio.contains("LinkpointInlineStatusBanner("))
+        val buildStudio = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt").readText()
+        assertTrue(
+            Regex("""(?s)(?=.*AsyncActionFeedback)(?=.*LinkpointLoadingState\()(?=.*LinkpointInlineStatusBanner\()""")
+                .containsMatchIn(buildStudio),
+        )
 
         val worldAo = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt").readText()
         assertTrue(worldAo.contains("resolveInventoryPickerLoadState("))

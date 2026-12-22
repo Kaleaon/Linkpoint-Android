@@ -164,6 +164,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -638,7 +639,7 @@ fun MoreScreen(
 
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
-        val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
+        val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val hubChrome = resolveMoreHubChromeConfig(
             layout = layout,
             look = look,
@@ -736,7 +737,7 @@ fun MoreScreen(
                                             }
                                         val tileDecor =
                                             when {
-                                                isFrostedPreview -> {
+                                                isFrosted -> {
                                                     Modifier.themedLiquidGlass(
                                                         cornerRadius = layout.cornerMedium,
                                                         alpha = 0.76f,
@@ -1626,7 +1627,15 @@ private fun MoreProfileCard(
             PreviewCardChrome.METRO_FLAT,
             PreviewCardChrome.STANDARD,
             -> {
-                Modifier
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = 26.dp,
+                        alpha = 0.80f,
+                        refractionStrength = 0.9f,
+                    )
+                } else {
+                    Modifier
+                }
             }
         }
     val profileElevation =
@@ -1786,11 +1795,11 @@ internal fun resolveMoreHubChromeConfig(
     glassEnabled: Boolean,
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
+    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
-    val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
     val sectionCardBorder =
         if (
-            isFrostedPreview ||
+            isFrosted ||
             look.previewCardChrome == PreviewCardChrome.BEVEL_3D
         ) {
             null
@@ -1799,13 +1808,13 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrostedPreview || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
-            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.cardSurface.copy(alpha = 1f)
+            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },
         tileSurfaceColor = when {
-            isFrostedPreview || aeroGlossActive -> Color.Transparent
-            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.tileSurface.copy(alpha = 1f)
+            isFrosted || aeroGlossActive -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,

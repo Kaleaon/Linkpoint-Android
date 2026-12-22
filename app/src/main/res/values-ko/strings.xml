@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">컨트롤이 캡처되었습니다. 방향키로 조정하고 뒤로 가기로 종료하세요.</string>
     <string name="a11y_state_collapsed">접힘</string>
     <string name="a11y_state_expanded">펼쳐짐</string>
     <string name="action_cancel">취소</string>
@@ -163,6 +164,7 @@
     <string name="core_login_tos_required">로그인하기 전에 그리드 서비스 약관에 동의해야 합니다</string>
     <string name="core_login_update_required">이 그리드는 최신 버전의 뷰어가 필요합니다</string>
     <string name="core_login_xmlrpc_fault">로그인 서버 XML-RPC 오류: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">%1$s 폴더에 보호된 폴더 %2$s이(가) 포함되어 있어 수정할 수 없습니다.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">의상에서 손상된 링크 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -364,12 +366,27 @@
         <item quantity="other">의상이 부분적으로 업데이트되었습니다 (%1$d개 저장, %2$d개 실패).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">항목을 휴지통에 넣으려면 휴지통으로 이동을 사용하세요.</string>
+    <string name="core_notice_user_folder_cannot_empty">보호된 폴더 %1$s은(는) 비울 수 없습니다. 먼저 보호를 해제하세요.</string>
+    <string name="core_notice_user_folder_protected">보호된 폴더 %1$s은(는) 수정할 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_wearables_syncing">서버에서 착용 아이템을 동기화하는 중입니다. 잠시 후 다시 시도하세요.</string>
     <string name="core_recovery_attempts_progress">시도 %1$d / %2$d</string>
     <string name="core_recovery_custom_error">재시도 한도(%2$d)에 도달한 후 복구 오류(%1$s)가 발생했습니다</string>
     <string name="core_recovery_hide_technical_details">기술 세부 정보 숨기기</string>
     <string name="core_recovery_retries_exhausted">재시도 한도(%1$d)에 도달하여 작업에 실패했습니다</string>
     <string name="core_recovery_show_technical_details">기술 세부 정보 표시</string>
+    <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
+    <string name="desktop_camera_hud_mode_look">시점</string>
+    <string name="desktop_camera_hud_mode_orb">궤도</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">궤도 및 마우스룩 카메라 모드 전환</string>
+    <string name="desktop_camera_hud_orbit_down_cd">카메라 아래로 회전</string>
+    <string name="desktop_camera_hud_orbit_left_cd">카메라 왼쪽으로 회전</string>
+    <string name="desktop_camera_hud_orbit_right_cd">카메라 오른쪽으로 회전</string>
+    <string name="desktop_camera_hud_orbit_up_cd">카메라 위로 회전</string>
+    <string name="desktop_camera_hud_reset_cd">카메라를 기본 시점으로 재설정</string>
+    <string name="desktop_camera_hud_title">카메라 컨트롤</string>
+    <string name="desktop_floater_resize_handle_cd">플로팅 창 크기 조절</string>
+    <string name="desktop_taskbar_cam_hud">카메라</string>
+    <string name="desktop_taskbar_cam_hud_cd">플로팅 카메라 컨트롤 HUD 전환</string>
     <string name="diagnostics_active_agents_label">활성 에이전트</string>
     <string name="diagnostics_active_scripts_label">활성 스크립트</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
@@ -771,7 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">로그인 후 공유 텍스트의 대상을 선택할 수 있습니다.</string>
     <string name="inbound_share_login_ready_texture_mode">로그인 후 텍스처 업로드 스튜디오가 열립니다.</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_complete">일괄 처리 완료: %2$d개 중 %1$d개 업로드됨.</string>
     <string name="inbound_share_queue_progress">사진 %1$d / %2$d (%3$d개 완료)</string>
     <string name="inbound_share_queue_skip">건너뛰기</string>
     <string name="inbound_share_queue_uploaded_cd">업로드됨</string>
@@ -1000,6 +1016,20 @@
     <string name="inventory_properties_save_failed">아이템 속성을 저장할 수 없습니다.</string>
     <string name="inventory_properties_saved">\"%1$s\"의 저장 속성.</string>
     <string name="inventory_properties_title">제품 특성</string>
+    <string name="inventory_protect_folder">폴더 보호</string>
+    <string name="inventory_protected_badge">보호된 폴더</string>
+    <string name="inventory_protected_folder_lock_cd">보호된 폴더</string>
+    <string name="inventory_protected_folders_close_cd">보호된 폴더 닫기</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="other">보호된 폴더 %1$d개</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">아직 보호된 폴더가 없습니다. 사용자 지정 폴더의 작업 메뉴를 열고 폴더 보호를 탭해 잠그세요.</string>
+    <string name="inventory_protected_folders_empty_search">필터와 일치하는 보호된 폴더가 없습니다.</string>
+    <string name="inventory_protected_folders_helper">인벤토리에서 열려면 폴더를 탭하세요. 보호된 폴더는 이름 변경, 이동 또는 삭제할 수 없습니다.</string>
+    <string name="inventory_protected_folders_search_placeholder">보호된 폴더 필터링…</string>
+    <string name="inventory_protected_folders_title">보호된 폴더</string>
+    <string name="inventory_protected_folders_unprotect">보호 해제</string>
+    <string name="inventory_protected_folders_unprotect_cd">%1$s 보호 해제</string>
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
@@ -1033,6 +1063,7 @@
     <string name="inventory_share_blocked_system_folder">시스템 폴더는 공유할 수 없습니다.</string>
     <string name="inventory_share_blocked_trash_folder">공유하기 전에 이 폴더를 휴지통에서 꺼내세요.</string>
     <string name="inventory_share_blocked_trash_item">공유하기 전에 이 항목을 휴지통에서 꺼내세요.</string>
+    <string name="inventory_share_blocked_user_protected_folder">보호된 폴더는 공유할 수 없습니다. 먼저 폴더 보호를 해제하세요.</string>
     <string name="inventory_share_clear_search_cd">검색 지우기</string>
     <string name="inventory_share_dialog_title">공유 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">이름 또는 UUID로 디렉터리 검색…</string>
@@ -1079,6 +1110,7 @@
     <string name="inventory_tab_recent">최근</string>
     <string name="inventory_tab_worn">착용 중</string>
     <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="link_manager_action_clean_up">정리</string>
     <string name="link_manager_affected_folders">영향을 받는 의상 및 폴더 (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">순환 링크</string>

@@ -380,6 +380,9 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var environmentAcousticsEnabled: Boolean
+        get() = sp.getBoolean("environment_acoustics_enabled", true)
+        set(v) = sp.edit { putBoolean("environment_acoustics_enabled", v) }
     var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
         get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
             sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
@@ -418,6 +421,11 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceHardwarePttBinding: app.linkpoint.viewer.voice.HardwarePttBinding
+        get() = app.linkpoint.viewer.voice.HardwarePttBinding.fromKey(
+            sp.getString(KEY_VOICE_HARDWARE_PTT_BINDING, null),
+        )
+        set(v) = sp.edit { putString(KEY_VOICE_HARDWARE_PTT_BINDING, v.key) }
     var voiceLiveCaptionsEnabled: Boolean
         get() = sp.getBoolean("voice_live_captions_enabled", false)
         set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
@@ -790,6 +798,7 @@ class Prefs(
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
+        const val KEY_VOICE_HARDWARE_PTT_BINDING = "voice_hardware_ptt_binding"
         const val KEY_PLAY_TYPING_ANIMATION = "play_typing_animation"
         const val KEY_SEND_LOCAL_TYPING_INDICATORS = "send_local_typing_indicators"
         const val KEY_SEND_IM_TYPING_INDICATORS = "send_im_typing_indicators"
@@ -1955,6 +1964,11 @@ class Prefs(
             sp.edit { putBoolean(KEY_NOTIFY_PRIVATE_IM, v) }
         }
 
+    /** Post breakthrough notifications on the VIP Friend IMs channel while backgrounded. */
+    var notifyVipFriendIm: Boolean
+        get() = sp.getBoolean("notify_vip_friend_im", true)
+        set(v) = sp.edit { putBoolean("notify_vip_friend_im", v) }
+
     /** Post notifications for incoming group chat while backgrounded. */
     var notifyGroupChat: Boolean
         get() {
@@ -3040,6 +3054,16 @@ class Prefs(
         get() = sp.getBoolean("presence_auto_away_on_background", false)
         set(v) = sp.edit { putBoolean("presence_auto_away_on_background", v) }
 
+    /** Opt-in: sync Android Do Not Disturb / Focus mode to Second Life Busy presence. */
+    var syncAndroidDndToBusy: Boolean
+        get() = sp.getBoolean("presence_sync_android_dnd_to_busy", false)
+        set(v) = sp.edit { putBoolean("presence_sync_android_dnd_to_busy", v) }
+
+    /** Skip sending Busy IM auto-replies to starred/VIP friends. */
+    var vipFriendsSkipAutoReply: Boolean
+        get() = sp.getBoolean("presence_vip_friends_skip_auto_reply", false)
+        set(v) = sp.edit { putBoolean("presence_vip_friends_skip_auto_reply", v) }
+
     /** Send standalone IM auto-responses while remaining Online. */
     var autoResponseEnabled: Boolean
         get() = sp.getBoolean("presence_auto_response_enabled", false)
@@ -3443,6 +3467,31 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    /** Per-account starred/VIP friend UUIDs allowed to break through Do Not Disturb. */
+    fun loadVipFriendIds(accountScope: String): Set<UUID> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptySet()
+        val raw = sp.getString("vip_friends_v1_$safeScope", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .filterTo(LinkedHashSet()) { it != app.linkpoint.core.net.Messages.NULL_UUID }
+    }
+
+    fun saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "vip_friends_v1_$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, cleaned.joinToString(",") { it.toString() })
+            }
+        }
     }
 
     private fun recentPeopleStorageKey(gridKey: String, residentName: String): String? {

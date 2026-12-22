@@ -1,0 +1,296 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupTitle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+internal fun GroupsRolesSubView(
+    host: ViewerHost,
+    groups: List<GroupInfo>,
+    activeGroupId: UUID?,
+    current: GroupInfo?,
+    rolesGroupId: UUID?,
+    titlesMap: Map<UUID, List<GroupTitle>>,
+    rolesMap: Map<UUID, List<GroupRoleData>>,
+    profiles: Map<UUID, GroupProfile>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    titleUpdateFailedMsg: String,
+    roleTitleLoadFailedMsg: String,
+    roleTitleLoadTimeoutMsg: String,
+    rolesLoadFailedMsg: String,
+    rolesLoadTimeoutMsg: String,
+    runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
+    onSelectRolesGroupId: (UUID) -> Unit,
+    onBackToGroups: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val roleGroup = groups.firstOrNull { it.id == rolesGroupId }
+        ?: current
+        ?: groups.firstOrNull { it.id == activeGroupId }
+        ?: groups.firstOrNull()
+    val rolesLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val rolesDefaultLocale = Locale.getDefault()
+    val rolesPickerGroups = remember(groups, activeGroupId, rolesLocaleTags, rolesDefaultLocale) {
+        GroupListSortFilter.filterAndSort(
+            groups = groups,
+            sortMode = GroupListSortMode.ALPHABETICAL,
+            activeGroupId = activeGroupId,
+            pinActiveGroup = true,
+            locale = rolesDefaultLocale,
+        )
+    }
+    val roleTitlesForSelected = roleGroup?.let { titlesMap[it.id].orEmpty() }.orEmpty()
+    val roleListForSelected = roleGroup?.let { rolesMap[it.id].orEmpty() }.orEmpty()
+    val roleTitlesLoader = rememberGroupInlineLoader(
+        groupId = roleGroup?.id,
+        hasData = roleTitlesForSelected.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = roleTitleLoadTimeoutMsg,
+        failureMessage = roleTitleLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupTitles(targetId) },
+    )
+    val roleListLoader = rememberGroupInlineLoader(
+        groupId = roleGroup?.id,
+        hasData = roleListForSelected.isNotEmpty(),
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = rolesLoadTimeoutMsg,
+        failureMessage = rolesLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupRoles(targetId) },
+    )
+    ResponsiveLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("groups_roles_view"),
+        maxWidth = 760.dp,
+    ) {
+        item(key = "roles_back_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = onBackToGroups,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("groups_roles_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.social_info_back_to_groups))
+                }
+                if (roleGroup != null) {
+                    Text(
+                        text = roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("groups_roles_selected_group_title"),
+                    )
+                }
+            }
+        }
+        if (rolesPickerGroups.size > 1) {
+            item(key = "roles_group_picker") {
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .testTag("roles_group_picker"),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    rolesPickerGroups.forEach { g ->
+                        ThemedChip(
+                            selected = roleGroup?.id == g.id,
+                            onClick = { onSelectRolesGroupId(g.id) },
+                            label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("roles_group_chip_${g.id}"),
+                        )
+                    }
+                }
+            }
+        }
+        if (roleGroup == null) {
+            item(key = "roles_empty") {
+                Text(
+                    text = stringResource(R.string.group_roles_empty_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            val roleTitles = titlesMap[roleGroup.id].orEmpty()
+            val roleList = rolesMap[roleGroup.id].orEmpty()
+            val roleProfile = profiles[roleGroup.id]
+            item(key = "roles_titles_panel") {
+                val activeTitle = roleTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
+                    ?: roleProfile?.memberTitle?.ifBlank { null }
+                    ?: stringResource(R.string.group_membership_default_title)
+                ThemedToolPanel(
+                    title = stringResource(
+                        R.string.social_info_group_active_title_header,
+                        LocaleFormatters.isolateBidi(roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) }),
+                    ),
+                    subtitle = activeTitle,
+                ) {
+                    if (roleTitles.isEmpty()) {
+                        GroupInlineLoaderStateView(
+                            state = roleTitlesLoader.state,
+                            loadingText = stringResource(R.string.group_role_title_loading),
+                            onRetry = roleTitlesLoader.retry,
+                            loadingTestTag = "group_roles_titles_loading",
+                            errorTestTag = "group_roles_titles_error",
+                            retryTestTag = "group_roles_titles_retry",
+                        )
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            roleTitles.forEach { roleTitle ->
+                                ThemedHudChip(
+                                    label = roleTitle.title.ifBlank { "—" },
+                                    icon = Icons.Filled.Badge,
+                                    selected = roleTitle.selected,
+                                    onClick = {
+                                        runGroupInlineSessionAction(titleUpdateFailedMsg) {
+                                            host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "roles_list_header") {
+                ThemedSectionTitle(stringResource(R.string.social_info_group_roles_count, roleList.size))
+            }
+            if (roleList.isEmpty()) {
+                item(key = "roles_loading") {
+                    val fallbackGroupName = stringResource(R.string.group_roles_this_group)
+                    GroupInlineLoaderStateView(
+                        state = roleListLoader.state,
+                        loadingText = stringResource(
+                            R.string.group_roles_loading_hint,
+                            LocaleFormatters.isolateBidi(roleGroup.name.ifBlank { fallbackGroupName }),
+                        ),
+                        onRetry = roleListLoader.retry,
+                        loadingTestTag = "group_roles_list_loading",
+                        errorTestTag = "group_roles_list_error",
+                        retryTestTag = "group_roles_list_retry",
+                    )
+                }
+            } else {
+                items(roleList, key = { "role_${it.roleId}" }) { role ->
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = role.name.ifBlank { "—" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.group_role_member_count,
+                                        role.memberCount,
+                                        role.memberCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            if (role.title.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.group_role_title_prefix, LocaleFormatters.isolateBidi(role.title)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.primary,
+                                )
+                            }
+                            if (role.description.isNotBlank()) {
+                                Text(
+                                    text = role.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            GroupRoleAbilityChips(
+                                powers = role.powers,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .testTag("group_role_powers_${role.roleId}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

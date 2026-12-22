@@ -224,9 +224,13 @@
     <string name="commerce_linden_payment_error_self_transfer">Du kannst dir selbst keine L$ senden.</string>
     <string name="commerce_linden_payment_modal_asset">Vermögensgegenstand</string>
     <string name="commerce_linden_payment_modal_asset_type">Art des Vermögenswerts</string>
+    <string name="commerce_linden_payment_modal_asset_types">Asset-Typen</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$s-Übertragung</string>
     <string name="commerce_linden_payment_modal_back">Rücken</string>
     <string name="commerce_linden_payment_modal_balance_after">Saldo nach</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Stapel-Upload-Gebühr bestätigen</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Elemente</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Stapel-Asset-Upload</string>
     <string name="commerce_linden_payment_modal_buy_l">L$ kaufen</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Pay L$ %1$s Bestätigen</string>
     <string name="commerce_linden_payment_modal_confirm_title">L$-Zahlung bestätigen</string>
@@ -242,6 +246,7 @@
     <string name="commerce_linden_payment_modal_owner">Eigentümer</string>
     <string name="commerce_linden_payment_modal_pay_title">L$ bezahlen</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Zahlungsschein (fakultativ)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Bitte bestätige die gesamte L$-Gebühr für den Stapel-Upload</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Bitte bestätigen Sie genaue Zahlungsdetails</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Bitte bestätigen Sie die angegebene L$ Uploadgebühr</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Schnellbeträge</string>
@@ -252,6 +257,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Zahlung prüfen</string>
     <string name="commerce_linden_payment_modal_target_folder">Zielordner</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Dieses Objekt hat alle L$-Zahlungstasten und benutzerdefinierte Eingaben ausgeblendet.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Gesamte Upload-Gebühr</string>
     <string name="commerce_linden_payment_modal_transaction_history">Transaktionsgeschichte</string>
     <string name="commerce_linden_payment_modal_upload_fee">Uploadgebühr</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Verkäuferbeträge</string>
@@ -474,6 +480,59 @@
     <string name="transactions_window_all">Alle</string>
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
+    <string name="upload_bulk_add_files">Dateien hinzufügen</string>
+    <string name="upload_bulk_add_photos">Fotos hinzufügen</string>
+    <string name="upload_bulk_clear">Leeren</string>
+    <string name="upload_bulk_complete_notice">Stapel-Upload abgeschlossen: %1$d hochgeladen, %2$d fehlgeschlagen, %3$d übersprungen.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Kostenlosen Upload bestätigen (%1$d Element)</item>
+        <item quantity="other">Kostenlosen Upload bestätigen (%1$d Elemente)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Bestätigen &amp; %1$d Element hochladen (%2$s)</item>
+        <item quantity="other">Bestätigen &amp; %1$d Elemente hochladen (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Aktuell: %1$s</string>
+    <string name="upload_bulk_dest_default">Standardordner</string>
+    <string name="upload_bulk_dest_label">Ziel</string>
+    <string name="upload_bulk_edit_cd">%1$s bearbeiten</string>
+    <string name="upload_bulk_edit_done">Fertig</string>
+    <string name="upload_bulk_edit_name_label">Asset-Name</string>
+    <string name="upload_bulk_empty_queue">Keine Assets in der Upload-Warteschlange</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d Element · Guthaben %2$s</item>
+        <item quantity="other">%1$d Elemente · Guthaben %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Einbeziehen</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D-Meshes müssen einzeln hochgeladen werden</string>
+    <string name="upload_bulk_next_owner_label">Nächster Besitzer</string>
+    <string name="upload_bulk_preparing">Wird vorbereitet…</string>
+    <string name="upload_bulk_queue_subtitle">Stapel-Upload-Warteschlange</string>
+    <string name="upload_bulk_queue_summary">Upload-Warteschlange · %1$d kompatibel, %2$d übersprungen</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Upload-Warteschlange · %1$d kompatibel</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Angebot &amp; %1$d Element hochladen</item>
+        <item quantity="other">Angebot &amp; %1$d Elemente hochladen</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Angebot %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">%1$s entfernen</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">%1$d fehlgeschlagenes Element wiederholen</item>
+        <item quantity="other">%1$d fehlgeschlagene Elemente wiederholen</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Überspringen</string>
+    <string name="upload_bulk_skipped_prefix">Übersprungen · %1$s</string>
+    <string name="upload_bulk_status_failed">Fehlgeschlagen · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Hochgeladen</string>
+    <string name="upload_bulk_status_uploading">Wird hochgeladen…</string>
+    <string name="upload_bulk_total_fee_label">Gesamte Upload-Gebühr</string>
+    <string name="upload_bulk_unsupported_format">Nicht unterstütztes Dateiformat</string>
+    <string name="upload_bulk_uploading_progress">Hochladen %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Vom Benutzer übersprungen</string>
     <string name="upload_camera_capturing">Aufnahme läuft…</string>
     <string name="upload_camera_decode_failed">Aufgenommenes Bild konnte nicht dekodiert werden</string>
     <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>

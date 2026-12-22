@@ -226,9 +226,13 @@
     <string name="commerce_linden_payment_error_self_transfer">No puedes enviarte L$ a ti mismo.</string>
     <string name="commerce_linden_payment_modal_asset">Activo</string>
     <string name="commerce_linden_payment_modal_asset_type">Tipo de activo</string>
+    <string name="commerce_linden_payment_modal_asset_types">Tipos de recurso</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Subida de %1$s</string>
     <string name="commerce_linden_payment_modal_back">Atrás</string>
     <string name="commerce_linden_payment_modal_balance_after">Saldo después</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirmar tarifa de subida masiva</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Elementos</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Subida masiva de recursos</string>
     <string name="commerce_linden_payment_modal_buy_l">Comprar L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirmación de pago L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirmar pago en L$</string>
@@ -244,6 +248,7 @@
     <string name="commerce_linden_payment_modal_owner">Propietario</string>
     <string name="commerce_linden_payment_modal_pay_title">Pagar L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Nota de pago (opcional)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Confirma la tarifa total en L$ de la subida masiva</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Por favor, confirme los detalles de pago exactos</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Por favor, confirme el cargo de carga L$ cotizado</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Importes rápidos</string>
@@ -254,6 +259,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Revisar pago</string>
     <string name="commerce_linden_payment_modal_target_folder">Objetivo Folder</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Este objeto ha ocultado todos los botones de pago L$ y entrada personalizada.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Tarifa total de subida</string>
     <string name="commerce_linden_payment_modal_transaction_history">Historia de la transacción</string>
     <string name="commerce_linden_payment_modal_upload_fee">Cargo de carga</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Importes del vendedor</string>
@@ -480,6 +486,65 @@
     <string name="transactions_window_all">Todo</string>
     <string name="transactions_window_session">Sesión</string>
     <string name="transactions_window_today">Hoy</string>
+    <string name="upload_bulk_add_files">Añadir archivos</string>
+    <string name="upload_bulk_add_photos">Añadir fotos</string>
+    <string name="upload_bulk_clear">Limpiar</string>
+    <string name="upload_bulk_complete_notice">Subida masiva completada: %1$d subidos, %2$d con error, %3$d omitidos.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Confirmar subida gratuita (%1$d elemento)</item>
+        <item quantity="many">Confirmar subida gratuita (%1$d elementos)</item>
+        <item quantity="other">Confirmar subida gratuita (%1$d elementos)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Confirmar y subir %1$d elemento (%2$s)</item>
+        <item quantity="many">Confirmar y subir %1$d elementos (%2$s)</item>
+        <item quantity="other">Confirmar y subir %1$d elementos (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Actual: %1$s</string>
+    <string name="upload_bulk_dest_default">Carpetas predeterminadas</string>
+    <string name="upload_bulk_dest_label">Destino</string>
+    <string name="upload_bulk_edit_cd">Editar %1$s</string>
+    <string name="upload_bulk_edit_done">Listo</string>
+    <string name="upload_bulk_edit_name_label">Nombre del recurso</string>
+    <string name="upload_bulk_empty_queue">No hay recursos en la cola de subida</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d elemento · Saldo %2$s</item>
+        <item quantity="many">%1$d elementos · Saldo %2$s</item>
+        <item quantity="other">%1$d elementos · Saldo %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Incluir</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">Las mallas 3D deben subirse individualmente</string>
+    <string name="upload_bulk_next_owner_label">Próximo propietario</string>
+    <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_subtitle">Cola de subida masiva</string>
+    <string name="upload_bulk_queue_summary">Cola de subida · %1$d compatibles, %2$d omitidos</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Cola de subida · %1$d compatibles</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Cotizar y subir %1$d elemento</item>
+        <item quantity="many">Cotizar y subir %1$d elementos</item>
+        <item quantity="other">Cotizar y subir %1$d elementos</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Cotizando %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Quitar %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Reintentar %1$d elemento fallido</item>
+        <item quantity="many">Reintentar %1$d elementos fallidos</item>
+        <item quantity="other">Reintentar %1$d elementos fallidos</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Omitir</string>
+    <string name="upload_bulk_skipped_prefix">Omitido · %1$s</string>
+    <string name="upload_bulk_status_failed">Error · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Subido</string>
+    <string name="upload_bulk_status_uploading">Subiendo…</string>
+    <string name="upload_bulk_total_fee_label">Tarifa total de subida</string>
+    <string name="upload_bulk_unsupported_format">Formato de archivo no compatible</string>
+    <string name="upload_bulk_uploading_progress">Subiendo %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Omitido por el usuario</string>
     <string name="upload_camera_capturing">Capturando…</string>
     <string name="upload_camera_decode_failed">No se pudo decodificar el fotograma capturado</string>
     <string name="upload_camera_dialog_title">Capturar foto de textura</string>

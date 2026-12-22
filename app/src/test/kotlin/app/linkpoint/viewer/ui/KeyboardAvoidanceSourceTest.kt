@@ -81,7 +81,7 @@ class KeyboardAvoidanceSourceTest {
 
     @Test
     fun chatScreenAnchorsComposerAtBottomWithImeSendAndAutoScroll() {
-        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt")
 
         assertTrue("Composer must support keyboard Send action", chat.contains("ImeAction.Send"))
         assertTrue("Composer must expose chat_composer_input testTag", chat.contains("testTag(\"chat_composer_input\")"))
