@@ -1,0 +1,528 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import java.util.UUID
+import androidx.compose.foundation.lazy.grid.items as gridItems
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ColumnScope.InventoryContentListSection(
+    host: ViewerHost,
+    uiState: InventoryUiState,
+    enableCrossPaneDrag: Boolean,
+    inv: InventoryState,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
+    isOutfitMutationBusy: Boolean,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    path: List<UUID>,
+    libraryPath: List<UUID>,
+    onPathChange: (List<UUID>) -> Unit,
+    onLibraryPathChange: (List<UUID>) -> Unit,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+    nowEpochSec: Long,
+    isLibraryTab: Boolean,
+    filterState: InventoryFilterState,
+    libraryRoot: UUID?,
+    clearActiveSelection: () -> Unit,
+    clearSearchAndFilters: () -> Unit,
+    selectedTargets: List<InventoryTarget>,
+    bulkCaps: InventoryBulkCapabilities,
+    runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    visible: InventoryVisibleEntries,
+    folders: List<InventoryFolder>,
+    items: List<InventoryItem>,
+    handlePrimaryItemTap: (InventoryItem) -> Unit,
+    focusedEntryId: UUID? = null,
+) {
+    val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
+    val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
+    val bulkVerbDetaching = stringResource(R.string.inventory_bulk_verb_detaching)
+    val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
+    val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
+    val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
+    val ctx = LocalContext.current
+    with(uiState) {
+        if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
+            val q = filterQuery.trim()
+            val emptyMessage = when {
+                q.isNotEmpty() || filterState.hasActiveItemFilter || selectedAssetTypes.isNotEmpty() ->
+                    stringResource(R.string.inventory_empty_filtered)
+
+                filterState.tab == InventoryTab.RECENT -> stringResource(R.string.inventory_empty_recent)
+
+                filterState.tab == InventoryTab.WORN -> stringResource(R.string.inventory_empty_worn)
+
+                filterState.tab == InventoryTab.INBOX -> stringResource(R.string.inventory_empty_inbox)
+
+                filterState.tab == InventoryTab.LIBRARY && libraryRoot == null -> stringResource(R.string.inventory_empty_library)
+
+                else -> stringResource(R.string.inventory_folder_empty)
+            }
+            LinkpointStateBlock(
+                message = emptyMessage,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (layoutMode == InventoryLayoutMode.GRID) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 136.dp),
+                state = gridState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("inventory_content_grid"),
+            ) {
+                gridItems(folders, key = { "folder_${it.id}" }) { f ->
+                    FolderGridCard(
+                        host = host,
+                        folder = f,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch,
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = f.id in selectionState.selectedIds,
+                        isHighlighted = f.id == highlightedEntryId,
+                        busy = mutationBusy,
+                        onOpen = {
+                            clearActiveSelection()
+                            if (filterState.tab == InventoryTab.LIBRARY) {
+                                if (visible.isGlobalSearch) {
+                                    onLibraryPathChange(inv.navigationPathTo(f.id))
+                                    clearSearchAndFilters()
+                                } else {
+                                    onLibraryPathChange(libraryPath + f.id)
+                                }
+                            } else if (filterState.tab != InventoryTab.ALL) {
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                                onPathChange(inv.navigationPathTo(f.id))
+                                onFilterQueryChange("")
+                            } else if (visible.isGlobalSearch) {
+                                onPathChange(inv.navigationPathTo(f.id))
+                                clearSearchAndFilters()
+                            } else {
+                                onPathChange(path + f.id)
+                            }
+                        },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onToggleSelect = { selectionState = selectionState.toggle(f.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(f.id)
+                            }
+                        },
+                    )
+                }
+                gridItems(items, key = { "item_${it.id}" }) { i ->
+                    ItemGridCard(
+                        host = host,
+                        item = i,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch || visible.isRecentView,
+                        relativeAge = if (visible.isRecentView) {
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                        } else {
+                            null
+                        },
+                        wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
+                        isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = i.id in selectionState.selectedIds,
+                        isHighlighted = i.id == highlightedEntryId,
+                        busy = mutationBusy,
+                        enableCrossPaneDrag = enableCrossPaneDrag,
+                        onPrimaryTap = { handlePrimaryItemTap(i) },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
+                        onToggleSelect = { selectionState = selectionState.toggle(i.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(i.id)
+                            }
+                        },
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues().withShellOverlayBottom(),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
+            ) {
+                items(folders, key = { "folder_${it.id}" }) { f ->
+                    FolderRow(
+                        folder = f,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch,
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = f.id in selectionState.selectedIds,
+                        isHighlighted = f.id == highlightedEntryId,
+                        isFocused = f.id == focusedEntryId,
+                        busy = mutationBusy,
+                        onOpen = {
+                            clearActiveSelection()
+                            if (filterState.tab == InventoryTab.LIBRARY) {
+                                if (visible.isGlobalSearch) {
+                                    onLibraryPathChange(inv.navigationPathTo(f.id))
+                                    clearSearchAndFilters()
+                                } else {
+                                    onLibraryPathChange(libraryPath + f.id)
+                                }
+                            } else if (filterState.tab != InventoryTab.ALL) {
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                                onPathChange(inv.navigationPathTo(f.id))
+                                onFilterQueryChange("")
+                            } else if (visible.isGlobalSearch) {
+                                onPathChange(inv.navigationPathTo(f.id))
+                                clearSearchAndFilters()
+                            } else {
+                                onPathChange(path + f.id)
+                            }
+                        },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onToggleSelect = { selectionState = selectionState.toggle(f.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(f.id)
+                            }
+                        },
+                    )
+                }
+                items(items, key = { "item_${it.id}" }) { i ->
+                    ItemRow(
+                        item = i,
+                        inv = inv,
+                        showLocation = visible.isGlobalSearch || visible.isRecentView,
+                        relativeAge = if (visible.isRecentView) {
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                        } else {
+                            null
+                        },
+                        wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
+                        isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
+                        isMultiSelectMode = selectionState.isMultiSelectMode,
+                        isSelected = i.id in selectionState.selectedIds,
+                        isHighlighted = i.id == highlightedEntryId,
+                        isFocused = i.id == focusedEntryId,
+                        busy = mutationBusy,
+                        enableCrossPaneDrag = enableCrossPaneDrag,
+                        onPrimaryTap = { handlePrimaryItemTap(i) },
+                        onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
+                        onToggleSelect = { selectionState = selectionState.toggle(i.id) },
+                        onEnterMultiSelect = {
+                            if (!isLibraryTab) {
+                                selectionState = selectionState.enterMultiSelect(i.id)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()) {
+            val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+            InventoryBulkActionBar(
+                capabilities = bulkCaps,
+                busy = mutationBusy,
+                outfitMutationBusy = isOutfitMutationBusy,
+                progress = bulkProgress,
+                progressVerb = bulkActionVerb,
+                canCopySelection = InventoryClipboardPolicy.captureSelection(
+                    inv,
+                    selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                    gridCacheKey = activeGridCacheKey,
+                    agentId = host.session.selfId,
+                ).isNotEmpty(),
+                onCopySelection = {
+                    val entries = InventoryClipboardPolicy.captureSelection(
+                        inv,
+                        selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                        gridCacheKey = host.activeGridCacheKey.value,
+                        agentId = host.session.selfId,
+                    )
+                    if (entries.isNotEmpty()) {
+                        host.inventoryClipboard.value = entries
+                        outfitNotice = formatInventoryClipboardCopiedNotice(ctx, entries)
+                    }
+                },
+                onMove = {
+                    showBulkMovePicker = true
+                },
+                onDeleteToTrash = { confirmBulkDelete = true },
+                onRestoreFromTrash = {
+                    val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                    val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                    runBulkOperation(bulkVerbRestoring, bulkPastRestored) { onProgress ->
+                        host.session.restoreInventoryTargetsBulkAsync(
+                            folderIds = folderIds,
+                            itemIds = itemIds,
+                            onProgress = onProgress,
+                        )
+                    }
+                },
+                onDeletePermanently = { confirmBulkPermanentDelete = true },
+                onWearOrAdd = {
+                    if (isOutfitMutationBusy) return@InventoryBulkActionBar
+                    val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
+                    runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
+                        host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
+                    }
+                },
+                onDetach = {
+                    if (isOutfitMutationBusy) return@InventoryBulkActionBar
+                    val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
+                    runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
+                        host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
+                    }
+                },
+                onShare = { showBulkSharePicker = true },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InventoryBulkActionBar(
+    capabilities: InventoryBulkCapabilities,
+    busy: Boolean,
+    outfitMutationBusy: Boolean = false,
+    progress: Pair<Int, Int>?,
+    progressVerb: String?,
+    canCopySelection: Boolean,
+    onCopySelection: () -> Unit,
+    onMove: () -> Unit,
+    onDeleteToTrash: () -> Unit,
+    onRestoreFromTrash: () -> Unit,
+    onDeletePermanently: () -> Unit,
+    onWearOrAdd: () -> Unit,
+    onDetach: () -> Unit,
+    onShare: () -> Unit,
+) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        useDefaultBorder = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("inventory_bulk_action_bar"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (busy && progress != null && progressVerb != null) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 16.dp,
+                    label = stringResource(
+                        R.string.inventory_bulk_progress,
+                        progressVerb,
+                        progress.first,
+                        progress.second,
+                    ),
+                )
+            } else {
+                if (capabilities.hasProtectedSelection) {
+                    Text(
+                        text = stringResource(R.string.inventory_bulk_protected_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("inventory_bulk_protected_hint"),
+                    )
+                }
+                ThemedFlowActionRow {
+                    ThemedButton(
+                        onClick = onMove,
+                        enabled = !busy && capabilities.canMove,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_move"),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_bulk_move))
+                    }
+                    ThemedButton(
+                        onClick = onCopySelection,
+                        enabled = !busy && canCopySelection,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_copy"),
+                    ) {
+                        Icon(
+                            Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_action_copy))
+                    }
+                    if (capabilities.canRestoreFromTrash) {
+                        ThemedButton(
+                            onClick = onRestoreFromTrash,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_restore"),
+                        ) {
+                            Icon(
+                                Icons.Filled.RestoreFromTrash,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_restore))
+                        }
+                    }
+                    if (capabilities.canDeletePermanently) {
+                        ThemedButton(
+                            onClick = onDeletePermanently,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_delete_permanently"),
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteForever,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_delete_permanently))
+                        }
+                    } else {
+                        ThemedButton(
+                            onClick = onDeleteToTrash,
+                            enabled = !busy && capabilities.canMoveToTrash,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_delete"),
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_delete))
+                        }
+                    }
+                    if (capabilities.canWearOrAdd) {
+                        ThemedButton(
+                            onClick = onWearOrAdd,
+                            enabled = !busy && !outfitMutationBusy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_wear_add"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Checkroom,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_wear_add))
+                        }
+                    }
+                    if (capabilities.canDetach) {
+                        ThemedButton(
+                            onClick = onDetach,
+                            enabled = !busy && !outfitMutationBusy,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_detach"),
+                        ) {
+                            Icon(
+                                Icons.Filled.RemoveCircleOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_detach))
+                        }
+                    }
+                    ThemedButton(
+                        onClick = onShare,
+                        enabled = !busy && capabilities.canShare,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_share"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_bulk_share))
+                    }
+                }
+            }
+        }
+    }
+}
