@@ -243,6 +243,14 @@ class LocalUiSounds internal constructor(
     @Volatile
     private var cachePruned = false
 
+    private val focusPreemptionStopHandler: () -> Unit = {
+        stopInternal(invalidatePolicyCache = false, abandonFocus = false)
+    }
+
+    init {
+        policyCoordinator?.registerStopCallback(focusPreemptionStopHandler)
+    }
+
     fun play(
         effect: UiSoundEffect,
         userInitiated: Boolean = false,
@@ -544,12 +552,17 @@ class LocalUiSounds internal constructor(
         return true
     }
 
-    private fun releaseCustomToneUnlocked(tone: ActiveCustomTone) {
+    private fun releaseCustomToneUnlocked(
+        tone: ActiveCustomTone,
+        releaseLease: Boolean = true,
+    ) {
         if (!tone.cleanedUp.compareAndSet(false, true)) return
         tone.timeoutJob?.cancel()
         val _ = runCatching { tone.player.stop() }
         val _ = runCatching { tone.player.release() }
-        tone.lease?.let { policyCoordinator?.releaseFocusLease(it) }
+        if (releaseLease) {
+            tone.lease?.let { policyCoordinator?.releaseFocusLease(it) }
+        }
     }
 
     /**
@@ -702,7 +715,10 @@ class LocalUiSounds internal constructor(
         stopInternal(invalidatePolicyCache = true)
     }
 
-    private fun stopInternal(invalidatePolicyCache: Boolean) {
+    private fun stopInternal(
+        invalidatePolicyCache: Boolean,
+        abandonFocus: Boolean = true,
+    ) {
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val jobsToCancel: List<Job>
@@ -726,7 +742,7 @@ class LocalUiSounds internal constructor(
 
         customLoadToCancel?.cancel()
         customToneToStop?.let { tone ->
-            releaseCustomToneUnlocked(tone)
+            releaseCustomToneUnlocked(tone, releaseLease = abandonFocus)
         }
         for (job in jobsToCancel) {
             job.cancel()
@@ -736,10 +752,12 @@ class LocalUiSounds internal constructor(
                 val _ = runCatching { activePool.stop(streamId) }
             }
         }
-        if (invalidatePolicyCache) {
-            policyCoordinator?.abandonFocusOnBackground()
-        } else {
-            policyCoordinator?.abandonFocus()
+        if (abandonFocus) {
+            if (invalidatePolicyCache) {
+                policyCoordinator?.abandonFocusOnBackground()
+            } else {
+                policyCoordinator?.abandonFocus()
+            }
         }
     }
 
@@ -797,6 +815,7 @@ class LocalUiSounds internal constructor(
             }
             val _ = runCatching { activePool.release() }
         }
+        policyCoordinator?.unregisterStopCallback(focusPreemptionStopHandler)
         policyCoordinator?.abandonFocusOnBackground()
     }
 

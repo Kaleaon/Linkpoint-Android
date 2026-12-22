@@ -313,16 +313,20 @@ class WorldToolHostSplitTest {
             "app/linkpoint/viewer/ui/QuickPrefsDrawer.kt" to "440.dp",
             "app/linkpoint/viewer/ui/WorldAoDrawer.kt" to "430.dp",
             "app/linkpoint/viewer/ui/PoserDrawer.kt" to "460.dp",
-            "app/linkpoint/viewer/ui/BuildStudioSheet.kt" to "420.dp",
-            "app/linkpoint/viewer/ui/EepEditorDialog.kt" to "420.dp",
         )
         val phototoolsPath = "app/linkpoint/viewer/ui/PhototoolsDrawer.kt"
-        val allDrawers = outerScrollDrawers + (phototoolsPath to "440.dp")
+        val buildStudioPath = "app/linkpoint/viewer/ui/BuildStudioSheet.kt"
+        val eepEditorPath = "app/linkpoint/viewer/ui/EepEditorDialog.kt"
+        val innerScrollPaths = setOf(phototoolsPath, buildStudioPath, eepEditorPath)
+        val allDrawers = outerScrollDrawers +
+            (phototoolsPath to "440.dp") +
+            (buildStudioPath to "420.dp") +
+            (eepEditorPath to "420.dp")
 
         for ((path, oldCap) in allDrawers) {
             val src = readAppSource(path)
-            val requiredTokens = if (path == phototoolsPath) {
-                listOf(
+            val requiredTokens = when (path) {
+                phototoolsPath -> listOf(
                     "embeddedInSheet: Boolean = false",
                     "scrollableBody = false",
                     ".weight(1f, fill = false)",
@@ -330,8 +334,26 @@ class WorldToolHostSplitTest {
                     "testTag(\"phototools_tab_body\")",
                     "testTag(\"phototools_pinned_capture_bar\")",
                 )
-            } else {
-                listOf(
+
+                buildStudioPath -> listOf(
+                    "embeddedInSheet: Boolean = false",
+                    "scrollableBody = false",
+                    ".weight(1f, fill = false)",
+                    ".verticalScroll(tabScrollState)",
+                    "testTag(\"build_studio_tab_body\")",
+                    "testTag(\"build_studio_tab_row\")",
+                )
+
+                eepEditorPath -> listOf(
+                    "embeddedInSheet: Boolean = false",
+                    "scrollableBody = false",
+                    ".weight(1f, fill = false)",
+                    ".verticalScroll(tabScrollState)",
+                    "testTag(\"eep_tab_body\")",
+                    "testTag(\"eep_pinned_footer\")",
+                )
+
+                else -> listOf(
                     "embeddedInSheet: Boolean = false",
                     "scrollableBody = true",
                 )
@@ -339,7 +361,7 @@ class WorldToolHostSplitTest {
             for (token in requiredTokens) {
                 assertTrue("$path must contain '$token'", src.contains(token))
             }
-            val forbiddenTokens = if (path == phototoolsPath) {
+            val forbiddenTokens = if (path in innerScrollPaths) {
                 listOf("heightIn(max = $oldCap)", "scrollableBody = true")
             } else {
                 listOf("heightIn(max = $oldCap)")
@@ -360,9 +382,10 @@ class WorldToolHostSplitTest {
     @Test
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val dockedBandSrc = readAppSource("app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt")
         val bottomCenterGuard =
             "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
-        val bottomCenterBlock = extractBalancedBraceBlock(worldSrc, bottomCenterGuard)
+        val bottomCenterBlock = extractBalancedBraceBlock(dockedBandSrc, bottomCenterGuard)
 
         assertFalse(
             "SharedMediaSheet must not compose inside the bottom-center HUD guard",
@@ -374,8 +397,12 @@ class WorldToolHostSplitTest {
         )
 
         val afterBottomCenter = worldSrc
-            .substringAfter(bottomCenterBlock)
+            .substringAfter("WorldDockedOverlayBand(", missingDelimiterValue = "")
             .substringBefore("// Floating 3D Mini-Map HUD")
+        assertTrue(
+            "Expected WorldDockedOverlayBand( invocation in WorldScreen.kt",
+            afterBottomCenter.isNotEmpty(),
+        )
         val zenGatedSharedMediaBlock = extractBalancedBraceBlock(afterBottomCenter, "if (!zenMode) {")
         assertTrue(
             "Hoisted SharedMediaSheet must remain gated by !zenMode before WorldMinimapHud",
