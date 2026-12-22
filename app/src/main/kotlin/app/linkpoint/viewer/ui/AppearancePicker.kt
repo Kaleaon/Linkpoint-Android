@@ -1421,6 +1421,27 @@ private fun LiveDesignPreviewCard(
     }
 }
 
+internal data class FeaturedComboChipColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val labelColor: Color,
+    val borderColor: Color,
+)
+
+internal fun resolveFeaturedComboChipColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+): FeaturedComboChipColors = FeaturedComboChipColors(
+    containerColor = if (selected) {
+        colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+    } else {
+        colorScheme.surfaceContainerLow
+    },
+    contentColor = colorScheme.onSurface,
+    labelColor = if (selected) colorScheme.primary else colorScheme.onSurface,
+    borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
+)
+
 /** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
 @Composable
 private fun FeaturedDesignCombosStrip(
@@ -1447,16 +1468,18 @@ private fun FeaturedDesignCombosStrip(
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
                 val shape = SettingsThemeStyle.buttonShape(layout)
+                val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
                 val comboAccent = Color(comboPalette.c.getValue("pri"))
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
-                    containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                    containerColor = chipColors.containerColor,
+                    contentColor = chipColors.contentColor,
                     border = if (isArtDecoStepped) {
                         null
                     } else {
                         LocalLinkpointLook.current.borderStroke(
-                            color = if (isSelected) cs.primary else cs.outlineVariant,
+                            color = chipColors.borderColor,
                             width = if (isSelected) 1.5.dp else 1.dp,
                         )
                     },
@@ -1505,7 +1528,7 @@ private fun FeaturedDesignCombosStrip(
                             text = SettingsThemeStyle.formatTitle(combo.localizedLabel(), layout),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                            color = chipColors.labelColor,
                             maxLines = 1,
                         )
                     }
@@ -2067,6 +2090,41 @@ private fun DrawScope.drawChamferedRect(
     drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
 }
 
+internal data class CompactDockWireframeRects(
+    val railTopLeft: Offset,
+    val railSize: Size,
+    val dividerX: Float,
+    val topBarTopLeft: Offset,
+    val topBarSize: Size,
+    val contentTopLeft: Offset,
+    val contentSize: Size,
+)
+
+/** Computes slim left-rail + compact top/content wireframe geometry for [NavChrome.COMPACT_DOCK]. */
+internal fun computeCompactDockWireframeRects(
+    widthPx: Float,
+    heightPx: Float,
+): CompactDockWireframeRects {
+    val pad = 2f
+    val railWidth = minOf(7f, (widthPx - pad * 2f).coerceAtLeast(0f))
+    val railHeight = (heightPx - pad * 2f).coerceAtLeast(0f)
+    val dividerX = pad + railWidth + 1.5f
+    val contentLeft = dividerX + 1.5f
+    val contentWidth = (widthPx - contentLeft - pad).coerceAtLeast(0f)
+    val topBarHeight = minOf(3f, railHeight)
+    val contentTop = pad + topBarHeight + 1.5f
+    val contentHeight = (heightPx - contentTop - pad).coerceAtLeast(0f)
+    return CompactDockWireframeRects(
+        railTopLeft = Offset(pad, pad),
+        railSize = Size(railWidth, railHeight),
+        dividerX = dividerX,
+        topBarTopLeft = Offset(contentLeft, pad),
+        topBarSize = Size(contentWidth, topBarHeight),
+        contentTopLeft = Offset(contentLeft, contentTop),
+        contentSize = Size(contentWidth, contentHeight),
+    )
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 internal fun LayoutWireframePreview(
@@ -2101,9 +2159,33 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.COMPACT_DOCK -> {
-                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 3f))
-                drawRect(color = surface, topLeft = Offset(2f, 6f), size = Size(w - 4f, h - 12f))
-                drawRoundRect(color = accent, topLeft = Offset(4f, h - 5f), size = Size(w - 8f, 3f), cornerRadius = CornerRadius(2f, 2f))
+                // Ultra-slim left rail + hairline divider + compact top header + maximized viewport
+                val layout = computeCompactDockWireframeRects(w, h)
+                drawRoundRect(
+                    color = accent,
+                    topLeft = layout.railTopLeft,
+                    size = layout.railSize,
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
+                if (layout.contentSize.width > 0f) {
+                    drawLine(
+                        color = muted,
+                        start = Offset(layout.dividerX, 2f),
+                        end = Offset(layout.dividerX, (h - 2f).coerceAtLeast(2f)),
+                        strokeWidth = 1f,
+                    )
+                    drawRect(
+                        color = muted,
+                        topLeft = layout.topBarTopLeft,
+                        size = layout.topBarSize,
+                    )
+                    drawRoundRect(
+                        color = surface,
+                        topLeft = layout.contentTopLeft,
+                        size = layout.contentSize,
+                        cornerRadius = CornerRadius(2f, 2f),
+                    )
+                }
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
