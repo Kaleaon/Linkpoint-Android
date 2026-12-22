@@ -471,12 +471,15 @@ class GlesDiagnosticsTelemetryTest {
         assertEquals(3, GlesOffscreenFormatPolicy.depthBytesPerPixel(GlesOffscreenFormatPolicy.GL_DEPTH_COMPONENT24))
         assertEquals(2, GlesOffscreenFormatPolicy.depthBytesPerPixel(GlesOffscreenFormatPolicy.GL_DEPTH_COMPONENT16))
 
-        // Post/Bloom pass: 1000x500 RGBA16F (8 Bpp) + 24-bit depth (3 Bpp) + 2 bloom + 2 DoF (500x250) + refract (500x250 RGBA16F + 16-bit depth)
+        // Post/Bloom pass: 1000x500 RGBA16F (8 Bpp) + 24-bit depth (3 Bpp) + Dual-Kawase bloom pyramid + 2 DoF (500x250) + refract (500x250 RGBA16F + 16-bit depth)
         val fullPixels = 1000L * 500L
         val halfPixels = 500L * 250L
+        val bloomPyramidPixels =
+            GlesPostBloomPass.resolveBloomPyramid(1000, 500).sumOf { it.width.toLong() * it.height.toLong() }
         val expectedPostBytes =
             fullPixels * (8L + 3L) +
-                halfPixels * 8L * 4L +
+                bloomPyramidPixels * 8L +
+                halfPixels * 8L * 2L +
                 halfPixels * (8L + 2L)
         assertEquals(
             expectedPostBytes,
@@ -487,7 +490,7 @@ class GlesDiagnosticsTelemetryTest {
                 colorBytesPerPixel = 8,
                 hasSceneDepth = true,
                 sceneDepthBytesPerPixel = 3,
-                bloomTargetCount = 2,
+                bloomPixels = bloomPyramidPixels,
                 dofTargetCount = 2,
                 refractWidth = 500,
                 refractHeight = 250,
