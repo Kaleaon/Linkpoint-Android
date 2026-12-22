@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Sposta %1$s in alto di una cella della griglia</string>
     <string name="hud_layout_edit_2d_reset_button">Ripristina layout</string>
     <string name="hud_layout_edit_2d_reset_cluster">Ripristina %1$s alla posizione predefinita</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posizioni dei gruppi HUD 2D ripristinate ai valori predefiniti</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">Ridimensiona globalmente gli HUD indossati e regola i margini dei bordi della vista così gli overlay restano lontani da notch, bordi curvi e controlli inferiori.</string>
     <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD con scala %1$d%% e margine orizzontale %2$d%%, superiore %3$d%%, inferiore %4$d%%</string>
     <string name="hud_layout_reset_button">Ripristina layout HUD</string>
+    <string name="hud_layout_reset_undo">Layout HUD ripristinato ai valori predefiniti</string>
     <string name="hud_layout_section_title">Overlay HUD e margini</string>
     <string name="hud_visibility_action_cluster_summary">Controlli di volo, fotocamera e HUD indossati</string>
     <string name="hud_visibility_action_cluster_title">Gruppo azioni</string>
@@ -1221,12 +1223,30 @@
         <item quantity="other">%1$d prim rezzati.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">Impossibile aprire il file selezionato.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">Il rezzing del prim \"%1$s\" è stato bloccato dalla sessione del viewer.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timeout in attesa di ObjectUpdate dal simulatore per \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez non riuscito (%2$s). %1$d prim è già stato rezzato nel mondo.</item>
         <item quantity="many">Rez non riuscito (%2$s). %1$d prim sono già stati rezzati nel mondo.</item>
         <item quantity="other">Rez non riuscito (%2$s). %1$d prim sono già stati rezzati nel mondo.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">Impossibile creare il piano di studio.</string>
     <string name="world_build_rez_studio_plan_here">Rezza piano studio qui</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Disconnesso dopo aver creato il prim \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Disconnesso dopo aver creato %1$d di %2$d prim.</item>
+        <item quantity="many">Disconnesso dopo aver creato %1$d di %2$d prim.</item>
+        <item quantity="other">Disconnesso dopo aver creato %1$d di %2$d prim.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Disconnesso in attesa di ObjectUpdate dal simulatore per \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Disconnesso prima di collegare %1$d prim creato.</item>
+        <item quantity="many">Disconnesso prima di collegare %1$d prim creati.</item>
+        <item quantity="other">Disconnesso prima di collegare %1$d prim creati.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnesso prima del caricamento della texture %1$d di %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connessione persa durante il rezzing.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connessione persa (%2$s). %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
         <item quantity="many">Connessione persa (%2$s). %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
@@ -1239,6 +1259,15 @@
         <item quantity="other">%1$d texture locali referenziate</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcella: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">Il file del piano di studio è vuoto.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">JSON del piano di studio .pfs non valido.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Una voce di texture locale non dispone di un UUID localTextureId valido.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
+        <item quantity="many">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
+        <item quantity="other">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
     <string name="world_build_rez_studio_plan_permission_denied">Creazione oggetti: Negata</string>
     <string name="world_build_rez_studio_plan_phase_linking">Collegamento linkset: %1$s</string>

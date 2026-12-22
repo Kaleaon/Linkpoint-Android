@@ -340,6 +340,7 @@
     <string name="hud_layout_edit_2d_nudge_up">将 %1$s 向上移动一格网格</string>
     <string name="hud_layout_edit_2d_reset_button">重置布局</string>
     <string name="hud_layout_edit_2d_reset_cluster">将 %1$s 重置为默认位置</string>
+    <string name="hud_layout_edit_2d_reset_undo">已将 2D HUD 分组位置重置为默认值</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
     <string name="hud_layout_padding_bottom_label">底部边距</string>
@@ -355,6 +356,7 @@
     <string name="hud_layout_panel_summary">全局调整已穿戴 HUD 的大小，并设置视口边缘内边距，避免叠加层被刘海、曲面边框和底部控件遮挡。</string>
     <string name="hud_layout_preview_cd">HUD 叠加层布局预览，显示缩放 %1$d%%，水平边距 %2$d%%，顶部边距 %3$d%%，底部边距 %4$d%%</string>
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
+    <string name="hud_layout_reset_undo">已将 HUD 布局重置为默认值</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
     <string name="hud_visibility_action_cluster_summary">飞行、镜头与已穿戴 HUD 控制</string>
     <string name="hud_visibility_action_cluster_title">动作控制区</string>
@@ -1113,10 +1115,24 @@
         <item quantity="other">已生成 %1$d 个图元。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
+    <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">生成工作室方案失败。</string>
     <string name="world_build_rez_studio_plan_here">在此生成工作室方案</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">生成图元“%1$s”后已断开连接。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">已生成 %1$d / %2$d 个图元后断开连接。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">等待模拟器返回“%1$s”的 ObjectUpdate 时已断开连接。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">在链接 %1$d 个已生成图元前断开连接。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -1125,6 +1141,13 @@
         <item quantity="other">引用了 %1$d 张本地纹理</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">不支持的 .pfs 架构版本 %1$d（应为 %2$d）。</string>
     <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
     <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
     <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>

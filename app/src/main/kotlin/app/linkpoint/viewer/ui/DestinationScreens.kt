@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -101,6 +102,9 @@ import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -121,6 +125,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -955,83 +960,44 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            // Horizontally scrollable single rows (not a wrapping flow row): at
-            // compact widths wrapping the three actions and five window chips
-            // grows the hero by ~108.dp and pushes the Insights toggle below
-            // the fold on a 360x600 viewport, while equal-weight rows truncate
-            // labels across densities and wide locales.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("transactions_primary_actions"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onSendLinden,
-                    contentPadding = compactButtonPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_send_linden_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.transactions_send_linden),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onBuyLinden,
-                    contentPadding = compactButtonPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_buy_linden_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ShoppingCart,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.transactions_buy_linden),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    enabled = exportEnabled,
-                    onClick = onExportCsv,
-                    contentPadding = compactButtonPadding,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_export_csv_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.transactions_export_csv),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            // Single-row adaptive actions: at compact widths or large font scales,
+            // keep Send L$ inline and collapse Buy L$ / Export CSV into an overflow
+            // menu so the hero stays one 48.dp row high and keeps the Insights toggle
+            // above the fold on a 360x600 viewport.
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.transactions_send_linden),
+                        icon = Icons.AutoMirrored.Filled.Send,
+                        onClick = onSendLinden,
+                        contentPadding = compactButtonPadding,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "transactions_send_linden_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.transactions_buy_linden),
+                        icon = Icons.Filled.ShoppingCart,
+                        onClick = onBuyLinden,
+                        contentPadding = compactButtonPadding,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "transactions_buy_linden_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.transactions_export_csv),
+                        icon = Icons.Filled.Download,
+                        onClick = onExportCsv,
+                        enabled = exportEnabled,
+                        contentPadding = compactButtonPadding,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "transactions_export_csv_button",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
+                horizontalSpacing = 6.dp,
+                overflowButtonTestTag = "transactions_actions_more_button",
+                overflowMenuTestTag = "transactions_actions_more_menu",
+                modifier = Modifier.testTag("transactions_primary_actions"),
+            )
 
             val windows = listOf(
                 Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
@@ -1078,7 +1044,7 @@ private fun TransactionsHeroCard(
                 val countLabel = stringResource(R.string.transactions_filtered_count)
                 val countValue = LocaleFormatters.formatInteger(filteredCount)
 
-                if (maxWidth >= 520.dp) {
+                if (shouldUseFourColumnMetricStrip(maxWidth, LocalDensity.current.fontScale)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

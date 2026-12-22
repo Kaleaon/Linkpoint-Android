@@ -207,7 +207,10 @@ class TonalBorderlessSurfaceContractTest {
             } else {
                 assertNotNull("${pack.key} WorldChatBar unfocused border must be preserved", unfocusedBorder)
                 assertNotNull("${pack.key} WorldChatBar focused border must be preserved", focusedBorder)
-                val expectedTonal = if (pack.navChrome == NavChrome.BOTTOM_DOCK) {
+                val expectedTonal = if (
+                    pack.navChrome == NavChrome.BOTTOM_DOCK ||
+                    pack.navChrome == NavChrome.SKEUOMORPH
+                ) {
                     resolved.cardElevation
                 } else {
                     0.dp

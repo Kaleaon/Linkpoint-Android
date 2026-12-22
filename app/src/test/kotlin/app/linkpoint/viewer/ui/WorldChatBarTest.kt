@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -1014,6 +1016,30 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun worldChatBarSurfaceBorderSuppressesBottomDockBorderOnlyWhenFrostedGlassIsActive() {
+        val sampleBorder = BorderStroke(1.dp, Color(0xFF8899AA))
+
+        assertNull(
+            "LIQUID_GLASS chat bar must omit caller Surface border",
+            worldChatBarSurfaceBorder(NavChrome.LIQUID_GLASS, glassEnabled = true, border = sampleBorder),
+        )
+        assertNull(
+            "BOTTOM_DOCK chat bar must omit duplicate Surface border while frosted shader backdrop is active",
+            worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "BOTTOM_DOCK chat bar must restore 1.dp Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = false, border = sampleBorder),
+        )
+        assertEquals(
+            "Non-frosted chrome must preserve its Surface border",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.BRUTALIST, glassEnabled = true, border = sampleBorder),
+        )
+    }
+
+    @Test
     fun frutigerAeroChatBarUsesSinglePassPanelGlossAndPreservesFocusBorder() {
         val palette = Palettes.ALL.first()
         val aeroPack = LayoutPacks.FRUTIGER_AERO
@@ -1090,7 +1116,7 @@ class WorldChatBarTest {
         assertEquals(noGlassAero.containerColor, noGlassPolicy.surfaceColor)
         assertEquals(noGlassAero.border, noGlassPolicy.surfaceBorder)
 
-        // Non-Aero packs keep their existing shape, container, and border behavior.
+        // Non-Aero packs keep their expected shape, container, and frosted/fallback border behavior.
         val liquidGlassPack = LayoutPacks.LIQUID_GLASS
         val liquidGlassLook = LookResolver.resolve(
             liquidGlassPack,
@@ -1113,14 +1139,14 @@ class WorldChatBarTest {
             buildLinkpointColorScheme(palette, dockPack),
             buildLinkpointExtraColors(palette, dockPack),
         )
-        val dockConfig = resolveWorldChatBarSurfaceConfig(
+        val dockGlassConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
             look = dockLook,
             inputFocused = false,
             glassEnabled = true,
         )
-        assertEquals(dockLook.inputShape, dockConfig.shape)
-        assertNull(dockConfig.border)
+        assertEquals(dockLook.inputShape, dockGlassConfig.shape)
+        assertNull(dockGlassConfig.border)
 
         val dockNoGlassConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
@@ -1130,5 +1156,34 @@ class WorldChatBarTest {
         )
         assertEquals(dockLook.inputShape, dockNoGlassConfig.shape)
         assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockNoGlassConfig.border)
+
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoLook = LookResolver.resolve(
+            skeuoPack,
+            buildLinkpointColorScheme(palette, skeuoPack),
+            buildLinkpointExtraColors(palette, skeuoPack),
+        )
+        val skeuoUnfocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = false,
+            glassEnabled = true,
+        )
+        assertEquals(skeuoLook.inputShape, skeuoUnfocused.shape)
+        assertEquals(skeuoLook.panelSurface, skeuoUnfocused.containerColor)
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.controlBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoUnfocused.border,
+        )
+        val skeuoFocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.inputFocusedBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoFocused.border,
+        )
     }
 }

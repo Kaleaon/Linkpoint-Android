@@ -23,6 +23,8 @@ class McpWorldHudSafetyContractTest {
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
+                File(file.parentFile, "WorldViewportSurface.kt"),
+                File(file.parentFile, "WorldTopCenterBannerSlot.kt"),
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
@@ -81,7 +83,7 @@ class McpWorldHudSafetyContractTest {
 
         val minimapBlock = world
             .substringAfter("// Floating 3D Mini-Map HUD")
-            .substringBefore("private fun WorldScreenState.WorldRadialAndCaptureOverlays(")
+            .substringBefore("internal fun WorldScreenState.WorldRadialAndCaptureOverlays(")
         assertFalse(
             "McpHudKillSwitchChip must not be gated inside the !zenMode minimap block",
             minimapBlock.contains("McpHudKillSwitchChip("),

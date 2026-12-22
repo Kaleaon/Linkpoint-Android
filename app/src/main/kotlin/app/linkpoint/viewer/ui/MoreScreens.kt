@@ -96,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -192,6 +193,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -202,6 +204,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -664,6 +667,7 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth)
+            val quickTileColumns = if (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT) 1 else 2
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -719,12 +723,18 @@ fun MoreScreen(
                                 .testTag("more_quick_tiles"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            quickTiles.chunked(2).forEach { rowItems ->
+                            quickTiles.chunked(quickTileColumns).forEach { rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     rowItems.forEach { tile ->
+                                        val tileElevation =
+                                            if (navChrome == NavChrome.SKEUOMORPH) {
+                                                look.cardElevation
+                                            } else {
+                                                0.dp
+                                            }
                                         val tileDecor =
                                             when {
                                                 isFrosted -> {
@@ -741,6 +751,20 @@ fun MoreScreen(
                                                         raised = true,
                                                         thickness = 1.5.dp,
                                                     )
+                                                }
+
+                                                navChrome == NavChrome.SKEUOMORPH -> {
+                                                    Modifier
+                                                        .shadow(
+                                                            elevation = tileElevation,
+                                                            shape = tileShape,
+                                                            clip = false,
+                                                        )
+                                                        .skeuomorphRoundedBevel(
+                                                            cornerRadius = layout.cornerMedium,
+                                                            raised = true,
+                                                            thickness = 1.5.dp,
+                                                        )
                                                 }
 
                                                 navChrome == NavChrome.FRUTIGER_AERO -> {
@@ -762,6 +786,8 @@ fun MoreScreen(
                                             shape = tileShape,
                                             color = tileSurfaceColor,
                                             border = profileAndTileBorder,
+                                            tonalElevation = tileElevation,
+                                            shadowElevation = tileElevation,
                                             modifier =
                                             Modifier
                                                 .weight(1f)
@@ -902,11 +928,32 @@ fun MoreScreen(
                                     )
                                 }
                             } else {
+                                val sectionElevation =
+                                    if (navChrome == NavChrome.SKEUOMORPH) {
+                                        look.cardElevation
+                                    } else {
+                                        0.dp
+                                    }
+                                val sectionDecor =
+                                    if (navChrome == NavChrome.SKEUOMORPH) {
+                                        Modifier.skeuomorphRoundedBevel(
+                                            cornerRadius = layout.cornerMedium,
+                                            raised = true,
+                                            thickness = 1.5.dp,
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 Surface(
                                     shape = sectionShape,
                                     color = sectionSurfaceColor,
                                     border = cardBorder,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    tonalElevation = sectionElevation,
+                                    shadowElevation = sectionElevation,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(sectionDecor)
+                                        .testTag("more_section_card_${section.name.lowercase()}"),
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
@@ -1555,10 +1602,24 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.SKEUOMORPH_TACTILE -> {
+                Modifier
+                    .shadow(
+                        elevation = look.cardElevation,
+                        shape = profileShape,
+                        clip = false,
+                    )
+                    .skeuomorphRoundedBevel(
+                        cornerRadius = layout.cornerMedium,
+                        raised = true,
+                        thickness = 1.5.dp,
+                    )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+            PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
             PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.LCARS_CAP,
@@ -1599,6 +1660,7 @@ private fun MoreProfileCard(
 
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+            PreviewCardChrome.PSP_XMB_FROSTED,
             -> BorderStroke(1.dp, cs.outlineVariant)
 
             PreviewCardChrome.LIQUID_GLASS,
@@ -1608,11 +1670,18 @@ private fun MoreProfileCard(
             PreviewCardChrome.STANDARD,
             -> null
         }
+    val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
+        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+    } else {
+        hubChrome.profileAndTileBorder
+    }
+    val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
         shape = profileShape,
         color = hubChrome.profileSurfaceColor,
-        border = hubChrome.profileAndTileBorder,
+        border = profileCardBorder,
         tonalElevation = profileElevation,
+        shadowElevation = profileElevation,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1621,83 +1690,90 @@ private fun MoreProfileCard(
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {
-        Row(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .moreSurfaceInnerBackdrop(previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
+                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+            }
+            Row(
                 modifier =
                 Modifier
-                    .size(44.dp)
-                    .clip(look.avatarClipShape)
-                    .then(
-                        if (avatarBorder != null) {
-                            Modifier.border(avatarBorder, look.avatarClipShape)
-                        } else {
-                            Modifier
-                        },
+                    .fillMaxWidth()
+                    .moreSurfaceInnerBackdrop(
+                        clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                     )
-                    .background(cs.primaryContainer),
-                contentAlignment = Alignment.Center,
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.AccountCircle,
-                    contentDescription = null,
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    modifier =
+                    Modifier
+                        .size(44.dp)
+                        .clip(look.avatarClipShape)
+                        .then(
+                            if (avatarBorder != null) {
+                                Modifier.border(avatarBorder, look.avatarClipShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(cs.primaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.AccountCircle,
+                        contentDescription = null,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = residentTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(
+                            modifier =
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                     Text(
-                        text = residentTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                        text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                    Text(
-                        text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
                 }
-                Text(
-                    text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint =
+                    if (navChrome == NavChrome.PIP_BOY ||
+                        navChrome == NavChrome.STARGATE_COMMAND
+                    ) {
+                        cs.primary
+                    } else {
+                        cs.onSurfaceVariant
+                    },
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint =
-                if (navChrome == NavChrome.PIP_BOY ||
-                    navChrome == NavChrome.STARGATE_COMMAND
-                ) {
-                    cs.primary
-                } else {
-                    cs.onSurfaceVariant
-                },
-            )
         }
     }
 }
@@ -1724,8 +1800,7 @@ internal fun resolveMoreHubChromeConfig(
     val sectionCardBorder =
         if (
             isFrosted ||
-            navChrome == NavChrome.WINAMP_CLASSIC ||
-            navChrome == NavChrome.WIN95_CLASSIC
+            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
         ) {
             null
         } else {
@@ -1733,7 +1808,7 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
+            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },

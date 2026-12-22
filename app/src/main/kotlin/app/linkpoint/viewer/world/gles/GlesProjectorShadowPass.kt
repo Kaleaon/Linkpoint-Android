@@ -8,9 +8,7 @@ import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ProjectorShadowPass
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
 import kotlin.math.tan
 
 /** Minimum scalar delta on projector pose/frustum parameters that forces an immediate shadow redraw. */
@@ -335,163 +333,182 @@ internal fun renderGlesShadowDepthCasters(
     uvScratch: FloatArray,
     initialActiveProg: GlesProgram?,
     initialCullEnabled: Boolean,
+    depthInstancedProgram: GlesProgram? = null,
+    maskedDepthInstancedProgram: GlesProgram? = null,
+    isEs3: Boolean = false,
+    shadowBatchScratch: GlesShadowBatchScratch<GlesMeshBuffer>? = null,
     counters: GlesFrameCounters? = null,
 ) {
     val riggedAvailable = riggedDepthProgram != null
     val maskedStaticAvailable = maskedDepthProgram != null
     val maskedRiggedAvailable = maskedRiggedDepthProgram != null
+    val instanceUboReady = isEs3 && uboReady && uniformBuffers.isInstanceReady
     var activeProg = initialActiveProg
     var lastBoneMatrices: FloatArray? = null
     var lastBoneCount = -1
     var boundTex = -1
     var cullEnabled = initialCullEnabled
 
-    try {
-        for (i in casters.indices) {
-            val item = casters[i]
-            val selectedId =
-                GlesDrawListPlanner.resolveShadowProgramId(
-                    item = item,
-                    riggedAvailable = riggedAvailable,
-                    maskedStaticAvailable = maskedStaticAvailable,
-                    maskedRiggedAvailable = maskedRiggedAvailable,
-                )
-            val prog =
-                when (selectedId) {
-                    GlesShaderProgramId.SHADOW_RIGGED_MASKED -> maskedRiggedDepthProgram ?: riggedDepthProgram ?: depthProgram
-                    GlesShaderProgramId.SHADOW_RIGGED -> riggedDepthProgram ?: depthProgram
-                    GlesShaderProgramId.SHADOW_DEPTH_MASKED -> maskedDepthProgram ?: depthProgram
-                    else -> depthProgram
-                }
-            val isRigged =
-                selectedId == GlesShaderProgramId.SHADOW_RIGGED ||
-                    selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
-            val isMasked =
-                selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED ||
-                    selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
-            if (prog !== activeProg) {
-                prog.use()
-                activeProg = prog
-                lastBoneMatrices = null
-                lastBoneCount = -1
-                drawState.reset()
-                GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, lightViewProj, 0)
-                if (isMasked) {
-                    val texLoc = prog.uniform("uTex")
-                    if (texLoc >= 0) {
-                        GLES20.glUniform1i(texLoc, 0)
-                    }
-                }
+    fun drawSingleShadowItem(
+        item: GlesDrawItem<GlesMeshBuffer>,
+        selectedId: GlesShaderProgramId,
+    ) {
+        val prog =
+            when (selectedId) {
+                GlesShaderProgramId.SHADOW_RIGGED_MASKED -> maskedRiggedDepthProgram ?: riggedDepthProgram ?: depthProgram
+                GlesShaderProgramId.SHADOW_RIGGED -> riggedDepthProgram ?: depthProgram
+                GlesShaderProgramId.SHADOW_DEPTH_MASKED -> maskedDepthProgram ?: depthProgram
+                else -> depthProgram
             }
-            val wantCull = !item.doubleSided
-            if (wantCull != cullEnabled) {
-                if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
-                cullEnabled = wantCull
-            }
-            if (isRigged) {
-                val bones = item.boneMatrices
-                if (bones != null && item.boneCount > 0) {
-                    val count = minOf(item.boneCount, prog.maxBones)
-                    if (prog.usesBoneUbo && uboReady) {
-                        if (bones !== lastBoneMatrices || count != lastBoneCount) {
-                            uniformBuffers.uploadBones(bones, count)
-                            lastBoneMatrices = bones
-                            lastBoneCount = count
-                        }
-                    } else {
-                        val bonesLoc = if (prog.uBonesLoc >= 0) prog.uBonesLoc else prog.uniform("uBones")
-                        if (drawState.shouldUploadBones(bonesLoc, bones, count)) {
-                            GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
-                        }
-                    }
-                }
-            }
+        val isRigged =
+            selectedId == GlesShaderProgramId.SHADOW_RIGGED ||
+                selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
+        val isMasked =
+            selectedId == GlesShaderProgramId.SHADOW_DEPTH_MASKED ||
+                selectedId == GlesShaderProgramId.SHADOW_RIGGED_MASKED
+        if (prog !== activeProg) {
+            prog.use()
+            activeProg = prog
+            lastBoneMatrices = null
+            lastBoneCount = -1
+            drawState.reset()
+            GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, lightViewProj, 0)
             if (isMasked) {
-                val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
-                if (texId != boundTex) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                    boundTex = texId
+                val texLoc = prog.uniform("uTex")
+                if (texLoc >= 0) {
+                    GLES20.glUniform1i(texLoc, 0)
                 }
-                val uvTransformLoc = prog.uUvTransformLoc
-                val uvRotLoc = prog.uUvRotLoc
-                if (item.textureAnim != null) {
-                    evaluateDrawItemUv(item, elapsedSeconds, uvScratch, nowNanos = nowNanos)
-                    val repU = uvScratch[DRAW_UV_REPEAT_U]
-                    val repV = uvScratch[DRAW_UV_REPEAT_V]
-                    val offU = uvScratch[DRAW_UV_OFFSET_U]
-                    val offV = uvScratch[DRAW_UV_OFFSET_V]
-                    if (drawState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
-                        GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
-                    }
-                    val cosR = uvScratch[DRAW_UV_COS_ROT]
-                    val sinR = uvScratch[DRAW_UV_SIN_ROT]
-                    if (drawState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
-                        GLES20.glUniform2f(uvRotLoc, cosR, sinR)
+            }
+        }
+        val wantCull = !item.doubleSided
+        if (wantCull != cullEnabled) {
+            if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+            cullEnabled = wantCull
+        }
+        if (isRigged) {
+            val bones = item.boneMatrices
+            if (bones != null && item.boneCount > 0) {
+                val count = minOf(item.boneCount, prog.maxBones)
+                if (prog.usesBoneUbo && uboReady) {
+                    if (bones !== lastBoneMatrices || count != lastBoneCount) {
+                        uniformBuffers.uploadBones(bones, count)
+                        lastBoneMatrices = bones
+                        lastBoneCount = count
                     }
                 } else {
-                    if (drawState.shouldUploadUvTransform(
-                            uvTransformLoc,
-                            item.repeatU,
-                            item.repeatV,
-                            item.offsetU,
-                            item.offsetV,
-                        )
-                    ) {
-                        GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
-                    }
-                    if (drawState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
-                        GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
+                    val bonesLoc = if (prog.uBonesLoc >= 0) prog.uBonesLoc else prog.uniform("uBones")
+                    if (drawState.shouldUploadBones(bonesLoc, bones, count)) {
+                        GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
                     }
                 }
-                val khrXformLoc = prog.uKhrBaseXformLoc
-                val khrRotLoc = prog.uKhrBaseRotLoc
-                val baseKhr = item.baseKhr
-                val khrOffsetU = baseKhr?.offsetU ?: 0f
-                val khrOffsetV = baseKhr?.offsetV ?: 0f
-                val khrScaleU = baseKhr?.scaleU ?: 1f
-                val khrScaleV = baseKhr?.scaleV ?: 1f
-                if (drawState.shouldUploadKhrXform(
-                        GlesDrawShadowState.KHR_SLOT_BASE,
-                        khrXformLoc,
-                        khrOffsetU,
-                        khrOffsetV,
-                        khrScaleU,
-                        khrScaleV,
-                    )
-                ) {
-                    GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
-                }
-                val khrRot = baseKhr?.rotation ?: 0f
-                if (drawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
-                    if (khrRot != 0f) {
-                        GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
+            }
+        }
+        if (isMasked) {
+            boundTex =
+                bindGlesShadowMaskedUniforms(
+                    prog = prog,
+                    item = item,
+                    shadowState = drawState,
+                    boundTex = boundTex,
+                    whiteTextureId = whiteTextureId,
+                    evaluateAnimatedUv = true,
+                    elapsedSeconds = elapsedSeconds,
+                    nowNanos = nowNanos,
+                    uvScratch = uvScratch,
+                )
+        }
+        val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
+        if (modelLoc >= 0) {
+            GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
+        }
+        GlesGeometryBuilder.drawMesh(prog, item.mesh)
+        counters?.recordIndexedTriangles(item.mesh.indexCount)
+    }
+
+    try {
+        if (shadowBatchScratch != null) {
+            GlesDrawListPlanner.planShadowInstanceBatchesInto(
+                shadowCasters = casters,
+                riggedAvailable = riggedAvailable,
+                maskedStaticAvailable = maskedStaticAvailable,
+                maskedRiggedAvailable = maskedRiggedAvailable,
+                scratch = shadowBatchScratch,
+            )
+            val shadowBatches = shadowBatchScratch.batches
+            for (b in shadowBatches.indices) {
+                val batch = shadowBatches[b]
+                val batchItems = batch.items
+                val rep = batch.representative
+                val instProg =
+                    if (instanceUboReady && batch.isInstanced && rep.mesh.vao != 0) {
+                        when (batch.programId) {
+                            GlesShaderProgramId.SHADOW_DEPTH -> depthInstancedProgram
+                            GlesShaderProgramId.SHADOW_DEPTH_MASKED -> maskedDepthInstancedProgram
+                            else -> null
+                        }
                     } else {
-                        GLES20.glUniform2f(khrRotLoc, 1f, 0f)
+                        null
+                    }
+                if (instProg != null && instProg.usesInstanceUbo) {
+                    val isMasked = batch.programId == GlesShaderProgramId.SHADOW_DEPTH_MASKED
+                    if (instProg !== activeProg) {
+                        instProg.use()
+                        activeProg = instProg
+                        lastBoneMatrices = null
+                        lastBoneCount = -1
+                        drawState.reset()
+                        GLES20.glUniformMatrix4fv(instProg.uniform("uLightViewProj"), 1, false, lightViewProj, 0)
+                        if (isMasked) {
+                            val texLoc = instProg.uniform("uTex")
+                            if (texLoc >= 0) {
+                                GLES20.glUniform1i(texLoc, 0)
+                            }
+                        }
+                    }
+                    val wantCull = !rep.doubleSided
+                    if (wantCull != cullEnabled) {
+                        if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                        cullEnabled = wantCull
+                    }
+                    if (isMasked) {
+                        boundTex =
+                            bindGlesShadowMaskedUniforms(
+                                prog = instProg,
+                                item = rep,
+                                shadowState = drawState,
+                                boundTex = boundTex,
+                                whiteTextureId = whiteTextureId,
+                                evaluateAnimatedUv = false,
+                                elapsedSeconds = elapsedSeconds,
+                                nowNanos = nowNanos,
+                                uvScratch = uvScratch,
+                            )
+                    }
+                    val uploaded = uniformBuffers.uploadInstances(batchItems)
+                    if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded)) {
+                        counters?.recordTriangles((rep.mesh.indexCount / 3) * uploaded)
+                        continue
                     }
                 }
-                val texFlipLoc = prog.uTexFlipYLoc
-                val texFlip = item.textureGlId != 0 && item.textureFlipY
-                if (drawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
-                    GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
-                }
-                val colorLoc = prog.uColorLoc
-                if (drawState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
-                    GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
-                }
-                val alphaCutoffLoc = prog.uAlphaCutoffLoc
-                if (drawState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
-                    GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
+                for (i in batchItems.indices) {
+                    drawSingleShadowItem(batchItems[i], batch.programId)
                 }
             }
-            val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
-            if (modelLoc >= 0) {
-                GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
+        } else {
+            for (i in casters.indices) {
+                val item = casters[i]
+                val selectedId =
+                    GlesDrawListPlanner.resolveShadowProgramId(
+                        item = item,
+                        riggedAvailable = riggedAvailable,
+                        maskedStaticAvailable = maskedStaticAvailable,
+                        maskedRiggedAvailable = maskedRiggedAvailable,
+                    )
+                drawSingleShadowItem(item, selectedId)
             }
-            GlesGeometryBuilder.drawMesh(prog, item.mesh)
-            counters?.recordIndexedTriangles(item.mesh.indexCount)
         }
     } finally {
+        shadowBatchScratch?.reset()
         casters.clear()
     }
 
