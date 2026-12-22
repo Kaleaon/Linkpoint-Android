@@ -1905,20 +1905,17 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val modalCandidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
-        )
-        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InventoryModalsHost.kt")
-        val infoSrc = (
-            candidates.firstOrNull { it.exists() }?.readText()
-                ?: error("Could not locate InfoScreens.kt")
-            ) + modalSrc
+        val infoSrc = listOf(
+            "InfoScreens.kt",
+            "InventoryModalsHost.kt",
+            "InventoryFolderAndItemRows.kt",
+        ).joinToString("\n") { fileName ->
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+            ).firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate $fileName")
+        }
         assertTrue("Must expose multi-select toggle", infoSrc.contains("inventory_multi_select_toggle"))
         assertTrue("Must expose Select All control", infoSrc.contains("inventory_multi_select_select_all"))
         assertTrue("Must expose Clear selection control", infoSrc.contains("inventory_multi_select_clear"))
