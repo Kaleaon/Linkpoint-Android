@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
@@ -535,7 +536,124 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
+
+                // Static Liquid Glass pill border >= 3.0:1 against primaryContainer
+                assertMinContrast(
+                    "$tag liquidGlassActivePillBorder vs primaryContainer",
+                    resolved.liquidGlassActivePillBorder,
+                    scheme.primaryContainer.copy(alpha = 1f),
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Translucent + damped AGSL Liquid Glass contrast invariants
+                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                    val frostedBtnTint = ColorContrast.resolveLiquidGlassTint(
+                        baseTint = scheme.surfaceContainerHigh,
+                        alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                    )
+                    val frostedBtnEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = frostedBtnTint,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                    )
+                    frostedBtnEnvelope.forEachIndexed { idx, bg ->
+                        assertMinContrast("$tag frosted outlinedButtonContent env[$idx]", resolved.outlinedButtonContent, bg, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag frosted outlinedButtonBorder env[$idx]", resolved.outlinedButtonBorder, bg, ColorContrast.WCAG_AA_CHROME)
+                    }
+                }
             }
+        }
+    }
+
+    @Test
+    fun liquidGlassTranslucentAndAgslContrastEnvelopesPassAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL shader source must be non-empty",
+            LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL.isNotBlank(),
+        )
+        assertTrue(
+            "Damped dark-mode AGSL topSpecular gain must stay <= 0.08 so dark glass clears WCAG AA",
+            ColorContrast.LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN <= 0.08f,
+        )
+        assertTrue(
+            "Light-mode AGSL topSpecular delta must remain positive for glass meniscus cues",
+            ColorContrast.LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA > 0f,
+        )
+
+        val shellPresets = listOf(
+            Triple("rail", ColorContrast.LIQUID_GLASS_RAIL_ALPHA, ColorContrast.LIQUID_GLASS_RAIL_REFRACTION),
+            Triple("topbar", ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA, ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION),
+            Triple("dock", ColorContrast.LIQUID_GLASS_DOCK_ALPHA, ColorContrast.LIQUID_GLASS_DOCK_REFRACTION),
+        )
+        val envelopeLabels = listOf("plain/#FFFFFF", "plain/#000000", "agsl/#FFFFFF", "agsl/#000000")
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val resolved = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, scheme, extra)
+
+            // Rail, top bar, and dock over #FFFFFF and #000000 in plain and damped AGSL modes
+            for ((surfaceName, alpha, refraction) in shellPresets) {
+                val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = scheme.surfaceContainerHigh,
+                    alpha = alpha,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = refraction,
+                )
+                assertTrue(
+                    "${palette.key} $surfaceName tint must remain translucent (< 0.98 alpha)",
+                    resolvedTint.alpha < ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = resolvedTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = refraction,
+                )
+                envelope.forEachIndexed { idx, bg ->
+                    val ctx = "${palette.key} $surfaceName ${envelopeLabels[idx]}"
+                    assertMinContrast("$ctx liquidGlassForeground", resolved.liquidGlassForeground, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$ctx liquidGlassSecondaryForeground", resolved.liquidGlassSecondaryForeground, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$ctx liquidGlassRimBorder", resolved.liquidGlassRimBorder, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+            }
+
+            // Frosted outlined button over #FFFFFF and #000000 in plain and damped AGSL modes
+            val buttonTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = scheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            )
+            assertTrue(
+                "${palette.key} frosted outlined button alpha must be >= 0.80",
+                buttonTint.alpha >= 0.80f,
+            )
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = buttonTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            ).forEachIndexed { idx, bg ->
+                val ctx = "${palette.key} outlinedButton ${envelopeLabels[idx]}"
+                assertMinContrast("$ctx outlinedButtonContent", resolved.outlinedButtonContent, bg, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$ctx outlinedButtonBorder", resolved.outlinedButtonBorder, bg, ColorContrast.WCAG_AA_CHROME)
+            }
+
+            // Static pill borders (LoginHeaderStyle.LIQUID_GLASS_PILL & active LiquidGlassShell nav pills)
+            assertMinContrast(
+                "${palette.key} liquidGlassActivePillBorder vs primaryContainer",
+                resolved.liquidGlassActivePillBorder,
+                scheme.primaryContainer.copy(alpha = 1f),
+                ColorContrast.WCAG_AA_CHROME,
+            )
         }
     }
 
@@ -1537,6 +1655,30 @@ class LookTokenAndControlContractTest {
                     contrastRef,
                     ColorContrast.WCAG_AA_CHROME,
                 )
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                    val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+                    val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLightBackdrop)
+                    val cardTint = ColorContrast.resolveLiquidGlassTint(
+                        baseTint = contrastRef,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = highlight,
+                        isLight = isLightBackdrop,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    )
+                    ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = cardTint,
+                        highlight = highlight,
+                        isLight = isLightBackdrop,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    ).forEachIndexed { idx, bg ->
+                        assertMinContrast(
+                            "$tag ThemedCard frostedRimBorderColor vs translucent env[$idx]",
+                            defaultPolicy.frostedRimBorderColor,
+                            bg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
 
                 // LocalGlassEffectsEnabled = false fallback must never leave a missing background
                 val fallbackPolicy = resolveThemedCardSurfacePolicy(

@@ -99,9 +99,11 @@ object LiquidGlassShaderSources {
             float edgeDist = clamp(-d / max(14.0, r * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
-            // Curved upper glass specular meniscus
+            // Curved upper glass specular meniscus (damped in dark mode and concentrated toward the top edge
+            // so additive brightening stays within the WCAG 2.2 AA translucent contrast envelope)
             float meniscusCurve = 0.24 + 0.07 * sin(uv.x * 3.14159);
-            float topSpecular = smoothstep(meniscusCurve, 0.0, uv.y) * (0.20 + 0.14 * uIsLight) * uRefraction;
+            float meniscusBand = smoothstep(meniscusCurve, 0.0, uv.y);
+            float topSpecular = (meniscusBand * meniscusBand) * (0.06 + 0.14 * uIsLight) * uRefraction;
 
             // Bottom internal caustic glow
             float bottomCaustic = smoothstep(0.68, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.4) * 0.14 * uRefraction;
@@ -246,8 +248,8 @@ private fun liquidGlassSpecularCapBrush(
     isLight: Boolean,
 ): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
-        0.0f to highlight.copy(alpha = if (isLight) 0.34f else 0.18f),
-        0.35f to highlight.copy(alpha = if (isLight) 0.08f else 0.03f),
+        0.0f to highlight.copy(alpha = if (isLight) 0.22f else 0.07f),
+        0.26f to highlight.copy(alpha = if (isLight) 0.05f else 0.015f),
         1.0f to Color.Transparent,
     ),
 )
@@ -1295,12 +1297,24 @@ private class ThemedLiquidGlassNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
         val highlight = lp.specularHighlight
         val isLight = lp.isLight
-        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
+        val tint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = cs.surfaceContainerHigh,
+            alpha = alpha,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrastAgainstAll(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            backgrounds = listOf(cs.surfaceContainerHigh.copy(alpha = 1f)) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = tint,
+                    highlight = highlight,
+                    isLight = isLight,
+                    refractionStrength = refractionStrength,
+                ),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()

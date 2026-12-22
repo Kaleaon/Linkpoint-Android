@@ -287,15 +287,22 @@ fun ThemedButton(
                     }
 
             SurfaceTreatment.FROSTED -> if (glassEnabled && variant == ThemedButtonVariant.OUTLINED) {
+                val frostedButtonTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                    highlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                )
                 Modifier
                     .clip(resolvedShape)
                     .liquidGlassSurface(
-                        tint = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        tint = frostedButtonTint,
                         accent = cs.primary,
-                        highlight = highlightColor,
+                        highlight = lp.specularHighlight,
                         cornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
                         isLight = lp.isLight,
-                        refractionStrength = 0.65f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
                         glassEnabled = true,
                         borderColor = look.outlinedButtonBorder,
                     )
@@ -1445,11 +1452,33 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         resolvedContainerColor.copy(alpha = 1f)
     }
-    val frostedRimBorderColor = ColorContrast.ensureMinContrast(
-        fg = colorScheme.outlineVariant,
-        bg = contrastRef,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val frostedRimBorderColor = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+        val frostedTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = contrastRef,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLightBackdrop,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outlineVariant,
+            backgrounds = listOf(contrastRef) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = contrastRef,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,
@@ -1703,16 +1732,26 @@ private fun Modifier.themedSurfaceTreatment(
             )
         }
 
-        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
-            tint = resolvedContainer.copy(alpha = 0.82f),
-            accent = colorScheme.primary,
-            highlight = highlightColor,
-            cornerRadius = cornerRadius,
-            isLight = isLight,
-            refractionStrength = 0.85f,
-            glassEnabled = true,
-            borderColor = frostedRimBorderColor,
-        )
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
+            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = resolvedContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = frostedHighlight,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            liquidGlassSurface(
+                tint = frostedTint,
+                accent = colorScheme.primary,
+                highlight = frostedHighlight,
+                cornerRadius = cornerRadius,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedRimBorderColor,
+            )
+        }
 
         surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
             val edgePx = 1.dp.toPx()

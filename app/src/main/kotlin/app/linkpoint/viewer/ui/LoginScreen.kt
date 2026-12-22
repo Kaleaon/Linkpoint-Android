@@ -1126,7 +1126,7 @@ private fun ColumnScope.LoginBrandHeader(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = pillColors.container,
-                borderColor = cs.onSurface.copy(alpha = 0.18f),
+                borderColor = look.liquidGlassActivePillBorder,
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(

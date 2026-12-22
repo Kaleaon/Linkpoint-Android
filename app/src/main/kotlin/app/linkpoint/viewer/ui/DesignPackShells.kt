@@ -779,7 +779,7 @@ internal fun LiquidGlassShell(
                                                 .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
-                                                    cs.outlineVariant,
+                                                    look.liquidGlassActivePillBorder,
                                                     navShape,
                                                 )
                                         } else {
@@ -800,7 +800,7 @@ internal fun LiquidGlassShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     iconSize = 20.dp,
                                     active = active,
                                 )
@@ -808,7 +808,7 @@ internal fun LiquidGlassShell(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -846,7 +846,7 @@ internal fun LiquidGlassShell(
                             ShellHeaderRow(
                                 state = state,
                                 titleStyle = MaterialTheme.typography.titleMedium,
-                                titleColor = cs.onSurface,
+                                titleColor = look.liquidGlassForeground,
                                 titleFontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                             )
@@ -894,7 +894,7 @@ internal fun LiquidGlassShell(
                                                 .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
-                                                    cs.outlineVariant,
+                                                    look.liquidGlassActivePillBorder,
                                                     navShape,
                                                 )
                                         } else {
@@ -914,7 +914,7 @@ internal fun LiquidGlassShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     iconSize = 19.dp,
                                     active = active,
                                 )
@@ -922,7 +922,7 @@ internal fun LiquidGlassShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
