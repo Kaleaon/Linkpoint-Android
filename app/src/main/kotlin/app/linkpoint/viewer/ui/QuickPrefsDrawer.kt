@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MyLocation
@@ -37,6 +36,7 @@ import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -79,10 +80,6 @@ fun QuickPrefsDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
-    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
-    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsStateWithLifecycle()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
@@ -167,21 +164,22 @@ fun QuickPrefsDrawer(
 
             // Presence quick bar
             ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (status in PresenceStatus.entries) {
-                    ThemedChip(
-                        selected = presenceCfg.status == status,
-                        onClick = { host.setPresenceStatus(status) },
-                        label = { Text(status.localizedShortLabel()) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_presence_${status.name.lowercase()}"),
-                    )
-                }
+            val presenceEntries = PresenceStatus.entries.map { status ->
+                SubViewEntry(
+                    id = status.name.lowercase(),
+                    label = status.localizedShortLabel(),
+                )
             }
+            ThemedSegmentedSubViewBar(
+                entries = presenceEntries,
+                selectedId = presenceCfg.status.name.lowercase(),
+                onSelect = { id ->
+                    PresenceStatus.entries.firstOrNull { it.name.lowercase() == id }?.let(host::setPresenceStatus)
+                },
+                compact = true,
+                hideOnLcars = false,
+                testTagProvider = { entry -> "quick_prefs_presence_${entry.id}" },
+            )
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
@@ -265,41 +263,55 @@ fun QuickPrefsDrawer(
                     modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
                 )
             }
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = phototoolsSky.activeAssetId != null,
-                    enabled = !envLockedByRlva,
-                    onClick = { if (!envLockedByRlva) showMyEnvironments = true },
-                    label = {
-                        Text(
-                            if (phototoolsSky.activeAssetId != null) {
-                                phototoolsSky.activePreset
-                            } else {
-                                stringResource(R.string.phototools_action_my_environments)
-                            },
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_my_environments"),
-                )
-                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
-                    ThemedChip(
-                        selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
-                        enabled = !envLockedByRlva,
-                        onClick = {
-                            if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
-                        },
-                        label = { Text(stringResource(skyPresetLabelRes(preset))) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
+            val quickSkyPresets = remember {
+                listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")
+            }
+            val myEnvironmentsLabel = if (phototoolsSky.activeAssetId != null) {
+                phototoolsSky.activePreset
+            } else {
+                stringResource(R.string.phototools_action_my_environments)
+            }
+            val skyPresetEntries = buildList {
+                add(SubViewEntry(id = "my_environments", label = myEnvironmentsLabel))
+                for (preset in quickSkyPresets) {
+                    add(
+                        SubViewEntry(
+                            id = preset.lowercase().replace(' ', '_'),
+                            label = stringResource(skyPresetLabelRes(preset)),
+                        ),
                     )
                 }
             }
+            val selectedSkyId = if (phototoolsSky.activeAssetId != null) {
+                "my_environments"
+            } else {
+                phototoolsSky.activePreset.lowercase().replace(' ', '_')
+            }
+            ThemedSegmentedSubViewBar(
+                entries = skyPresetEntries,
+                selectedId = selectedSkyId,
+                onSelect = { id ->
+                    if (!envLockedByRlva) {
+                        if (id == "my_environments") {
+                            showMyEnvironments = true
+                        } else {
+                            quickSkyPresets.firstOrNull { it.lowercase().replace(' ', '_') == id }?.let { preset ->
+                                applyQuickSkyPreset(host, preset)
+                            }
+                        }
+                    }
+                },
+                compact = true,
+                hideOnLcars = false,
+                enabledProvider = { !envLockedByRlva },
+                testTagProvider = { entry ->
+                    if (entry.id == "my_environments") {
+                        "quick_prefs_my_environments"
+                    } else {
+                        "quick_prefs_sky_${entry.id}"
+                    }
+                },
+            )
             if (showMyEnvironments) {
                 MyEnvironmentsPickerSheet(
                     host = host,
@@ -342,21 +354,22 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),
             )
             ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (cap in FrameRateCap.entries) {
-                    ThemedChip(
-                        selected = frameRateCap == cap,
-                        onClick = { host.setFrameRateCap(cap) },
-                        label = { Text(stringResource(cap.labelRes())) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_frame_rate_cap_${cap.key}"),
-                    )
-                }
+            val frameRateCapEntries = FrameRateCap.entries.map { cap ->
+                SubViewEntry(
+                    id = cap.key,
+                    label = stringResource(cap.labelRes()),
+                )
             }
+            ThemedSegmentedSubViewBar(
+                entries = frameRateCapEntries,
+                selectedId = frameRateCap.key,
+                onSelect = { key ->
+                    FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
+                },
+                compact = true,
+                hideOnLcars = false,
+                testTagProvider = { entry -> "quick_prefs_frame_rate_cap_${entry.id}" },
+            )
 
             ThemedHorizontalDivider()
 
@@ -412,78 +425,10 @@ fun QuickPrefsDrawer(
             ThemedHorizontalDivider()
 
             // Touch Input: Thumbstick Placement, Joystick Horizontal Mode, Always Run, Double-Tap on Land
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (placement in ThumbstickPlacement.entries) {
-                    ThemedChip(
-                        selected = thumbstickPlacement == placement,
-                        onClick = { host.setThumbstickPlacement(placement) },
-                        label = { Text(stringResource(placement.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
-                    )
-                }
-            }
-
-            // Joystick Horizontal Mode (Turn / Strafe)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (mode in JoystickHorizontalMode.entries) {
-                    ThemedChip(
-                        selected = joystickHorizontalMode == mode,
-                        onClick = { host.setJoystickHorizontalMode(mode) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (mode == JoystickHorizontalMode.STRAFE) {
-                                        R.string.world_joystick_mode_strafe
-                                    } else {
-                                        R.string.world_joystick_mode_turn
-                                    },
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
-                    )
-                }
-            }
-
-            // Always Run toggle (2-tap access from Quick HUD chip)
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_always_run),
-                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
-                checked = alwaysRun,
-                enabled = rlvaCanAlwaysRun,
-                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
-                modifier = Modifier.testTag("quick_prefs_always_run"),
+            QuickPrefsTouchInputSection(
+                host = host,
+                rlvaCanAlwaysRun = rlvaCanAlwaysRun,
             )
-
-            // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (action in DoubleTapLandAction.entries) {
-                    ThemedChip(
-                        selected = doubleTapLandAction == action,
-                        onClick = { host.setDoubleTapLandAction(action) },
-                        label = { Text(stringResource(action.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_double_tap_land_${action.name.lowercase()}"),
-                    )
-                }
-            }
 
             ThemedHorizontalDivider()
 
@@ -530,29 +475,31 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.testTag("quick_prefs_land_owners"),
             )
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_ban_lines_title))
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val banLineOptions = listOf(
+            val banLineOptions = remember {
+                listOf(
                     BanLineMode.HIDE to R.string.world_quick_prefs_ban_lines_hide,
                     BanLineMode.ON_COLLISION to R.string.world_quick_prefs_ban_lines_collision,
                     BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
                 )
-                for ((mode, labelRes) in banLineOptions) {
-                    ThemedChip(
-                        selected = banLineMode == mode,
-                        onClick = { host.setBanLineMode(mode) },
-                        label = { Text(stringResource(labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_ban_line_mode_${mode.key}"),
-                    )
-                }
             }
+            val banLineEntries = banLineOptions.map { (mode, labelRes) ->
+                SubViewEntry(
+                    id = mode.key,
+                    label = stringResource(labelRes),
+                )
+            }
+            ThemedSegmentedSubViewBar(
+                entries = banLineEntries,
+                selectedId = banLineMode.key,
+                onSelect = { key ->
+                    banLineOptions.firstOrNull { it.first.key == key }?.let { (mode, _) ->
+                        host.setBanLineMode(mode)
+                    }
+                },
+                compact = true,
+                hideOnLcars = false,
+                testTagProvider = { entry -> "quick_prefs_ban_line_mode_${entry.id}" },
+            )
 
             ThemedHorizontalDivider()
 
@@ -651,6 +598,91 @@ fun QuickPrefsDrawer(
             }
         }
     }
+}
+
+@Composable
+private fun QuickPrefsTouchInputSection(
+    host: ViewerHost,
+    rlvaCanAlwaysRun: Boolean,
+) {
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
+    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+
+    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
+    val thumbstickEntries = ThumbstickPlacement.entries.map { placement ->
+        SubViewEntry(
+            id = placement.name.lowercase(),
+            label = stringResource(placement.labelRes),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = thumbstickEntries,
+        selectedId = thumbstickPlacement.name.lowercase(),
+        onSelect = { id ->
+            ThumbstickPlacement.entries.firstOrNull { it.name.lowercase() == id }?.let(host::setThumbstickPlacement)
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_thumbstick_${entry.id}" },
+    )
+
+    // Joystick Horizontal Mode (Turn / Strafe)
+    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
+    val joystickHorizontalEntries = JoystickHorizontalMode.entries.map { mode ->
+        SubViewEntry(
+            id = mode.name.lowercase(),
+            label = stringResource(
+                if (mode == JoystickHorizontalMode.STRAFE) {
+                    R.string.world_joystick_mode_strafe
+                } else {
+                    R.string.world_joystick_mode_turn
+                },
+            ),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = joystickHorizontalEntries,
+        selectedId = joystickHorizontalMode.name.lowercase(),
+        onSelect = { id ->
+            JoystickHorizontalMode.entries.firstOrNull { it.name.lowercase() == id }?.let {
+                host.setJoystickHorizontalMode(it)
+            }
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_joystick_horizontal_${entry.id}" },
+    )
+
+    // Always Run toggle (2-tap access from Quick HUD chip)
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_always_run),
+        summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+        checked = alwaysRun,
+        enabled = rlvaCanAlwaysRun,
+        onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+        modifier = Modifier.testTag("quick_prefs_always_run"),
+    )
+
+    // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
+    ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
+    val doubleTapEntries = DoubleTapLandAction.entries.map { action ->
+        SubViewEntry(
+            id = action.name.lowercase(),
+            label = stringResource(action.labelRes),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = doubleTapEntries,
+        selectedId = doubleTapLandAction.name.lowercase(),
+        onSelect = { id ->
+            DoubleTapLandAction.entries.firstOrNull { it.name.lowercase() == id }?.let(host::setDoubleTapLandAction)
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_double_tap_land_${entry.id}" },
+    )
 }
 
 @Composable
