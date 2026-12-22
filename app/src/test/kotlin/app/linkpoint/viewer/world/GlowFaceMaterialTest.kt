@@ -45,6 +45,7 @@ class GlowFaceMaterialTest {
             "prim_lit.mat" to mat("prim_lit.mat"),
             "prim_lit_mask.mat" to mat("prim_lit_mask.mat"),
             "prim_lit_blend.mat" to mat("prim_lit_blend.mat"),
+            "prim_lit_blend_2pass.mat" to mat("prim_lit_blend_2pass.mat"),
         )
 
     @Test fun glowParameterDeclaredInAllLitMaterials() {
@@ -56,9 +57,11 @@ class GlowFaceMaterialTest {
     @Test fun glowAdditiveFeedsEmissiveInAllLitMaterials() {
         // The face colour times the TE glow, added to the resolved emissive
         // (factor × map) before it is assigned to material.emissive.
-        // prim_lit_blend premultiplies RGB by alpha for Filament transparent blending.
+        // Transparent blend materials premultiply glTF emissive and TE glow by
+        // alpha for Filament transparent blending.
         for ((name, src) in litMaterials) {
-            val expectedLine = if (name == "prim_lit_blend.mat") {
+            val isBlend = name == "prim_lit_blend.mat" || name == "prim_lit_blend_2pass.mat"
+            val expectedLine = if (isBlend) {
                 "emissive += c.rgb * c.a * materialParams.uGlow;"
             } else {
                 "emissive += c.rgb * materialParams.uGlow;"
@@ -67,6 +70,14 @@ class GlowFaceMaterialTest {
             val additive = src.indexOf(expectedLine)
             val assignment = src.indexOf("material.emissive = vec4(emissive, 1.0);")
             assertTrue("$name: additive precedes the emissive assignment", additive in 0 until assignment)
+            if (isBlend) {
+                val gltfEmissiveEnd = src.indexOf("emissive *= emissiveTex;")
+                val premultiply = src.indexOf("emissive *= c.a;")
+                assertTrue("$name: glTF emissive premultiplied by c.a after channel computation", premultiply > gltfEmissiveEnd && gltfEmissiveEnd >= 0)
+                assertTrue("$name: glTF emissive premultiplied before TE glow additive", premultiply < additive)
+            } else {
+                assertTrue("$name: opaque/masked material must not premultiply emissive by c.a", !src.contains("emissive *= c.a;"))
+            }
         }
     }
 

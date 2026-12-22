@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
@@ -70,6 +71,7 @@ internal class AndroidOffscreenWebViewSurface(
     private val context: Context,
     initialWidth: Int,
     initialHeight: Int,
+    private val hostContainer: ViewGroup? = null,
     private val webViewStorage: GridWebViewStorageManager? = null,
     private val gridCacheKey: String = "",
     private val appLanguageTagProvider: () -> String = { "" },
@@ -103,6 +105,11 @@ internal class AndroidOffscreenWebViewSurface(
             val _ = webViewStorage?.attachWebView(this, gridCacheKey)
             configureSharedMediaWebView(this)
             applySharedMediaWebViewMute(this, muted = true)
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             webViewClient = SharedMediaWebViewClient(
                 isMutedProvider = { true },
                 onRenderProcessGoneCallback = { crashedView ->
@@ -115,6 +122,10 @@ internal class AndroidOffscreenWebViewSurface(
             setWillNotDraw(false)
         }
         webView = created
+        val initialParams = ViewGroup.LayoutParams(_width, _height)
+        created.layoutParams = initialParams
+        hostContainer?.addView(created, initialParams)
+        val _ = runCatching { created.onResume() }
         layoutWebView(created, _width, _height)
     }
 
@@ -125,7 +136,17 @@ internal class AndroidOffscreenWebViewSurface(
         if (clampedW == _width && clampedH == _height) return
         _width = clampedW
         _height = clampedH
-        webView?.let { layoutWebView(it, clampedW, clampedH) }
+        webView?.let { wv ->
+            val existingParams = wv.layoutParams
+            if (existingParams != null) {
+                existingParams.width = clampedW
+                existingParams.height = clampedH
+                wv.layoutParams = existingParams
+            } else {
+                wv.layoutParams = ViewGroup.LayoutParams(clampedW, clampedH)
+            }
+            layoutWebView(wv, clampedW, clampedH)
+        }
         recycleBitmap()
     }
 
@@ -144,6 +165,7 @@ internal class AndroidOffscreenWebViewSurface(
     override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
         if (_destroyed) return null
         val wv = webView ?: return null
+        if (hostContainer != null && !wv.isAttachedToWindow) return null
         val w = _width
         val h = _height
         if (w <= 0 || h <= 0) return null
@@ -181,7 +203,7 @@ internal class AndroidOffscreenWebViewSurface(
         }
         recycleBitmap()
         val created = runCatching {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            createBitmap(width, height)
         }.getOrNull() ?: return null
         reusableBitmap = created
         canvas = Canvas(created)
@@ -468,6 +490,7 @@ class HudSharedMediaWebViewProducer(
             context: Context,
             session: ViewerSession,
             deviceTierProvider: () -> DeviceTier,
+            hostContainer: ViewGroup? = null,
             webViewStorage: GridWebViewStorageManager? = null,
             gridCacheKeyProvider: () -> String = { "" },
             appLanguageTagProvider: () -> String = { "" },
@@ -483,6 +506,7 @@ class HudSharedMediaWebViewProducer(
                     context = context,
                     initialWidth = width,
                     initialHeight = height,
+                    hostContainer = hostContainer,
                     webViewStorage = webViewStorage,
                     gridCacheKey = gridCacheKeyProvider(),
                     appLanguageTagProvider = appLanguageTagProvider,
