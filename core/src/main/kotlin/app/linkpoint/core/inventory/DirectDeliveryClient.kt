@@ -13,30 +13,41 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
- * HTTP failure returned by the Second Life Marketplace (SLM) Direct Delivery capability endpoints.
+ * HTTP failure returned by the Second Life Marketplace (SLM) DirectDelivery capability.
  */
-class DirectDeliveryHttpException(
+open class DirectDeliveryHttpException(
     val statusCode: Int,
     message: String,
     val responseBody: String = "",
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
-/** Merchant enrollment status reported by `GET {DirectDelivery}/merchant`. */
+/**
+ * Thrown when DirectDelivery is unavailable on the current grid or capability endpoint.
+ */
+class DirectDeliveryUnavailableException(
+    statusCode: Int,
+    message: String,
+    responseBody: String = "",
+    cause: Throwable? = null,
+) : DirectDeliveryHttpException(statusCode, message, responseBody, cause)
+
+/** Enrollment status reported by `GET {DirectDelivery}/merchant`. */
 enum class MarketplaceMerchantStatus {
     UNKNOWN,
-    NOT_MERCHANT,
     MERCHANT,
+    NOT_MERCHANT,
+    ERROR,
 }
 
-/** Listing lifecycle state shown in the Marketplace Listings tab. */
+/** Listing lifecycle status matching Firestorm's Marketplace Listings manager. */
 enum class MarketplaceListingStatus {
     ACTIVE,
     INACTIVE,
@@ -44,27 +55,45 @@ enum class MarketplaceListingStatus {
 }
 
 /**
- * Parsed Second Life Marketplace (SLM) listing record returned by `/listings`,
- * `/listing/{id}`, and `/associate_inventory/{id}`.
+ * Parsed Marketplace listing metadata from the SLM DirectDelivery REST API.
  */
 data class MarketplaceListing(
-    val listingId: Long,
+    val listingId: Int,
     val listingUuid: UUID? = null,
-    val listingFolderId: UUID? = null,
-    val versionFolderId: UUID? = null,
-    val title: String = "",
+    val versionFolderUuid: UUID? = null,
     val isListed: Boolean = false,
     val editUrl: String? = null,
     val countOnHand: Int? = null,
+    val title: String? = null,
 ) {
     val status: MarketplaceListingStatus
         get() = if (isListed) MarketplaceListingStatus.ACTIVE else MarketplaceListingStatus.INACTIVE
 
-    fun resolvedWebUrl(): String = editUrl?.takeIf { it.isNotBlank() }
-        ?: "https://marketplace.secondlife.com/p/$listingId"
+    /** Safe HTTPS web storefront edit URL, falling back to the standard Marketplace product edit page. */
+    fun resolvedEditUrl(): String {
+        val candidate = editUrl?.trim().orEmpty()
+        if (candidate.startsWith("https://", ignoreCase = true)) {
+            return candidate
+        }
+        return "$DEFAULT_MARKETPLACE_WEB_BASE/merchants/store/products/$listingId/edit"
+    }
+
+    companion object {
+        const val DEFAULT_MARKETPLACE_WEB_BASE: String = "https://marketplace.secondlife.com"
+        const val MERCHANT_REGISTRATION_URL: String = "$DEFAULT_MARKETPLACE_WEB_BASE/merchants/store"
+    }
 }
 
-/** Transport abstraction for Direct Delivery SLM HTTP requests (mockable in unit tests). */
+/** Reactive snapshot of SLM merchant enrollment and DirectDelivery listings for a session. */
+data class MarketplaceListingsState(
+    val merchantStatus: MarketplaceMerchantStatus = MarketplaceMerchantStatus.UNKNOWN,
+    val listings: List<MarketplaceListing> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val lastSyncedEpochMs: Long = 0L,
+)
+
+/** Minimal HTTP transport abstraction for [DirectDeliveryClient], mirroring [AisTransport]. */
 interface DirectDeliveryTransport {
     suspend fun execute(
         method: String,
@@ -81,23 +110,21 @@ data class DirectDeliveryHttpResponse(
 )
 
 /**
- * Bridges Linkpoint's coroutine [Http] client into [DirectDeliveryTransport], enforcing
- * [EndpointPolicy], HTTPS-or-loopback validation, [Caps.MAX_CAPABILITY_RESPONSE_BYTES],
- * and off-main-thread execution on [dispatcher].
+ * Bridges Linkpoint's coroutine [Http] interface into [DirectDeliveryTransport], enforcing
+ * [EndpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES] on every SLM request.
  */
 class HttpDirectDeliveryTransport(
     private val http: Http,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     private val timeoutMs: Int = 30_000,
     private val maxResponseBytes: Int = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DirectDeliveryTransport {
     override suspend fun execute(
         method: String,
         url: String,
         body: String?,
         headers: Map<String, String>,
-    ): DirectDeliveryHttpResponse = withContext(dispatcher) {
+    ): DirectDeliveryHttpResponse {
         val _ = EndpointPolicy.requireHttpsOrLoopback(url)
         val _ = endpointPolicy.validateUrl(url, allowUnresolvedHost = true)
         val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
@@ -111,7 +138,7 @@ class HttpDirectDeliveryTransport(
             timeoutMs = timeoutMs,
             maxResponseBytes = maxResponseBytes,
         )
-        DirectDeliveryHttpResponse(
+        return DirectDeliveryHttpResponse(
             statusCode = response.status,
             body = response.text,
             headers = response.headers,
@@ -119,110 +146,193 @@ class HttpDirectDeliveryTransport(
     }
 }
 
-/** High-level Direct Delivery SLM operations backed by [DirectDeliveryClient]. */
-interface DirectDeliveryOperations {
-    suspend fun getMerchantStatus(): MarketplaceMerchantStatus
-
-    suspend fun getListings(): List<MarketplaceListing>
-
-    suspend fun getListing(listingId: Long): MarketplaceListing
-
-    suspend fun updateListing(
-        listingId: Long,
-        isListed: Boolean,
-        versionFolderId: UUID? = null,
-        countOnHand: Int? = null,
-    ): MarketplaceListing
-
-    suspend fun associateInventory(
-        listingId: Long,
-        listingFolderId: UUID,
-        versionFolderId: UUID? = null,
-    ): MarketplaceListing
-}
-
 /**
- * REST client for the Second Life `DirectDelivery` capability (SLM API), mirroring
- * Firestorm's `LLMarketplaceData` endpoints:
- * - `GET  /merchant`
- * - `GET  /listings`
- * - `GET  /listing/{id}`
- * - `PUT  /listing/{id}`
- * - `PUT  /associate_inventory/{id}`
+ * Second Life Marketplace (SLM) DirectDelivery REST client matching Firestorm `llmarketplacefunctions.cpp`.
+ *
+ * Calls `/merchant`, `/listings`, `/listing/{id}`, and `/associate_inventory/{id}` against the
+ * simulator-issued `DirectDelivery` capability URL. All calls run off the main thread on [dispatcher].
  */
 class DirectDeliveryClient(
     private val transport: DirectDeliveryTransport,
     capabilityUrl: String,
-) : DirectDeliveryOperations {
-    private val baseUrl: String = capabilityUrl.trim().trimEnd('/')
-
-    init {
-        require(baseUrl.isNotBlank()) { "DirectDelivery capability URL must not be blank" }
-    }
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val baseUrl: String = capabilityUrl.trimEnd('/')
 
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
     }
 
-    override suspend fun getMerchantStatus(): MarketplaceMerchantStatus {
+    init {
+        require(baseUrl.isNotBlank()) { "DirectDelivery capability URL must not be blank" }
+    }
+
+    /**
+     * Checks whether the logged-in resident is enrolled as a Second Life Marketplace merchant
+     * via `GET {DirectDelivery}/merchant`.
+     */
+    suspend fun getMerchantStatus(): MarketplaceMerchantStatus = withContext(dispatcher) {
         val response = transport.execute(
             method = "GET",
             url = "$baseUrl/merchant",
-            headers = JSON_READ_HEADERS,
+            headers = JSON_ACCEPT_HEADERS,
         )
-        return when (response.statusCode) {
-            in 200..299 -> MarketplaceMerchantStatus.MERCHANT
+        when (response.statusCode) {
+            in 200..299 -> {
+                if (response.body.isBlank()) {
+                    MarketplaceMerchantStatus.MERCHANT
+                } else {
+                    val obj = parseJsonObjectOrNull(response.body)
+                    val explicitFlag = obj?.booleanField("is_merchant")
+                    if (explicitFlag == false) {
+                        MarketplaceMerchantStatus.NOT_MERCHANT
+                    } else {
+                        MarketplaceMerchantStatus.MERCHANT
+                    }
+                }
+            }
+
             404 -> MarketplaceMerchantStatus.NOT_MERCHANT
-            else -> throw buildHttpException("GET /merchant", response)
+
+            else -> throw httpError("GET /merchant", response)
         }
     }
 
-    override suspend fun getListings(): List<MarketplaceListing> {
+    /**
+     * Fetches all Marketplace listings for the merchant via `GET {DirectDelivery}/listings`.
+     */
+    suspend fun getListings(): List<MarketplaceListing> = withContext(dispatcher) {
         val response = transport.execute(
             method = "GET",
             url = "$baseUrl/listings",
-            headers = JSON_READ_HEADERS,
+            headers = JSON_ACCEPT_HEADERS,
         )
         if (response.statusCode !in 200..299) {
-            throw buildHttpException("GET /listings", response)
+            throw httpError("GET /listings", response)
         }
-        return parseListingsPayload(response.body)
+        parseListingsResponse(response.body)
     }
 
-    override suspend fun getListing(listingId: Long): MarketplaceListing {
-        require(listingId > 0L) { "listingId must be positive, got $listingId" }
+    /**
+     * Fetches a single Marketplace listing by numeric ID via `GET {DirectDelivery}/listing/{id}`.
+     */
+    suspend fun getListing(listingId: Int): MarketplaceListing = withContext(dispatcher) {
+        require(listingId > 0) { "listingId must be positive, got $listingId" }
         val response = transport.execute(
             method = "GET",
             url = "$baseUrl/listing/$listingId",
-            headers = JSON_READ_HEADERS,
+            headers = JSON_ACCEPT_HEADERS,
         )
         if (response.statusCode !in 200..299) {
-            throw buildHttpException("GET /listing/$listingId", response)
+            throw httpError("GET /listing/$listingId", response)
         }
-        return parseSingleListingPayload(response.body, fallbackListingId = listingId)
+        parseSingleListingResponse(response.body, fallbackListingId = listingId)
     }
 
-    override suspend fun updateListing(
-        listingId: Long,
-        isListed: Boolean,
-        versionFolderId: UUID?,
-        countOnHand: Int?,
-    ): MarketplaceListing {
-        require(listingId > 0L) { "listingId must be positive, got $listingId" }
+    /**
+     * Updates a listing's active state, version folder, or stock count via `PUT {DirectDelivery}/listing/{id}`.
+     */
+    suspend fun updateListing(
+        listingId: Int,
+        isListed: Boolean? = null,
+        listingFolderId: UUID? = null,
+        versionFolderId: UUID? = null,
+        countOnHand: Int? = null,
+    ): MarketplaceListing = withContext(dispatcher) {
+        require(listingId > 0) { "listingId must be positive, got $listingId" }
         if (countOnHand != null) {
             require(countOnHand >= 0) { "countOnHand must be non-negative, got $countOnHand" }
         }
-        val payload = buildJsonObject {
+        val payload = buildListingPayload(
+            listingId = listingId,
+            isListed = isListed,
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+            countOnHand = countOnHand,
+        )
+        val response = transport.execute(
+            method = "PUT",
+            url = "$baseUrl/listing/$listingId",
+            body = payload,
+            headers = JSON_BODY_HEADERS,
+        )
+        if (response.statusCode !in 200..299) {
+            throw httpError("PUT /listing/$listingId", response)
+        }
+        if (response.body.isBlank()) {
+            MarketplaceListing(
+                listingId = listingId,
+                listingUuid = listingFolderId,
+                versionFolderUuid = versionFolderId,
+                isListed = isListed ?: false,
+                countOnHand = countOnHand,
+            )
+        } else {
+            parseSingleListingResponse(response.body, fallbackListingId = listingId)
+        }
+    }
+
+    /**
+     * Associates an inventory listing/version folder with an existing numeric Marketplace listing ID
+     * via `PUT {DirectDelivery}/associate_inventory/{id}`.
+     */
+    suspend fun associateInventory(
+        listingId: Int,
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceListing = withContext(dispatcher) {
+        require(listingId > 0) { "listingId must be positive, got $listingId" }
+        val payload = buildListingPayload(
+            listingId = listingId,
+            isListed = null,
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+            countOnHand = null,
+        )
+        val response = transport.execute(
+            method = "PUT",
+            url = "$baseUrl/associate_inventory/$listingId",
+            body = payload,
+            headers = JSON_BODY_HEADERS,
+        )
+        if (response.statusCode !in 200..299) {
+            throw httpError("PUT /associate_inventory/$listingId", response)
+        }
+        if (response.body.isBlank()) {
+            MarketplaceListing(
+                listingId = listingId,
+                listingUuid = listingFolderId,
+                versionFolderUuid = versionFolderId,
+                isListed = false,
+            )
+        } else {
+            parseSingleListingResponse(response.body, fallbackListingId = listingId)
+        }
+    }
+
+    private fun buildListingPayload(
+        listingId: Int,
+        isListed: Boolean?,
+        listingFolderId: UUID?,
+        versionFolderId: UUID?,
+        countOnHand: Int?,
+    ): String {
+        val root = buildJsonObject {
             put(
                 "listing",
                 buildJsonObject {
                     put("id", listingId)
-                    put("is_listed", isListed)
-                    if (versionFolderId != null || countOnHand != null) {
+                    if (isListed != null) {
+                        put("is_listed", isListed)
+                    }
+                    if (listingFolderId != null || versionFolderId != null || countOnHand != null) {
                         put(
                             "inventory_info",
                             buildJsonObject {
+                                if (listingFolderId != null) {
+                                    put("listing_folder_id", listingFolderId.toString())
+                                }
                                 if (versionFolderId != null) {
                                     put("version_folder_id", versionFolderId.toString())
                                 }
@@ -234,281 +344,172 @@ class DirectDeliveryClient(
                     }
                 },
             )
-        }.toString()
-
-        val response = transport.execute(
-            method = "PUT",
-            url = "$baseUrl/listing/$listingId",
-            body = payload,
-            headers = JSON_WRITE_HEADERS,
-        )
-        if (response.statusCode !in 200..299) {
-            throw buildHttpException("PUT /listing/$listingId", response)
         }
-        if (response.body.isBlank()) {
-            return MarketplaceListing(
-                listingId = listingId,
-                versionFolderId = versionFolderId,
-                isListed = isListed,
-                countOnHand = countOnHand,
-            )
-        }
-        return parseSingleListingPayload(
-            body = response.body,
-            fallbackListingId = listingId,
-            fallbackVersionFolderId = versionFolderId,
-            fallbackIsListed = isListed,
-            fallbackCountOnHand = countOnHand,
-        )
+        return root.toString()
     }
 
-    override suspend fun associateInventory(
-        listingId: Long,
-        listingFolderId: UUID,
-        versionFolderId: UUID?,
-    ): MarketplaceListing {
-        require(listingId > 0L) { "listingId must be positive, got $listingId" }
-        val payload = buildJsonObject {
-            put(
-                "listing",
-                buildJsonObject {
-                    put("id", listingId)
-                    put(
-                        "inventory_info",
-                        buildJsonObject {
-                            put("listing_folder_id", listingFolderId.toString())
-                            if (versionFolderId != null) {
-                                put("version_folder_id", versionFolderId.toString())
-                            }
-                        },
-                    )
-                },
-            )
-        }.toString()
-
-        val response = transport.execute(
-            method = "PUT",
-            url = "$baseUrl/associate_inventory/$listingId",
-            body = payload,
-            headers = JSON_WRITE_HEADERS,
-        )
-        if (response.statusCode !in 200..299) {
-            throw buildHttpException("PUT /associate_inventory/$listingId", response)
-        }
-        if (response.body.isBlank()) {
-            return MarketplaceListing(
-                listingId = listingId,
-                listingFolderId = listingFolderId,
-                versionFolderId = versionFolderId,
-                isListed = false,
-            )
-        }
-        return parseSingleListingPayload(
-            body = response.body,
-            fallbackListingId = listingId,
-            fallbackListingFolderId = listingFolderId,
-            fallbackVersionFolderId = versionFolderId,
-        )
-    }
-
-    private fun parseListingsPayload(body: String): List<MarketplaceListing> {
+    private fun parseListingsResponse(body: String): List<MarketplaceListing> {
         if (body.isBlank()) return emptyList()
-        val root = try {
-            json.parseToJsonElement(body)
-        } catch (e: Exception) {
+        val parsed = runCatching { json.parseToJsonElement(body) }.getOrElse { err ->
             throw DirectDeliveryHttpException(
                 statusCode = 200,
-                message = "Invalid JSON returned by Marketplace /listings",
-                responseBody = body,
-                cause = e,
+                message = "Invalid JSON in /listings response: ${err.message}",
+                responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+                cause = err,
             )
         }
-        val array = when (root) {
-            is JsonArray -> root
-            is JsonObject -> root["listings"] as? JsonArray ?: (root["listing"] as? JsonObject)?.let { JsonArray(listOf(it)) }
-            else -> null
-        } ?: return emptyList()
+        val array: JsonArray = when (parsed) {
+            is JsonArray -> parsed
 
-        return array.mapNotNull { element ->
-            (element as? JsonObject)?.let { parseListingObject(it) }
-        }
-    }
-
-    private fun parseSingleListingPayload(
-        body: String,
-        fallbackListingId: Long,
-        fallbackListingFolderId: UUID? = null,
-        fallbackVersionFolderId: UUID? = null,
-        fallbackIsListed: Boolean = false,
-        fallbackCountOnHand: Int? = null,
-    ): MarketplaceListing {
-        val root = try {
-            json.parseToJsonElement(body)
-        } catch (e: Exception) {
-            throw DirectDeliveryHttpException(
-                statusCode = 200,
-                message = "Invalid JSON returned by Marketplace listing endpoint",
-                responseBody = body,
-                cause = e,
-            )
-        }
-        val listingObj = when (root) {
             is JsonObject -> {
-                (root["listing"] as? JsonObject)
-                    ?: ((root["listings"] as? JsonArray)?.firstOrNull() as? JsonObject)
-                    ?: root
+                val listingsEl = parsed["listings"]
+                when (listingsEl) {
+                    is JsonArray -> listingsEl
+
+                    null -> return emptyList()
+
+                    else -> throw DirectDeliveryHttpException(
+                        statusCode = 200,
+                        message = "Unexpected 'listings' field type in /listings response",
+                        responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+                    )
+                }
             }
 
-            is JsonArray -> root.firstOrNull() as? JsonObject
-
-            else -> null
-        }
-        return listingObj?.let {
-            parseListingObject(
-                obj = it,
-                fallbackListingId = fallbackListingId,
-                fallbackListingFolderId = fallbackListingFolderId,
-                fallbackVersionFolderId = fallbackVersionFolderId,
-                fallbackIsListed = fallbackIsListed,
-                fallbackCountOnHand = fallbackCountOnHand,
+            else -> throw DirectDeliveryHttpException(
+                statusCode = 200,
+                message = "Unexpected root JSON type in /listings response",
+                responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
             )
-        } ?: MarketplaceListing(
-            listingId = fallbackListingId,
-            listingFolderId = fallbackListingFolderId,
-            versionFolderId = fallbackVersionFolderId,
-            isListed = fallbackIsListed,
-            countOnHand = fallbackCountOnHand,
+        }
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val inner = (obj["listing"] as? JsonObject) ?: obj
+            parseListingObject(inner)
+        }
+    }
+
+    private fun parseSingleListingResponse(
+        body: String,
+        fallbackListingId: Int,
+    ): MarketplaceListing {
+        val root = parseJsonObjectOrNull(body) ?: throw DirectDeliveryHttpException(
+            statusCode = 200,
+            message = "Invalid JSON in listing response",
+            responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
         )
+        val listingObj = (root["listing"] as? JsonObject) ?: root
+        return parseListingObject(listingObj, fallbackListingId = fallbackListingId)
+            ?: throw DirectDeliveryHttpException(
+                statusCode = 200,
+                message = "Missing listing ID in SLM response",
+                responseBody = body.take(MAX_ERROR_SNIPPET_CHARS),
+            )
     }
 
     private fun parseListingObject(
         obj: JsonObject,
-        fallbackListingId: Long? = null,
-        fallbackListingFolderId: UUID? = null,
-        fallbackVersionFolderId: UUID? = null,
-        fallbackIsListed: Boolean = false,
-        fallbackCountOnHand: Int? = null,
+        fallbackListingId: Int? = null,
     ): MarketplaceListing? {
-        val listingId = readLong(obj["id"])
-            ?: readLong(obj["listing_id"])
-            ?: fallbackListingId
-            ?: return null
-        val inventoryInfo = obj["inventory_info"] as? JsonObject
-        val listingUuid = readUuid(obj["listing_uuid"])
-            ?: readUuid(obj["uuid"])
-            ?: readUuid(inventoryInfo?.get("listing_uuid"))
-        val listingFolderId = readUuid(inventoryInfo?.get("listing_folder_id"))
-            ?: readUuid(obj["listing_folder_id"])
-            ?: readUuid(obj["folder_id"])
-            ?: fallbackListingFolderId
-        val versionFolderId = readUuid(inventoryInfo?.get("version_folder_id"))
-            ?: readUuid(obj["version_folder_id"])
-            ?: fallbackVersionFolderId
-        val title = readString(obj["title"])
-            ?: readString(obj["name"])
-            ?: ""
-        val isListed = readBoolean(obj["is_listed"])
-            ?: readBoolean(obj["listed"])
-            ?: fallbackIsListed
-        val editUrl = readString(obj["edit_url"])
-            ?: readString(obj["url"])
-        val countOnHand = readInt(inventoryInfo?.get("count_on_hand"))
-            ?: readInt(obj["count_on_hand"])
-            ?: fallbackCountOnHand
+        val id = obj.intField("id") ?: obj.intField("listing_id") ?: fallbackListingId ?: return null
+        if (id <= 0) return null
+        val invInfo = obj["inventory_info"] as? JsonObject
+        val listingFolderUuid = (invInfo?.stringField("listing_folder_id") ?: obj.stringField("listing_folder_id"))
+            ?.let(::parseUuidOrNull)
+        val versionFolderUuid = (invInfo?.stringField("version_folder_id") ?: obj.stringField("version_folder_id"))
+            ?.let(::parseUuidOrNull)
+        val countOnHand = invInfo?.intField("count_on_hand") ?: obj.intField("count_on_hand")
+        val isListed = obj.booleanField("is_listed") ?: false
+        val editUrl = obj.stringField("edit_url")
+        val title = obj.stringField("title") ?: obj.stringField("name")
         return MarketplaceListing(
-            listingId = listingId,
-            listingUuid = listingUuid,
-            listingFolderId = listingFolderId,
-            versionFolderId = versionFolderId,
-            title = title,
+            listingId = id,
+            listingUuid = listingFolderUuid,
+            versionFolderUuid = versionFolderUuid,
             isListed = isListed,
             editUrl = editUrl,
             countOnHand = countOnHand,
+            title = title,
         )
     }
 
-    private fun buildHttpException(
+    private fun parseJsonObjectOrNull(body: String): JsonObject? = runCatching {
+        json.parseToJsonElement(body).jsonObject
+    }.getOrNull()
+
+    private fun httpError(
         operation: String,
         response: DirectDeliveryHttpResponse,
     ): DirectDeliveryHttpException {
-        val detail = extractErrorMessage(response.body)
-        val message = if (detail != null) {
-            "Marketplace $operation failed (HTTP ${response.statusCode}): $detail"
+        val snippet = extractErrorDetail(response.body)
+        val detailSuffix = if (snippet.isNotBlank()) ": $snippet" else ""
+        val message = "Marketplace $operation failed (HTTP ${response.statusCode})$detailSuffix"
+        return if (response.statusCode == 404 || response.statusCode == 405 || response.statusCode == 501) {
+            DirectDeliveryUnavailableException(
+                statusCode = response.statusCode,
+                message = message,
+                responseBody = response.body.take(MAX_ERROR_SNIPPET_CHARS),
+            )
         } else {
-            "Marketplace $operation failed with HTTP ${response.statusCode}"
+            DirectDeliveryHttpException(
+                statusCode = response.statusCode,
+                message = message,
+                responseBody = response.body.take(MAX_ERROR_SNIPPET_CHARS),
+            )
         }
-        return DirectDeliveryHttpException(
-            statusCode = response.statusCode,
-            message = message,
-            responseBody = response.body,
-        )
     }
 
-    private fun extractErrorMessage(body: String): String? {
-        val trimmed = body.trim()
-        if (trimmed.isEmpty()) return null
-        val parsed = try {
-            json.parseToJsonElement(trimmed)
-        } catch (_: Exception) {
-            return trimmed.take(200)
-        }
-        if (parsed is JsonObject) {
-            readString(parsed["message"])?.takeIf { it.isNotBlank() }?.let { return it }
-            readString(parsed["error"])?.takeIf { it.isNotBlank() }?.let { return it }
-            val errors = parsed["errors"]
-            if (errors is JsonArray) {
-                val joined = errors.mapNotNull { el ->
-                    when (el) {
-                        is JsonPrimitive -> el.contentOrNull?.takeIf { it.isNotBlank() }
-                        is JsonObject -> readString(el["message"]) ?: readString(el["error"])
-                        else -> null
-                    }
-                }.joinToString("; ")
-                if (joined.isNotBlank()) return joined
+    private fun extractErrorDetail(body: String): String {
+        if (body.isBlank()) return ""
+        val obj = parseJsonObjectOrNull(body)
+        if (obj != null) {
+            val fromMessage = obj.stringField("message")
+                ?: obj.stringField("error")
+                ?: obj.stringField("reason")
+            if (!fromMessage.isNullOrBlank()) {
+                return fromMessage.take(MAX_ERROR_SNIPPET_CHARS)
+            }
+            val errors = obj["errors"] as? JsonArray
+            val firstErr = errors?.firstOrNull()?.let { el ->
+                when (el) {
+                    is JsonPrimitive -> el.content
+                    is JsonObject -> el.stringField("message") ?: el.stringField("error")
+                    else -> null
+                }
+            }
+            if (!firstErr.isNullOrBlank()) {
+                return firstErr.take(MAX_ERROR_SNIPPET_CHARS)
             }
         }
-        return null
+        return body.trim().replace(Regex("\\s+"), " ").take(MAX_ERROR_SNIPPET_CHARS)
     }
 
-    private fun readString(element: JsonElement?): String? = (element as? JsonPrimitive)?.contentOrNull
-
-    private fun readLong(element: JsonElement?): Long? {
-        val primitive = element as? JsonPrimitive ?: return null
-        return primitive.longOrNull ?: primitive.contentOrNull?.toLongOrNull()
+    private fun JsonObject.stringField(key: String): String? {
+        val el: JsonElement = this[key] ?: return null
+        val prim = el as? JsonPrimitive ?: return null
+        return if (prim.isString) prim.content.takeIf { it.isNotBlank() } else null
     }
 
-    private fun readInt(element: JsonElement?): Int? {
-        val primitive = element as? JsonPrimitive ?: return null
-        return primitive.intOrNull ?: primitive.contentOrNull?.toIntOrNull()
+    private fun JsonObject.intField(key: String): Int? {
+        val prim = this[key] as? JsonPrimitive ?: return null
+        return prim.intOrNull ?: prim.content.toIntOrNull()
     }
 
-    private fun readBoolean(element: JsonElement?): Boolean? {
-        val primitive = element as? JsonPrimitive ?: return null
-        primitive.booleanOrNull?.let { return it }
-        primitive.intOrNull?.let { return it != 0 }
-        return when (primitive.contentOrNull?.trim()?.lowercase()) {
-            "true", "1", "yes" -> true
-            "false", "0", "no" -> false
-            else -> null
-        }
+    private fun JsonObject.booleanField(key: String): Boolean? {
+        val prim = this[key] as? JsonPrimitive ?: return null
+        return prim.booleanOrNull
     }
 
-    private fun readUuid(element: JsonElement?): UUID? {
-        val raw = readString(element)?.trim() ?: return null
-        if (raw.isEmpty() || raw == ZERO_UUID_STR) return null
-        return try {
-            UUID.fromString(raw)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
+    private fun parseUuidOrNull(raw: String): UUID? = runCatching {
+        UUID.fromString(raw.trim())
+    }.getOrNull()
 
     companion object {
-        private const val ZERO_UUID_STR = "00000000-0000-0000-0000-000000000000"
-        private val JSON_READ_HEADERS = mapOf(
+        private const val MAX_ERROR_SNIPPET_CHARS = 200
+        private val JSON_ACCEPT_HEADERS = mapOf(
             "Accept" to "application/json",
         )
-        private val JSON_WRITE_HEADERS = mapOf(
+        private val JSON_BODY_HEADERS = mapOf(
             "Accept" to "application/json",
             "Content-Type" to "application/json",
         )

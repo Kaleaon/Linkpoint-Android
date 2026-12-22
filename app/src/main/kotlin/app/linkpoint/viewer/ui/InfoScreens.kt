@@ -427,8 +427,8 @@ fun InventoryScreen(
     var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
-    val activeTab = MarketplaceListingsLogic.resolveActiveInventoryTab(subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all", capabilityProfile.platform)
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+    val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     with(uiState) {
         val pendingLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
@@ -826,8 +826,8 @@ fun InventoryScreen(
                     contentModifier = Modifier.testTag("inventory_screen_content"),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        if (activeTab == InventoryTab.MARKETPLACE) {
-                            MarketplaceListingsSection(host = host, inv = inv, snack = snack, modifier = Modifier.fillMaxSize())
+                        if (filterState.tab == InventoryTab.MARKETPLACE) {
+                            MarketplaceListingsView(host, inv, isConnected, filterQuery, { filterQuery = it }, uiScope, snack)
                         } else {
                             InventoryHeaderAndBreadcrumbs(
                                 uiState = uiState,
@@ -2328,9 +2328,9 @@ private fun InventorySearchAndStatusSection(
         }
         val sectionLabelRes = when (filterState.tab) {
             InventoryTab.INBOX -> R.string.inventory_section_received_items
-            InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
             InventoryTab.RECENT -> R.string.inventory_section_recent
             InventoryTab.WORN -> R.string.inventory_section_worn
+            InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
             InventoryTab.LIBRARY -> R.string.inventory_section_library
             InventoryTab.ALL -> null
         }
@@ -7513,15 +7513,6 @@ private fun InventoryDestinationFolderPickerDialog(
     }
 }
 
-private enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
@@ -7550,6 +7541,7 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -7685,6 +7677,7 @@ fun GroupsScreen(host: ViewerHost) {
             uiScope = uiScope,
             ctx = ctx,
             modals = modals,
+            initialTab = initialGroupTab,
             onBack = { selectedGroup = null },
         )
     } else {
@@ -8035,6 +8028,7 @@ private fun GroupDetailView(
     uiScope: CoroutineScope,
     ctx: android.content.Context,
     modals: GroupsModalState,
+    initialTab: GroupDetailTab = GroupDetailTab.OVERVIEW,
     onBack: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8130,7 +8124,7 @@ private fun GroupDetailView(
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
 
-    var activeTab by remember(current.id) { mutableStateOf(GroupDetailTab.OVERVIEW) }
+    var activeTab by remember(current.id, initialTab) { mutableStateOf(initialTab) }
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
     var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }

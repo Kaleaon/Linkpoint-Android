@@ -162,6 +162,7 @@ enum class InventoryTab {
     MARKETPLACE,
     LIBRARY,
 }
+
 enum class InventoryAssetFilter(
     val label: String,
     val assetTypes: Set<Int>,
@@ -758,55 +759,7 @@ object InventoryActionLogic {
     }
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
-    fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = when (result) {
-        is SaveOutfitResult.Success -> {
-            val saved = UiText.PluralResource(
-                R.plurals.social_inventory_saved_outfit,
-                result.linkedItemCount,
-                result.outfitName,
-                result.linkedItemCount,
-            )
-            if (result.skippedBrokenLinkCount > 0) {
-                UiText.StringResource(
-                    R.string.social_inventory_saved_outfit_with_note,
-                    saved,
-                    UiText.PluralResource(
-                        R.plurals.core_notice_broken_outfit_links_skipped,
-                        result.skippedBrokenLinkCount,
-                        result.skippedBrokenLinkCount,
-                    ),
-                )
-            } else {
-                saved
-            }
-        }
-
-        is SaveOutfitResult.PartialFailure -> {
-            val detail = result.reason?.takeIf { it.isNotBlank() }
-            if (detail != null) {
-                UiText.PluralResource(
-                    R.plurals.social_inventory_saved_outfit_partial_detail,
-                    result.linkedItemCount,
-                    result.outfitName,
-                    result.linkedItemCount,
-                    result.failedItemCount,
-                    detail,
-                )
-            } else {
-                UiText.PluralResource(
-                    R.plurals.social_inventory_saved_outfit_partial,
-                    result.linkedItemCount,
-                    result.outfitName,
-                    result.linkedItemCount,
-                    result.failedItemCount,
-                )
-            }
-        }
-
-        is SaveOutfitResult.Failed -> result.toUiText()
-
-        SaveOutfitResult.NotConnected -> UiText.StringResource(R.string.social_inventory_save_outfit_not_connected)
-    }
+    fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = formatSaveOutfitResultMessage(result)
 
     /**
      * Compact relative age label for a positive Unix-epoch [creationDateSec] (e.g. `"2h ago"`),
@@ -1166,8 +1119,15 @@ object InventoryActionLogic {
         selectTopAttachableItems(items = items, limit = limit, locale = locale)
     }
 
-    /** Resolves the system folder UUID to eagerly fetch for [tab], or `null` when none applies. */
-    fun eagerLoadTargetFolderId(state: InventoryState, tab: InventoryTab): UUID? = when (tab) {
+    /**
+     * Resolves the target system folder UUID to eagerly fetch for [tab] (`INBOX` -> Received Items,
+     * `WORN` -> Current Outfit, `MARKETPLACE` -> Marketplace Listings), or `null` for tabs without
+     * a dedicated eager-load folder.
+     */
+    fun eagerLoadTargetFolderId(
+        state: InventoryState,
+        tab: InventoryTab,
+    ): UUID? = when (tab) {
         InventoryTab.INBOX -> state.receivedItemsFolderId()
         InventoryTab.WORN -> state.currentOutfitFolderId()
         InventoryTab.MARKETPLACE -> state.marketplaceListingsFolderId()
@@ -1219,10 +1179,15 @@ object InventoryActionLogic {
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
         val firstUnloadedLibraryFolderId = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
-        val manualRefreshFolderId: UUID? = if (tab == InventoryTab.RECENT) {
-            firstUnloadedPersonalFolderId ?: state.rootId
-        } else {
-            actionFolderId
+        val manualRefreshFolderId: UUID? = when (tab) {
+            InventoryTab.ALL,
+            InventoryTab.INBOX,
+            InventoryTab.WORN,
+            InventoryTab.MARKETPLACE,
+            InventoryTab.LIBRARY,
+            -> actionFolderId
+
+            InventoryTab.RECENT -> firstUnloadedPersonalFolderId ?: state.rootId
         }
         val unloadedRefreshFolderId: UUID? = when {
             tab == InventoryTab.LIBRARY -> when {
@@ -1887,7 +1852,9 @@ object InventoryActionLogic {
                 }
             }
 
-            InventoryTab.MARKETPLACE -> MarketplaceListingsLogic.resolveVisibleEntries(state, trimmed, unloadedCount, locale)
+            InventoryTab.MARKETPLACE -> MarketplaceListingsLogic.visibleMarketplaceEntries(state, trimmed, unloadedCount, locale) {
+                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
+            }
 
             InventoryTab.LIBRARY -> {
                 if (state.libraryRootId == null) {
@@ -2711,33 +2678,4 @@ object InventoryActionLogic {
             wornWearable = wornWearable,
         )
     }
-}
-
-enum class SavedOutfitItemPrimaryAction {
-    ADD,
-    WEAR,
-    TAKE_OFF,
-    DETACH,
-    NONE,
-}
-
-data class SavedOutfitItemActionState(
-    val resolvedName: String,
-    val typeLabel: String,
-    val isWorn: Boolean,
-    val isAttachment: Boolean,
-    val isWearable: Boolean,
-    val isMandatoryBodyPart: Boolean,
-    val supportsLayering: Boolean,
-    val primaryAction: SavedOutfitItemPrimaryAction,
-    val canAdd: Boolean,
-    val canWearReplace: Boolean,
-    val canTakeOffOrDetach: Boolean,
-    val canRemoveFromOutfit: Boolean,
-    val isTargetInTrash: Boolean = false,
-    val canEditWearable: Boolean = false,
-    val wornWearable: WornWearable? = null,
-) {
-    val hasOverflowActions: Boolean
-        get() = canAdd || canWearReplace || isWorn || canEditWearable || canRemoveFromOutfit
 }
