@@ -81,10 +81,10 @@ class MarketplaceListingsLogicTest {
 
     @Test
     fun `canShowMarketplaceTab hides tab on OpenSim and LocalGrid and shows on Second Life`() {
-        assertTrue(InventoryActionLogic.canShowMarketplaceTab(GridPlatform.SECOND_LIFE))
-        assertTrue(InventoryActionLogic.canShowMarketplaceTab(GridPlatform.UNKNOWN))
-        assertFalse(InventoryActionLogic.canShowMarketplaceTab(GridPlatform.OPENSIM))
-        assertFalse(InventoryActionLogic.canShowMarketplaceTab(GridPlatform.LOCAL))
+        assertTrue(MarketplaceListingsLogic.canShowMarketplaceTab(GridPlatform.SECOND_LIFE))
+        assertTrue(MarketplaceListingsLogic.canShowMarketplaceTab(GridPlatform.UNKNOWN))
+        assertFalse(MarketplaceListingsLogic.canShowMarketplaceTab(GridPlatform.OPENSIM))
+        assertFalse(MarketplaceListingsLogic.canShowMarketplaceTab(GridPlatform.LOCAL))
     }
 
     @Test
@@ -109,7 +109,7 @@ class MarketplaceListingsLogicTest {
             ),
         )
 
-        val entries = InventoryActionLogic.buildMarketplaceEntries(state, slm)
+        val entries = MarketplaceListingsLogic.buildMarketplaceEntries(state, slm)
         assertEquals(3, entries.size)
 
         val jacket = entries.first { it.listingId == 2849103L }
@@ -132,7 +132,7 @@ class MarketplaceListingsLogicTest {
     @Test
     fun `filterAndSortMarketplaceEntries filters by status and query and sorts by stock`() {
         val state = sampleInventory()
-        val entries = InventoryActionLogic.buildMarketplaceEntries(
+        val entries = MarketplaceListingsLogic.buildMarketplaceEntries(
             state = state,
             slmListings = listOf(
                 MarketplaceListing(
@@ -155,29 +155,29 @@ class MarketplaceListingsLogicTest {
 
         assertEquals(
             3,
-            InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "", MarketplaceSortOrder.NAME_ASC).size,
+            MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "", MarketplaceSortOrder.NAME_ASC).size,
         )
         assertEquals(
             listOf(2849103L),
-            InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ACTIVE, "", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
+            MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ACTIVE, "", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
         )
         assertEquals(
             listOf(2849218L),
-            InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.INACTIVE, "", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
+            MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.INACTIVE, "", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
         )
         assertEquals(
             listOf("Mesh Loft Skybox Draft"),
-            InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.UNASSOCIATED, "", MarketplaceSortOrder.NAME_ASC).map { it.title },
+            MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.UNASSOCIATED, "", MarketplaceSortOrder.NAME_ASC).map { it.title },
         )
 
         // Search by listing ID
         assertEquals(
             listOf(2849218L),
-            InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "2849218", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
+            MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "2849218", MarketplaceSortOrder.NAME_ASC).map { it.listingId },
         )
 
         // Stock ascending places finite stock (3) before unlimited entries
-        val stockAsc = InventoryActionLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "", MarketplaceSortOrder.STOCK_ASC)
+        val stockAsc = MarketplaceListingsLogic.filterAndSortMarketplaceEntries(entries, MarketplaceFilter.ALL, "", MarketplaceSortOrder.STOCK_ASC)
         assertEquals(2849218L, stockAsc.first().listingId)
     }
 }

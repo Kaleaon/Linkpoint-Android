@@ -11,6 +11,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -38,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -4410,6 +4412,7 @@ class ShapeSaveAndBakeStatusTest {
                 udpLinkReplyTimeoutMs = 2_000L,
             )
             val cachedQueries = CopyOnWriteArrayList<List<Pair<Int, UUID>>>()
+            val forceSkinCacheMiss = AtomicBoolean(true)
             var handledCached = 0
             val cachedResponder = scope.launch {
                 while (true) {
@@ -4428,13 +4431,17 @@ class ShapeSaveAndBakeStatusTest {
                         idx to hash
                     }
                     cachedQueries += queried
-                    // Cache miss for HEAD/UPPER/LOWER (skin layers) to force rebake + UploadBakedTexture;
-                    // cache hit for other layers so the test stays fast and focused.
-                    val missIndices = setOf(
-                        BakedTextureLayer.HEAD.bakeIndex,
-                        BakedTextureLayer.UPPER.bakeIndex,
-                        BakedTextureLayer.LOWER.bakeIndex,
-                    )
+                    // Cache miss for HEAD/UPPER/LOWER (skin layers) when forceSkinCacheMiss is true;
+                    // cache hit for all layers when false so shape saves reuse cached bakes.
+                    val missIndices = if (forceSkinCacheMiss.get()) {
+                        setOf(
+                            BakedTextureLayer.HEAD.bakeIndex,
+                            BakedTextureLayer.UPPER.bakeIndex,
+                            BakedTextureLayer.LOWER.bakeIndex,
+                        )
+                    } else {
+                        emptySet()
+                    }
                     val entries = queried.map { (idx, _) ->
                         Incoming.CachedTextureEntry(
                             textureIndex = idx,
@@ -4446,18 +4453,28 @@ class ShapeSaveAndBakeStatusTest {
                 }
             }
 
-            fun parseAgentSetAppearanceWearableData(body: ByteArray): List<Pair<Int, UUID>> {
+            data class ParsedAgentSetAppearance(
+                val size: FloatArray,
+                val wearableData: List<Pair<Int, UUID>>,
+                val visualParams: ByteArray,
+            )
+
+            fun parseAgentSetAppearance(body: ByteArray): ParsedAgentSetAppearance {
                 val r = WireReader(body)
                 val _ = r.uuid() // AgentID
                 val _ = r.uuid() // SessionID
                 val _ = r.u32() // SerialNum
-                val _ = r.vec3() // Size
+                val size = r.vec3() // Size
                 val wCount = r.u8()
-                return List(wCount) {
+                val wearableData = List(wCount) {
                     val cacheId = r.uuid()
                     val texIdx = r.u8()
                     texIdx to cacheId
                 }
+                val _ = r.bin2() // TextureEntry
+                val pCount = r.u8()
+                val visualParams = ByteArray(pCount) { r.u8().toByte() }
+                return ParsedAgentSetAppearance(size, wearableData, visualParams)
             }
 
             try {
@@ -4545,19 +4562,87 @@ class ShapeSaveAndBakeStatusTest {
                         ?.value
                         ?.second
                 }
-                val sentFirstHashes = parseAgentSetAppearanceWearableData(lastAppAfterFirst)
+                val parsedFirstApp = parseAgentSetAppearance(lastAppAfterFirst)
                 assertEquals(
                     "AgentSetAppearance wearableData must match freshly recomputed legacy bake hashes",
                     expectedFirstHashes,
-                    sentFirstHashes,
+                    parsedFirstApp.wearableData,
                 )
-                assertFalse(
-                    "Fresh hashes after modifying visualParams must differ from default hashes",
-                    sentFirstHashes == defaultHashes,
+                assertEquals(
+                    "Shape visualParams edit must keep all 11 legacy bake hashes unchanged",
+                    defaultHashes,
+                    parsedFirstApp.wearableData,
                 )
+                assertArrayEquals(
+                    "AgentSetAppearance must transmit updated shape visualParams",
+                    persistedAfterFirst,
+                    parsedFirstApp.visualParams,
+                )
+                val expectedFirstSize = VisualParams.computeAvatarSize(persistedAfterFirst)
+                assertEquals(expectedFirstSize.x, parsedFirstApp.size[0], 1e-4f)
+                assertEquals(expectedFirstSize.y, parsedFirstApp.size[1], 1e-4f)
+                assertEquals(expectedFirstSize.z, parsedFirstApp.size[2], 1e-4f)
 
-                // 2. Legacy bake failure after shape upload: must return false, preserve Failed(persisted = true),
-                // and still clear the dirty SHAPE slot.
+                // 1b. Subsequent shape save with simulator cache hits: must perform zero UploadBakedTexture uploads
+                // while transmitting updated visualParams, updated avatarSize, and identical layer hashes.
+                forceSkinCacheMiss.set(false)
+                val cachedParams = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.55f)
+                val uploadsBeforeCached = sim.packets.count { it.first == Msg.AssetUploadRequest }
+                val updatesBeforeCached = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+                val bakesBeforeCached = uploadedBakeIds.size
+                val cachedUploadResponder = scope.launch {
+                    val req = sim.awaitState(what = "cached-hit AssetUploadRequest") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeCached)
+                    }
+                    val rr = WireReader(req.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = sim.awaitState(what = "cached-hit UpdateInventoryItem") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeCached)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
+                }
+
+                val cachedOk = session.saveAndSyncShape(cachedParams, saveAsNew = false)
+                cachedUploadResponder.join()
+
+                assertTrue("Non-SSA saveAndSyncShape on simulator cache hits must return true", cachedOk)
+                assertEquals(
+                    "Non-SSA shape save with simulator cache hits must perform zero UploadBakedTexture calls",
+                    bakesBeforeCached,
+                    uploadedBakeIds.size,
+                )
+                val persistedAfterCached = session.scene.avatarAppearance(sim.agent)!!.persistedVisualParams
+                val lastAppAfterCached = sim.awaitState(what = "AgentSetAppearance after cache-hit shape save") { f ->
+                    val pkts = f.packets.toList()
+                    val updIdx = pkts.indexOfLast { it.first == Msg.UpdateInventoryItem }
+                    pkts.withIndex()
+                        .lastOrNull { it.index > updIdx && it.value.first == Msg.AgentSetAppearance }
+                        ?.value
+                        ?.second
+                }
+                val parsedCachedApp = parseAgentSetAppearance(lastAppAfterCached)
+                assertEquals(
+                    "Cache-hit shape save must keep all 11 legacy bake hashes unchanged",
+                    defaultHashes,
+                    parsedCachedApp.wearableData,
+                )
+                assertArrayEquals(
+                    "Cache-hit AgentSetAppearance must transmit updated shape visualParams",
+                    persistedAfterCached,
+                    parsedCachedApp.visualParams,
+                )
+                val expectedCachedSize = VisualParams.computeAvatarSize(persistedAfterCached)
+                assertEquals(expectedCachedSize.x, parsedCachedApp.size[0], 1e-4f)
+                assertEquals(expectedCachedSize.y, parsedCachedApp.size[1], 1e-4f)
+                assertEquals(expectedCachedSize.z, parsedCachedApp.size[2], 1e-4f)
+
+                // 2. Legacy bake failure after shape upload (simulator cache evicted): must return false,
+                // preserve Failed(persisted = true), and still clear the dirty SHAPE slot.
+                forceSkinCacheMiss.set(true)
                 failBakeUpload.set(true)
                 val secondParams = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.15f)
                 session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.HAIR))
@@ -4598,6 +4683,96 @@ class ShapeSaveAndBakeStatusTest {
                 )
             } finally {
                 cachedResponder.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun takeOffDirtyClothingSlotAllowsIncomingAppearanceRefreshWhileProtectingDirtyShape() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+
+        val shapeIdx = VisualParams.IDX_HEIGHT
+        val shirtIdx = VisualParams.wireIndicesFor(WearableType.SHIRT).first()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "https://sim.test/seed") {
+                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = fakeHttp, scope = scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(2)
+                    .uuid(shapeItemId).uuid(shapeAssetId).u8(WearableType.SHAPE.code and 0xFF)
+                    .uuid(shirtItemId).uuid(shirtAssetId).u8(WearableType.SHIRT.code and 0xFF)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
+
+                val localParams = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 215.toByte()
+                    it[shirtIdx] = 205.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = localParams,
+                    appearanceVersion = 1,
+                    cofVersion = 2,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SHIRT))
+                val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
+                assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
+                assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+
+                val serverParams = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 48.toByte()
+                    it[shirtIdx] = 73.toByte()
+                }
+                injectAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 2, cofVersion = 3)
+                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+                }
+
+                val merged = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                assertEquals(
+                    "Dirty SHAPE slot must keep local preview byte after taking off SHIRT",
+                    215,
+                    merged[shapeIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Taken-off SHIRT slot must adopt incoming server byte instead of stale preview byte",
+                    73,
+                    merged[shirtIdx].toInt() and 0xFF,
+                )
+            } finally {
                 session.logout()
                 scope.cancel()
             }

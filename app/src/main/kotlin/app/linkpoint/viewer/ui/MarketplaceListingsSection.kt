@@ -169,10 +169,10 @@ internal fun MarketplaceListingsSection(
     }
 
     val allEntries = remember(inv, slmListings) {
-        InventoryActionLogic.buildMarketplaceEntries(state = inv, slmListings = slmListings)
+        MarketplaceListingsLogic.buildMarketplaceEntries(state = inv, slmListings = slmListings)
     }
     val visibleEntries = remember(allEntries, activeFilter, searchQuery, sortOrder) {
-        InventoryActionLogic.filterAndSortMarketplaceEntries(
+        MarketplaceListingsLogic.filterAndSortMarketplaceEntries(
             entries = allEntries,
             filter = activeFilter,
             query = searchQuery,

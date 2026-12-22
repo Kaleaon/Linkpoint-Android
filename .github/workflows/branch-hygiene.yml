@@ -1,19 +1,20 @@
 name: Branch Hygiene
 
-# Scheduled and manual daily remote branch reconciliation using tools/ci/prune_merged_branches.py:
-# - Reconciles git-merged, squash-merged, and closed-unmerged PR remote branches across
-#   all non-protected prefixes (`--prefix ""`) while skipping any branch with unmerged
-#   post-merge commits.
+# Scheduled (every 4 hours) and manual remote branch reconciliation using tools/ci/prune_merged_branches.py:
+# - Reconciles git-merged, squash-merged, closed-unmerged, post-merge no-op, orphan
+#   `follow-up/pr-*`, and expired conflicting post-merge remote branches across all
+#   non-protected prefixes (`--prefix ""`), posting an idempotent recovery comment with
+#   the 40-character SHA and cherry-pick command before expiring conflicting branches.
 # - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
-#   least `min_commits_behind` commits behind `origin/main` (default: 500), using the
-#   script's fail-closed GitHub PR-state verification and post-merge commit protection.
+#   least `min_commits_behind` commits behind `origin/main` (default: 250) or older than
+#   7 days for PR-less `stitch/*` branches, using fail-closed GitHub PR-state verification.
 # - Always protects `main`, `master`, `HEAD`, `stitch/pr-assets`, `import-build`,
 #   `tests-only`, and all open pull request branches, and writes candidate counts,
 #   full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
 
 on:
   schedule:
-    - cron: '0 3 * * *'
+    - cron: '0 */4 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,7 +28,7 @@ on:
       min_commits_behind:
         description: 'Minimum commits behind origin/main required for stale PR-less branch pruning'
         type: number
-        default: 500
+        default: 250
 
 permissions:
   contents: read
@@ -53,12 +54,12 @@ jobs:
       - name: Prune merged and stale remote branches
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN || github.token }}
+          PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PRUNE_STALE: ${{ inputs.prune_stale }}
           INPUT_MIN_COMMITS_BEHIND: ${{ inputs.min_commits_behind }}
-          MAX_POST_MERGE_RECOVERIES: '10'
+          MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
 
@@ -74,7 +75,7 @@ jobs:
             PRUNE_STALE="false"
           fi
 
-          MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-500}"
+          MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
@@ -108,7 +109,7 @@ jobs:
             RECOVERY_RAN="true"
             RECOVERY_ARGS=(
               --recover-from-report "${MERGED_REPORT}"
-              --max-recoveries "${MAX_POST_MERGE_RECOVERIES:-10}"
+              --max-recoveries "${MAX_POST_MERGE_RECOVERIES:-25}"
               --repo "${GITHUB_REPOSITORY}"
               --protect import-build
               --protect tests-only
@@ -158,7 +159,7 @@ jobs:
           dry_run = os.environ.get("DRY_RUN", "false") == "true"
           prune_stale = os.environ.get("PRUNE_STALE", "true") == "true"
           stale_ran = os.environ.get("STALE_RAN", "false") == "true"
-          min_behind = os.environ.get("MIN_COMMITS_BEHIND", "500")
+          min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           merged_exit = int(os.environ.get("MERGED_EXIT", "0"))
           recovery_exit = int(os.environ.get("RECOVERY_EXIT", "0"))
@@ -244,7 +245,7 @@ jobs:
               f"- **Trigger:** `{event_name}`",
               f"- **Mode:** `{'dry-run' if dry_run else 'live'}`",
               "- **Scope:** all non-protected remote branches (`--prefix \"\"`)",
-              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`)",
+              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting post-merge)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

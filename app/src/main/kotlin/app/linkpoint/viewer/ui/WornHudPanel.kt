@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -149,7 +148,6 @@ internal fun formatHudOutfitActionError(
  * size metadata, dedicated `Adjust` and error-styled `Detach` buttons, and a session `DETACHED`
  * section with one-tap `Re-attach`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WornHudPanel(
     wornHuds: List<HudOption>,
