@@ -1516,6 +1516,206 @@ fun Modifier.bevel3DFrame(
     strokeWidth = thickness,
 )
 
+internal data class ResolvedSkeuomorphRoundedBevelPalette(
+    val topShade: Color,
+    val bottomShade: Color,
+    val topRim: Color,
+    val bottomRim: Color,
+)
+
+internal fun resolveSkeuomorphRoundedBevelPalette(
+    isLight: Boolean,
+    specularHighlight: Color,
+    surfaceBright: Color,
+    scrim: Color,
+    raised: Boolean,
+    enabled: Boolean = true,
+): ResolvedSkeuomorphRoundedBevelPalette {
+    val alphaScale = if (enabled) 1f else 0.38f
+    val highlightBase = if (isLight) {
+        specularHighlight
+    } else {
+        ColorContrast.blend(surfaceBright, specularHighlight, 0.32f)
+    }
+    val topShadeAlpha = when {
+        raised && isLight -> 0.14f
+        raised -> 0.08f
+        isLight -> 0.14f
+        else -> 0.22f
+    } * alphaScale
+    val bottomShadeAlpha = when {
+        raised && isLight -> 0.08f
+        raised -> 0.14f
+        isLight -> 0.10f
+        else -> 0.08f
+    } * alphaScale
+    val topRimAlpha = when {
+        raised && isLight -> 0.62f
+        raised -> 0.38f
+        isLight -> 0.36f
+        else -> 0.56f
+    } * alphaScale
+    val bottomRimAlpha = when {
+        raised && isLight -> 0.28f
+        raised -> 0.46f
+        isLight -> 0.44f
+        else -> 0.28f
+    } * alphaScale
+    return if (raised) {
+        ResolvedSkeuomorphRoundedBevelPalette(
+            topShade = highlightBase.copy(alpha = topShadeAlpha),
+            bottomShade = scrim.copy(alpha = bottomShadeAlpha),
+            topRim = highlightBase.copy(alpha = topRimAlpha),
+            bottomRim = scrim.copy(alpha = bottomRimAlpha),
+        )
+    } else {
+        ResolvedSkeuomorphRoundedBevelPalette(
+            topShade = scrim.copy(alpha = topShadeAlpha),
+            bottomShade = highlightBase.copy(alpha = bottomShadeAlpha),
+            topRim = scrim.copy(alpha = topRimAlpha),
+            bottomRim = highlightBase.copy(alpha = bottomRimAlpha),
+        )
+    }
+}
+
+/**
+ * Corner-aware tactile rounded bevel decorator for `NavChrome.SKEUOMORPH` and
+ * `PreviewCardChrome.SKEUOMORPH_TACTILE` cards, chips, and pills.
+ *
+ * Draws a subtle vertical shading gradient and inset top/bottom highlights that follow
+ * [cornerRadius] without sharp 90-degree rectangular bevel strokes or backdrop blur shaders.
+ */
+fun Modifier.skeuomorphRoundedBevel(
+    cornerRadius: Dp = 12.dp,
+    raised: Boolean = true,
+    thickness: Dp = 1.5.dp,
+    enabled: Boolean = true,
+): Modifier = this then SkeuomorphRoundedBevelElement(
+    cornerRadius = cornerRadius,
+    raised = raised,
+    thickness = thickness,
+    enabled = enabled,
+)
+
+internal data class SkeuomorphRoundedBevelElement(
+    val cornerRadius: Dp,
+    val raised: Boolean,
+    val thickness: Dp,
+    val enabled: Boolean,
+) : ModifierNodeElement<SkeuomorphRoundedBevelNode>() {
+
+    override fun create(): SkeuomorphRoundedBevelNode = SkeuomorphRoundedBevelNode(
+        cornerRadius = cornerRadius,
+        raised = raised,
+        thickness = thickness,
+        enabled = enabled,
+    )
+
+    override fun update(node: SkeuomorphRoundedBevelNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            raised = raised,
+            thickness = thickness,
+            enabled = enabled,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "skeuomorphRoundedBevel"
+        properties["cornerRadius"] = cornerRadius
+        properties["raised"] = raised
+        properties["thickness"] = thickness
+        properties["enabled"] = enabled
+    }
+}
+
+internal class SkeuomorphRoundedBevelNode(
+    private var cornerRadius: Dp,
+    private var raised: Boolean,
+    private var thickness: Dp,
+    private var enabled: Boolean,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    fun update(
+        cornerRadius: Dp,
+        raised: Boolean,
+        thickness: Dp,
+        enabled: Boolean,
+    ) {
+        val changed = this.cornerRadius != cornerRadius ||
+            this.raised != raised ||
+            this.thickness != thickness ||
+            this.enabled != enabled
+        this.cornerRadius = cornerRadius
+        this.raised = raised
+        this.thickness = thickness
+        this.enabled = enabled
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        val rawStroke = thickness.toPx()
+        if (w <= 0f || h <= 0f || rawStroke <= 0f) return
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val palette = resolveSkeuomorphRoundedBevelPalette(
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
+            surfaceBright = cs.surfaceBright,
+            scrim = cs.scrim,
+            raised = raised,
+            enabled = enabled,
+        )
+        val maxRadius = minOf(w, h) / 2f
+        val radiusPx = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val midStop = if (raised) 0.45f else 0.55f
+
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.topShade,
+                    midStop to Color.Transparent,
+                    1.0f to palette.bottomShade,
+                ),
+            ),
+            topLeft = Offset.Zero,
+            size = Size(w, h),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+        )
+
+        val strokePx = rawStroke.coerceAtMost(minOf(w, h) / 4f)
+        val inset = strokePx
+        val innerWidth = w - inset * 2f
+        val innerHeight = h - inset * 2f
+        if (innerWidth > 0f && innerHeight > 0f) {
+            val innerRadius = (radiusPx - inset).coerceAtLeast(0f)
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to palette.topRim,
+                        0.32f to palette.topRim.copy(alpha = palette.topRim.alpha * 0.25f),
+                        0.50f to Color.Transparent,
+                        0.68f to palette.bottomRim.copy(alpha = palette.bottomRim.alpha * 0.25f),
+                        1.0f to palette.bottomRim,
+                    ),
+                ),
+                topLeft = Offset(inset, inset),
+                size = Size(innerWidth, innerHeight),
+                cornerRadius = CornerRadius(innerRadius, innerRadius),
+                style = Stroke(width = strokePx),
+            )
+        }
+    }
+}
+
 /**
  * Reusable Retro OS sunken input-well bevel modifier.
  * Draws a sharp-cornered sunken 3D bevel (dark top/left edges, bright bottom/right edges)

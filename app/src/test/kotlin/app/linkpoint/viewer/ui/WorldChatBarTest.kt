@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -1121,5 +1122,34 @@ class WorldChatBarTest {
         )
         assertEquals(dockLook.inputShape, dockConfig.shape)
         assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockConfig.border)
+
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoLook = LookResolver.resolve(
+            skeuoPack,
+            buildLinkpointColorScheme(palette, skeuoPack),
+            buildLinkpointExtraColors(palette, skeuoPack),
+        )
+        val skeuoUnfocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = false,
+            glassEnabled = true,
+        )
+        assertEquals(skeuoLook.inputShape, skeuoUnfocused.shape)
+        assertEquals(skeuoLook.panelSurface, skeuoUnfocused.containerColor)
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.controlBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoUnfocused.border,
+        )
+        val skeuoFocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.inputFocusedBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoFocused.border,
+        )
     }
 }

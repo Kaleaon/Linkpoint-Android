@@ -94,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -198,6 +199,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -663,10 +665,23 @@ fun MoreScreen(
                             )
                         }
 
+                        PreviewCardChrome.SKEUOMORPH_TACTILE -> {
+                            Modifier
+                                .shadow(
+                                    elevation = look.cardElevation,
+                                    shape = profileShape,
+                                    clip = false,
+                                )
+                                .skeuomorphRoundedBevel(
+                                    cornerRadius = layout.cornerMedium,
+                                    raised = true,
+                                    thickness = 1.5.dp,
+                                )
+                        }
+
                         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
-                        PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
                         PreviewCardChrome.LCARS_CAP,
                         PreviewCardChrome.CRT_TERMINAL,
@@ -707,6 +722,7 @@ fun MoreScreen(
                     color = profileSurfaceColor,
                     border = profileAndTileBorder,
                     tonalElevation = profileElevation,
+                    shadowElevation = profileElevation,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -858,6 +874,11 @@ fun MoreScreen(
                                         )
                                     }
                                 } else {
+                                    val tileElevation = if (navChrome == NavChrome.SKEUOMORPH) {
+                                        look.cardElevation
+                                    } else {
+                                        0.dp
+                                    }
                                     val tileDecor =
                                         when (navChrome) {
                                             NavChrome.LIQUID_GLASS -> {
@@ -873,6 +894,20 @@ fun MoreScreen(
                                                     raised = true,
                                                     thickness = 1.5.dp,
                                                 )
+                                            }
+
+                                            NavChrome.SKEUOMORPH -> {
+                                                Modifier
+                                                    .shadow(
+                                                        elevation = tileElevation,
+                                                        shape = tileShape,
+                                                        clip = false,
+                                                    )
+                                                    .skeuomorphRoundedBevel(
+                                                        cornerRadius = layout.cornerMedium,
+                                                        raised = true,
+                                                        thickness = 1.5.dp,
+                                                    )
                                             }
 
                                             NavChrome.FRUTIGER_AERO -> {
@@ -894,6 +929,8 @@ fun MoreScreen(
                                         shape = tileShape,
                                         color = tileSurfaceColor,
                                         border = profileAndTileBorder,
+                                        tonalElevation = tileElevation,
+                                        shadowElevation = tileElevation,
                                         modifier =
                                         Modifier
                                             .weight(1f)
@@ -990,11 +1027,30 @@ fun MoreScreen(
                                         .map { it.name }
                             },
                         )
+                        val sectionElevation = if (navChrome == NavChrome.SKEUOMORPH) {
+                            look.cardElevation
+                        } else {
+                            0.dp
+                        }
+                        val sectionDecor = if (navChrome == NavChrome.SKEUOMORPH) {
+                            Modifier.skeuomorphRoundedBevel(
+                                cornerRadius = layout.cornerMedium,
+                                raised = true,
+                                thickness = 1.5.dp,
+                            )
+                        } else {
+                            Modifier
+                        }
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
                             border = cardBorder,
-                            modifier = Modifier.fillMaxWidth(),
+                            tonalElevation = sectionElevation,
+                            shadowElevation = sectionElevation,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(sectionDecor)
+                                .testTag("more_section_card_${section.name.lowercase()}"),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {

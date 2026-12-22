@@ -1676,6 +1676,7 @@ fun ThemedSurface(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
@@ -1716,20 +1717,26 @@ fun ThemedSurface(
     ) {
         Box(
             modifier = Modifier
-                .themedSurfaceTreatment(
-                    surfaceTreatment = look.surfaceTreatment,
-                    resolvedContainer = style.containerColor,
-                    isLight = lp.isLight,
-                    colorScheme = cs,
-                    cornerRadius = cornerRadius,
-                    bevelThickness = bevelThicknessFor(look, layout),
-                    glassEnabled = glassEnabled,
-                    useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                    frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                    overlayColor = look.paletteOverlayColor,
-                    overlayOpacity = look.paletteOverlayOpacity,
-                    overlayBlendMode = look.paletteOverlayBlendMode,
-                    isSharpBevel = LookResolver.isSharpBevel(layout),
+                .then(
+                    if (applySurfaceTreatment) {
+                        Modifier.themedSurfaceTreatment(
+                            surfaceTreatment = look.surfaceTreatment,
+                            resolvedContainer = style.containerColor,
+                            isLight = lp.isLight,
+                            colorScheme = cs,
+                            cornerRadius = cornerRadius,
+                            bevelThickness = bevelThicknessFor(look, layout),
+                            glassEnabled = glassEnabled,
+                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            overlayColor = look.paletteOverlayColor,
+                            overlayOpacity = look.paletteOverlayOpacity,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            isSharpBevel = LookResolver.isSharpBevel(layout),
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
                 .padding(contentPadding),
             propagateMinConstraints = true,

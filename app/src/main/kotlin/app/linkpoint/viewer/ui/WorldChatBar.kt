@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -140,6 +141,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1925,6 +1927,15 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
 
+            NavChrome.SKEUOMORPH ->
+                Modifier
+                    .fillMaxWidth()
+                    .skeuomorphRoundedBevel(
+                        cornerRadius = pack.cornerSmall,
+                        raised = true,
+                        thickness = 1.5.dp,
+                    )
+
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
@@ -1933,6 +1944,14 @@ fun WorldChatBar(
             else -> Modifier.fillMaxWidth()
         }
 
+        val chatBarTonalElevation = when (pack.navChrome) {
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.SKEUOMORPH,
+            -> look.cardElevation
+
+            else -> 0.dp
+        }
         val surfaceModifier = chatBarModifier
             .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
@@ -1943,11 +1962,9 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
-            tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
-                LocalLinkpointLook.current.cardElevation
-            } else {
-                0.dp
-            },
+            tonalElevation = chatBarTonalElevation,
+            shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else null,
+            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
             modifier = surfaceModifier,
         ) {
             Row(
@@ -2538,31 +2555,55 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillBorder: BorderStroke = if (
-                pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-            ) {
-                look.borderStroke(Color.Transparent, width = 0.5.dp)
-            } else {
-                look.borderStroke(
-                    color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                )
+            val pillBorder: BorderStroke = when (pack.navChrome) {
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+                    look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+                NavChrome.SKEUOMORPH ->
+                    look.borderStroke(
+                        color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+
+                else ->
+                    look.borderStroke(
+                        color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                    )
             }
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+
+                NavChrome.SKEUOMORPH ->
+                    Modifier
+                        .shadow(elevation = pillElevation, shape = shape, clip = false)
+                        .skeuomorphRoundedBevel(
+                            cornerRadius = pack.cornerMedium,
+                            raised = true,
+                            thickness = 1.25.dp,
+                        )
 
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
 
                 else -> Modifier
             }
+            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
+                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
+            } else {
+                surfaceAlpha
+            }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = look.panelSurface.copy(alpha = surfaceAlpha),
+                containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
+                tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
+                shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
+                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
                 modifier = Modifier
                     .padding(end = 24.dp)
                     .defaultMinSize(minHeight = 48.dp)
@@ -2760,4 +2801,23 @@ private fun WorldChatMiniFeed(
             }
         }
     }
+}
+
+@Composable
+internal fun NearbyChatOverlayStripForTest(
+    toasts: List<NearbyChatToastItem>,
+    translationStates: Map<Long, MessageTranslationState>,
+    privacyShieldActive: Boolean,
+    shape: Shape,
+    onTapToast: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NearbyChatOverlayStrip(
+        toasts = toasts,
+        translationStates = translationStates,
+        privacyShieldActive = privacyShieldActive,
+        shape = shape,
+        onTapToast = onTapToast,
+        modifier = modifier,
+    )
 }
