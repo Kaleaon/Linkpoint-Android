@@ -321,13 +321,17 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.FRIENDSHIP_ACCEPTED -> {
                     system("${m.fromName} accepted your friendship offer")
+                    _outgoingFriendRequests.update { it - from }
                     _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                     names[from] = m.fromName
                     knownNamesDirty.set(false)
                     _knownNames.value = names.toMap()
                 }
 
-                ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
+                ImDialog.FRIENDSHIP_DECLINED -> {
+                    _outgoingFriendRequests.update { it - from }
+                    system("${m.fromName} declined your friendship offer")
+                }
 
                 ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
 

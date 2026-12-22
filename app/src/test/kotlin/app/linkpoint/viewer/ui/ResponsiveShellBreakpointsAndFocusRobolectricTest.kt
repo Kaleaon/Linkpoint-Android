@@ -984,6 +984,69 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun pressEditorialShell_rendersCompactBottomBarAt360dpAndWideRailAt840dp() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("press")) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Press body")
+                    }
+                }
+            }
+        }
+
+        // Compact (360dp): renders shell_press_bar without shell_press_rail, 48dp touch targets, and tab selection.
+        val _ = composeRule.onNodeWithTag("shell_press_bar").assertExists()
+        composeRule.onNodeWithTag("shell_press_rail").assertDoesNotExist()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Press compact tab ${dest.testTagKey} height ${bounds.height} must be >= 48.dp",
+                bounds.height >= 47.5.dp,
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Press compact tab activation should select MAP", NavDestination.MAP, selected)
+
+        // Wide (840dp): renders shell_press_rail without shell_press_bar and exposes all 12 destinations.
+        composeRule.runOnUiThread {
+            isWide = true
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_press_rail").assertExists()
+        composeRule.onNodeWithTag("shell_press_bar").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+        }
+
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Press wide rail tab activation should select WORLD", NavDestination.WORLD, selected)
+    }
+
+    @Test
     fun terminalWireframeShell_formatsBracketedTitleByUppercaseHeadersAndPreservesChromeTags() {
         var uppercaseHeaders by mutableStateOf(true)
         var isWide by mutableStateOf(false)

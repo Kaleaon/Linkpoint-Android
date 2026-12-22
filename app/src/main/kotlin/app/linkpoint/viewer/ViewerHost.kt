@@ -356,11 +356,8 @@ import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
-import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
-import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
-import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -1162,6 +1159,15 @@ class ViewerHost(
     @Volatile
     private var griefPanicShieldControllerRef: GriefPanicShieldController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
+    private val hapticsController = ViewerHostHapticsController(
+        app = app,
+        prefs = prefs,
+        sessionProvider = { session },
+        worldInputProvider = { worldInput },
+        displayPowerMonitorProvider = { displayPowerMonitor },
+        batterySaverEnabledProvider = { batterySaverEnabled.value },
+        appInForegroundProvider = { appInForeground.value },
+    )
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     internal var chatTranslationControllerRef: ChatTranslationController? = null
@@ -1425,10 +1431,10 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(assetHttp, caches.downloads)
 
-    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [streamingCache]'s `map_tiles` disk cache. */
+    /** Grid-aware map tile loader backed by [assetHttp] (`OkHttpViewerHttp`) and [caches]'s `map_tiles` disk cache. */
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
-        diskCacheProvider = streamingCache::mapTileDiskCache,
+        diskCacheProvider = caches::activeMapTileDiskCache,
         maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
@@ -1910,6 +1916,8 @@ class ViewerHost(
         hideLocation = parcelAudioHideLocation,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
+        musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -4094,49 +4102,14 @@ class ViewerHost(
     /** Anchored 8-slice radial pie menu toggle for in-world object/avatar picks. */
     val radialPieMenuEnabled = MutableStateFlow(prefs.radialPieMenuEnabled)
 
-    /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
-    val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
-
-    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
-    val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
-
-    /** Dual-motor Bluetooth gamepad rumble routed to the active physical controller on API 31+. */
-    val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
-
-    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
-    val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
-
-    /** Quiet mode immediately silences world event vibrations without disabling UI touch haptics. */
-    val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
-
-    /** Unified world-event haptic engine (phone LRA composition/waveform + dual-motor gamepad rumble). */
-    val worldHaptics: WorldHapticEngine = WorldHapticEngine(
-        backend = AndroidWorldHapticBackend(app),
-        settingsProvider = {
-            WorldHapticSettings(
-                masterHapticsEnabled = hapticFeedbackEnabled.value,
-                worldHapticsEnabled = worldHapticsEnabled.value,
-                gamepadRumbleEnabled = gamepadRumbleEnabled.value,
-                intensityScale = worldHapticsIntensity.value,
-                quietMode = worldHapticsQuietMode.value,
-            )
-        },
-        doNotDisturbProvider = { session.doNotDisturb.value },
-        activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
-        isAppInForeground = { appInForeground.value },
-    )
-
-    private val worldHapticSessionBridge = WorldHapticSessionBridge(
-        scope = scope,
-        engine = worldHaptics,
-        connectionState = session.state,
-        meanCollisions = session.meanCollisions,
-        teleportSession = session.teleportSession,
-        paymentNotices = session.paymentNotices,
-        isSeated = session.isSeated,
-        isFlying = session.isFlying,
-        doNotDisturb = session.doNotDisturb,
-    )
+    val hapticFeedbackEnabled get() = hapticsController.hapticFeedbackEnabled
+    val worldHapticsEnabled get() = hapticsController.worldHapticsEnabled
+    val gamepadRumbleEnabled get() = hapticsController.gamepadRumbleEnabled
+    val worldHapticsIntensity get() = hapticsController.worldHapticsIntensity
+    val worldHapticsQuietMode get() = hapticsController.worldHapticsQuietMode
+    val musicBeatHapticsEnabled get() = hapticsController.musicBeatHapticsEnabled
+    val musicBeatHapticsIntensity get() = hapticsController.musicBeatHapticsIntensity
+    val worldHaptics: WorldHapticEngine get() = hapticsController.worldHaptics
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -4977,6 +4950,7 @@ class ViewerHost(
                 automationRuleEngine.onContextChanged(snapshot)
             }
         }
+        hapticsController.attachObservers(scope, session, displayPowerMonitor)
         scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
@@ -5974,8 +5948,6 @@ class ViewerHost(
                 val _ = pruneExpiredOutboundChat()
             }
         }
-        // Subscribe WorldHapticEngine to live Second Life world event streams.
-        worldHapticSessionBridge.start()
         // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
         scope.launch {
             session.teleportSession.collect { tp ->
@@ -10189,6 +10161,7 @@ class ViewerHost(
         prefs.batterySaverEnabled = on
         batterySaverEnabled.value = on
         displayPowerMonitor.updateAppBatterySaver(on)
+        hapticsController.onBatterySaverChanged(on)
     }
 
     fun setVSyncMode(mode: VSyncMode) {
@@ -12396,36 +12369,13 @@ class ViewerHost(
         radialPieMenuEnabled.value = enabled
     }
 
-    fun setHapticFeedbackEnabled(enabled: Boolean) {
-        prefs.hapticFeedbackEnabled = enabled
-        hapticFeedbackEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsEnabled(enabled: Boolean) {
-        prefs.worldHapticsEnabled = enabled
-        worldHapticsEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setGamepadRumbleEnabled(enabled: Boolean) {
-        prefs.gamepadRumbleEnabled = enabled
-        gamepadRumbleEnabled.value = enabled
-        if (!enabled) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsIntensity(intensity: Float) {
-        val clamped = intensity.coerceIn(0f, 1f)
-        prefs.worldHapticsIntensity = clamped
-        worldHapticsIntensity.value = clamped
-        if (clamped <= 0f) worldHaptics.cancelAll()
-    }
-
-    fun setWorldHapticsQuietMode(enabled: Boolean) {
-        prefs.worldHapticsQuietMode = enabled
-        worldHapticsQuietMode.value = enabled
-        if (enabled) worldHaptics.cancelAll()
-    }
+    fun setHapticFeedbackEnabled(enabled: Boolean) = hapticsController.setHapticFeedbackEnabled(enabled)
+    fun setWorldHapticsEnabled(enabled: Boolean) = hapticsController.setWorldHapticsEnabled(enabled)
+    fun setGamepadRumbleEnabled(enabled: Boolean) = hapticsController.setGamepadRumbleEnabled(enabled)
+    fun setWorldHapticsIntensity(intensity: Float) = hapticsController.setWorldHapticsIntensity(intensity)
+    fun setWorldHapticsQuietMode(enabled: Boolean) = hapticsController.setWorldHapticsQuietMode(enabled)
+    fun setMusicBeatHapticsEnabled(enabled: Boolean) = hapticsController.setMusicBeatHapticsEnabled(enabled)
+    fun setMusicBeatHapticsIntensity(intensity: Float) = hapticsController.setMusicBeatHapticsIntensity(intensity)
 
     fun setReduceMotionEnabled(enabled: Boolean) {
         prefs.reduceMotionEnabled = enabled
