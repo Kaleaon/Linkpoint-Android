@@ -37027,7 +37027,16 @@ class ViewerSession(
      * thread). Rate-limited and deduplicated by [AgentUpdateCoordinator] before transmitting.
      */
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
-        if (agentUpdateCoordinator.updateCameraPose(eye, center, up) && _state.value == ConnectionState.CONNECTED) {
+        if (
+            agentUpdateCoordinator.updateCameraPose(
+                eye = eye,
+                center = center,
+                up = up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            ) &&
+            _state.value == ConnectionState.CONNECTED
+        ) {
             sendAgentUpdate()
         }
     }
