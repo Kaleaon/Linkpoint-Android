@@ -21,7 +21,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -47,7 +46,7 @@ import java.util.UUID
  * while open, suppresses folder fetches, and keeps emergency RLVa release controls reachable.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w480dp-h1000dp", application = TestLinkpointApp::class)
+@Config(qualifiers = "w480dp-h1400dp")
 class RlvaInventoryPickersRobolectricTest {
 
     @get:Rule

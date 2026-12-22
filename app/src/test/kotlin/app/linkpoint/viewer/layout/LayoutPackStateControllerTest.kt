@@ -304,4 +304,78 @@ class LayoutPackStateControllerTest {
         assertEquals("liquid_glass", restarted.layoutState.value.packKey)
         assertTrue(restarted.layoutState.value.panels["inventory"]?.open == true)
     }
+
+    @Test
+    fun floatingWindowApisEnforceMinSizeClampViewportPersistAndTrackZOrder() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        // Minimum size enforcement (216x96dp) and viewport clamping.
+        val tinyRect = LpRect(xDp = 1400, yDp = 880, widthDp = 100, heightDp = 40)
+        controller.floatPanel("inventory", tinyRect)
+        val invRect = controller.layoutState.value.panels["inventory"]?.floatRectDp
+        assertEquals(LpRect(xDp = 1440 - 216, yDp = 900 - 96, widthDp = 216, heightDp = 96), invRect)
+        assertEquals(LpDockSlot.FLOATING, controller.layoutState.value.panels["inventory"]?.slot)
+
+        // Float map and verify z-order raises above inventory, then focus inventory to raise it back.
+        controller.floatPanel("map", LpRect(200, 120, 460, 380))
+        val mapStackBefore = controller.layoutState.value.panels["map"]!!.stackIndex
+        val invStackBefore = controller.layoutState.value.panels["inventory"]!!.stackIndex
+        assertTrue("Newly floated map should be above inventory", mapStackBefore > invStackBefore)
+
+        controller.focusPanel("inventory")
+        val invStackAfter = controller.layoutState.value.panels["inventory"]!!.stackIndex
+        assertTrue("Focusing inventory should raise stackIndex above map", invStackAfter > mapStackBefore)
+
+        // Viewport resize re-clamps floating rectangles inside the smaller bounds.
+        controller.updateViewport(LpViewport(1000, 700))
+        val clampedInv = controller.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue(clampedInv.xDp + clampedInv.widthDp <= 1000)
+        assertTrue(clampedInv.yDp + clampedInv.heightDp <= 700)
+
+        // Minimise keeps floatRectDp saved; unminimise restores and focuses.
+        controller.minimisePanel("map")
+        assertTrue(controller.layoutState.value.panels["map"]?.minimised == true)
+        assertEquals(LpRect(200, 120, 460, 380), controller.layoutState.value.panels["map"]?.floatRectDp)
+        controller.unminimisePanel("map")
+        assertFalse(controller.layoutState.value.panels["map"]?.minimised == true)
+        assertTrue(
+            controller.layoutState.value.panels["map"]!!.stackIndex >
+                controller.layoutState.value.panels["inventory"]!!.stackIndex,
+        )
+
+        // Shade toggles independently of minimised and clears on close/dock.
+        assertTrue(controller.togglePanelShaded("map"))
+        assertTrue(controller.isPanelShaded("map"))
+        assertFalse(controller.togglePanelShaded("map"))
+        assertFalse(controller.isPanelShaded("map"))
+        assertTrue(controller.setPanelShaded("map", true))
+        controller.closePanel("map")
+        assertFalse(controller.layoutState.value.panels["map"]?.open == true)
+        assertFalse(controller.isPanelShaded("map"))
+
+        // Dock discards floating rect cleanly.
+        controller.dockPanel("inventory", LpDockSlot.RIGHT)
+        assertEquals(LpDockSlot.RIGHT, controller.layoutState.value.panels["inventory"]?.slot)
+        assertEquals(null, controller.layoutState.value.panels["inventory"]?.floatRectDp)
+
+        // Persistence across restart for a floating panel.
+        controller.floatPanel("radar", LpRect(120, 80, 360, 320))
+        val restarted = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = { Prefs(sp).layoutPackOverrides = it },
+            initialViewport = LpViewport(1000, 700),
+        )
+        assertEquals(LpDockSlot.FLOATING, restarted.layoutState.value.panels["radar"]?.slot)
+        assertEquals(LpRect(120, 80, 360, 320), restarted.layoutState.value.panels["radar"]?.floatRectDp)
+    }
 }

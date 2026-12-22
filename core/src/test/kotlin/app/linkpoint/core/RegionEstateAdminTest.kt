@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class RegionEstateAdminTest {
 
@@ -558,7 +560,8 @@ class RegionEstateAdminTest {
         val eqQueue = ScriptedEventQueue()
         val sim = FakeSim()
         val sessionId = UUID.randomUUID()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
         try {
             val http = object : Http {
@@ -759,6 +762,7 @@ class RegionEstateAdminTest {
             eqQueue.close()
             sim.close()
             scope.cancel()
+            dispatcher.close()
         }
     }
 
@@ -767,7 +771,8 @@ class RegionEstateAdminTest {
         val eqQueue = ScriptedEventQueue()
         val sim = FakeSim()
         val sessionId = UUID.randomUUID()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
         try {
             val http = object : Http {
@@ -824,7 +829,7 @@ class RegionEstateAdminTest {
             sim.packets.clear()
             val expectedDownload = ByteArray(2500) { (it % 251).toByte() }
             val downloadProgress = CopyOnWriteArrayList<Pair<Int, Int?>>()
-            val downloadDeferred = async(Dispatchers.IO) {
+            val downloadDeferred = async(dispatcher) {
                 session.downloadTerrainRaw("region_backup.raw") { received, total ->
                     downloadProgress.add(received to total)
                 }
@@ -864,6 +869,9 @@ class RegionEstateAdminTest {
             val downloaded = downloadDeferred.await()
             assertArrayEquals(expectedDownload, downloaded)
             assertTrue(downloadProgress.any { it.first == expectedDownload.size && it.second == expectedDownload.size })
+            val _ = sim.awaitState(what = "ConfirmXferPacket for final download chunk") { f ->
+                f.packets.count { it.first == Msg.ConfirmXferPacket } >= 3
+            }
 
             // 2. Upload RAW terrain rejects wrong file size before sending any packet
             sim.packets.clear()
@@ -879,7 +887,7 @@ class RegionEstateAdminTest {
             // 3. Upload valid 851,968-byte RAW terrain over RequestXfer -> SendXferPacket / ConfirmXferPacket
             val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES) { ((it * 7) and 0xFF).toByte() }
             val uploadProgress = CopyOnWriteArrayList<Pair<Int, Int>>()
-            val uploadDeferred = async(Dispatchers.IO) {
+            val uploadDeferred = async(dispatcher) {
                 session.uploadTerrainRaw(validRaw, "upload_region.raw") { sent, total ->
                     uploadProgress.add(sent to total)
                 }
@@ -936,6 +944,7 @@ class RegionEstateAdminTest {
             eqQueue.close()
             sim.close()
             scope.cancel()
+            dispatcher.close()
         }
     }
 }

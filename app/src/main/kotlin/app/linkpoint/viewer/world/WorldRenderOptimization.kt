@@ -2434,6 +2434,7 @@ object WorldRenderOptimization {
         distSq: Float,
         maxDistanceMeters: Float,
         attachmentPoint: Int = 0,
+        isRiggedHeadAttachment: Boolean = false,
     ): Boolean {
         val isolated = filter.isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -2451,6 +2452,7 @@ object WorldRenderOptimization {
             isPrim = isPrim,
             isMouselook = isMouselook,
             attachmentPoint = attachmentPoint,
+            isRiggedHeadAttachment = isRiggedHeadAttachment,
         )
     }
 }
