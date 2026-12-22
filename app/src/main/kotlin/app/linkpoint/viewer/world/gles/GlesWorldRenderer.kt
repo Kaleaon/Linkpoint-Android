@@ -877,7 +877,12 @@ class GlesWorldRenderer(
     private var lastSecondaryMapsAllowed = true
     private var lastPbrMaterialsEnabled = true
     private var sunShadowSceneMotionDirty = false
-    private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
+    private var projectorShadowSceneMotionDirty = false
+    private fun markDynamicShadowMotionDirty() {
+        sunShadowSceneMotionDirty = true
+        projectorShadowSceneMotionDirty = true
+    }
+    private val markSunShadowSceneMotionDirty: () -> Unit = { markDynamicShadowMotionDirty() }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
@@ -1653,6 +1658,7 @@ class GlesWorldRenderer(
         readyAttachmentsVersion++
         retainedDrawCache.clear()
         sunShadowSceneMotionDirty = false
+        projectorShadowSceneMotionDirty = false
         particleBatches.clear()
         clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -2296,7 +2302,7 @@ class GlesWorldRenderer(
         waterPrimSyncCache.noteMotionDirty(motionBatch.localIds, motionBatch.overflowed)
         if (motionBatch.overflowed) {
             forceSync = true
-            sunShadowSceneMotionDirty = true
+            markDynamicShadowMotionDirty()
         }
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
@@ -2320,7 +2326,7 @@ class GlesWorldRenderer(
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
             if (!frozen && patchActiveMovingTransforms(nowNanos)) {
-                sunShadowSceneMotionDirty = true
+                markDynamicShadowMotionDirty()
             }
             val hudSyncStartNs = System.nanoTime()
             updateWornHuds()
@@ -2331,11 +2337,11 @@ class GlesWorldRenderer(
             if (!frozen) {
                 if (motionBatch.localIds.isNotEmpty()) {
                     if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
-                        sunShadowSceneMotionDirty = true
+                        markDynamicShadowMotionDirty()
                     }
                 }
                 if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
-                    sunShadowSceneMotionDirty = true
+                    markDynamicShadowMotionDirty()
                 }
             }
             if (!currentBudget.predictivePreloadsAllowed) {
@@ -2801,7 +2807,7 @@ class GlesWorldRenderer(
         avatarRevealCoordinator.pruneAbsent(drawn.keys)
         if (drawSetMutated) {
             retainedDrawCache.invalidate()
-            sunShadowSceneMotionDirty = true
+            markDynamicShadowMotionDirty()
         }
 
         // Keep alt_inverse_bind_matrix joint overrides, pelvis_offset shifts, and progressive BoM classic-slot hiding in sync.
@@ -4367,6 +4373,46 @@ class GlesWorldRenderer(
         if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
             sunShadowSceneMotionDirty = false
         }
+        val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val projectorShadowPrograms = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = es3Pipeline,
+            hasActiveProjector = primaryProjector != null,
+            shadowDetail = activeShadowDetail,
+            batterySaverEnabled = effectiveBatterySaver,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            existingSunPrograms = shadowPrograms,
+        )
+        env.renderProjectorShadowMap(
+            projector = primaryProjector,
+            depthProgram = projectorShadowPrograms.depth,
+            riggedDepthProgram = projectorShadowPrograms.riggedDepth,
+            maskedDepthProgram = projectorShadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
+            whiteTextureId = tex.whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = animNowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = es3Pipeline && uniformBuffers.isReady,
+            opaqueItems = buckets.opaque,
+            shadowDetail = activeShadowDetail,
+            batterySaverEnabled = effectiveBatterySaver,
+            renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
+            structuralVersion = session.scene.structuralVersion,
+            hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
+        )
+        if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
+            projectorShadowSceneMotionDirty = false
+        }
+        projectorUniformBuffers.packShadow(
+            active = env.projectorShadowActiveThisFrame,
+            lightViewProj = env.projectorShadowLightViewProjMatrix,
+            shadowMapTexId = env.projectorShadowMapTexId,
+            shadowMapSize = env.projectorShadowMapSize,
+        )
 
         val cubemap = activeFrameCubemapToken.pose
         val frameEffectsBudget = resolveEffectsBudget()
@@ -7807,6 +7853,41 @@ internal fun resolveGlesSunShadowPrograms(
         )
     ) {
         return GlesSunShadowPrograms()
+    }
+    return GlesSunShadowPrograms(
+        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
+        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
+        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
+        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+    )
+}
+
+/**
+ * Pure-Kotlin helper deferring projector shadow shader lookups until
+ * [shouldRenderGlesProjectorShadowMap] returns `true` and reusing [existingSunPrograms] when the
+ * directional sun shadow pass already resolved them this frame.
+ */
+internal fun resolveGlesProjectorShadowPrograms(
+    lib: GlesShaderLibrary,
+    isEs3: Boolean,
+    hasActiveProjector: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    gpuOverloaded: Boolean = false,
+    existingSunPrograms: GlesSunShadowPrograms = GlesSunShadowPrograms(),
+): GlesSunShadowPrograms {
+    if (!shouldRenderGlesProjectorShadowMap(
+            isEs3 = isEs3,
+            hasActiveProjector = hasActiveProjector,
+            shadowDetail = shadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+        )
+    ) {
+        return GlesSunShadowPrograms()
+    }
+    if (existingSunPrograms.depth != null) {
+        return existingSunPrograms
     }
     return GlesSunShadowPrograms(
         depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
