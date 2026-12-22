@@ -1002,6 +1002,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Menu Start</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Caricamento</string>
     <string name="shell_crystal_logo_content_description">Logo di cristallo Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
