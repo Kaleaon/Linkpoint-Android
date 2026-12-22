@@ -874,7 +874,11 @@ class GlesWorldRenderer(
     private var lastSecondaryMapsAllowed = true
     private var lastPbrMaterialsEnabled = true
     private var sunShadowSceneMotionDirty = false
-    private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
+    private var projectorShadowSceneMotionDirty = false
+    private val markSunShadowSceneMotionDirty: () -> Unit = {
+        sunShadowSceneMotionDirty = true
+        projectorShadowSceneMotionDirty = true
+    }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
@@ -1504,6 +1508,7 @@ class GlesWorldRenderer(
         softwareRendererCaps = caps
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
+        legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
@@ -1650,6 +1655,7 @@ class GlesWorldRenderer(
         readyAttachmentsVersion++
         retainedDrawCache.clear()
         sunShadowSceneMotionDirty = false
+        projectorShadowSceneMotionDirty = false
         particleBatches.clear()
         clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -2015,6 +2021,10 @@ class GlesWorldRenderer(
             val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
             bytes += scaled * scaled * 4L
         }
+        if (envPasses?.projectorShadowActiveThisFrame == true) {
+            val projSize = GLES_PROJECTOR_SHADOW_MAP_SIZE.toLong()
+            bytes += projSize * projSize * 4L
+        }
         val post = postBloomPass
         if (post != null && !post.isFboBroken && post.hasAllocatedTargets && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
             bytes += viewportWidth.toLong() * viewportHeight.toLong() * 8L
@@ -2266,6 +2276,7 @@ class GlesWorldRenderer(
         if (motionBatch.overflowed) {
             forceSync = true
             sunShadowSceneMotionDirty = true
+            projectorShadowSceneMotionDirty = true
         }
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
@@ -2291,6 +2302,7 @@ class GlesWorldRenderer(
                 syncSceneObjects(selfAv?.localId, nowNanos)
                 if (!frozen && patchActiveMovingTransforms(nowNanos)) {
                     sunShadowSceneMotionDirty = true
+                    projectorShadowSceneMotionDirty = true
                 }
                 val hudSyncStartNs = System.nanoTime()
                 glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
@@ -2302,10 +2314,12 @@ class GlesWorldRenderer(
                     if (motionBatch.localIds.isNotEmpty()) {
                         if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
                             sunShadowSceneMotionDirty = true
+                            projectorShadowSceneMotionDirty = true
                         }
                     }
                     if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                         sunShadowSceneMotionDirty = true
+                        projectorShadowSceneMotionDirty = true
                     }
                 }
                 scheduleBackgroundCullingIfStale(selfAv?.localId)
@@ -2469,6 +2483,7 @@ class GlesWorldRenderer(
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val _ = tex.setAnisotropy(targetAnisotropy)
+        val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
     }
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -2793,6 +2808,7 @@ class GlesWorldRenderer(
         if (drawSetMutated) {
             retainedDrawCache.invalidate()
             sunShadowSceneMotionDirty = true
+            projectorShadowSceneMotionDirty = true
         }
 
         if (
@@ -4109,7 +4125,8 @@ class GlesWorldRenderer(
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
 
         val es3Pipeline = useEs3Pipeline
-        val shadowPrograms = resolveGlesSunShadowPrograms(
+        val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val sunShadowPrograms = resolveGlesSunShadowPrograms(
             lib = lib,
             isEs3 = es3Pipeline,
             shadowDetail = activeShadowDetail,
@@ -4118,11 +4135,12 @@ class GlesWorldRenderer(
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
         )
+        val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
         env.renderSunShadowMap(
-            depthProgram = shadowPrograms.depth,
-            riggedDepthProgram = shadowPrograms.riggedDepth,
-            maskedDepthProgram = shadowPrograms.maskedDepth,
-            maskedRiggedDepthProgram = shadowPrograms.maskedRiggedDepth,
+            depthProgram = sunShadowPrograms.depth,
+            riggedDepthProgram = sunShadowPrograms.riggedDepth,
+            maskedDepthProgram = sunShadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = sunShadowPrograms.maskedRiggedDepth,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = animNowNanos,
@@ -4136,7 +4154,7 @@ class GlesWorldRenderer(
             shadowDetail = activeShadowDetail,
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
-            renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
+            renderTerrain = shadowRenderTerrain,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
@@ -4146,6 +4164,49 @@ class GlesWorldRenderer(
         if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
             sunShadowSceneMotionDirty = false
         }
+        val projectorShadowPrograms =
+            if (sunShadowPrograms.depth != null) {
+                sunShadowPrograms
+            } else {
+                resolveGlesProjectorShadowPrograms(
+                    lib = lib,
+                    isEs3 = es3Pipeline,
+                    hasActiveProjector = primaryProjector != null,
+                    shadowDetail = activeShadowDetail,
+                    batterySaverEnabled = effectiveBatterySaver,
+                    gpuOverloaded = framePacing.isGpuOverloaded,
+                )
+            }
+        env.renderProjectorShadowMap(
+            depthProgram = projectorShadowPrograms.depth,
+            riggedDepthProgram = projectorShadowPrograms.riggedDepth,
+            maskedDepthProgram = projectorShadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
+            whiteTextureId = tex.whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = animNowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = es3Pipeline && uniformBuffers.isReady,
+            opaqueItems = buckets.opaque,
+            primaryProjector = primaryProjector,
+            shadowDetail = activeShadowDetail,
+            batterySaverEnabled = effectiveBatterySaver,
+            renderTerrain = shadowRenderTerrain,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
+            structuralVersion = session.scene.structuralVersion,
+            hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
+        )
+        if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
+            projectorShadowSceneMotionDirty = false
+        }
+        projectorUniformBuffers.packShadow(
+            enabled = es3Pipeline && env.projectorShadowActiveThisFrame && env.projectorShadowMapTexId != 0,
+            viewProj = env.projectorShadowViewProjMatrix,
+            shadowMapTexId = env.projectorShadowMapTexId,
+            shadowMapSize = env.projectorShadowMapSize,
+        )
 
         val cubemap = activeFrameCubemapToken.pose
         val frameEffectsBudget = resolveEffectsBudget()
@@ -4306,21 +4367,23 @@ class GlesWorldRenderer(
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
             val wantDofDepth = wantOffscreenPost && grade.dofEnabled
-            val wantWaterRefraction =
-                isEs3 &&
-                    !fboBroken &&
-                    softwareRendererCaps.allowOffscreenPostProcessing &&
-                    !pictureInPictureMode &&
-                    effectiveFilter.showWater &&
-                    effectiveFilter.isolatedLocalId == null &&
-                    (wantOffscreenPost || isScaled || !effectiveBatterySaver)
+            val wantWaterRefraction = shouldUseGlesWaterRefraction(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                allowOptionalPost = allowOptionalPost,
+                deviceTier = deviceTier,
+                allowWaterRefractionBudget = currentBudget.allowWaterRefraction,
+                showWater = effectiveFilter.showWater,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+            )
             val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction
-            val (sceneW, sceneH) =
-                if (wantOffscreenScene) {
-                    GlesRenderScaleController.scaledDimensions(viewportWidth, viewportHeight, targetScale)
-                } else {
-                    viewportWidth to viewportHeight
-                }
+            val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                targetScale = targetScale,
+                wantOffscreenScene = wantOffscreenScene,
+                fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
+            )
             val usingOffscreen =
                 post?.beginScenePass(
                     sceneWidth = sceneW,
@@ -4331,17 +4394,17 @@ class GlesWorldRenderer(
                     wantHdrColorTarget = wantOffscreenPost,
                     wantWaterRefraction = wantWaterRefraction,
                 ) == true
-            val fixedSurfaceScaled = !usingOffscreen && surfaceScaleState.fixedSizeApplied
+            val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
             val effectiveScale =
                 when {
-                    usingOffscreen -> targetScale
-
                     fixedSurfaceScaled -> resolveGlesSurfaceScale(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver,
                         pictureInPictureMode = pictureInPictureMode,
                         thermalTier = appliedThermalTier,
                     )
+
+                    usingOffscreen -> targetScale
 
                     else -> 1.0f
                 }
@@ -4392,7 +4455,7 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
-                directToneMap = !usePostComposite,
+                directToneMap = sceneColorSpace.directToneMap,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = true,
             )
@@ -6831,6 +6894,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            envPasses?.resetTerrainPbrCaches()
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
@@ -7576,6 +7640,27 @@ internal fun isGlesOptionalPostAllowed(
     gpuOverloaded: Boolean = false,
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED && allowOptionalPostFx && !gpuOverloaded
 
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
+ * snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
+ * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
+ */
+internal fun shouldUseGlesWaterRefraction(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    allowOptionalPost: Boolean,
+    deviceTier: DeviceTier,
+    allowWaterRefractionBudget: Boolean,
+    showWater: Boolean,
+    isolatedLocalId: Long?,
+): Boolean = isEs3 &&
+    !fboBroken &&
+    allowOptionalPost &&
+    RenderTierPolicy.forTier(deviceTier).allowWaterRefraction &&
+    allowWaterRefractionBudget &&
+    showWater &&
+    isolatedLocalId == null
+
 internal const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
 
 /**
@@ -7665,6 +7750,26 @@ internal fun shouldUseGlesOffscreenScaledScene(
     if (!isEs3 || fboBroken || targetScale >= 0.999f) return false
     if (deviceTier == DeviceTier.CONSTRAINED && fixedSurfaceScaled && !allowOptionalPost) return false
     return true
+}
+
+/**
+ * Resolve the offscreen `sceneFbo` dimensions for [GlesWorldRenderer].
+ *
+ * When [wantOffscreenScene] is `false`, or when [fixedSurfaceScaled] is `true` (meaning the
+ * `SurfaceHolder` buffer is already scaled via `setFixedSize`), returns
+ * `viewportWidth to viewportHeight` so offscreen [targetScale] is never multiplied onto an
+ * already downscaled surface.
+ */
+internal fun resolveGlesOffscreenSceneDimensions(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    targetScale: Float,
+    wantOffscreenScene: Boolean,
+    fixedSurfaceScaled: Boolean,
+): Pair<Int, Int> = if (wantOffscreenScene && !fixedSurfaceScaled) {
+    GlesRenderScaleController.scaledDimensions(viewportWidth, viewportHeight, targetScale)
+} else {
+    viewportWidth to viewportHeight
 }
 
 /**

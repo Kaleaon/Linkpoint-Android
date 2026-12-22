@@ -1,13 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -993,5 +1004,132 @@ class OutfitsAppearanceErrorHandlingTest {
                 shapeSyncRetryRequest = ShapeSyncRetryRequest(saveAsNew = false, newShapeName = null),
             ),
         )
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class OutfitsAppearanceWearableSaveRobolectricTest {
+
+    private val createdHosts = mutableListOf<ViewerHost>()
+
+    @After
+    fun tearDown() {
+        createdHosts.forEach { it.close() }
+        createdHosts.clear()
+    }
+
+    private fun createHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp)).also { createdHosts += it }
+    }
+
+    @Test
+    fun recordAppearanceWearableSavedDefaultsNewItemIdToItemIdOnStackableInPlaceSave() {
+        val host = createHost("appearance_wearable_in_place_save_test")
+        val selfId = UUID.fromString("dddddddd-4444-4444-8444-444444444400")
+        val shirtLayerA = UUID.fromString("dddddddd-4444-4444-8444-444444444401")
+        val shirtLayerB = UUID.fromString("dddddddd-4444-4444-8444-444444444402")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Layered Shirt A")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Layered Shirt B")
+            .withSliderNormalized(bottomSpec, 0.65f)
+
+        host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+        host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.80f)
+        val paramsAfterA = VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.80f)
+        host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.15f)
+        val paramsAfterB = VisualParams.writeSlider(host.appearanceDraft.state.value.params, bottomSpec, 0.15f)
+        host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+
+        // Omit newItemId just like launchAppearanceTabWearableInPlaceSave does.
+        recordAppearanceWearableSaved(
+            host = host,
+            selfId = selfId,
+            slot = WearableType.SHIRT,
+            savedWearable = editedA,
+            itemId = shirtLayerA,
+        )
+
+        val state = host.appearanceDraft.state.value
+        assertEquals(
+            WearableLoadState.Loaded(editedA),
+            state.loadStateFor(WearableType.SHIRT, shirtLayerA),
+        )
+        assertEquals(editedA, state.activeWearableFor(WearableType.SHIRT, shirtLayerA))
+        assertFalse(state.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertNull(state.loadStateFor(WearableType.SHIRT, null))
+        assertNull(state.activeWearableFor(WearableType.SHIRT, null))
+        assertEquals(
+            WearableLoadState.Loaded(baseShirtB),
+            state.loadStateFor(WearableType.SHIRT, shirtLayerB),
+        )
+        assertEquals(editedB, state.activeWearableFor(WearableType.SHIRT, shirtLayerB))
+        assertTrue(state.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+    }
+
+    @Test
+    fun recordAppearanceWearableSavedMigratesStateOnStackableCopySave() {
+        val host = createHost("appearance_wearable_copy_save_test")
+        val selfId = UUID.fromString("eeeeeeee-5555-4555-8555-555555555500")
+        val tattooLayerA = UUID.fromString("eeeeeeee-5555-4555-8555-555555555501")
+        val tattooLayerB = UUID.fromString("eeeeeeee-5555-4555-8555-555555555502")
+        val copiedLayerA = UUID.fromString("eeeeeeee-5555-4555-8555-555555555503")
+
+        val baseTattooA = LLWearable.createDefault(WearableType.TATTOO, name = "Tattoo A")
+        val baseTattooB = LLWearable.createDefault(WearableType.TATTOO, name = "Tattoo B")
+        val editedA = baseTattooA.withTexture(14, UUID.fromString("ffffffff-6666-4666-8666-666666666601"))
+        val editedB = baseTattooB.withTexture(14, UUID.fromString("ffffffff-6666-4666-8666-666666666602"))
+        val savedCopyA = editedA.copy(name = "Tattoo A Copy")
+
+        host.appearanceDraft.onWearableLoaded(WearableType.TATTOO, baseTattooA, tattooLayerA)
+        host.appearanceDraft.onWearableLoaded(WearableType.TATTOO, baseTattooB, tattooLayerB)
+        host.appearanceDraft.onWearableEdited(
+            WearableType.TATTOO,
+            editedA,
+            host.appearanceDraft.state.value.params,
+            tattooLayerA,
+        )
+        host.appearanceDraft.onWearableEdited(
+            WearableType.TATTOO,
+            editedB,
+            host.appearanceDraft.state.value.params,
+            tattooLayerB,
+        )
+
+        recordAppearanceWearableSaved(
+            host = host,
+            selfId = selfId,
+            slot = WearableType.TATTOO,
+            savedWearable = savedCopyA,
+            itemId = tattooLayerA,
+            newItemId = copiedLayerA,
+        )
+
+        val state = host.appearanceDraft.state.value
+        assertNull(state.loadStateFor(WearableType.TATTOO, tattooLayerA))
+        assertNull(state.activeWearableFor(WearableType.TATTOO, tattooLayerA))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, tattooLayerA))
+        assertEquals(
+            WearableLoadState.Loaded(savedCopyA),
+            state.loadStateFor(WearableType.TATTOO, copiedLayerA),
+        )
+        assertEquals(savedCopyA, state.activeWearableFor(WearableType.TATTOO, copiedLayerA))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, copiedLayerA))
+        assertEquals(
+            WearableLoadState.Loaded(baseTattooB),
+            state.loadStateFor(WearableType.TATTOO, tattooLayerB),
+        )
+        assertEquals(editedB, state.activeWearableFor(WearableType.TATTOO, tattooLayerB))
+        assertTrue(state.isSlotDirty(WearableType.TATTOO, tattooLayerB))
     }
 }
