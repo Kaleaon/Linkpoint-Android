@@ -2682,6 +2682,7 @@
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
     <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
     <string name="world_map_offline_water">عرض/ماء</string>
     <string name="world_map_offline_water_unavailable">غير متصل / مياه (%1$d، %2$d) — الانتقال غير متاح</string>
@@ -2732,6 +2733,7 @@
         <item quantity="many">%1$d مقيمًا</item>
         <item quantity="other">%1$d مقيم</item>
     </plurals>
+    <string name="world_map_reticle_cd">مؤشر تحديد الخريطة</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>

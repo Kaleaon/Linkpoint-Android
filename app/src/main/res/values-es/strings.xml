@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copiar el enlace</string>
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Acciones del enlace</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_link_open_link">Abrir enlace</string>
+    <string name="chat_link_open_specific_link">Abrir enlace: %1$s</string>
     <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="contacts_open_link_failed">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="core_appearance_bake_in_progress">Horneando apariencia…</string>

@@ -2416,6 +2416,7 @@
         <item quantity="other">Minimappa · Nord in alto · %1$d residenti vicini</item>
     </plurals>
     <string name="world_map_mini_title">Minimappa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigazione attiva</string>
     <string name="world_map_no_regions_found">Nessuna regione online trovata per \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Acqua</string>
     <string name="world_map_offline_water_unavailable">Offline / Acqua (%1$d, %2$d) — teletrasporto non disponibile</string>
@@ -2457,6 +2458,7 @@
         <item quantity="many">%1$d residenti</item>
         <item quantity="other">%1$d residenti</item>
     </plurals>
+    <string name="world_map_reticle_cd">Mirino di selezione mappa</string>
     <string name="world_map_same_region_altitude_hint">Altitudine attuale (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scansiona un codice QR SLurl per compilare una destinazione sulla mappa.</string>
     <string name="world_map_scanned_slurl">SLurl scansionata: %1$s</string>

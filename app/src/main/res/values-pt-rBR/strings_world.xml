@@ -2424,6 +2424,7 @@
         <item quantity="other">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
     </plurals>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navegação ativa</string>
     <string name="world_map_no_regions_found">Nenhuma região on-line encontrada combinando com \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Água</string>
     <string name="world_map_offline_water_unavailable">Offline / Água (%1$d, %2$d) — teleporte indisponível</string>
@@ -2465,6 +2466,7 @@
         <item quantity="many">%1$d residentes</item>
         <item quantity="other">%1$d residentes</item>
     </plurals>
+    <string name="world_map_reticle_cd">Mira de seleção do mapa</string>
     <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Escaneie um QR code de SLurl para preencher um destino no mapa.</string>
     <string name="world_map_scanned_slurl">SLurl lida: %1$s</string>

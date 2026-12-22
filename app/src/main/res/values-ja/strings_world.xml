@@ -2252,6 +2252,7 @@
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
     <string name="world_map_mini_title">ミニマップ・%1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · ナビゲーション有効</string>
     <string name="world_map_no_regions_found">オンラインでの地域が「%1$s」にマッチしない</string>
     <string name="world_map_offline_water">オフライン/水</string>
     <string name="world_map_offline_water_unavailable">オフライン / 水域 (%1$d, %2$d) — テレポート不可</string>
@@ -2287,6 +2288,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">住人%1$d人</item>
     </plurals>
+    <string name="world_map_reticle_cd">マップ選択レティクル</string>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>
