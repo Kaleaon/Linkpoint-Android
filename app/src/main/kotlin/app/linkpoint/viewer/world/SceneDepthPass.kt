@@ -427,3 +427,34 @@ class SceneDepthPass(
         engine.destroyView(view)
     }
 }
+
+/**
+ * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under
+ * `MemoryTrimTier.AGGRESSIVE`. Enforces unbind-before-release ordering across projector shadows,
+ * mono/stereo water refraction, particle scene depth, planar mirror reflections, and local
+ * reflection probes so `FMaterialInstance::commit()` and `IndirectLight` never sample a retired
+ * Filament texture.
+ */
+internal inline fun runAggressiveOffscreenPassTeardown(
+    unbindAndReleaseProjectorShadow: () -> Unit,
+    unbindAndReleaseRefraction: () -> Unit,
+    unbindAndReleaseSceneDepth: () -> Unit = {},
+    unbindPlanarMirror: () -> Unit,
+    releasePlanarMirrorTarget: () -> Unit,
+    hasActiveLocalProbe: Boolean,
+    restoreOutdoorReflections: () -> Unit,
+    hasAllocatedLocalProbeTargets: Boolean,
+    releaseLocalProbeTargets: () -> Unit,
+) {
+    unbindAndReleaseProjectorShadow()
+    unbindAndReleaseRefraction()
+    unbindAndReleaseSceneDepth()
+    unbindPlanarMirror()
+    releasePlanarMirrorTarget()
+    if (hasActiveLocalProbe) {
+        restoreOutdoorReflections()
+    }
+    if (hasAllocatedLocalProbeTargets) {
+        releaseLocalProbeTargets()
+    }
+}

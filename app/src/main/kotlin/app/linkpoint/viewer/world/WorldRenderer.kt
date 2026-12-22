@@ -15844,36 +15844,6 @@ internal fun shouldThrottleEnvironmentSync(
     nowNanos - lastEnvNanos < intervalNanos
 
 /**
- * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under
- * [MemoryTrimTier.AGGRESSIVE]. Enforces unbind-before-release ordering across projector shadows,
- * mono/stereo water refraction, planar mirror reflections, and local reflection probes so
- * `FMaterialInstance::commit()` and `IndirectLight` never sample a retired Filament texture.
- */
-internal inline fun runAggressiveOffscreenPassTeardown(
-    unbindAndReleaseProjectorShadow: () -> Unit,
-    unbindAndReleaseRefraction: () -> Unit,
-    unbindAndReleaseSceneDepth: () -> Unit = {},
-    unbindPlanarMirror: () -> Unit,
-    releasePlanarMirrorTarget: () -> Unit,
-    hasActiveLocalProbe: Boolean,
-    restoreOutdoorReflections: () -> Unit,
-    hasAllocatedLocalProbeTargets: Boolean,
-    releaseLocalProbeTargets: () -> Unit,
-) {
-    unbindAndReleaseProjectorShadow()
-    unbindAndReleaseRefraction()
-    unbindAndReleaseSceneDepth()
-    unbindPlanarMirror()
-    releasePlanarMirrorTarget()
-    if (hasActiveLocalProbe) {
-        restoreOutdoorReflections()
-    }
-    if (hasAllocatedLocalProbeTargets) {
-        releaseLocalProbeTargets()
-    }
-}
-
-/**
  * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
  * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
  * saving a clip, and cleans up any pending encoder fault on the Filament thread.
@@ -15966,88 +15936,6 @@ internal inline fun flushStoppedTrimTexturesBounded(
         flushAllTextures()
     }
     return flushed
-}
-
-/**
- * Pure-Kotlin policy deciding whether `surfaceCreated` should defer `Engine.createSwapChain`
- * until `surfaceChanged` confirms dimensions are within [SOFTWARE_GL_MAX_SURFACE_DIMENSION].
- *
- * On software OpenGL ES renderers (`postProcessingSupported == false`), deferring creation ensures
- * `SurfaceHolder.setFixedSize` always runs before Filament's backend thread binds an `EGLSurface`
- * to the `ANativeWindow`. Real GPUs and Vulkan (`postProcessingSupported == true`) keep eager
- * `SwapChain` creation in `surfaceCreated`.
- */
-internal fun shouldDeferSwapChainCreationUntilSurfaceChanged(
-    postProcessingSupported: Boolean,
-): Boolean = !postProcessingSupported
-
-/**
- * Computes the capped `(width, height)` for `SurfaceHolder.setFixedSize` on software OpenGL ES
- * renderers when `maxOf(width, height) > maxDimension`, or returns `null` when the surface should
- * keep its native dimensions (hardware GPU/Vulkan or already within [maxDimension]).
- */
-internal fun resolveSoftwareGlFixedSurfaceSize(
-    width: Int,
-    height: Int,
-    postProcessingSupported: Boolean,
-    maxDimension: Int,
-): Pair<Int, Int>? {
-    if (postProcessingSupported || width <= 0 || height <= 0 || maxDimension <= 0) return null
-    val longEdge = maxOf(width, height)
-    if (longEdge <= maxDimension) return null
-    val scale = maxDimension.toFloat() / longEdge
-    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
-}
-
-/**
- * Pure-Kotlin policy deciding whether to attach Filament's native
- * `SwapChain.setFrameCompletedCallback` (`EGLSyncKHR`/`GLSync` fence wait) for the one-shot
- * first-frame signal. Software OpenGL ES renderers (`postProcessingSupported == false`) instead
- * dispatch the one-shot signal on the main Handler after `renderer.endFrame()` returns.
- */
-internal fun shouldUseNativeFirstFrameCallback(
-    postProcessingSupported: Boolean,
-): Boolean = postProcessingSupported
-
-/**
- * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms
- * for completion, returning `true` if [action] finished within the budget or `false` if it timed
- * out (invoking [onTimeout]). Used by instrumentation teardown to prevent an abandoned Filament
- * SwapChain from wedging `ActivityScenario.close()` indefinitely after `PAUSED`.
- */
-internal fun runBoundedCloseAction(
-    timeoutMs: Long,
-    threadName: String = "bounded-close",
-    action: () -> Unit,
-    onError: (Throwable) -> Unit = {},
-    onTimeout: () -> Unit = {},
-): Boolean {
-    val latch = java.util.concurrent.CountDownLatch(1)
-    val worker = Thread(
-        {
-            try {
-                action()
-            } catch (t: Throwable) {
-                onError(t)
-            } finally {
-                latch.countDown()
-            }
-        },
-        threadName,
-    ).apply {
-        isDaemon = true
-    }
-    worker.start()
-    val completed = try {
-        latch.await(timeoutMs.coerceAtLeast(1L), java.util.concurrent.TimeUnit.MILLISECONDS)
-    } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-        false
-    }
-    if (!completed) {
-        onTimeout()
-    }
-    return completed
 }
 
 internal fun resolveWorldVideoRecordingPolicy(
