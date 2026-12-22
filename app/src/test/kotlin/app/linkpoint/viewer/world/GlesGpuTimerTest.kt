@@ -171,4 +171,46 @@ class GlesGpuTimerTest {
         assertEquals(endCallsBefore + 1, backend.endCalls)
         assertEquals(setOf(4, 5), backend.deletedIds.toSet())
     }
+
+    @Test
+    fun `GlesGpuTimerRing pollCompleted consumes each completed sample at most once and eviction clears cached state`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 2, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 7.5ms -> returned once, then UNMEASURED on second poll with empty ring.
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        backend.completedResults[1] = 7_500_000L
+        assertEquals(7_500_000L, ring.pollCompleted())
+        assertEquals(7_500_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+
+        // Queue a new uncompleted query -> polling while still in flight returns UNMEASURED, not stale 7.5ms.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+
+        // Fill remaining slot and trigger eviction in beginFrameQuery() -> cached lastMeasuredGpuNanos is cleared.
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertEquals(2, ring.activePendingCount)
+        assertTrue(ring.beginFrameQuery())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        ring.endFrameQuery()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+    }
 }

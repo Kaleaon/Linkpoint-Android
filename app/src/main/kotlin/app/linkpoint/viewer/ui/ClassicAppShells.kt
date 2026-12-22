@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1446,6 +1447,42 @@ internal fun PspXmbShell(
     }
 }
 
+internal data class MacAquaTabGelStyle(
+    val base: Color,
+    val highlight: Color,
+    val cornerRadius: Dp,
+)
+
+internal fun resolveMacAquaTabGelStyle(
+    layout: LayoutPack,
+    primaryContainer: Color,
+    primary: Color,
+    specularHighlight: Color,
+    baseAlpha: Float = 1f,
+): MacAquaTabGelStyle {
+    val isLightContainer = ColorContrast.relativeLuminance(primaryContainer) >= 0.45
+    val groundedBase = if (isLightContainer) {
+        ColorContrast.blend(primaryContainer, primary, 0.16f)
+    } else {
+        primaryContainer
+    }
+    val adjustedHighlight = if (isLightContainer) {
+        specularHighlight.copy(alpha = 0.50f)
+    } else {
+        specularHighlight
+    }
+    val resolvedBase = if (baseAlpha < 1f) {
+        groundedBase.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+    } else {
+        groundedBase
+    }
+    return MacAquaTabGelStyle(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+        cornerRadius = layout.navIndicatorRadius.topStart,
+    )
+}
+
 /**
  * 17. Mac OS X Aqua: Jaguar/Panther brushed horizontal pinstripe header, left-aligned
  * translucent traffic-light gel controls, and floating refractive glass Dock with active dot.
@@ -1460,6 +1497,19 @@ internal fun MacAquaShell(
     val layout = state.layout
     val look = state.look
     val navShape = look.navIndicatorShape
+    val railTabGelStyle = resolveMacAquaTabGelStyle(
+        layout = layout,
+        primaryContainer = cs.primaryContainer,
+        primary = cs.primary,
+        specularHighlight = lp.specularHighlight,
+    )
+    val dockTabGelStyle = resolveMacAquaTabGelStyle(
+        layout = layout,
+        primaryContainer = cs.primaryContainer,
+        primary = cs.primary,
+        specularHighlight = lp.specularHighlight,
+        baseAlpha = 0.92f,
+    )
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
     val packGeometry = state.packGeometry
@@ -1509,7 +1559,11 @@ internal fun MacAquaShell(
                                 .clip(navShape)
                                 .then(
                                     if (active) {
-                                        Modifier.macAquaGel(base = cs.primaryContainer, highlight = lp.specularHighlight, cornerRadius = layout.cornerMedium)
+                                        Modifier.macAquaGel(
+                                            base = railTabGelStyle.base,
+                                            highlight = railTabGelStyle.highlight,
+                                            cornerRadius = railTabGelStyle.cornerRadius,
+                                        )
                                     } else {
                                         Modifier
                                     },
@@ -1614,9 +1668,9 @@ internal fun MacAquaShell(
                                     .then(
                                         if (active) {
                                             Modifier.macAquaGel(
-                                                base = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                                highlight = lp.specularHighlight,
-                                                cornerRadius = layout.cornerMedium,
+                                                base = dockTabGelStyle.base,
+                                                highlight = dockTabGelStyle.highlight,
+                                                cornerRadius = dockTabGelStyle.cornerRadius,
                                             )
                                         } else {
                                             Modifier
