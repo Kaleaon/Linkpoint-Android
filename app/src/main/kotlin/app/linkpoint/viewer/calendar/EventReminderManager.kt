@@ -19,14 +19,23 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lead-time options offered when scheduling a local event teleport reminder. */
@@ -181,6 +190,12 @@ object EventReminderStore {
 
     private val lock = Any()
     private val bootReceiverReconciled = AtomicBoolean(false)
+    private val bootReconcileScope = CoroutineScope(SupervisorJob())
+    private val activeBootReconcileJobs = CopyOnWriteArrayList<Job>()
+
+    @Volatile
+    internal var bootReconcileDispatcher: CoroutineDispatcher = Dispatchers.IO
+
     private val _reminders = MutableStateFlow<List<ScheduledEventReminder>>(emptyList())
     private val scopedFlows = HashMap<String, MutableStateFlow<List<ScheduledEventReminder>>>()
 
@@ -190,6 +205,42 @@ object EventReminderStore {
         _reminders.value = all
         for ((scope, flow) in scopedFlows) {
             flow.value = all.filter { it.gridScope == scope }
+        }
+    }
+
+    /**
+     * Dispatches [reconcileBootReceiverOnce] onto [bootReconcileDispatcher] (default
+     * [Dispatchers.IO]) using [Context.getApplicationContext] so [MainActivity.onCreate]
+     * never performs reminder [SharedPreferences] or [PackageManager] IPCs on the Main thread.
+     */
+    fun reconcileBootReceiverOnceAsync(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Job? {
+        if (bootReceiverReconciled.get()) return null
+        val appContext = context.applicationContext ?: context
+        val job = bootReconcileScope.launch(bootReconcileDispatcher, CoroutineStart.LAZY) {
+            try {
+                reconcileBootReceiverOnce(appContext, nowMs = nowMs)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+            }
+        }
+        val _ = activeBootReconcileJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = activeBootReconcileJobs.remove(job)
+        }
+        val _ = job.start()
+        return job
+    }
+
+    internal suspend fun awaitPendingBootReconcileForTesting() {
+        while (true) {
+            val snapshot = buildList { for (job in activeBootReconcileJobs) add(job) }
+            if (snapshot.isEmpty()) return
+            for (job in snapshot) {
+                job.join()
+            }
         }
     }
 

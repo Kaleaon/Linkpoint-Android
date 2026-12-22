@@ -98,30 +98,41 @@ class RoutingParityAndSplitCockpitComposeTest {
             }
         }
 
-        // General tab renders prim usage + parcel details, without duplicating music/media controls.
+        // General tab renders visitor-first summary cards without disabled edit controls or media controls.
+        val _ = composeRule.onNodeWithTag("parcel_hero_description").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_prim_usage_card").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("parcel_name_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_ownership_access_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_flags_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_readonly_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_name_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_save_general").assertDoesNotExist()
         composeRule.onNodeWithTag("parcel_audio_stream_card").assertDoesNotExist()
         composeRule.onNodeWithTag("parcel_music_url_input").assertDoesNotExist()
         composeRule.onNodeWithTag("parcel_media_url_input").assertDoesNotExist()
 
-        // Switching to the Media sub-view renders stream playback, volume, URL inputs, and shared media launch.
+        // Switching to the Media sub-view renders self-contained Audio Stream and Shared Media cards.
         composeRule.runOnUiThread {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
         }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("parcel_audio_stream_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_status_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_audio_play_stop").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("parcel_audio_volume_slider").assertExists()
         val _ = composeRule.onNodeWithTag("parcel_music_url_input").assertExists()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_card").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_media_url_input").assertExists()
+        val _ = composeRule
+            .onNodeWithTag("parcel_reload_shared_media")
+            .assertExists()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
         val _ = composeRule
             .onNodeWithTag("parcel_open_shared_media")
             .assertExists()
             .assertIsEnabled()
             .assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("parcel_save_media").assertExists().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("parcel_prim_usage_card").assertDoesNotExist()
     }
 

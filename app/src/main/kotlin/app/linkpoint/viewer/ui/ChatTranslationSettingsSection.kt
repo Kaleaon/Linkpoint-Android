@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -115,7 +114,7 @@ internal fun filterAndSortOfflineLanguagePacks(
  * Settings panel for on-device ML Kit chat translation preferences and offline language pack
  * management (target language, local auto-translate, Wi-Fi-only downloads, download/delete packs).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatTranslationSettingsPanel(
     host: ViewerHost,

@@ -18,6 +18,14 @@ import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
+import app.linkpoint.core.sim.PfsExportResult
+import app.linkpoint.core.sim.PfsImportResult
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
+import app.linkpoint.core.sim.StudioProjectRecoveryStatus
+import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -132,6 +140,62 @@ object LocalGridRuntime {
         } else {
             LocalGridOarCodec.importOar(input)
         }
+    }
+
+    fun studioProjectDir(filesDir: File): File = File(filesDir, "local-grid/studio-project")
+
+    fun studioProjectStore(filesDir: File): StudioProjectStore = StudioProjectStore(studioProjectDir(filesDir))
+
+    fun exportPfs(
+        output: OutputStream,
+        projectName: String = LocalGridServer.REGION_NAME,
+    ): PfsExportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.exportPfs(output = output, projectName = projectName)
+        } else {
+            PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = projectName),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = emptyList(),
+                ),
+                output = output,
+            )
+        }
+    }
+
+    fun importPfs(input: InputStream): PfsImportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.importPfs(input)
+        } else {
+            PrimforgeProjectCodec.read(input)
+        }
+    }
+
+    fun autosaveProject(
+        filesDir: File,
+        projectName: String = LocalGridServer.REGION_NAME,
+    ): PfsExportResult {
+        val store = studioProjectStore(filesDir)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = projectName),
+            regionName = LocalGridServer.REGION_NAME,
+            prims = sceneObjects(),
+        )
+        return store.saveAtomic(project, clearJournal = true)
+    }
+
+    fun inspectProjectRecovery(filesDir: File): StudioProjectRecoveryStatus = studioProjectStore(filesDir).inspectRecovery()
+
+    fun recoverProject(filesDir: File): StudioProjectRecoveryResult {
+        val result = studioProjectStore(filesDir).openWithRecovery()
+        val recoveredPrims = result.project?.prims.orEmpty()
+        if (recoveredPrims.isNotEmpty()) {
+            activeServer?.replaceSceneObjects(recoveredPrims)
+        }
+        return result
     }
 }
 

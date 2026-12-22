@@ -403,8 +403,6 @@ class ThermalStabilityInstrumentationTest {
                         },
                     )
                     markStage("connected")
-                    // Allow initial frames to pump on the live render loop.
-                    Thread.sleep(600L)
 
                     fun applyThermalOverride(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
                         runOnMainBounded("setThermalOverride") {
@@ -435,6 +433,69 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
+                    val isSoftwareEmulator = isSoftwareEmulatorBuild()
+                    val executionProfile = if (isSoftwareEmulator) {
+                        EXECUTION_PROFILE_SOFTWARE_EMULATOR
+                    } else {
+                        EXECUTION_PROFILE_PHYSICAL_DEVICE
+                    }
+                    val nominalMaxPacingRatio = if (isSoftwareEmulator) {
+                        EMULATOR_NOMINAL_MAX_PACING_RATIO
+                    } else {
+                        HARDWARE_NOMINAL_MAX_PACING_RATIO
+                    }
+                    val elevatedMaxPacingRatio = if (isSoftwareEmulator) {
+                        EMULATOR_ELEVATED_MAX_PACING_RATIO
+                    } else {
+                        HARDWARE_ELEVATED_MAX_PACING_RATIO
+                    }
+                    val throttlingMaxPacingRatio = if (isSoftwareEmulator) {
+                        EMULATOR_THROTTLING_MAX_PACING_RATIO
+                    } else {
+                        HARDWARE_THROTTLING_MAX_PACING_RATIO
+                    }
+                    val recoveryMaxPacingRatio = if (isSoftwareEmulator) {
+                        EMULATOR_RECOVERY_MAX_PACING_RATIO
+                    } else {
+                        HARDWARE_RECOVERY_MAX_PACING_RATIO
+                    }
+
+                    // Bounded warmup loop: let initial scene upload and shader/rasterizer spikes
+                    // settle before entering Phase nominal so EMA pacing reflects steady-state rendering.
+                    markStage("warmup")
+                    val warmupStartMs = System.currentTimeMillis()
+                    val warmupDeadlineMs = warmupStartMs + WARMUP_MAX_DURATION_MS
+                    var settledWarmupSamples = 0
+                    var lastWarmupEmaMs = Float.NaN
+                    var lastWarmupRatio = Float.NaN
+                    while (true) {
+                        Thread.sleep(WARMUP_POLL_INTERVAL_MS)
+                        val tg = captureSnapshot().thermalGovernor
+                        if (tg != null && tg.emaFrameTimeMs.isFinite() && tg.emaFrameTimeMs > 0f && tg.targetFrameTimeMs > 0f) {
+                            lastWarmupEmaMs = tg.emaFrameTimeMs
+                            lastWarmupRatio = tg.emaFrameTimeMs / tg.targetFrameTimeMs
+                            if (lastWarmupRatio <= nominalMaxPacingRatio) {
+                                settledWarmupSamples++
+                            } else {
+                                settledWarmupSamples = 0
+                            }
+                        } else {
+                            settledWarmupSamples = 0
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        val minElapsed = (nowMs - warmupStartMs) >= WARMUP_MIN_DURATION_MS
+                        if ((minElapsed && settledWarmupSamples >= WARMUP_SETTLED_CONSECUTIVE_SAMPLES) || nowMs >= warmupDeadlineMs) {
+                            break
+                        }
+                    }
+                    val warmupDurationMs = System.currentTimeMillis() - warmupStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "warmup[$backendName]: profile=$executionProfile durationMs=$warmupDurationMs " +
+                            "settledSamples=$settledWarmupSamples emaMs=$lastWarmupEmaMs ratio=$lastWarmupRatio " +
+                            "limit=$nominalMaxPacingRatio",
+                    )
+
                     val powerManager = context.getSystemService(PowerManager::class.java)
                     val osBatterySaverActive = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
                     val phases = listOf(
@@ -448,7 +509,7 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "NONE",
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
-                            maxAllowedPacingRatio = NOMINAL_MAX_PACING_RATIO,
+                            maxAllowedPacingRatio = nominalMaxPacingRatio,
                         ),
                         ThermalPhaseSpec(
                             name = "elevated",
@@ -460,7 +521,7 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "ELEVATED",
                             expectedHeadroomTier = "PRE_THROTTLE",
                             expectedPreferPowerEfficiency = true,
-                            maxAllowedPacingRatio = ELEVATED_MAX_PACING_RATIO,
+                            maxAllowedPacingRatio = elevatedMaxPacingRatio,
                         ),
                         ThermalPhaseSpec(
                             name = "throttling",
@@ -472,7 +533,7 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "THROTTLING",
                             expectedHeadroomTier = "THROTTLED",
                             expectedPreferPowerEfficiency = true,
-                            maxAllowedPacingRatio = THROTTLING_MAX_PACING_RATIO,
+                            maxAllowedPacingRatio = throttlingMaxPacingRatio,
                         ),
                         ThermalPhaseSpec(
                             name = "recovery",
@@ -484,11 +545,12 @@ class ThermalStabilityInstrumentationTest {
                             expectedPressure = "NONE",
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
-                            maxAllowedPacingRatio = RECOVERY_MAX_PACING_RATIO,
+                            maxAllowedPacingRatio = recoveryMaxPacingRatio,
                         ),
                     )
 
                     val phaseSummaries = ArrayList<ThermalPhaseSummary>(phases.size)
+                    val pacingFailures = ArrayList<String>()
                     val observedTierSequence = ArrayList<String>()
                     var sawPreferPowerEfficiencyTrue = false
                     var sawPreferPowerEfficiencyFalseAfterRecovery = false
@@ -611,13 +673,14 @@ class ThermalStabilityInstrumentationTest {
                                 finalTg.budgetTier == BudgetTier.BALANCED.name || finalTg.budgetTier == BudgetTier.FULL.name,
                             )
                         }
-                        assertTrue(
-                            "[$backendName] Phase ${phase.name} exceeded pacing budget: " +
-                                "finalEma=${finalEmaFrameTimeMs}ms, maxEma=${maxEmaFrameTimeMs}ms, " +
-                                "target=${finalTg.targetFrameTimeMs}ms, ratio=$pacingRatio, " +
-                                "limit=${phase.maxAllowedPacingRatio}",
-                            pacingBudgetPassed,
-                        )
+                        if (!pacingBudgetPassed) {
+                            val failureMsg = "[$backendName] Phase ${phase.name} exceeded pacing budget " +
+                                "(profile=$executionProfile): finalEma=${finalEmaFrameTimeMs}ms, " +
+                                "maxEma=${maxEmaFrameTimeMs}ms, target=${finalTg.targetFrameTimeMs}ms, " +
+                                "ratio=$pacingRatio, limit=${phase.maxAllowedPacingRatio}"
+                            Log.w(LOG_TAG, failureMsg)
+                            pacingFailures += failureMsg
+                        }
 
                         phaseSummaries += ThermalPhaseSummary(
                             phase = phase.name,
@@ -701,6 +764,8 @@ class ThermalStabilityInstrumentationTest {
                         suiteName = "ThermalStabilityInstrumentationTest",
                         backend = backendName,
                         deviceSdkInt = Build.VERSION.SDK_INT,
+                        executionProfile = executionProfile,
+                        isSoftwareEmulator = isSoftwareEmulator,
                         phases = phaseSummaries,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
@@ -710,11 +775,18 @@ class ThermalStabilityInstrumentationTest {
                     val reportJson = reportJsonEncoder.encodeToString(report)
                     markStage("report-emitted")
                     writeArtifactFile(context, "thermal-stability-report-$backendName.json", reportJson)
-                    Log.i(LOG_TAG, "THERMAL_STABILITY_REPORT[$backendName]: passed=$passed oscillations=$oscillationCount")
+                    Log.i(
+                        LOG_TAG,
+                        "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile passed=$passed oscillations=$oscillationCount",
+                    )
 
                     assertTrue(
                         "[$backendName] Live tier oscillation count $oscillationCount exceeded max $MAX_LIVE_OSCILLATIONS (tiers=$observedTierSequence)",
                         oscillationCount <= MAX_LIVE_OSCILLATIONS,
+                    )
+                    assertTrue(
+                        pacingFailures.joinToString(separator = "; "),
+                        pacingFailures.isEmpty(),
                     )
                     assertTrue("[$backendName] Thermal stability report did not pass: $reportJson", passed)
                 } catch (t: Throwable) {
@@ -1011,6 +1083,8 @@ class ThermalStabilityInstrumentationTest {
         val suiteName: String,
         val backend: String,
         val deviceSdkInt: Int,
+        val executionProfile: String,
+        val isSoftwareEmulator: Boolean,
         val phases: List<ThermalPhaseSummary>,
         val oscillationCount: Int,
         val maxAllowedOscillations: Int,
@@ -1022,19 +1096,84 @@ class ThermalStabilityInstrumentationTest {
         private const val LOG_TAG = "ThermalStabilitySuite"
         private const val MOCK_GRID_REGION_COUNT = 6
         private const val MOCK_GRID_TEXTURE_SIZE_PX = 128
+        private const val WARMUP_MIN_DURATION_MS = 600L
+        private const val WARMUP_MAX_DURATION_MS = 4_000L
+        private const val WARMUP_POLL_INTERVAL_MS = 200L
+        private const val WARMUP_SETTLED_CONSECUTIVE_SAMPLES = 3
         private const val SAMPLES_PER_PHASE = 8
         private const val PHASE_SAMPLE_INTERVAL_MS = 200L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
         private const val RECOVERY_STEP_UP_TIMEOUT_MS = 10_000L
-        private const val NOMINAL_MAX_PACING_RATIO = 3.25f
-        private const val ELEVATED_MAX_PACING_RATIO = 3.25f
-        private const val THROTTLING_MAX_PACING_RATIO = 2.50f
-        private const val RECOVERY_MAX_PACING_RATIO = 2.50f
+        private const val HARDWARE_NOMINAL_MAX_PACING_RATIO = 1.50f
+        private const val HARDWARE_ELEVATED_MAX_PACING_RATIO = 1.75f
+        private const val HARDWARE_THROTTLING_MAX_PACING_RATIO = 1.50f
+        private const val HARDWARE_RECOVERY_MAX_PACING_RATIO = 1.25f
+        private const val EMULATOR_NOMINAL_MAX_PACING_RATIO = 3.25f
+        private const val EMULATOR_ELEVATED_MAX_PACING_RATIO = 3.25f
+        private const val EMULATOR_THROTTLING_MAX_PACING_RATIO = 2.50f
+        private const val EMULATOR_RECOVERY_MAX_PACING_RATIO = 2.50f
+        private const val EXECUTION_PROFILE_SOFTWARE_EMULATOR = "software_emulator"
+        private const val EXECUTION_PROFILE_PHYSICAL_DEVICE = "physical_device"
         private const val PROVENANCE_LIVE_RENDERER = "live_renderer"
         private const val PROVENANCE_DETERMINISTIC_BRIDGE = "deterministic_bridge"
         private const val MAX_LIVE_OSCILLATIONS = 8
         private const val MAX_RAMP_OSCILLATIONS = 6
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
+
+        private val EMULATOR_HARDWARE_TOKENS = listOf(
+            "goldfish",
+            "ranchu",
+            "cutf_cvm",
+            "vbox86",
+        )
+        private val EMULATOR_PRODUCT_TOKENS = listOf(
+            "sdk_gphone",
+            "sdk_slim",
+            "sdk_x86",
+            "sdk_google",
+            "google_sdk",
+            "emulator64",
+            "emulator",
+            "vbox86p",
+            "simulator",
+        )
+        private val EMULATOR_MODEL_TOKENS = listOf(
+            "google_sdk",
+            "emulator64",
+            "emulator",
+            "android sdk built for",
+            "sdk_gphone",
+            "sdk_slim",
+        )
+        private val EMULATOR_FINGERPRINT_TOKENS = listOf(
+            "sdk_gphone",
+            "sdk_slim",
+            "emulator64",
+            "emulator",
+        )
+
+        internal fun isSoftwareEmulatorBuild(
+            fingerprint: String = Build.FINGERPRINT.orEmpty(),
+            model: String = Build.MODEL.orEmpty(),
+            hardware: String = Build.HARDWARE.orEmpty(),
+            product: String = Build.PRODUCT.orEmpty(),
+            brand: String = Build.BRAND.orEmpty(),
+            device: String = Build.DEVICE.orEmpty(),
+        ): Boolean {
+            val fp = fingerprint.lowercase()
+            val mdl = model.lowercase()
+            val hw = hardware.lowercase()
+            val prod = product.lowercase()
+            val br = brand.lowercase()
+            val dev = device.lowercase()
+            return fp.startsWith("generic") ||
+                fp.startsWith("unknown") ||
+                EMULATOR_FINGERPRINT_TOKENS.any { fp.contains(it) } ||
+                EMULATOR_HARDWARE_TOKENS.any { hw.contains(it) } ||
+                EMULATOR_PRODUCT_TOKENS.any { prod.contains(it) } ||
+                EMULATOR_MODEL_TOKENS.any { mdl.contains(it) } ||
+                (br.startsWith("generic") && dev.startsWith("generic"))
+        }
 
         private val reportJsonEncoder = Json {
             prettyPrint = true
