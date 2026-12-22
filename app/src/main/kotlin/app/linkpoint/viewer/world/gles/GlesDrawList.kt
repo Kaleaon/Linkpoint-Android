@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
-import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.FaceAppearance
@@ -22,8 +21,6 @@ import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
-import app.linkpoint.viewer.world.shared.TextureColorSpace
-import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -1621,7 +1618,7 @@ internal fun resolveGlesOcclusionTextureId(
  * Filament's [LitMaterial.resolveOcclusionMode]:
  * - [LitMaterial.OCCLUSION_MODE_NONE] (`0f`): no occlusion map, legacy specular, or zero strength.
  * - [LitMaterial.OCCLUSION_MODE_PACKED_ORM] (`1f`): occlusion shares the bound MR texture and KHR transform.
- * - [LitMaterial.OCCLUSION_MODE_SEPARATE] (`2f`): standalone or separately transformed occlusion map on unit 7.
+ * - [LitMaterial.OCCLUSION_MODE_SEPARATE] (`2f`): standalone or separately transformed occlusion map on unit 8.
  */
 internal fun resolveGlesOcclusionMode(item: GlesDrawItem<*>): Float = LitMaterial.resolveOcclusionMode(
     hasLegacySpecular = item.legacySpecularMode,
@@ -1789,93 +1786,3 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     }
     return mediaTextureCreatedOrReplaced
 }
-
-/**
- * Resolve the base-color [GlesTexture] for a world prim face.
- *
- * Synthetic media UUIDs from [SimObject.mediaTextureIds] are looked up via
- * [GlesTextureCache.getResidentMedia] and never call [GlesTextureCache.enqueuePriority] or trigger
- * network texture fetches when a media frame has not arrived yet.
- */
-internal fun resolveGlesFaceBaseTexture(
-    textures: GlesTextureCache,
-    effectiveTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    isInvisibleTex: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? {
-    if (isJelly || isInvisibleTex || effectiveTexId == null) return null
-    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID }
-    if (sanitizedMediaId != null && effectiveTexId == sanitizedMediaId) {
-        return textures.getResidentMedia(effectiveTexId, colorSpace)
-    }
-    val res =
-        textures.get(
-            id = effectiveTexId,
-            highPriority = highPriority,
-            targetMaxDimension = targetMaxDimension,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-    if (res == null || res.isPreviewMip) {
-        textures.enqueuePriority(
-            id = effectiveTexId,
-            priorityTier = priorityTier,
-            distanceSq = distanceSq,
-            targetMaxDimension = targetMaxDimension,
-            highPriority = highPriority,
-            colorSpace = colorSpace,
-            allowCompactRgb565 = allowCompactRgb565,
-            usage = usage,
-        )
-        onPendingTexture()
-    }
-    return res
-}
-
-/**
- * Resolve a non-base-color material slot [GlesTexture] (normal, metallic-roughness, or PBR
- * emissive) for a world prim face.
- *
- * When [slotTexId] matches the face's non-null, non-[FaceAppearance.NULL_ID] [mediaId] (for
- * example a PBR emissive slot overridden by `effectiveSlotTexture(..., TextureSlot.EMISSIVE,
- * mediaId)`), this resolves via [GlesTextureCache.getResidentMedia] and never enqueues a priority
- * asset fetch or marks pending textures.
- */
-internal fun resolveGlesFaceSlotTexture(
-    textures: GlesTextureCache,
-    slotTexId: UUID?,
-    mediaId: UUID?,
-    isJelly: Boolean,
-    priorityTier: Int,
-    distanceSq: Float,
-    targetMaxDimension: Int,
-    highPriority: Boolean,
-    colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    allowCompactRgb565: Boolean = true,
-    usage: TextureUsage = defaultTextureUsage(colorSpace),
-    onPendingTexture: () -> Unit,
-): GlesTexture? = resolveGlesFaceBaseTexture(
-    textures = textures,
-    effectiveTexId = slotTexId,
-    mediaId = mediaId,
-    isJelly = isJelly,
-    isInvisibleTex = false,
-    priorityTier = priorityTier,
-    distanceSq = distanceSq,
-    targetMaxDimension = targetMaxDimension,
-    highPriority = highPriority,
-    colorSpace = colorSpace,
-    allowCompactRgb565 = allowCompactRgb565,
-    usage = usage,
-    onPendingTexture = onPendingTexture,
-)

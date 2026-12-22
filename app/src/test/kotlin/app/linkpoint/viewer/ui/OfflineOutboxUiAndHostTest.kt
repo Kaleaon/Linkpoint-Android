@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -136,7 +137,7 @@ class OfflineOutboxUiAndHostTest {
         val _ = composeRule.onNodeWithTag("offline_hub_outfit_wear_next_login_$outfitId").performClick()
 
         // 3. Compose notecard draft in Outbox tab.
-        val _ = composeRule.onNodeWithTag("offline_hub_tab_outbox").performClick()
+        val _ = composeRule.onNodeWithTag("offline_hub_tab_outbox").performScrollTo().performClick()
         awaitComposeCondition {
             composeRule.onAllNodesWithTag("offline_outbox_compose_notecard_button").fetchSemanticsNodes().isNotEmpty()
         }

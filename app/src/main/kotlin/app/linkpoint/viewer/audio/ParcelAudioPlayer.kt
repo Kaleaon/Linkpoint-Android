@@ -954,6 +954,13 @@ class ParcelAudioPlayer(
         music.reconnect()
     }
 
+    /** Force reload/reconnect the currently active parcel media stream. */
+    fun reloadMedia() {
+        userPaused.value = false
+        val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+        media.reconnect()
+    }
+
     @Volatile
     internal var onCacheResetReleaseForTesting: (() -> Unit)? = null
 
