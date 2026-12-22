@@ -35,7 +35,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3043
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 3120
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 2896
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 2855
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2695
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt 9701
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 4159
