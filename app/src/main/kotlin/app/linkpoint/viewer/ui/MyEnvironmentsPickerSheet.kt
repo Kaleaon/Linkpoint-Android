@@ -356,7 +356,7 @@ fun MyEnvironmentsPickerSheet(
                                 null
                             },
                             containerColor = if (isActive) {
-                                cs.primaryContainer.copy(alpha = 0.14f)
+                                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
                             } else {
                                 Color.Transparent
                             },
