@@ -1085,59 +1085,23 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
-    private val eventQueueElapsedPollCount = AtomicLong(0L)
-    private val eventQueueElapsedTotalMs = AtomicLong(0L)
-    private val eventQueueElapsedLastMs = AtomicLong(-1L)
-    private val eventQueueElapsedMaxMs = AtomicLong(-1L)
-    private val eventQueueIdleTimeoutCount = AtomicLong(0L)
+    private val eventQueueTelemetry = app.linkpoint.core.net.EventQueueTelemetryAccumulator()
 
-    private fun recordEventQueuePollElapsed(elapsedMs: Long) {
-        val clamped = elapsedMs.coerceAtLeast(0L)
-        val _ = eventQueueElapsedPollCount.incrementAndGet()
-        val _ = eventQueueElapsedTotalMs.addAndGet(clamped)
-        eventQueueElapsedLastMs.set(clamped)
-        var prev = eventQueueElapsedMaxMs.get()
-        while (clamped > prev && !eventQueueElapsedMaxMs.compareAndSet(prev, clamped)) {
-            prev = eventQueueElapsedMaxMs.get()
-        }
-    }
+    private fun recordEventQueuePollElapsed(elapsedMs: Long) = eventQueueTelemetry.recordPollElapsed(elapsedMs)
 
-    private fun recordEventQueueIdleTimeout() {
-        val _ = eventQueueIdleTimeoutCount.incrementAndGet()
-    }
+    private fun recordEventQueueIdleTimeout() = eventQueueTelemetry.recordIdleTimeout()
 
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
      * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
      */
-    fun networkTelemetrySnapshot(): NetworkTelemetry? {
-        val activeCircuit = circuit
-        val eqCount = eventQueueElapsedPollCount.get()
-        val idleTimeouts = eventQueueIdleTimeoutCount.get()
-        if (activeCircuit == null && eqCount <= 0L && idleTimeouts <= 0L) return null
-        val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
-        if (eqCount <= 0L) {
-            return if (idleTimeouts > 0L) base.copy(eventQueueIdleTimeouts = idleTimeouts) else base
-        }
-        val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
-        val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
-        val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
-        return base.copy(
-            eventQueuePollCount = eqCount,
-            eventQueueLastPollMs = last,
-            eventQueueAvgPollMs = avg,
-            eventQueueMaxPollMs = max,
-            eventQueueIdleTimeouts = idleTimeouts,
-        )
-    }
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.snapshotInto { circuit?.telemetrySnapshot() }
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
-    val eventQueueLatencyMs: Long? get() = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.latestLatencyMs
 
-    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
-        eventQueueElapsedLastMs.set(latencyMs)
-    }
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) = eventQueueTelemetry.recordLatencyForTest(latencyMs)
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -7013,7 +6977,7 @@ class ViewerSession(
                         lastEventQueueAck = null
                     }
                     eventQueueStartedAt = monotonicClock()
-                    val exit = EventQueue(
+                    val eventQueue = EventQueue(
                         http = eventQueueHttp,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
@@ -7021,62 +6985,70 @@ class ViewerSession(
                         initialAck = lastEventQueueAck,
                         clock = monotonicClock,
                         minHeldPollMs = eventQueueMinHeldPollMs,
-                    ).run(
-                        this,
-                        ::onEvent,
-                        onError = { err ->
-                            // MAX_FAILURES is recovered below (restart, then caps-expired
-                            // escalation); surfacing it here filed a bug report per cycle
-                            // even when recovery then worked (issue #32 repeat, 2026-12-11).
-                            if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
-                                _notices.tryEmit(
-                                    ViewerNotice.Error(
-                                        text = err,
-                                        typedReason = SessionNoticeReason.EventQueueError(err),
-                                    ),
-                                )
-                            }
-                        },
-                        onPollSuccess = {
-                            lastEventQueueOkAt = monotonicClock()
-                            eventQueueRecoveryAttempts = 0
-                            lastEventQueueError = ""
-                            eventQueuePollCount.incrementAndGet()
-                        },
-                        onTransientFailure = { failures, message ->
-                            lastEventQueueError = message.orEmpty()
-                            // Log every transient failure (issue #32): gating at 1/%5 hid the
-                            // real count because each watchdog restart resets failures to 0,
-                            // so telemetry always read failures=1. recoveries= carries the
-                            // watchdog restart count across those resets.
-                            errorRecoveryManager?.logTelemetry(
-                                "caps",
-                                "EVENT_QUEUE_FAILURE",
-                                "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
-                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
-                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                            )
-                        },
-                        onAck = { ackId ->
-                            lastEventQueueAck = ackId
-                        },
-                        onStatus = { status ->
-                            lastEventQueueStatus = status
-                        },
-                        onEventError = { messageName, err ->
-                            errorRecoveryManager?.logTelemetry(
-                                "caps",
-                                "EVENT_QUEUE_DISPATCH_ERROR",
-                                "message=$messageName error=${err.message ?: err::class.simpleName}",
-                            )
-                        },
-                        onPollElapsed = { elapsedMs, _ ->
-                            recordEventQueuePollElapsed(elapsedMs)
-                        },
-                        onIdleTimeout = { _, _ ->
-                            recordEventQueueIdleTimeout()
-                        },
                     )
+                    activeEventQueue = eventQueue
+                    val exit = try {
+                        eventQueue.run(
+                            this,
+                            ::onEvent,
+                            onError = { err ->
+                                // MAX_FAILURES is recovered below (restart, then caps-expired
+                                // escalation); surfacing it here filed a bug report per cycle
+                                // even when recovery then worked (issue #32 repeat, 2026-12-11).
+                                if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
+                                    _notices.tryEmit(
+                                        ViewerNotice.Error(
+                                            text = err,
+                                            typedReason = SessionNoticeReason.EventQueueError(err),
+                                        ),
+                                    )
+                                }
+                            },
+                            onPollSuccess = {
+                                lastEventQueueOkAt = monotonicClock()
+                                eventQueueRecoveryAttempts = 0
+                                lastEventQueueError = ""
+                                eventQueuePollCount.incrementAndGet()
+                            },
+                            onTransientFailure = { failures, message ->
+                                lastEventQueueError = message.orEmpty()
+                                // Log every transient failure (issue #32): gating at 1/%5 hid the
+                                // real count because each watchdog restart resets failures to 0,
+                                // so telemetry always read failures=1. recoveries= carries the
+                                // watchdog restart count across those resets.
+                                errorRecoveryManager?.logTelemetry(
+                                    "caps",
+                                    "EVENT_QUEUE_FAILURE",
+                                    "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
+                                        "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                                )
+                            },
+                            onAck = { ackId ->
+                                lastEventQueueAck = ackId
+                            },
+                            onStatus = { status ->
+                                lastEventQueueStatus = status
+                            },
+                            onEventError = { messageName, err ->
+                                errorRecoveryManager?.logTelemetry(
+                                    "caps",
+                                    "EVENT_QUEUE_DISPATCH_ERROR",
+                                    "message=$messageName error=${err.message ?: err::class.simpleName}",
+                                )
+                            },
+                            onPollElapsed = { elapsedMs, _ ->
+                                recordEventQueuePollElapsed(elapsedMs)
+                            },
+                            onIdleTimeout = { _, _ ->
+                                recordEventQueueIdleTimeout()
+                            },
+                        )
+                    } finally {
+                        if (activeEventQueue === eventQueue) {
+                            activeEventQueue = null
+                        }
+                    }
                     when (exit) {
                         EventQueueExit.GONE_404 -> {
                             if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
@@ -35467,10 +35439,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
-        eventQueueElapsedPollCount.set(0L)
-        eventQueueElapsedTotalMs.set(0L)
-        eventQueueElapsedLastMs.set(-1L)
-        eventQueueElapsedMaxMs.set(-1L)
+        eventQueueTelemetry.resetPolls()
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -35819,6 +35788,9 @@ class ViewerSession(
 
     @Volatile private var pendingSitRequest: PendingSitRequest? = null
     private val agentUpdateWake = Channel<Unit>(Channel.CONFLATED)
+    private val immediateAgentUpdateWake = AtomicBoolean(false)
+
+    @Volatile private var activeEventQueue: EventQueue? = null
 
     @Volatile private var pendingFlyState: Boolean? = null
 
@@ -37010,6 +36982,27 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Wakes suspended background keepalive and liveness loops after an OS wakeup (such as Android
+     * `AlarmManager` `ELAPSED_REALTIME_WAKEUP`) so coroutine timers that paused during CPU sleep
+     * immediately flush due `AgentUpdate`s, `StartPingCheck` probes, watchdog checks, and
+     * backed-off `EventQueue` retries.
+     */
+    fun onBackgroundHeartbeat() {
+        val st = _state.value
+        if (tearingDown || (st != ConnectionState.CONNECTED && st != ConnectionState.RECONNECTING)) {
+            return
+        }
+        immediateAgentUpdateWake.set(true)
+        val _ = agentUpdateWake.trySend(Unit)
+        val _ = watchdogWake.trySend(Unit)
+        circuit?.wakeMaintenance()
+        for (child in children.values) {
+            child.circuit.wakeMaintenance()
+        }
+        activeEventQueue?.wakeBackoff()
+    }
+
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
 
     private fun sendActiveThrottleToAllCircuits() {
@@ -37253,8 +37246,9 @@ class ViewerSession(
                 sendAgentUpdate()
             }
             val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+            val immediate = immediateAgentUpdateWake.getAndSet(false)
             _agentUpdateLoopWakeCount.update { it + 1L }
-            if (woken) {
+            if (woken && !immediate) {
                 delay(AGENT_UPDATE_ACTIVE_MS)
             }
         }

@@ -1,12 +1,16 @@
 package app.linkpoint.viewer
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -559,3 +563,70 @@ internal fun syncReconnectWakeLockForState(
         false
     }
 }
+
+/**
+ * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
+ * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
+ */
+internal fun bindForegroundLifecycle(
+    scope: CoroutineScope,
+    appInForeground: StateFlow<Boolean>,
+    session: ViewerSession,
+): Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+    appInForeground.collect { inForeground ->
+        session.setForeground(inForeground)
+    }
+}
+
+/**
+ * Returns true when [ViewerHost.login] may eagerly sync [ViewerService] at login start:
+ * either the app is in the foreground (safe to call `startForegroundService` on Android 12+)
+ * or [ViewerService] is already running (safe to update in place during background auto-reconnect).
+ */
+internal fun shouldSyncForegroundServiceAtLoginStart(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+): Boolean = appInForeground || serviceRunning
+
+/**
+ * Pure teardown decision for [ViewerHost.onForegroundServiceTimeout], extracted so JVM unit tests
+ * can verify partial microphone/media timeouts and full-service stop handling deterministically.
+ */
+internal data class ForegroundServiceTimeoutActions(
+    val stopVoice: Boolean,
+    val stopMedia: Boolean,
+    val markServiceTimedOut: Boolean,
+)
+
+@SuppressLint("InlinedApi")
+internal fun resolveForegroundServiceTimeoutActions(
+    timedOutFgsTypes: Int,
+    serviceStopped: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): ForegroundServiceTimeoutActions {
+    if (serviceStopped) {
+        return ForegroundServiceTimeoutActions(
+            stopVoice = true,
+            stopMedia = true,
+            markServiceTimedOut = true,
+        )
+    }
+    val micTimedOut = sdkInt >= Build.VERSION_CODES.R &&
+        (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
+    val mediaTimedOut = (timedOutFgsTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0
+    return ForegroundServiceTimeoutActions(
+        stopVoice = micTimedOut,
+        stopMedia = mediaTimedOut,
+        markServiceTimedOut = false,
+    )
+}
+
+/**
+ * Returns true when [ViewerHost.syncForegroundService] may invoke `app.startForegroundService`:
+ * only when [ViewerService] is not already running and the app is [foregroundEligible].
+ * Prevents background `ForegroundServiceStartNotAllowedException` restart loops after an OS timeout.
+ */
+internal fun shouldStartForegroundServiceInSync(
+    serviceRunning: Boolean,
+    foregroundEligible: Boolean,
+): Boolean = !serviceRunning && foregroundEligible
