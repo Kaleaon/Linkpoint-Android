@@ -3812,8 +3812,9 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val pillBg = if (active) cs.onBackground else blockColors[blockIndex % blockColors.size]
-                        val preferredPillFg = if (active) cs.background else blockOnColors[blockIndex % blockOnColors.size]
+                        val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColors.background
+                        val preferredPillFg = blockColors.foreground
                         val pillFg =
                             ColorContrast.bestOnColor(
                                 container = pillBg,
