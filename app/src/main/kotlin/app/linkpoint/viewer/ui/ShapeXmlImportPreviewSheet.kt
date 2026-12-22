@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -311,10 +310,10 @@ internal fun ShapeXmlImportPreviewSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "file_summary") {
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        containerColor = cs.surfaceContainer,
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("shape_import_preview_file_card"),
@@ -369,10 +368,10 @@ internal fun ShapeXmlImportPreviewSheet(
                 if (!preview.wornShapeModifiable) {
                     item(key = "no_modify_banner") {
                         val noticeText = stringResource(R.string.settings_outfits_appearance_xml_import_no_modify_notice)
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            color = cs.tertiary.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.35f)),
+                            containerColor = cs.tertiary.copy(alpha = 0.12f),
+                            borderColor = cs.tertiary.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_no_modify_banner")
@@ -411,10 +410,10 @@ internal fun ShapeXmlImportPreviewSheet(
                         } else {
                             stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_female)
                         }
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            color = cs.subtleContainerTint(ContainerTone.ERROR),
-                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            borderColor = cs.error.copy(alpha = 0.45f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_sex_change_banner")
@@ -465,10 +464,10 @@ internal fun ShapeXmlImportPreviewSheet(
                         val isExpanded = category in expandedCategories
                         val categoryLabel = shapeCategoryLabel(category)
 
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            color = cs.surfaceContainer,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_cat_card_$category"),
