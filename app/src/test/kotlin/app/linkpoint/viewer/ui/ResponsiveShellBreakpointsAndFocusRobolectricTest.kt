@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -12,9 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -404,6 +408,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             RectangleShape,
             observedLooks[NavChrome.BRUTALIST]?.navIndicatorShape,
         )
+        assertEquals(
+            "CYBERPUNK must use CutCornerShape(4.dp) indicator",
+            CutCornerShape(4.dp),
+            observedLooks[NavChrome.CYBERPUNK]?.navIndicatorShape,
+        )
+        assertEquals(
+            "STARGATE_COMMAND must use CutCornerShape(4.dp) indicator",
+            CutCornerShape(4.dp),
+            observedLooks[NavChrome.STARGATE_COMMAND]?.navIndicatorShape,
+        )
     }
 
     @Test
@@ -650,5 +664,127 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
         composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+    }
+
+    @Test
+    fun chamferedShells_cyberpunkAndStargatePreserveTouchTargetsAndChamferIndicatorShape() {
+        val cases = listOf(
+            Triple(NavChrome.CYBERPUNK, "shell_cyberpunk_bar", "shell_cyberpunk_rail"),
+            Triple(NavChrome.STARGATE_COMMAND, "shell_stargate_dock", "shell_stargate_rail"),
+        )
+
+        var activeChrome by mutableStateOf(cases.first().first)
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var observedNavShape: androidx.compose.ui.graphics.Shape? = null
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                observedNavShape = LocalLinkpointLook.current.navIndicatorShape
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Chamfered shell body")
+                    }
+                }
+            }
+        }
+
+        for ((chrome, compactTag, wideTag) in cases) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                isWide = false
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "$chrome navIndicatorShape must be CutCornerShape, got $observedNavShape",
+                observedNavShape is CutCornerShape,
+            )
+            val _ = composeRule.onNodeWithTag(compactTag).assertIsDisplayed()
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$chrome compact tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                    bounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "$chrome compact tab ${dest.testTagKey} height ${bounds.height} must be >= 52.dp",
+                    bounds.height >= 51.5.dp,
+                )
+            }
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals("$chrome compact tab click should select CHAT", NavDestination.CHAT, selected)
+
+            composeRule.runOnUiThread {
+                isWide = true
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag(wideTag).assertIsDisplayed()
+            for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.INVENTORY)) {
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$chrome wide tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                    bounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "$chrome wide tab ${dest.testTagKey} height ${bounds.height} must be >= 52.dp",
+                    bounds.height >= 51.5.dp,
+                )
+            }
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals("$chrome wide tab click should select INVENTORY", NavDestination.INVENTORY, selected)
+        }
+    }
+
+    @Test
+    fun cyberpunkLayoutWireframePreview_rendersChamferedPathsWithoutClipping() {
+        val path = Path()
+        path.setChamferedRect(left = 2f, top = 4f, width = 20f, height = 10f, cut = 3f)
+        val bounds = path.getBounds()
+        assertEquals(2f, bounds.left, 0.01f)
+        assertEquals(4f, bounds.top, 0.01f)
+        assertEquals(22f, bounds.right, 0.01f)
+        assertEquals(14f, bounds.bottom, 0.01f)
+
+        path.setChamferedRect(left = 0f, top = 0f, width = 0f, height = 10f, cut = 3f)
+        assertTrue("Zero-width chamfered rect path must be empty", path.isEmpty)
+
+        var selected by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.CYBERPUNK) {
+                LayoutWireframePreview(
+                    chrome = NavChrome.CYBERPUNK,
+                    selected = selected,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 32.dp)
+                        .testTag("cyberpunk_wireframe_preview"),
+                )
+            }
+        }
+
+        for (isSelected in listOf(true, false)) {
+            composeRule.runOnUiThread { selected = isSelected }
+            composeRule.waitForIdle()
+            val previewBounds = composeRule
+                .onNodeWithTag("cyberpunk_wireframe_preview")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(48f, previewBounds.width.value, 0.5f)
+            assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
     }
 }
