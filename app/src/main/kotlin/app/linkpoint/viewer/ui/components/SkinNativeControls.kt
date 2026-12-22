@@ -135,6 +135,9 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
@@ -150,7 +153,11 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .clip(RoundedCornerShape(2.dp))
                     .background(fill)
-                    .border(1.5.dp, if (checked) cs.primary else cs.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+                    .border(
+                        1.5.dp,
+                        if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
+                        RoundedCornerShape(2.dp),
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
@@ -309,7 +316,7 @@ fun SkinSwitchIndicator(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (checked) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                        .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
                 )
                 Text(
                     text = stringResource(
@@ -362,7 +369,7 @@ fun SkinSwitchIndicator(
                             Modifier
                                 .clip(pillShape)
                                 .background(cs.surfaceContainerHighest.copy(alpha = 0.78f))
-                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), pillShape)
+                                .border(1.dp, stateTokens.switchUncheckedOutlineColor, pillShape)
                         },
                     )
                     .padding(3.dp)
@@ -1089,6 +1096,10 @@ fun SkinRadioIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
@@ -1098,7 +1109,11 @@ fun SkinRadioIndicator(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.primary.copy(alpha = 0.55f), CircleShape)
+                    .border(
+                        1.5.dp,
+                        if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
+                        CircleShape,
+                    )
                     .testTag("skin_radio_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1535,10 +1550,10 @@ fun SkinSlider(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val chamferPath = remember { Path() }
-    val chamferInactiveStrokeColor = remember(resolved.controlBorder, lp.trackFill) {
-        resolveChamferedSliderInactiveStrokeColor(resolved.controlBorder, lp.trackFill)
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
+    val chamferPath = remember { Path() }
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
@@ -1953,7 +1968,7 @@ fun SkinSlider(
                                 )
                                 drawPath(
                                     path = chamferPath,
-                                    color = if (i < filled) cs.primary else chamferInactiveStrokeColor,
+                                    color = if (i < filled) cs.primary else stateTokens.sliderUnfilledSegmentBorderColor,
                                     style = Stroke(width = strokePx),
                                 )
                             }

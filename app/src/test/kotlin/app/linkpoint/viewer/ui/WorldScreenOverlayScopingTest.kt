@@ -97,6 +97,15 @@ class WorldScreenOverlayScopingTest {
         return file.readText()
     }
 
+    private fun readWorldStatsOverlaySource(): String {
+        val file =
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt"),
+            ).first { it.exists() }
+        return file.readText()
+    }
+
     @Test
     fun hiddenOverlaysDoNotRecomposeRootScopeOnNearbyOrTelemetryEmissions() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -293,9 +302,10 @@ class WorldScreenOverlayScopingTest {
     @Test
     fun worldScreenRootDoesNotCollectOverlayFlowsAndGatesStatsPolling() {
         val src = readWorldScreenSource()
-        val overlayHelpersStart = src.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
-        assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldScreen.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, overlayHelpersStart)
+        val statsSrc = readWorldStatsOverlaySource()
+        val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
+        assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
+        val rootBody = src.substring(0, src.indexOf("fun BoxScope.WorldMinimapHud("))
 
         val forbiddenRootSnippets =
             listOf(
@@ -331,11 +341,11 @@ class WorldScreenOverlayScopingTest {
             nearbyIdx > guardIdx,
         )
 
-        val statsOverlayEnd = src.indexOf("private fun WorldScopedPerformanceMonitorOverlay(")
-        val lagMeterOverlayStart = src.indexOf("private fun WorldScopedLagMeterOverlay(")
-        assertTrue("WorldScopedPerformanceMonitorOverlay must exist in WorldScreen.kt", statsOverlayEnd > overlayHelpersStart)
-        assertTrue("WorldScopedLagMeterOverlay must follow WorldScopedPerformanceMonitorOverlay", lagMeterOverlayStart in statsOverlayEnd until hudStart)
-        val statsOverlayBody = src.substring(overlayHelpersStart, statsOverlayEnd)
+        val statsOverlayEnd = statsSrc.indexOf("private fun WorldScopedPerformanceMonitorOverlay(")
+        val lagMeterOverlayStart = statsSrc.indexOf("private fun WorldScopedLagMeterOverlay(")
+        assertTrue("WorldScopedPerformanceMonitorOverlay must exist in WorldStatsOverlay.kt", statsOverlayEnd > overlayHelpersStart)
+        assertTrue("WorldScopedLagMeterOverlay must follow WorldScopedPerformanceMonitorOverlay", lagMeterOverlayStart > statsOverlayEnd)
+        val statsOverlayBody = statsSrc.substring(overlayHelpersStart, statsOverlayEnd)
         val statsGuardIdx = statsOverlayBody.indexOf("if (!perfMonitorEnabled && !showRenderStats) return")
         val statsCollectIdx = statsOverlayBody.indexOf("val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()")
         assertTrue(
@@ -343,8 +353,8 @@ class WorldScreenOverlayScopingTest {
             statsGuardIdx >= 0 && statsCollectIdx > statsGuardIdx,
         )
 
-        val perfOverlayBody = src.substring(statsOverlayEnd, lagMeterOverlayStart)
-        val lagMeterOverlayBody = src.substring(lagMeterOverlayStart, hudStart)
+        val perfOverlayBody = statsSrc.substring(statsOverlayEnd, lagMeterOverlayStart)
+        val lagMeterOverlayBody = statsSrc.substring(lagMeterOverlayStart)
         listOf(
             "val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()",
             "val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()",
