@@ -994,6 +994,7 @@
     <plurals name="inventory_marketplace_unassociated_subtitle">
         <item quantity="one">Нет ID объявления · %1$d папка версии</item>
         <item quantity="few">Нет ID объявления · %1$d папки версий</item>
+        <item quantity="many">Нет ID объявления · %1$d папок версий</item>
         <item quantity="other">Нет ID объявления · %1$d папок версий</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">Снять \"%1$s\" (ID #%2$d) с публикации в Second Life Marketplace? Товар не будет доступен для покупки до повторной активации.</string>
