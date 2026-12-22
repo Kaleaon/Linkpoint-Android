@@ -160,7 +160,7 @@ class LayoutPackGeometryContractTest {
                 chatBarHeightDp = 110,
                 toolbarHeightDp = 56,
                 minimapSizeDp = 192,
-                panelGapDp = 8,
+                panelGapDp = 0,
                 floatingDefaultWidthDp = 480,
                 floatingDefaultHeightDp = 360,
                 sideDockMinWidthDp = 240,
@@ -180,6 +180,25 @@ class LayoutPackGeometryContractTest {
         assertEquals(48, orbital.toolbarHeightDp)
         assertEquals(48, orbital.dockBarHeightDp)
         assertEquals(6, orbital.panelGapDp)
+    }
+
+    @Test
+    fun deriveGeometryPreservesZeroGapAndClampsPositiveGaps() {
+        val zeroGapDescriptor = LpLayoutPackDescriptor(
+            key = "synthetic_zero_gap",
+            navChromeName = "BOTTOM_EDITORIAL",
+            navModel = LpNavModel.TABS,
+            densityProfile = LpDensityProfile.COMPACT,
+            spacingUnitDp = 14,
+            gapDp = 0,
+        )
+        assertEquals(0, LpLayoutPackDescriptors.deriveGeometry(zeroGapDescriptor).panelGapDp)
+
+        val smallPositiveDescriptor = zeroGapDescriptor.copy(key = "synthetic_small_gap", gapDp = 2)
+        assertEquals(4, LpLayoutPackDescriptors.deriveGeometry(smallPositiveDescriptor).panelGapDp)
+
+        val largePositiveDescriptor = zeroGapDescriptor.copy(key = "synthetic_large_gap", gapDp = 16)
+        assertEquals(12, LpLayoutPackDescriptors.deriveGeometry(largePositiveDescriptor).panelGapDp)
     }
 
     @Test
