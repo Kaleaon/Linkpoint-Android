@@ -248,6 +248,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Baseline validation failed", result.stderr)
         self.assertIn("softThresholdPct", result.stderr)
 
+    def test_fails_when_opensim_live_latency_baseline_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["defaults"]["softThresholdPct"] = 200.0
+        data["defaults"]["hardThresholdPct"] = 100.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("softThresholdPct", result.stderr)
+
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
         catalog = fixture / "wear/src/main/res/values/strings.xml"
