@@ -1838,7 +1838,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 19)
+        self.assertEqual(result.import_build_count, 21)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)

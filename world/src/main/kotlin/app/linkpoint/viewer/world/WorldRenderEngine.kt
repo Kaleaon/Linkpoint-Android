@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -19,7 +20,6 @@ import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair

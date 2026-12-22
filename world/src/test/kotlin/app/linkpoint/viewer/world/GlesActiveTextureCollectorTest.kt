@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
@@ -22,7 +23,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesHudPass

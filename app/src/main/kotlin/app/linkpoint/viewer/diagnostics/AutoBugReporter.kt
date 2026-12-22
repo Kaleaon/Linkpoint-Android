@@ -116,6 +116,7 @@ class AutoBugReporter(
                 syncToDisk = syncToDisk,
             )
     }
+
     @Volatile
     private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
 

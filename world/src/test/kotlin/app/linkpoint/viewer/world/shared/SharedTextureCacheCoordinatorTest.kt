@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -9,7 +10,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

@@ -12,6 +12,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
@@ -103,7 +104,6 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor

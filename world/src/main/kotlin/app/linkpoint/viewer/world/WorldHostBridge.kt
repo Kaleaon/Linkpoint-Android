@@ -143,10 +143,9 @@ object WorldSharedMediaTapEvaluator {
         data object Fallthrough : TapDecision
     }
 
-    fun listMediaFaces(obj: SimObject): List<Pair<Int, MediaEntry>> =
-        obj.mediaEntries.mapIndexedNotNull { index, entry ->
-            entry?.let { index to it }
-        }
+    fun listMediaFaces(obj: SimObject): List<Pair<Int, MediaEntry>> = obj.mediaEntries.mapIndexedNotNull { index, entry ->
+        entry?.let { index to it }
+    }
 
     fun shouldOpenSharedMediaOnFirstClick(
         obj: SimObject,

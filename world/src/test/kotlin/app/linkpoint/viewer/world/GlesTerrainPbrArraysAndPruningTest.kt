@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -10,7 +11,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -15,7 +16,6 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine

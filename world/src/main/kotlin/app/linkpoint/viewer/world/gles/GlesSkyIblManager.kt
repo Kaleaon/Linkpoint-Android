@@ -463,7 +463,7 @@ internal class GlesSkyIblWorker(
  * `GL_RGBA8` fallback on drivers that reject half-float uploads) and never blocks the GL
  * render thread on [DynamicCubemap.generate].
  */
-internal class GlesSkyIblManager(
+class GlesSkyIblManager(
     workerExecutor: ExecutorService? = null,
     private val cubemapSize: Int = DynamicCubemap.BASE_SIZE,
 ) {

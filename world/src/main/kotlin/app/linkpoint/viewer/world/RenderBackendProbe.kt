@@ -740,13 +740,14 @@ object RenderBackendProbe {
         }
     }
 
-    /** Convenience latch writing [Prefs.vulkanAutoFallbackFingerprint] safely from [context]. */
+    /** Convenience latch writing [RenderBackendPrefs.vulkanAutoFallbackFingerprint] safely from [context]. */
     fun recordVulkanAutoFallback(
         context: Context,
         currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
     ) {
         val _ = runCatching {
-            recordVulkanAutoFallback(Prefs(context), currentFingerprint)
+            val prefs = WorldHostBridge.resolveRenderBackendPrefs(context) ?: return@runCatching
+            recordVulkanAutoFallback(prefs, currentFingerprint)
         }
     }
 

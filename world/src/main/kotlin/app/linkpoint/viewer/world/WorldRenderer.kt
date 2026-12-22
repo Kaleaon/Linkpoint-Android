@@ -15,6 +15,7 @@ import android.view.ViewConfiguration
 import androidx.core.view.isVisible
 import androidx.tracing.Trace
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.Amblit
@@ -41,7 +42,6 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.AvatarRevealSnapshot
@@ -1040,6 +1040,7 @@ interface StaticInstanceDirtyBatch {
 class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch> {
     @PublishedApi internal val dirtyBatches = ArrayList<B>()
     private val scratchTx = FloatArray(16)
+
     @PublishedApi internal val scratchUnionBounds = FloatArray(6)
 
     val dirtyBatchCount: Int

@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.DynamicSH
@@ -60,7 +61,6 @@ import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate

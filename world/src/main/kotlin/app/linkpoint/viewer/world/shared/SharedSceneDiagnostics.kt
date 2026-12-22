@@ -8,9 +8,9 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldHostBridge
 import app.linkpoint.viewer.world.WorldStringKey
-import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldSurfaceView
 import java.util.Locale
 import java.util.UUID

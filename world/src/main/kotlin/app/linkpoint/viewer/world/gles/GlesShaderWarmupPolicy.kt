@@ -12,7 +12,7 @@ import app.linkpoint.core.scene.sunShadowsEnabled
  * `Materials.selectCoreWarmupMaterialNames` with zero Android GL dependencies so host JVM unit
  * tests can verify every tier, ES version, and shadow configuration matrix.
  */
-internal data class GlesShaderWarmupPolicy(
+data class GlesShaderWarmupPolicy(
     val preferEs3: Boolean,
     val tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
     val shadowDetail: Int = 1,

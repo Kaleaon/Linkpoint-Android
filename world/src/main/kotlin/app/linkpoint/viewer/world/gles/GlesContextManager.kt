@@ -598,7 +598,7 @@ internal class GlesContextManager {
 }
 
 /** Manages ES 3.0 std140 UBO buffers for per-frame camera/lighting/fog and bone palettes. */
-internal class GlesUniformBuffers {
+class GlesUniformBuffers {
     private var frameUbo = 0
     private var boneUbo = 0
     private val frameArray = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import androidx.tracing.Trace
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -8,7 +9,6 @@ import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldStats
@@ -95,7 +95,7 @@ internal class GlesDrawnObject(
  * Reusable, zero-allocation per-frame draw-call and triangle accumulator owned by
  * [GlesWorldRenderer] and passed into active render passes.
  */
-internal class GlesFrameCounters {
+class GlesFrameCounters {
     var drawCalls: Int = 0
         private set
     var triangleCount: Int = 0

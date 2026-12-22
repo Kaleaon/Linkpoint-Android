@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
@@ -16,7 +17,6 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor

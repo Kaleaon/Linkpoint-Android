@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -13,7 +14,6 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_BIAS
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_MAP_SIZE
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_STRENGTH

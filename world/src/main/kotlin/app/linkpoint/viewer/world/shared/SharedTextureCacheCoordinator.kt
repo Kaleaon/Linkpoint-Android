@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.KeyedTextureLruTracker
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
@@ -10,7 +11,6 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap

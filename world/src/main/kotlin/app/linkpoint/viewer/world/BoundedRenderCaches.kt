@@ -2,8 +2,8 @@ package app.linkpoint.viewer.world
 
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.viewer.MemoryBudgetProfile
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
