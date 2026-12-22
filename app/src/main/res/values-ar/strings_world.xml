@@ -749,14 +749,24 @@
     <string name="world_action_status_detach_blocked_rlva">تم حظر الفصل بواسطة RLVa</string>
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_move_to_trash_sent">تم إرسال طلب النقل إلى سلة المهملات</string>
+    <string name="world_action_status_no_textures_to_refresh">لا توجد خامات لتحديثها</string>
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="zero">تم تحديث %1$d خامة</item>
+        <item quantity="one">تم تحديث خامة واحدة (%1$d)</item>
+        <item quantity="two">تم تحديث خامتين (%1$d)</item>
+        <item quantity="few">تم تحديث %1$d خامات</item>
+        <item quantity="many">تم تحديث %1$d خامة</item>
+        <item quantity="other">تم تحديث %1$d خامة</item>
+    </plurals>
     <string name="world_action_status_touched_object">تم لمس %1$s</string>
     <string name="world_action_status_tp_offer_sent">تم إرسال عرض الانتقال الفوري</string>
     <string name="world_action_status_updated_name_desc">تم تحديث الاسم والوصف</string>
     <string name="world_action_take_chip">أخذ</string>
     <string name="world_action_take_copy_chip">أخذ نسخة</string>
+    <string name="world_action_texture_refresh">تحديث الخامات</string>
     <string name="world_action_touch_fallback">لمس</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
@@ -1098,6 +1108,8 @@
     <string name="world_avatar_health_offline_hint">غير متصل — إعادة ضبط الهيكل محلية؛ اتصل لإلغاء النصوص البرمجية أو إعادة المعالجة</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">إعادة مزامنة الملحقات الشبكية والبرمجية المرتداة مع المنطقة</string>
     <string name="world_avatar_health_refresh_attachments_title">تحديث الملحقات</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">إعادة تحميل خامات الأفاتار والملحقات المرتداة</string>
+    <string name="world_avatar_health_refresh_textures_title">تحديث الخامات</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">مسح إزاحات الوضعيات واستعادة مفاصل الصورة الرمزية للوضعية الأساسية</string>
     <string name="world_avatar_health_reset_skeleton_title">إعادة ضبط الهيكل وإزالة التشوه</string>
     <string name="world_avatar_health_scripts_empty">لم يتم العثور على ملحقات تحتوي على سكربتات.</string>
