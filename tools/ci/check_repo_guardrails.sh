@@ -639,8 +639,12 @@ python3 ./tools/ci/report_benchmarks.py \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/macrobenchmark_baseline.json
-python3 ./tools/ci/report_pss_soak.py --validate-baseline tools/ci/pss_soak_baseline.json
-python3 ./tools/ci/verify_thermal_stability_report.py --validate-baseline tools/ci/thermal_stability_baseline.json
+python3 ./tools/ci/report_pss_soak.py \
+  --validate-baseline tools/ci/pss_soak_baseline.json \
+  --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+python3 ./tools/ci/verify_thermal_stability_report.py \
+  --validate-baseline tools/ci/thermal_stability_baseline.json \
+  --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
 python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.

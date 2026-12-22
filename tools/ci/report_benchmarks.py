@@ -25,9 +25,8 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import load_json_strict
+from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
 
-_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
@@ -83,10 +82,6 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
-
-
-def is_valid_commit_sha(sha: Any) -> bool:
-    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
 
 
 def _default_env_commit() -> dict[str, str]:
