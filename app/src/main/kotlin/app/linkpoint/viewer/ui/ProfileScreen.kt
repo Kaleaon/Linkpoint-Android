@@ -575,7 +575,6 @@ internal fun ProfileScreen(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = cs.secondaryContainer,
                         contentColor = cs.onSecondaryContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -1330,7 +1329,6 @@ private fun ProfileGroupsCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             containerColor = cs.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
                         ) {
                             Text(
                                 text = groupName,

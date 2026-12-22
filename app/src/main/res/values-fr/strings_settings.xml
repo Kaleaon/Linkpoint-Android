@@ -2168,6 +2168,13 @@
     <string name="settings_tactile_haptic_feedback">Retour haptique tactile</string>
     <string name="settings_tactile_haptics_disabled_summary">Désactivée — aucune vibration pour la vue 3D ou les réglages</string>
     <string name="settings_tactile_haptics_enabled_summary">Activée — retour tactile net pour les clics 3D, le HUD, les mouvements et les options (suit les réglages système)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Reflet verre humide brillant, lueur d’aurore et dock lumineux Vista/7</string>
+    <string name="settings_theme_palette_aero_aurora_name">Verre Aero Aurore</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero aurore, cyan lumineux d’aurore Vista/7 et touches feuille de printemps sur verre de minuit</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, ciel et nature, clair d’abord</string>
     <string name="settings_world_haptics_intensity_label">Intensité haptique du monde</string>
     <string name="settings_world_haptics_intensity_summary">Ajuste la puissance des ondes du téléphone et des vibrations de la manette Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Inactif — les vibrations du monde suivent le curseur d\'intensité et Ne pas déranger</string>

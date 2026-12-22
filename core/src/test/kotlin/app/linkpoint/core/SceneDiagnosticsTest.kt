@@ -1744,6 +1744,8 @@ class SceneDiagnosticsTest {
                 eventQueueLastPollMs = 140,
                 eventQueueAvgPollMs = 185.5f,
                 eventQueueMaxPollMs = 420,
+                eventQueueIdleTimeouts = 5,
+                eventQueueErrorPollCount = 2,
             ),
             simTelemetry = SimTelemetry(
                 timeDilation = 0.99f,
@@ -1769,7 +1771,10 @@ class SceneDiagnosticsTest {
         val netJson = root["networkTelemetry"]!!.jsonObject
         assertEquals(128.4f, netJson["udpInKbps"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(48, netJson["pingRttMs"]!!.jsonPrimitive.int)
+        assertEquals(12, netJson["eventQueuePollCount"]!!.jsonPrimitive.int)
         assertEquals(420, netJson["eventQueueMaxPollMs"]!!.jsonPrimitive.int)
+        assertEquals(5, netJson["eventQueueIdleTimeouts"]!!.jsonPrimitive.int)
+        assertEquals(2, netJson["eventQueueErrorPollCount"]!!.jsonPrimitive.int)
         val simJson = root["simTelemetry"]!!.jsonObject
         assertEquals(44.8f, simJson["simFps"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(18, simJson["activeAgents"]!!.jsonPrimitive.int)
@@ -1778,6 +1783,9 @@ class SceneDiagnosticsTest {
         assertTrue(md.contains("Asset Pipeline"))
         assertTrue(md.contains("Texture Streamer"))
         assertTrue(md.contains("Network & Simulator"))
+        assertTrue(md.contains("polls=`12`"))
+        assertTrue(md.contains("idleTimeouts=`5`"))
+        assertTrue(md.contains("errorPolls=`2`"))
 
         val nullCompat = populated.copy(
             assetTelemetry = null,
