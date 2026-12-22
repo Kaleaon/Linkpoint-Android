@@ -1,0 +1,396 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.StudioPlan
+import app.linkpoint.core.scene.StudioPlanLocalTexture
+import app.linkpoint.core.scene.StudioPlanPrim
+import app.linkpoint.core.scene.StudioPlanRezSession
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+
+/**
+ * Behavioral Robolectric Compose tests for [RezStudioPlanWizardDialog]: parcel preflight gating,
+ * texture upload fee quoting, sequential rez + root-first link completion, and mid-stream cancel.
+ */
+@RunWith(RobolectricTestRunner::class)
+class RezStudioPlanWizardComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class FakeUiRezSession(
+        initialParcel: ParcelInfo?,
+    ) : StudioPlanRezSession {
+        override val state = MutableStateFlow(ConnectionState.CONNECTED)
+        override val parcel = MutableStateFlow(initialParcel)
+        override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+        override val selfId: UUID = SELF_ID
+        override val activeGroupId = MutableStateFlow<UUID?>(null)
+        override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
+        override val rlvaAllowsRez: Boolean = true
+        override val localTextures = LocalTextureRegistry()
+        override val scene = SceneStore()
+
+        val linkedCalls = ArrayList<List<Long>>()
+        var autoEmitObjectUpdate: Boolean = true
+        var onRezPrim: ((Int, Long) -> Unit)? = null
+        private var nextLocalId = 5001L
+        private var rezCalls = 0
+
+        override suspend fun requestTextureUploadQuote(
+            name: String,
+            description: String,
+        ): AssetUploadQuote = AssetUploadQuote(
+            assetType = "texture",
+            inventoryType = "texture",
+            assetTypeCode = 0,
+            invTypeCode = 0,
+            folderId = UUID.randomUUID(),
+            name = name,
+            description = description,
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://example.invalid/upload",
+            uploadPrice = 10,
+        )
+
+        override suspend fun uploadTexture(
+            name: String,
+            imageBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = UploadedAssetResult(
+            assetId = UUID.fromString("12345678-1234-4123-8123-1234567890ab"),
+            inventoryItemId = UUID.randomUUID(),
+            folderId = UUID.randomUUID(),
+        )
+
+        override fun rezPrim(preset: PrimPreset): Boolean {
+            rezCalls += 1
+            val assigned = nextLocalId++
+            if (autoEmitObjectUpdate) {
+                emitPrimUpdate(assigned)
+            }
+            onRezPrim?.invoke(rezCalls, assigned)
+            return true
+        }
+
+        fun emitPrimUpdate(localId: Long) {
+            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId)))
+        }
+
+        override fun updateObjectShape(localId: Long, params: PrimParams) {}
+        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {}
+        override fun renameObject(localId: Long, name: String, description: String) {}
+        override fun updateObjectFlags(
+            localId: Long,
+            usePhysics: Boolean,
+            isTemporary: Boolean,
+            isPhantom: Boolean,
+            castShadows: Boolean,
+        ) {}
+        override fun updateObjectLight(localId: Long, params: LightParams?) {}
+        override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
+        override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
+        override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
+        override fun linkObjects(localIds: List<Long>) {
+            linkedCalls += localIds
+        }
+    }
+
+    @Test
+    fun preflightBlocksRezButtonWhenParcelDeniesCreationOrLacksCapacity() {
+        val blockedParcel = ParcelInfo(
+            localId = 1,
+            name = "Protected Land",
+            description = "",
+            areaSqm = 512,
+            ownerId = OTHER_ID,
+            maxPrims = 100,
+            totalPrims = 99,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = 0L,
+        )
+        val session = FakeUiRezSession(blockedParcel)
+        val plan = StudioPlan(
+            name = "Gazebo",
+            prims = List(3) { StudioPlanPrim(name = "Pillar $it") },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_wizard_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_parcel_name").performScrollTo().assertTextContains("Protected Land", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_blocker_0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun readyPlanQuotesFeesAndRezzesMultiPrimLinkset() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 25,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000011")
+        val plan = StudioPlan(
+            name = "Signpost",
+            rootIndex = 1,
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Board",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+                StudioPlanPrim(name = "Post"),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "Wood",
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rez_studio_plan_outcome_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("2", substring = true)
+        assertEquals(listOf(listOf(5002L, 5001L)), session.linkedCalls)
+    }
+
+    @Test
+    fun cancelMidStreamStopsStreamingAndShowsPartialRezCount() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.autoEmitObjectUpdate = false
+        session.onRezPrim = { count, assigned ->
+            if (count == 1) {
+                session.emitPrimUpdate(assigned)
+            }
+        }
+        val plan = StudioPlan(
+            name = "Bridge",
+            prims = List(4) { StudioPlanPrim(name = "Segment $it") },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                    rezObjectTimeoutMs = 30_000L,
+                )
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").performClick()
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rez_studio_plan_cancel_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rez_studio_plan_outcome_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1", substring = true)
+        assertTrue(session.linkedCalls.isEmpty())
+    }
+
+    companion object {
+        private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
+
+        /** Minimal valid `ObjectUpdate` payload containing one `PCode.PRIM` object with [localId]. */
+        private fun minimalFullObjectUpdate(localId: Long): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            fun u8(v: Int) = out.write(v and 0xFF)
+            fun u16(v: Int) {
+                u8(v)
+                u8(v ushr 8)
+            }
+            fun u32(v: Long) {
+                for (s in 0..24 step 8) u8((v ushr s).toInt())
+            }
+            fun u64(v: Long) {
+                for (s in 0..56 step 8) u8((v ushr s).toInt())
+            }
+            fun f32(v: Float) = u32(v.toBits().toLong())
+            fun uuid(u: UUID) {
+                for (s in 56 downTo 0 step 8) u8((u.mostSignificantBits ushr s).toInt())
+                for (s in 56 downTo 0 step 8) u8((u.leastSignificantBits ushr s).toInt())
+            }
+
+            // RegionData: RegionHandle (8) + TimeDilation (2)
+            u64(0L)
+            u16(65535)
+            // ObjectData count = 1
+            u8(1)
+            // ID (u32), State (u8), FullID (16), CRC (u32), PCode (u8), Material (u8), ClickAction (u8)
+            u32(localId)
+            u8(0)
+            uuid(UUID.randomUUID())
+            u32(0)
+            u8(9) // PCode.PRIM
+            u8(3)
+            u8(0)
+            // Scale (Vec3)
+            f32(0.5f)
+            f32(0.5f)
+            f32(0.5f)
+            // ObjectData (1-byte length + 60-byte full update block)
+            val objData = ByteBuffer.allocate(60).order(ByteOrder.LITTLE_ENDIAN)
+            objData.putFloat(128f)
+            objData.putFloat(128f)
+            objData.putFloat(25f)
+            u8(60)
+            out.write(objData.array())
+            // ParentID (u32), UpdateFlags (u32)
+            u32(0)
+            u32(0)
+            // Path/Profile shape params (19 bytes)
+            u8(0x10) // PathCurve
+            u8(1) // ProfileCurve
+            u16(0) // PathBegin
+            u16(0) // PathEnd
+            u8(100) // PathScaleX
+            u8(100) // PathScaleY
+            u8(0) // PathShearX
+            u8(0) // PathShearY
+            u8(0) // PathTwist
+            u8(0) // PathTwistBegin
+            u8(0) // PathRadiusOffset
+            u8(0) // PathTaperX
+            u8(0) // PathTaperY
+            u8(0) // PathRevolutions
+            u8(0) // PathSkew
+            u16(0) // ProfileBegin
+            u16(0) // ProfileEnd
+            u16(0) // ProfileHollow
+            // TextureEntry (u16 length = 0)
+            u16(0)
+            // TextureAnim (u8 length = 0)
+            u8(0)
+            // NameValue (u16 length = 0)
+            u16(0)
+            // Data (u16 length = 0)
+            u16(0)
+            // Text (u8 length = 0) + TextColor (4)
+            u8(0)
+            u32(0)
+            // MediaURL (u8 length = 0)
+            u8(0)
+            // PSBlock (u8 length = 0)
+            u8(0)
+            // ExtraParams (u8 length = 0)
+            u8(0)
+            // Sound (16) + OwnerID (16) + Gain (4) + Flags (1) + Radius (4)
+            uuid(UUID(0, 0))
+            uuid(SELF_ID)
+            f32(0f)
+            u8(0)
+            f32(0f)
+            // JointType (1) + JointPivot (12) + JointAxisOrAnchor (12)
+            u8(0)
+            repeat(6) { f32(0f) }
+            return out.toByteArray()
+        }
+    }
+}
