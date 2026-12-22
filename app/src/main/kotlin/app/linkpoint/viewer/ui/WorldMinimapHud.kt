@@ -1,0 +1,210 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import kotlinx.coroutines.flow.StateFlow
+
+@Composable
+internal fun BoxScope.WorldMinimapHud(
+    host: ViewerHost,
+    miniMapState: MiniMapState,
+    cameraYawFlow: StateFlow<Float>,
+    rlvaEnabled: Boolean,
+    showMinimap: Boolean,
+    topClearance: Dp,
+    endPadding: Dp = 10.dp,
+    useExternalPlacement: Boolean = false,
+    compact: Boolean = false,
+    widthOverride: Dp? = null,
+    canvasSizeOverride: Dp? = null,
+    collapsedToPill: Boolean = false,
+    minimapRestoreFocusRequester: FocusRequester? = null,
+    onOpenAboutLand: () -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
+) {
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowMinimap()
+    }
+    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        !privacyShield.effectiveHideLocation(rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation())
+    }
+    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
+    }
+    if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
+    val selfPosState = remember(agentPosState) {
+        derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+    }
+    val cameraYawRadState = cameraYawFlow.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
+    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+    val chatRanges = remember(capabilityProfile.serverLimits) {
+        MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
+    }
+    val sceneObjects = remember(sceneStructuralRevision, miniMapState.showObjects) {
+        if (miniMapState.showObjects) {
+            MiniMapNavigation.extractSceneObjectDots(host.session.scene.snapshot())
+        } else {
+            emptyList()
+        }
+    }
+    LaunchedEffect(region?.handle) {
+        host.recenterMiniMap()
+    }
+    val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
+    val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
+    val trackedAvatarId = miniMapState.trackedAvatarId
+    val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
+        trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames) {
+        val av = trackedAvatar ?: return@LaunchedEffect
+        val label = if (!rlvaCanShowNames) {
+            MinimapAccessibility.MASKED_RESIDENT_NAME
+        } else {
+            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
+        }
+        host.syncTrackedMiniMapAvatarBeacon(
+            avatarId = av.id,
+            displayLabel = label,
+            position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat()),
+        )
+    }
+    WorldMinimapOverlay(
+        state = miniMapState,
+        selfPosState = selfPosState,
+        selfId = host.session.selfId,
+        cameraYawRadState = cameraYawRadState,
+        nearbyAvatars = nearbyAvatars,
+        rlvaCanShowMinimap = rlvaCanShowMinimap,
+        rlvaCanShowLocation = rlvaCanShowLocation,
+        rlvaCanShowNames = rlvaCanShowNames,
+        region = region,
+        mapServerUrl = mapServerUrl,
+        mapTileLoader = host.mapTileLoader,
+        terrainTileBitmapFlow = host.terrainTileBitmap,
+        parcelOverlaySnapshot = parcelOverlaySnapshot,
+        showPropertyLines = showPropertyLines,
+        showLandOwners = showLandOwners,
+        friendIds = friendIds,
+        mutedIds = mutedIds,
+        contactSetState = contactSetState,
+        avatarMarkColors = avatarMarkColors,
+        onSetAvatarMarkColor = host::setAvatarMarkColor,
+        onClearAvatarMarkColor = host::clearAvatarMarkColor,
+        onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
+        chatRanges = chatRanges,
+        parcelOverlay = parcelOverlay,
+        sceneObjects = sceneObjects,
+        onTapWalk = { x, y ->
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)
+            }
+        },
+        onLongPressTeleport = { x, y ->
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                val liveZ = (agentPosState.value ?: Vec3(128f, 128f, 25f)).z
+                host.session.teleportLocal(x, y, liveZ)
+            }
+        },
+        onTeleportToAvatar = { pip ->
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                val _ = host.session.teleportToAvatar(pip.id)
+            }
+        },
+        onFocusAvatar = { pip ->
+            val sceneObj = host.session.scene.findByFullId(pip.id)
+            val fallbackPos = sceneObj?.let { host.session.scene.interpolatedWorldTransform(it)?.first }
+                ?: Vec3(pip.x, pip.y, pip.z)
+            host.focusCameraTarget.value = CameraFocusTarget(
+                fallbackPosition = fallbackPos,
+                localId = sceneObj?.localId,
+                fullId = pip.id,
+                displayName = pip.name.takeIf { it.isNotBlank() },
+            )
+        },
+        onOpenProfile = { pip ->
+            host.openProfile(pip.id, pip.name)
+        },
+        onStartIm = { pip ->
+            host.imTarget.value = pip.id to pip.name.ifBlank { "—" }
+        },
+        onPan = host::panMiniMap,
+        onRecenter = host::recenterMiniMap,
+        onToggleAutoCenter = host::setMiniMapAutoCenter,
+        onToggleChatRings = host::setMiniMapShowChatRings,
+        onToggleWhisperRing = host::setMiniMapShowWhisperRing,
+        onToggleChatRing = host::setMiniMapShowChatRing,
+        onToggleShoutRing = host::setMiniMapShowShoutRing,
+        onToggleShowObjects = host::setMiniMapShowObjects,
+        onToggleShowPropertyLines = host::setMiniMapShowPropertyLines,
+        onToggleShowParcelsForSale = host::setMiniMapShowParcelsForSale,
+        onStartTracking = { pip ->
+            val label = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
+            host.startTrackingMiniMapAvatar(
+                avatarId = pip.id,
+                displayLabel = label,
+                position = Vec3(pip.x, pip.y, pip.z),
+            )
+        },
+        onStopTracking = host::stopTrackingMiniMapAvatar,
+        onOpenAboutLand = onOpenAboutLand,
+        onOpenWorldMap = {
+            val regionName = region?.name?.trim().orEmpty()
+            if (regionName.isNotEmpty()) {
+                host.previewRegionOnMap(regionName)
+            } else {
+                onOpenWorldMap()
+            }
+        },
+        onCycleZoom = host::cycleMiniMapZoom,
+        onToggleRotate = host::toggleMiniMapRotation,
+        onClose = { host.setMiniMapVisible(false) },
+        compact = compact,
+        widthOverride = widthOverride,
+        canvasSizeOverride = canvasSizeOverride,
+        collapsedToPill = collapsedToPill,
+        restoreFocusRequester = minimapRestoreFocusRequester,
+        modifier = if (useExternalPlacement) {
+            Modifier
+        } else {
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topClearance, end = endPadding)
+        },
+    )
+}
