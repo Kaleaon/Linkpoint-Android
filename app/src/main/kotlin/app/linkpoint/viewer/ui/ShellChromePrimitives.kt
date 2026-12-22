@@ -76,6 +76,9 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -1529,4 +1532,24 @@ internal fun shouldMountWorldViewport(
         return false
     }
     return isWorldDestination || (keepWorldInBackground && worldVisited)
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
 }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -1573,9 +1575,9 @@ fun XmbSilkWaveBackdrop(
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
-    val phase = if (shouldAnimate) {
+    val phaseState: State<Float> = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "xmb_wave")
-        val anim by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -1584,9 +1586,8 @@ fun XmbSilkWaveBackdrop(
             ),
             label = "xmb_phase",
         )
-        anim
     } else {
-        0.65f
+        remember { mutableFloatStateOf(0.65f) }
     }
     val backdropBrush = remember(cs.background, cs.surfaceContainerLow) {
         Brush.verticalGradient(
@@ -1606,6 +1607,10 @@ fun XmbSilkWaveBackdrop(
     }
     val ribbonPaths = remember { List(3) { Path() } }
     val crestPaths = remember { List(3) { Path() } }
+    val density = LocalDensity.current
+    val crestStroke = remember(density) {
+        Stroke(width = with(density) { 1.25.dp.toPx() }, cap = StrokeCap.Round)
+    }
 
     Canvas(
         modifier = modifier
@@ -1616,11 +1621,12 @@ fun XmbSilkWaveBackdrop(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
+        val phase = phaseState.value
+
         // Rich atmospheric vertical backdrop sheen
         drawRect(brush = backdropBrush)
 
         val steps = 36
-        val crestStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
         ribbons.forEachIndexed { idx, (yCenterFrac, ribbonColor, freq) ->
             val path = ribbonPaths[idx]
             path.rewind()

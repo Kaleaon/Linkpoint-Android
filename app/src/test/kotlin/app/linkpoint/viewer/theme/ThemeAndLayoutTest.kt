@@ -17,8 +17,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.activeAccentForeground
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -1591,6 +1593,82 @@ class ThemeAndLayoutTest {
         assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
+    }
+
+    @Test
+    fun terminalEnforcesMinMetadataDpFloorWhilePreservingOtherPacksAndLargeType() {
+        val baseline = Typography()
+        val terminalDefault = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = false)
+        val terminalStyles = listOf(
+            "displayLarge" to terminalDefault.displayLarge,
+            "displayMedium" to terminalDefault.displayMedium,
+            "displaySmall" to terminalDefault.displaySmall,
+            "headlineLarge" to terminalDefault.headlineLarge,
+            "headlineMedium" to terminalDefault.headlineMedium,
+            "headlineSmall" to terminalDefault.headlineSmall,
+            "titleLarge" to terminalDefault.titleLarge,
+            "titleMedium" to terminalDefault.titleMedium,
+            "titleSmall" to terminalDefault.titleSmall,
+            "bodyLarge" to terminalDefault.bodyLarge,
+            "bodyMedium" to terminalDefault.bodyMedium,
+            "bodySmall" to terminalDefault.bodySmall,
+            "labelLarge" to terminalDefault.labelLarge,
+            "labelMedium" to terminalDefault.labelMedium,
+            "labelSmall" to terminalDefault.labelSmall,
+        )
+
+        for ((name, style) in terminalStyles) {
+            assertTrue(
+                "Terminal $name fontSize must be >= 12.sp, was ${style.fontSize}",
+                style.fontSize.value >= 12f,
+            )
+        }
+        assertEquals(12.sp, terminalDefault.labelSmall.fontSize)
+        val expectedRatio = baseline.labelSmall.lineHeight.value / baseline.labelSmall.fontSize.value
+        val actualRatio = terminalDefault.labelSmall.lineHeight.value / terminalDefault.labelSmall.fontSize.value
+        assertEquals(expectedRatio, actualRatio, 0.0001f)
+        assertTrue(
+            "Clamped labelSmall lineHeight must scale above baseline 16.sp",
+            terminalDefault.labelSmall.lineHeight.value > baseline.labelSmall.lineHeight.value,
+        )
+        // Styles already >= 12.sp keep their exact baseline sizes and line heights.
+        assertEquals(baseline.labelMedium.fontSize, terminalDefault.labelMedium.fontSize)
+        assertEquals(baseline.labelMedium.lineHeight, terminalDefault.labelMedium.lineHeight)
+        assertEquals(baseline.bodySmall.fontSize, terminalDefault.bodySmall.fontSize)
+        assertEquals(baseline.bodySmall.lineHeight, terminalDefault.bodySmall.lineHeight)
+
+        // Large Type on Terminal keeps its 14.sp floor and 22.sp lineHeight without lowering or altering styles.
+        val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)
+        assertEquals(14.sp, terminalLarge.labelSmall.fontSize)
+        assertEquals(22.sp, terminalLarge.labelSmall.lineHeight)
+        assertEquals(15.sp, terminalLarge.labelMedium.fontSize)
+        assertEquals(22.sp, terminalLarge.labelMedium.lineHeight)
+
+        // All 20 packs with minMetadataDp = 0 keep exact Material 3 defaults (11.sp / 16.sp labelSmall).
+        val zeroFloorPacks = LayoutPacks.ALL.filter { LpLayoutModel.geometryFor(it.key).minMetadataDp == 0 }
+        assertEquals(20, zeroFloorPacks.size)
+        for (pack in zeroFloorPacks) {
+            val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            assertEquals("${pack.key} labelSmall fontSize", baseline.labelSmall.fontSize, typo.labelSmall.fontSize)
+            assertEquals("${pack.key} labelSmall lineHeight", baseline.labelSmall.lineHeight, typo.labelSmall.lineHeight)
+            assertEquals("${pack.key} bodySmall fontSize", baseline.bodySmall.fontSize, typo.bodySmall.fontSize)
+            assertEquals("${pack.key} bodySmall lineHeight", baseline.bodySmall.lineHeight, typo.bodySmall.lineHeight)
+        }
+    }
+
+    @Test
+    fun clampMetadataHelpersRespectFloorAndProportionalLineHeight() {
+        assertEquals(11.sp, clampMetadataFontSize(11.sp, 0))
+        assertEquals(12.sp, clampMetadataFontSize(11.sp, 12))
+        assertEquals(12.sp, clampMetadataFontSize(12.sp, 12))
+        assertEquals(13.sp, clampMetadataFontSize(13.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataFontSize(TextUnit.Unspecified, 12))
+
+        assertEquals(15.sp, clampMetadataLineHeight(11.sp, 15.sp, 0))
+        assertEquals(18.sp, clampMetadataLineHeight(13.sp, 18.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataLineHeight(11.sp, TextUnit.Unspecified, 12))
+        val scaledLineHeight = clampMetadataLineHeight(11.sp, 15.sp, 12)
+        assertEquals(15f * (12f / 11f), scaledLineHeight.value, 0.0001f)
     }
 
     @Test
