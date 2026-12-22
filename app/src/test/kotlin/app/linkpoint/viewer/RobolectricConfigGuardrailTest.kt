@@ -214,6 +214,7 @@ class RobolectricConfigGuardrailTest {
         /**
          * Documented canonical `@Config(qualifiers = ...)` profiles:
          * - Compact phone: `w360dp-h800dp`
+         * - Compact phone landscape: `w640dp-h360dp-land`
          * - Standard phone (visual snapshot goldens): `w412dp-h915dp-port`
          * - Tall phone: `w480dp-h1400dp`
          * - Foldable book posture: `w600dp-h900dp-port`
@@ -227,6 +228,7 @@ class RobolectricConfigGuardrailTest {
          */
         val CANONICAL_QUALIFIERS: Set<String> = setOf(
             "w360dp-h800dp",
+            "w640dp-h360dp-land",
             "w412dp-h915dp-port",
             "w480dp-h1400dp",
             "w600dp-h900dp-port",

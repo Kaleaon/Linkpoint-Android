@@ -90,7 +90,16 @@ class MotionAndDensityComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        // Material 3 (Comfortable, Standard)
+        // Material 3 Expressive (Comfortable, Expressive spring motion)
+        assertEquals(MotionProfile.EXPRESSIVE, observedMotion?.effectiveProfile)
+        assertTrue(observedMotion?.isExpressiveActive ?: false)
+        assertTrue(observedMotion?.isSpringSettle ?: false)
+        assertFalse(observedMotion?.isMotionCollapsed ?: true)
+        assertEquals(DensityProfile.COMFORTABLE, observedDensity?.densityProfile)
+
+        // Switch to Polished (Comfortable, Standard)
+        activePack = LayoutPacks.POLISHED
+        composeRule.waitForIdle()
         assertEquals(MotionProfile.STANDARD, observedMotion?.effectiveProfile)
         assertFalse(observedMotion?.isExpressiveActive ?: true)
         assertFalse(observedMotion?.isMotionCollapsed ?: true)

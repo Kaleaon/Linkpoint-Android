@@ -1731,8 +1731,7 @@ internal fun resolveMoreHubChromeConfig(
     val sectionCardBorder =
         if (
             isFrostedPreview ||
-            navChrome == NavChrome.WINAMP_CLASSIC ||
-            navChrome == NavChrome.WIN95_CLASSIC
+            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
         ) {
             null
         } else {
