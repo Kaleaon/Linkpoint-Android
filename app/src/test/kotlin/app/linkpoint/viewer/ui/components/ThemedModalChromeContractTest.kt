@@ -201,9 +201,9 @@ class ThemedModalChromeContractTest {
                 )
 
                 val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-                if (isBeveled || treatment == SurfaceTreatment.FROSTED) {
+                if (isBeveled || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) {
                     assertNull(
-                        "$tag ($treatment) modal must suppress outer Surface border so frosted rim or 3D bevel owns border",
+                        "$tag ($treatment) modal must suppress outer Surface border so frosted/gloss rim or 3D bevel owns border",
                         tokens.border,
                     )
                 } else {
