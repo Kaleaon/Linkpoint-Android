@@ -13,6 +13,8 @@ internal data class GlesSunShadowPrograms(
     val riggedDepth: GlesProgram? = null,
     val maskedDepth: GlesProgram? = null,
     val maskedRiggedDepth: GlesProgram? = null,
+    val depthInstanced: GlesProgram? = null,
+    val maskedDepthInstanced: GlesProgram? = null,
 )
 
 /**
@@ -114,6 +116,8 @@ internal fun resolveGlesSunShadowPrograms(
         riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
         maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
         maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+        depthInstanced = lib.getInstanced(GlesShaderProgramId.SHADOW_DEPTH),
+        maskedDepthInstanced = lib.getInstanced(GlesShaderProgramId.SHADOW_DEPTH_MASKED),
     )
 }
 
