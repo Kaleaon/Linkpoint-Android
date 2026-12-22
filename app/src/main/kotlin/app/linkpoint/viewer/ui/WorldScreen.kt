@@ -13,10 +13,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -211,7 +207,6 @@ import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
@@ -246,7 +241,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
@@ -279,7 +273,6 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -312,7 +305,6 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
-import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
@@ -339,11 +331,7 @@ import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.VideoAudioMode
-import app.linkpoint.viewer.world.VideoRecordingSnapshot
-import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
-import app.linkpoint.viewer.world.VideoStopReason
-import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -372,8 +360,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executor
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -6585,126 +6571,6 @@ private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
-@Composable
-internal fun WorldVideoRecordingSideEffects(
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
-    context: Context,
-    isFreezeFrameEnabled: () -> Boolean,
-    onDisableFreezeFrame: () -> Unit,
-    getCaptureStatus: () -> String?,
-    onCaptureStatusChange: (String?) -> Unit,
-    onHaptic: (HapticEffect) -> Unit,
-) {
-    val currentIsFreezeFrameEnabled by rememberUpdatedState(isFreezeFrameEnabled)
-    val currentOnDisableFreezeFrame by rememberUpdatedState(onDisableFreezeFrame)
-    val currentGetCaptureStatus by rememberUpdatedState(getCaptureStatus)
-    val currentOnCaptureStatusChange by rememberUpdatedState(onCaptureStatusChange)
-    val currentOnHaptic by rememberUpdatedState(onHaptic)
-
-    LaunchedEffect(videoRecordingStateFlow, context) {
-        var lastObservedVideoState = VideoRecordingState.IDLE
-        var lastHandledVideoClipUri: String? = null
-        videoRecordingStateFlow.collect { snapshot ->
-            if (snapshot.isRecording && currentIsFreezeFrameEnabled()) {
-                currentOnDisableFreezeFrame()
-            }
-            val currentState = snapshot.state
-            val clip = snapshot.lastSavedClip
-            when {
-                currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
-                    currentOnCaptureStatusChange(
-                        context.getString(
-                            R.string.phototools_video_status_recording,
-                            context.getString(snapshot.resolution.labelRes),
-                            ViewportVideoMediaStore.formatDurationLabel(snapshot.elapsedMs),
-                        ),
-                    )
-                }
-
-                currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
-                    val clipUriStr = clip?.uri?.toString()
-                    val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
-                    if (newClipSaved) {
-                        lastHandledVideoClipUri = clipUriStr
-                        currentOnHaptic(HapticEffect.CONFIRM)
-                    }
-                    val nextStatus = when (snapshot.lastStopReason) {
-                        VideoStopReason.BACKGROUNDED -> context.getString(R.string.phototools_video_status_stopped_background)
-
-                        VideoStopReason.SEVERE_THERMAL -> context.getString(R.string.phototools_video_status_stopped_thermal)
-
-                        VideoStopReason.DURATION_LIMIT -> context.getString(R.string.phototools_video_status_stopped_duration)
-
-                        VideoStopReason.LOW_STORAGE -> context.getString(R.string.phototools_video_status_stopped_storage)
-
-                        VideoStopReason.POWER_OR_THERMAL_POLICY -> context.getString(R.string.phototools_video_status_stopped_policy)
-
-                        else -> if (newClipSaved) {
-                            context.getString(
-                                R.string.phototools_video_status_saved,
-                                LocaleFormatters.isolateBidi(clip.displayName),
-                            )
-                        } else {
-                            currentGetCaptureStatus()
-                        }
-                    }
-                    currentOnCaptureStatusChange(nextStatus)
-                }
-
-                currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
-                    currentOnHaptic(HapticEffect.REJECT)
-                    val reason = resolveVideoRecordingErrorReason(context, snapshot)
-                    currentOnCaptureStatusChange(context.getString(R.string.phototools_video_status_failed, reason))
-                }
-            }
-            lastObservedVideoState = currentState
-        }
-    }
-}
-
-internal fun resolveVideoRecordingErrorReason(
-    ctx: Context,
-    snapshot: VideoRecordingSnapshot,
-): String {
-    val blockReasonString = when (snapshot.lastBlockReason) {
-        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
-            ctx.getString(R.string.phototools_video_block_constrained_device)
-
-        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
-            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
-
-        VideoPolicyBlockReason.BATTERY_SAVER ->
-            ctx.getString(R.string.phototools_video_block_battery_saver)
-
-        VideoPolicyBlockReason.THERMAL_THROTTLING ->
-            ctx.getString(R.string.phototools_video_block_thermal_throttling)
-
-        VideoPolicyBlockReason.CONSERVE_BUDGET ->
-            ctx.getString(R.string.phototools_video_block_conserve_budget)
-
-        VideoPolicyBlockReason.GPU_OVERLOADED ->
-            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
-
-        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
-            ctx.getString(R.string.phototools_video_block_insufficient_storage)
-
-        null -> null
-    }
-    if (blockReasonString != null) return blockReasonString
-
-    val stopReasonString = when (snapshot.lastStopReason) {
-        VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
-        VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
-        VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
-        VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
-        VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
-        else -> null
-    }
-    if (stopReasonString != null) return stopReasonString
-
-    return snapshot.errorMessage?.takeIf { it.isNotBlank() }
-        ?: ctx.getString(R.string.phototools_error_unknown)
-}
 
 internal data class SharedMediaTarget(
     val hit: PickHit,
@@ -7647,192 +7513,6 @@ internal suspend fun captureViewportSnapshotBitmap(
         }
     }
     return bmp
-}
-
-internal interface PassthroughCameraProvider {
-    fun hasCamera(cameraSelector: CameraSelector): Boolean
-    fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-    )
-    fun unbind(preview: Preview)
-}
-
-internal fun interface PassthroughCameraProviderLoader {
-    fun load(
-        context: Context,
-        executor: Executor,
-        onReady: (() -> PassthroughCameraProvider) -> Unit,
-    )
-}
-
-internal typealias PassthroughCameraSessionBinder = (
-    previewView: PreviewView,
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onCameraError: (String?) -> Unit,
-) -> () -> Unit
-
-private class ProcessPassthroughCameraProvider(
-    private val delegate: ProcessCameraProvider,
-) : PassthroughCameraProvider {
-    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
-
-    override fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-    ) {
-        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
-    }
-
-    override fun unbind(preview: Preview) {
-        delegate.unbind(preview)
-    }
-}
-
-private val defaultPassthroughCameraProviderLoader = PassthroughCameraProviderLoader { ctx, executor, onReady ->
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            onReady { ProcessPassthroughCameraProvider(providerFuture.get()) }
-        },
-        executor,
-    )
-}
-
-internal fun defaultPassthroughCameraSessionBinder(
-    previewView: PreviewView,
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onCameraError: (String?) -> Unit,
-    providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
-    mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
-): () -> Unit {
-    val ctx = previewView.context
-    val disposed = AtomicBoolean(false)
-    var resolvedProvider: PassthroughCameraProvider? = null
-    var boundPreview: Preview? = null
-
-    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
-        if (disposed.get()) return@load
-        runCatching {
-            val provider = getProvider()
-            if (disposed.get()) return@runCatching
-            val preview = Preview.Builder().build().apply {
-                surfaceProvider = previewView.surfaceProvider
-            }
-            val preferred = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
-            val fallback = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            } else {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            }
-            val selector = if (provider.hasCamera(preferred)) preferred else fallback
-            provider.bindToLifecycle(lifecycleOwner, selector, preview)
-            if (disposed.get()) {
-                val _ = runCatching { provider.unbind(preview) }
-                return@runCatching
-            }
-            resolvedProvider = provider
-            boundPreview = preview
-            onCameraError(null)
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-            if (!disposed.get()) {
-                onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
-            }
-        }
-    }
-
-    return {
-        if (disposed.compareAndSet(false, true)) {
-            val providerToUnbind = resolvedProvider
-            val previewToUnbind = boundPreview
-            resolvedProvider = null
-            boundPreview = null
-            if (providerToUnbind != null && previewToUnbind != null) {
-                val _ = runCatching { providerToUnbind.unbind(previewToUnbind) }
-            }
-        }
-    }
-}
-
-private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinder = {
-        previewView,
-        activeLens,
-        owner,
-        onError,
-    ->
-    defaultPassthroughCameraSessionBinder(
-        previewView = previewView,
-        lens = activeLens,
-        lifecycleOwner = owner,
-        onCameraError = onError,
-    )
-}
-
-@Composable
-internal fun CameraPassthroughPreviewLayer(
-    lens: CameraPassthroughLens,
-    lifecycleOwner: LifecycleOwner,
-    onPreviewViewChanged: (PreviewView?) -> Unit,
-    onCameraError: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-    cameraSessionBinder: PassthroughCameraSessionBinder = DefaultPassthroughCameraSessionBinder,
-) {
-    val currentOnPreviewViewChanged by rememberUpdatedState(onPreviewViewChanged)
-    val currentOnCameraError by rememberUpdatedState(onCameraError)
-    var previewView by remember { mutableStateOf<PreviewView?>(null) }
-    val activePreviewView = previewView
-
-    DisposableEffect(activePreviewView) {
-        if (activePreviewView != null) {
-            currentOnPreviewViewChanged(activePreviewView)
-        }
-        onDispose {
-            if (activePreviewView != null) {
-                currentOnPreviewViewChanged(null)
-            }
-        }
-    }
-
-    DisposableEffect(activePreviewView, lens, lifecycleOwner, cameraSessionBinder) {
-        if (activePreviewView == null) {
-            onDispose {}
-        } else {
-            val disposeBinding = cameraSessionBinder(
-                activePreviewView,
-                lens,
-                lifecycleOwner,
-                { err -> currentOnCameraError(err) },
-            )
-            onDispose {
-                disposeBinding()
-            }
-        }
-    }
-
-    AndroidView(
-        factory = { viewCtx ->
-            PreviewView(viewCtx).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-            }.also { pv ->
-                previewView = pv
-            }
-        },
-        onRelease = {
-            previewView = null
-            currentOnPreviewViewChanged(null)
-        },
-        modifier = modifier,
-    )
 }
 
 @Composable
