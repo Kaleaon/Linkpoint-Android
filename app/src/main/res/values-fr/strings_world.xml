@@ -803,12 +803,10 @@
     <string name="world_ao_transport_off">AO client désactivé</string>
     <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD scripté porté anime votre avatar</string>
     <string name="world_ao_yield_hud_title">Céder à l\'AO du HUD porté</string>
-    <string name="world_area_search_action_beacon">Balise</string>
     <string name="world_area_search_action_clear_beacon">Effacer la balise</string>
     <string name="world_area_search_action_derez">Supprimer</string>
     <string name="world_area_search_action_deselect">Désélectionner</string>
     <string name="world_area_search_action_focus">Centrer</string>
-    <string name="world_area_search_action_inspect">Inspecter l\'objet</string>
     <string name="world_area_search_action_inspect_short">Inspecter</string>
     <string name="world_area_search_action_more">Plus d\'actions</string>
     <string name="world_area_search_action_owner_profile">Profil du propriétaire</string>
