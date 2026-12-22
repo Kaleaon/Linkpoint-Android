@@ -590,6 +590,7 @@
         <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عنصر). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
     </plurals>
     <string name="unpack_not_connected">غير متصل بأي منطقة.</string>
+    <string name="unpack_not_owner">ليس لديك إذن لفك حزمة \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="zero">تم التحقق من %1$d فقط من أصل %2$d عنصر في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
         <item quantity="one">تم التحقق من %1$d فقط من أصل عنصر واحد (%2$d) في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
@@ -1987,8 +1988,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">لا تدعم هذه المنطقة رفع الإيماءات.</string>
     <string name="world_gesture_editor_error_create_timeout">انتهت مهلة انتظار المحاكي لإنشاء الإيماءة \"%1$s\". يرجى المحاولة مرة أخرى.</string>
     <string name="world_gesture_editor_error_gestures_disabled">الإيماءات معطّلة. فعّل الإيماءات لبث المعاينة المباشرة.</string>
+    <string name="world_gesture_editor_error_in_trash">استعد هذه الإيماءة من سلة المهملات قبل التعديل.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">أرجعت المنطقة معرّف أصل إيماءة غير صالح.</string>
     <string name="world_gesture_editor_error_library_folder">لا يمكن إنشاء إيماءات داخل المكتبة.</string>
     <string name="world_gesture_editor_error_library_readonly">إيماءات المكتبة للقراءة فقط. انسخ الإيماءة إلى مخزونك قبل التعديل.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">لم يتم تحميل العنصر الأصلي لهذه الإيماءة المرتبطة بعد.</string>
     <string name="world_gesture_editor_error_load_animations">تعذّر تحميل مجلد الرسوم المتحركة.</string>
     <string name="world_gesture_editor_error_load_metadata">تعذّر تحميل بيانات المخزون الوصفية للعنصر \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">تعذّر تحميل مجلد الأصوات.</string>
@@ -1997,6 +2001,7 @@
     <string name="world_gesture_editor_error_preview_failed">تعذّرت معاينة الإيماءة.</string>
     <string name="world_gesture_editor_error_save_failed">فشل حفظ الإيماءة.</string>
     <string name="world_gesture_editor_error_save_state">فشل حفظ الإيماءة (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">لا يمكن إنشاء إيماءات داخل سلة المهملات.</string>
     <string name="world_gesture_editor_error_update_request_http">فشل طلب تحديث الإيماءة (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">رفضت المنطقة رفع الإيماءة.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">رفضت المنطقة رفع الإيماءة: %1$s</string>
@@ -2876,6 +2881,7 @@
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
     <string name="world_phototools_quality_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
@@ -3131,6 +3137,8 @@
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
+    <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>

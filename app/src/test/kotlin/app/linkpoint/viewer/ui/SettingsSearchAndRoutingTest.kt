@@ -6,13 +6,17 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -291,7 +295,7 @@ class SettingsSearchAndRoutingTest {
     }
 
     @Test
-    fun collapsedNichePanelKeepsSubtitleVisibleAndExpandsOnHeaderClick() {
+    fun searchedNichePanelAutoExpandsAndPreservesManualCollapseAndReExpand() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
         app.host.openSettingsTargetKey.value = null
@@ -307,14 +311,19 @@ class SettingsSearchAndRoutingTest {
 
         val backupHeader = composeRule.onNodeWithTag("${SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY}_header")
         val _ = backupHeader.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        // Live subtitle remains visible even while the panel body is collapsed
+        // Search auto-expands the matching panel immediately without requiring a second tap
+        val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertIsDisplayed()
+
+        // Manual header tap still collapses the panel while keeping its live subtitle visible
+        val _ = backupHeader.performClick()
+        composeRule.waitForIdle()
         val backupSubtitle = app.getString(R.string.settings_backup_panel_subtitle)
         val _ = composeRule.onNodeWithText(backupSubtitle, substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_backup_export_button").assertDoesNotExist()
 
+        // Tapping the header again re-expands the panel
         val _ = backupHeader.performClick()
         composeRule.waitForIdle()
-
         val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertIsDisplayed()
     }
 
@@ -680,6 +689,66 @@ class SettingsSearchAndRoutingTest {
     }
 
     @Test
+    fun settingsPanelExpandedStateForFilterAutoExpandsCategoryAndSearchAndRestoresDefault() {
+        val defaultState = defaultSettingsPanelExpandedState()
+        assertEquals(
+            defaultState,
+            settingsPanelExpandedStateForFilter(
+                selectedCategory = null,
+                searchQuery = "",
+                matchingDescriptors = SETTINGS_PANEL_DESCRIPTORS,
+            ),
+        )
+
+        val accountSafetyExpanded = settingsPanelExpandedStateForFilter(
+            selectedCategory = SettingsPanelCategory.ACCOUNT_SAFETY,
+            searchQuery = "",
+            matchingDescriptors = filterSettingsPanelsByCategory(
+                SETTINGS_PANEL_DESCRIPTORS,
+                SettingsPanelCategory.ACCOUNT_SAFETY,
+            ),
+        )
+        assertEquals(true, accountSafetyExpanded[SETTINGS_DISPLAY_NAME_PANEL_KEY])
+        assertEquals(true, accountSafetyExpanded[SETTINGS_MATURITY_PANEL_KEY])
+        assertEquals(true, accountSafetyExpanded[SETTINGS_SECURITY_PANEL_KEY])
+        assertEquals(false, accountSafetyExpanded[SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY])
+
+        val searchExpanded = settingsPanelExpandedStateForFilter(
+            selectedCategory = null,
+            searchQuery = "Backup",
+            matchingDescriptors = SETTINGS_PANEL_DESCRIPTORS.filter { it.key == SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY },
+        )
+        assertEquals(true, searchExpanded[SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY])
+        assertEquals(false, searchExpanded[SETTINGS_LOVENSE_PANEL_KEY])
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhoneHeaderRendersSingleRowWithin130Dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headerBounds = composeRule.onNodeWithTag("settings_search_and_category_header").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected compact phone Settings header height <= 130.dp (was ${headerBounds.height})",
+            headerBounds.height <= 130.dp,
+        )
+        val pillBarBounds = composeRule.onNodeWithTag("settings_category_pill_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected single-row horizontal category pill bar height <= 56.dp (was ${pillBarBounds.height})",
+            pillBarBounds.height <= 56.dp,
+        )
+    }
+
+    @Test
     fun categoryPillsFilterPanelsCombineWithSearchResetAndDeepLink() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
@@ -692,50 +761,73 @@ class SettingsSearchAndRoutingTest {
         }
         composeRule.waitForIdle()
 
+        val pillBar = composeRule.onNodeWithTag("settings_category_pill_bar")
+        val prefsList = composeRule.onNodeWithTag("settings_prefs_section")
         val allPill = composeRule.onNodeWithTag(settingsCategoryPillTag(null))
         val _ = allPill.assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 
-        // Category pills live in a ThemedFlowActionRow in the search header,
-        // outside any scrollable parent: they wrap and are all displayed, so
-        // performScrollTo() on a pill has no Scroll semantics parent to act on.
+        // Category pills live in a single-row horizontally scrollable LazyRow.
         for (category in SettingsPanelCategory.entries) {
-            val pill = composeRule.onNodeWithTag(settingsCategoryPillTag(category))
+            val tag = settingsCategoryPillTag(category)
+            val _ = pillBar.performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
+            val pill = composeRule.onNodeWithTag(tag)
             val _ = pill.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
         }
 
-        // Tap Account & Safety pill -> Display Name, Account Maturity, and Security panels are shown
-        val accountSafetyPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.ACCOUNT_SAFETY))
+        // Tap Account & Safety pill -> Display Name, Account Maturity, and Security panels auto-expand immediately
+        val accountSafetyTag = settingsCategoryPillTag(SettingsPanelCategory.ACCOUNT_SAFETY)
+        val _ = pillBar.performScrollToNode(hasTestTag(accountSafetyTag))
+        composeRule.waitForIdle()
+        val accountSafetyPill = composeRule.onNodeWithTag(accountSafetyTag)
         val _ = accountSafetyPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         val _ = accountSafetyPill.assertIsSelected()
-        val _ = allPill.assertIsDisplayed().assertIsNotSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("${SETTINGS_MATURITY_PANEL_KEY}_header").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertIsDisplayed()
+        // Body controls inside Display Name are visible immediately without a second tap
+        val _ = composeRule.onNodeWithTag("settings_display_name_format_display_name_with_username").assertIsDisplayed()
         composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertDoesNotExist()
+
+        // Manual header tap collapses Display Name while Account & Safety remains active
+        val _ = composeRule.onNodeWithTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_display_name_format_display_name_with_username").assertDoesNotExist()
+
+        // Other panels in Account & Safety remain shown & expanded
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_MATURITY_PANEL_KEY}_header"))
+        val _ = composeRule.onNodeWithTag("${SETTINGS_MATURITY_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_SECURITY_PANEL_KEY}_header"))
+        val _ = composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertIsDisplayed()
 
         // Search for a panel in another category while Account & Safety is selected -> empty state
         composeRule.onNodeWithTag("settings_search_input").performTextInput("Lovense")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("settings_search_empty_state").assertIsDisplayed()
 
-        // Empty-state reset clears both search text and category selection back to All
+        // Empty-state reset clears search & category back to All and restores default overview state
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_search_reset_action)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_search_empty_state").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_search_clear").assertDoesNotExist()
+        val _ = pillBar.performScrollToNode(hasTestTag(settingsCategoryPillTag(null)))
+        composeRule.waitForIdle()
         val _ = allPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+        // Default overview state keeps non-default panels collapsed again
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_DISPLAY_NAME_PANEL_KEY}_header"))
+        composeRule.onNodeWithTag("settings_display_name_format_display_name_with_username").assertDoesNotExist()
 
         // Select Connections & Integrations category, search within it, then clear search (keeping category active)
-        val connectionsIntegrationsPill = composeRule.onNodeWithTag(
-            settingsCategoryPillTag(SettingsPanelCategory.CONNECTIONS_INTEGRATIONS),
-        )
+        val connectionsIntegrationsTag = settingsCategoryPillTag(SettingsPanelCategory.CONNECTIONS_INTEGRATIONS)
+        val _ = pillBar.performScrollToNode(hasTestTag(connectionsIntegrationsTag))
+        composeRule.waitForIdle()
+        val connectionsIntegrationsPill = composeRule.onNodeWithTag(connectionsIntegrationsTag)
         val _ = connectionsIntegrationsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = connectionsIntegrationsPill.assertIsSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_CONNECTION_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_LOVENSE_PANEL_KEY}_header"))
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
         composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertDoesNotExist()
 
@@ -746,13 +838,16 @@ class SettingsSearchAndRoutingTest {
 
         val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
         composeRule.waitForIdle()
+        val _ = pillBar.performScrollToNode(hasTestTag(connectionsIntegrationsTag))
         val _ = connectionsIntegrationsPill.assertIsDisplayed().assertIsSelected()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_LOVENSE_PANEL_KEY}_header"))
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
 
         // Deep-link to a panel outside Connections & Integrations resets category to All, expands target, and scrolls to it
         app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
         composeRule.waitForIdle()
         assertNull(app.host.openSettingsTargetKey.value)
+        val _ = pillBar.performScrollToNode(hasTestTag(settingsCategoryPillTag(null)))
         val _ = allPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertIsDisplayed()
 
