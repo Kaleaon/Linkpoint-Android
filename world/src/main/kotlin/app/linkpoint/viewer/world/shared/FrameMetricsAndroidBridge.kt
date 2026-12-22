@@ -312,7 +312,7 @@ class SharedSurfaceFrameRateApplier {
         )
     }
 
-    internal fun applyInternal(
+    fun applyInternal(
         surfaceValid: Boolean,
         sdkInt: Int,
         decision: VSyncDecision,

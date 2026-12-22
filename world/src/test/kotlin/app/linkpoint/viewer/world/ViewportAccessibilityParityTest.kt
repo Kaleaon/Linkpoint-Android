@@ -24,6 +24,7 @@ class ViewportAccessibilityParityTest {
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldHudTopOverlay.kt"),
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
+                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

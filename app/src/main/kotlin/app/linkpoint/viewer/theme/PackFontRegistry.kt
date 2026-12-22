@@ -13,7 +13,7 @@ import app.linkpoint.viewer.R
  * Canonical typeface tokens resolved from `linkpoint-design/docs/layout-variations.json`
  * via `canonical-tokens.json` (`displayFontToken` / `bodyFontToken`).
  *
- * Eight OFL tokens map to Latin-subsetted `.ttf` binaries bundled in `res/font/`;
+ * Nine OFL tokens map to Latin-subsetted `.ttf` binaries bundled in `res/font/`;
  * proprietary OS stacks map to the three documented Android system fallbacks.
  */
 @Immutable
@@ -29,6 +29,7 @@ enum class PackFontToken(
     JETBRAINS_MONO("JetBrains Mono", isBundledOfl = true),
     INTER("Inter", isBundledOfl = true),
     OPEN_SANS("Open Sans", isBundledOfl = true),
+    ROBOTO("Roboto", isBundledOfl = true),
     SANS_SERIF("SansSerif", isBundledOfl = false),
     SERIF("Serif", isBundledOfl = false),
     MONOSPACE("Monospace", isBundledOfl = false),
@@ -114,6 +115,11 @@ object PackFontRegistry {
         weights = lightToBoldWeights,
     )
 
+    val ROBOTO: FontFamily = variableFontFamily(
+        resId = R.font.roboto,
+        weights = lightToBoldWeights,
+    )
+
     val SANS_SERIF: FontFamily = FontFamily.SansSerif
     val SERIF: FontFamily = FontFamily.Serif
     val MONOSPACE: FontFamily = FontFamily.Monospace
@@ -127,6 +133,7 @@ object PackFontRegistry {
         PackFontToken.JETBRAINS_MONO -> JETBRAINS_MONO
         PackFontToken.INTER -> INTER
         PackFontToken.OPEN_SANS -> OPEN_SANS
+        PackFontToken.ROBOTO -> ROBOTO
         PackFontToken.SANS_SERIF -> SANS_SERIF
         PackFontToken.SERIF -> SERIF
         PackFontToken.MONOSPACE -> MONOSPACE

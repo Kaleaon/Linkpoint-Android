@@ -173,7 +173,7 @@ internal fun resolvePlanetFilamentApi(
  * Pure-Kotlin render budget profile for [PlanetRenderer] resolved from [DeviceTier],
  * Battery Saver state, and live [ThermalHeadroomTier] telemetry.
  */
-internal data class PlanetRenderProfile(
+data class PlanetRenderProfile(
     val deviceTier: DeviceTier,
     val terrainResolution: Int,
     val seaResolution: Int,
@@ -189,7 +189,7 @@ internal data class PlanetRenderProfile(
  * [app.linkpoint.viewer.world.gles.GlesPlanetRenderer], kept consistent with [WorldRenderer]
  * and unit-testable on the JVM without native Filament handles.
  */
-internal object PlanetRendererConfig {
+object PlanetRendererConfig {
     /** Normalized vector pointing toward the directional sun. */
     val SUN_DIRECTION: FloatArray = normalize3(0.4f, 0.8f, 0.45f)
 

@@ -7,7 +7,7 @@ import android.os.Process
 import android.os.WorkDuration
 import androidx.annotation.RequiresApi
 
-internal interface PerformanceHintSessionAdapter {
+interface PerformanceHintSessionAdapter {
     fun reportActualWorkDuration(actualDurationNanos: Long)
 
     fun reportActualWorkDuration(
@@ -42,7 +42,7 @@ internal interface PerformanceHintSessionAdapter {
  *   `setThreads` safely.
  * - API 26–30: strict no-op.
  */
-class RenderPerformanceHintController internal constructor(
+class RenderPerformanceHintController(
     private val sdkInt: Int,
     private val sessionFactory: (tids: IntArray, targetWorkDurationNanos: Long) -> PerformanceHintSessionAdapter?,
     private val tidProvider: () -> Int,
