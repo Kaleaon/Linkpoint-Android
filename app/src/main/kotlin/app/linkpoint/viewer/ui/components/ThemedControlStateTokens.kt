@@ -1,11 +1,18 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ChipColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SelectableChipColors
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 
 /**
  * Contrast-verified error, disabled, and selected state tokens derived from [ResolvedLook]
@@ -345,3 +352,89 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+@Composable
+internal fun resolveThemedFilterChipColors(
+    selected: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): SelectableChipColors {
+    val disabledContentColor = if (selected) {
+        stateTokens.chipDisabledSelectedContentColor
+    } else {
+        stateTokens.chipDisabledContentColor
+    }
+    return FilterChipDefaults.filterChipColors(
+        containerColor = look.chipInactiveContainer,
+        labelColor = look.chipInactiveContent,
+        iconColor = look.chipInactiveContent,
+        disabledContainerColor = stateTokens.chipDisabledContainerColor,
+        disabledLabelColor = disabledContentColor,
+        disabledLeadingIconColor = disabledContentColor,
+        disabledTrailingIconColor = disabledContentColor,
+        selectedContainerColor = look.chipActiveContainer,
+        disabledSelectedContainerColor = stateTokens.chipDisabledSelectedContainerColor,
+        selectedLabelColor = look.chipActiveContent,
+        selectedLeadingIconColor = look.chipActiveContent,
+    )
+}
+
+internal fun resolveRetroChipBevelRaised(
+    selected: Boolean?,
+    isPressed: Boolean,
+    tokens: RetroControlBevelTokens,
+): Boolean = if (selected == true || isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
+
+@Composable
+internal fun resolveThemedFilterChipBorder(
+    enabled: Boolean,
+    selected: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): BorderStroke? = if (look.retroControlBevel.enabled) {
+    null
+} else {
+    FilterChipDefaults.filterChipBorder(
+        enabled = enabled,
+        selected = selected,
+        borderColor = look.chipBorderColor,
+        selectedBorderColor = look.chipActiveContainer,
+        disabledBorderColor = stateTokens.chipDisabledBorderColor,
+        disabledSelectedBorderColor = stateTokens.chipDisabledSelectedBorderColor,
+        borderWidth = look.controlBorderWidth,
+        selectedBorderWidth = look.controlBorderWidth,
+    )
+}
+
+@Composable
+internal fun resolveThemedAssistChipColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): ChipColors = AssistChipDefaults.assistChipColors(
+    containerColor = look.chipInactiveContainer,
+    labelColor = look.chipInactiveContent,
+    leadingIconContentColor = look.chipInactiveContent,
+    disabledContainerColor = stateTokens.chipDisabledContainerColor,
+    disabledLabelColor = stateTokens.chipDisabledContentColor,
+    disabledLeadingIconContentColor = stateTokens.chipDisabledContentColor,
+)
+
+@Composable
+internal fun resolveThemedAssistChipBorder(
+    enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+): BorderStroke? = if (look.retroControlBevel.enabled) {
+    null
+} else {
+    AssistChipDefaults.assistChipBorder(
+        enabled = enabled,
+        borderColor = look.chipBorderColor,
+        disabledBorderColor = stateTokens.chipDisabledBorderColor,
+        borderWidth = look.controlBorderWidth,
+    )
+}
