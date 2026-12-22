@@ -315,7 +315,7 @@ class WorldScreenOverlayScopingTest {
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("fun WorldAutopilotTopBanner("))
+        val rootBody = src.substring(0, src.indexOf("internal fun resolveWorldToolsGridColumns("))
 
         val forbiddenRootSnippets =
             listOf(
