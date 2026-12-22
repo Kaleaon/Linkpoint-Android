@@ -1529,6 +1529,12 @@
     <string name="social_voice_chat_bar_mode_muted">Stummgeschaltet</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT bereit</string>
     <string name="social_voice_chat_bar_mode_speaking">Spricht</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Headset-Taste</string>
+    <string name="social_voice_hardware_ptt_hint">Aktiv bei Raumklang-Sprache, wenn Zum-Sprechen-drücken aktiviert ist. Die andere Lautstärketaste steuert weiterhin die normale Systemlautstärke.</string>
+    <string name="social_voice_hardware_ptt_off">Aus</string>
+    <string name="social_voice_hardware_ptt_title">Hardware-PTT-Taste</string>
+    <string name="social_voice_hardware_ptt_volume_down">Leiser</string>
+    <string name="social_voice_hardware_ptt_volume_up">Lauter</string>
     <string name="social_voice_head_tracking_active">Aktiv mit Raumklang-Ohrhörern</string>
     <string name="social_voice_head_tracking_disabled">In den Toneinstellungen deaktiviert</string>
     <string name="social_voice_head_tracking_no_sensor">Kopfhörer mit Kopfverfolgung verbinden</string>

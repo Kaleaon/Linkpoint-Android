@@ -3760,6 +3760,8 @@
     <string name="world_sound_ears_avatar_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الأفاتار</string>
     <string name="world_sound_ears_camera_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الكاميرا</string>
     <string name="world_sound_enter_an_http_or_https">أدخل رابط بث http:// أو https://.</string>
+    <string name="world_sound_environment_acoustics">صوتيات البيئة</string>
+    <string name="world_sound_environment_acoustics_summary">تطبيق كتم الصوت تحت الماء وصدى الغرف الداخلية وتخميد العواصف على صوت العالم ثلاثي الأبعاد</string>
     <string name="world_sound_explorer_blacklist_perm">حظر دائم</string>
     <string name="world_sound_explorer_blacklist_temp">حظر لهذه الجلسة</string>
     <string name="world_sound_explorer_blacklisted">محظور</string>

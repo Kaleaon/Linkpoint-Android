@@ -14,13 +14,14 @@ class GroupAdminUiContractTest {
 
     @Test
     fun groupsScreenExposesFiveTabsWithScrollableTabRowAndAdminWiring() {
-        val infoSource = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
+        val infoSource =
+            listOf(
+                "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
+            ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(Regex("^(?=[\\s\\S]*ROLES)(?=[\\s\\S]*BANS)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("ThemedSegmentedSubViewBar("))
         assertTrue(infoSource.contains("scrollable = true"))
@@ -43,7 +44,7 @@ class GroupAdminUiContractTest {
         assertTrue(adminSource.contains("GroupPowers.ROLE_REMOVE_MEMBER"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_CHANGE_ACTIONS"))
         assertTrue(adminSource.contains("GroupPowers.GROUP_CHANGE_IDENTITY"))
-        assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\()(?=[\\s\\S]*ThemedSwitchRow\()").containsMatchIn(adminSource))
+        assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\\()(?=[\\s\\S]*ThemedSwitchRow\\()").containsMatchIn(adminSource))
         assertTrue(adminSource.contains("ThemedTextField("))
         assertTrue(adminSource.contains("ThemedToolPanel("))
         assertTrue(adminSource.contains("ThemedHudChip("))

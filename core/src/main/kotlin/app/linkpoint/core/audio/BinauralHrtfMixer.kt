@@ -7,9 +7,12 @@ import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
@@ -30,12 +33,17 @@ import kotlin.math.tanh
  *    broadband ILD weighting.
  * 4. **Pinna elevation notch & front-back spectral cue**: Lightweight per-ear biquad filter shifting a
  *    pinna notch across elevation and subtly softening rear sources to resolve front/back confusion.
- * 5. **Click-free gain ramping & soft limiter**: Smooth per-block gain interpolation and a soft-clipping
+ * 5. **Environmental acoustics (post-mix, spatial sources only)**: Zero-allocation smoothed 2nd-order
+ *    low-pass biquad for underwater submersion and outdoor storm air absorption, plus a lightweight
+ *    stereo Schroeder/Freeverb tail for indoor enclosure. Bypasses to bit-identical dry output when
+ *    disabled via [setEnvironmentAcousticsEnabled].
+ * 6. **Click-free gain ramping & soft limiter**: Smooth per-block gain interpolation and a soft-clipping
  *    output limiter so 16 loud simultaneous sources never harsh-clip.
  *
  * Threading:
- * - Control methods ([setListenerPose], [setHeadTrackingRotation], [startSource], [updateSourcePose],
- *   [updateStereoFallback], [stopSource], [stopAll]) acquire [lock] briefly with zero large allocations.
+ * - Control methods ([setListenerPose], [setHeadTrackingRotation], [setAcousticEnvironment],
+ *   [setEnvironmentAcousticsEnabled], [startSource], [updateSourcePose], [updateStereoFallback],
+ *   [stopSource], [stopAll]) acquire [lock] briefly with zero large allocations.
  * - [renderBlock] renders directly into caller-provided scratch buffers with zero per-block heap
  *   allocations and invokes [onChannelFinished] strictly outside [lock].
  */
@@ -61,7 +69,32 @@ class BinauralHrtfMixer(
 
     private val slots = Array(maxSources) { SourceSlot() }
     private val mixFloatScratch = FloatArray(BLOCK_FRAMES * 2)
+    private val nonSpatialFloatScratch = FloatArray(BLOCK_FRAMES * 2)
     private val finishedScratch = IntArray(maxSources)
+
+    // Environmental acoustics control state (guarded by lock).
+    private var environmentAcousticsEnabled = true
+    private var targetUnderwater = 0f
+    private var targetIndoor = 0f
+    private var targetRoomSize = AcousticEnvironmentState.DEFAULT_ROOM_SIZE_METERS
+    private var targetWeather = 0f
+    private var resetEnvStatePending = false
+
+    // Audio-thread-only smoothed environmental DSP state (zero per-block allocations).
+    private var smoothUnderwater = 0f
+    private var smoothIndoor = 0f
+    private var smoothRoomSize = AcousticEnvironmentState.DEFAULT_ROOM_SIZE_METERS
+    private var smoothWeather = 0f
+    private var envReverbTailActive = false
+
+    // Direct Form II Transposed stereo low-pass biquad state.
+    private var lpfZ1L = 0f
+    private var lpfZ2L = 0f
+    private var lpfZ1R = 0f
+    private var lpfZ2R = 0f
+
+    // Pre-allocated lightweight stereo Schroeder/Freeverb reverb tail.
+    private val reverb = StereoSchroederReverb(sampleRateHz)
 
     val activeSourceCount: Int
         get() = synchronized(lock) {
@@ -110,6 +143,34 @@ class BinauralHrtfMixer(
             headQz = 0f
             headQw = 1f
             hasHeadRotation = false
+        }
+    }
+
+    /**
+     * Updates the target environmental acoustics snapshot (underwater depth, indoor enclosure,
+     * room size estimate, and weather precipitation intensity). Transitions ramp smoothly over
+     * ~150–300 ms on the audio render thread without clicks or pops.
+     */
+    fun setAcousticEnvironment(state: AcousticEnvironmentState) {
+        val clean = state.sanitized()
+        synchronized(lock) {
+            targetUnderwater = clean.underwaterDepthFactor
+            targetIndoor = clean.indoorEnclosureFactor
+            targetRoomSize = clean.roomSizeMeters
+            targetWeather = clean.weatherPrecipitationIntensity
+        }
+    }
+
+    /**
+     * Enables or disables environmental acoustics DSP. When disabled, [renderBlock] immediately
+     * bypasses all environmental filtering and reverb, returning bit-identical dry binaural output.
+     */
+    fun setEnvironmentAcousticsEnabled(enabled: Boolean) {
+        synchronized(lock) {
+            if (environmentAcousticsEnabled != enabled) {
+                environmentAcousticsEnabled = enabled
+                resetEnvStatePending = true
+            }
         }
     }
 
@@ -215,6 +276,7 @@ class BinauralHrtfMixer(
             for (s in slots) {
                 s.clear()
             }
+            resetEnvStatePending = true
         }
     }
 
@@ -237,6 +299,14 @@ class BinauralHrtfMixer(
 
         var mixedSources = 0
         var finishedCount = 0
+        var hasNonSpatial = false
+
+        val envEnabled: Boolean
+        val tUw: Float
+        val tIn: Float
+        val tRoom: Float
+        val tWx: Float
+        val shouldResetEnv: Boolean
 
         synchronized(lock) {
             val lPos = listenerPos
@@ -248,6 +318,13 @@ class BinauralHrtfMixer(
             val qz = headQz
             val qw = headQw
             val applyHead = hasHeadRotation
+            envEnabled = environmentAcousticsEnabled
+            tUw = targetUnderwater
+            tIn = targetIndoor
+            tRoom = targetRoomSize
+            tWx = targetWeather
+            shouldResetEnv = resetEnvStatePending
+            resetEnvStatePending = false
 
             for (slot in slots) {
                 if (!slot.active) continue
@@ -255,6 +332,12 @@ class BinauralHrtfMixer(
                 mixedSources++
 
                 val finished = if (slot.nonSpatial) {
+                    if (!hasNonSpatial) {
+                        for (i in 0 until floatSamples) {
+                            nonSpatialFloatScratch[i] = 0f
+                        }
+                        hasNonSpatial = true
+                    }
                     renderNonSpatialSlot(slot, pcm, frameCount)
                 } else {
                     val azimuth: Float
@@ -308,9 +391,32 @@ class BinauralHrtfMixer(
             }
         }
 
+        // Post-mix environmental acoustics (spatial sources only) outside mixer lock.
+        if (shouldResetEnv) {
+            resetEnvironmentalDspState(tRoom)
+        }
+        if (envEnabled) {
+            applyEnvironmentalDsp(
+                frameCount = frameCount,
+                targetUw = tUw,
+                targetIn = tIn,
+                targetRoom = tRoom,
+                targetWx = tWx,
+            )
+        }
+
+        // Mix non-spatial local HUD audio cleanly after environmental DSP so HUD cues stay dry.
+        if (hasNonSpatial) {
+            for (i in 0 until floatSamples) {
+                mixFloatScratch[i] += nonSpatialFloatScratch[i]
+            }
+        }
+
         // Soft limiter + float-to-PCM16 conversion outside mixer lock.
         for (i in 0 until floatSamples) {
-            val limited = softLimit(mixFloatScratch[i])
+            val raw = mixFloatScratch[i]
+            val safe = if (raw.isFinite()) raw else 0f
+            val limited = softLimit(safe)
             val quantized = (limited * 32767f).toInt().coerceIn(-32768, 32767)
             outStereoPcm16[i] = quantized.toShort()
         }
@@ -364,8 +470,8 @@ class BinauralHrtfMixer(
             curGain += gainStep
             val outSample = rawSample * curGain
             val outIdx = i * 2
-            mixFloatScratch[outIdx] += outSample
-            mixFloatScratch[outIdx + 1] += outSample
+            nonSpatialFloatScratch[outIdx] += outSample
+            nonSpatialFloatScratch[outIdx + 1] += outSample
         }
 
         slot.playPos = pos
@@ -561,6 +667,183 @@ class BinauralHrtfMixer(
         return finished
     }
 
+    private fun resetEnvironmentalDspState(roomSize: Float) {
+        smoothUnderwater = 0f
+        smoothIndoor = 0f
+        smoothRoomSize = roomSize
+        smoothWeather = 0f
+        envReverbTailActive = false
+        lpfZ1L = 0f
+        lpfZ2L = 0f
+        lpfZ1R = 0f
+        lpfZ2R = 0f
+        reverb.reset()
+    }
+
+    /**
+     * Applies smoothed underwater/weather low-pass filtering and lightweight stereo Schroeder/Freeverb
+     * indoor room reverb in-place on [mixFloatScratch]. Zero per-block heap allocations.
+     */
+    private fun applyEnvironmentalDsp(
+        frameCount: Int,
+        targetUw: Float,
+        targetIn: Float,
+        targetRoom: Float,
+        targetWx: Float,
+    ) {
+        val blockDurationSec = frameCount.toFloat() / sampleRateHz.toFloat()
+        val alpha = (1f - exp(-blockDurationSec / ENV_SMOOTH_TAU_SEC)).coerceIn(0f, 1f)
+
+        val prevUw = smoothUnderwater
+        val prevIn = smoothIndoor
+        val prevWx = smoothWeather
+
+        val nextUw = snapNearZero(prevUw + (targetUw - prevUw) * alpha)
+        val nextIn = snapNearZero(prevIn + (targetIn - prevIn) * alpha)
+        val nextRoom = smoothRoomSize + (targetRoom - smoothRoomSize) * alpha
+        val nextWx = snapNearZero(prevWx + (targetWx - prevWx) * alpha)
+
+        smoothUnderwater = nextUw
+        smoothIndoor = nextIn
+        smoothRoomSize = nextRoom
+        smoothWeather = nextWx
+
+        val lpfActive = prevUw > ENV_EPSILON || nextUw > ENV_EPSILON || prevWx > ENV_EPSILON || nextWx > ENV_EPSILON
+        val reverbWanted = prevIn > ENV_EPSILON || nextIn > ENV_EPSILON || envReverbTailActive
+
+        if (!lpfActive && !reverbWanted) {
+            return
+        }
+
+        val invFrames = 1f / frameCount.toFloat()
+
+        // 1. Smoothed post-mix low-pass biquad (underwater muffling + outdoor storm air absorption).
+        if (lpfActive) {
+            val cutoffHz = computeLowPassCutoffHz(
+                underwaterDepth = nextUw,
+                weatherIntensity = nextWx,
+                indoorEnclosure = nextIn,
+            )
+            val q = computeLowPassQ(nextUw)
+            val w0 = (2.0 * PI * cutoffHz / sampleRateHz.toDouble()).toFloat()
+            val cosW0 = cos(w0)
+            val sinW0 = sin(w0)
+            val alphaBq = sinW0 / (2f * q)
+            val a0Inv = 1f / (1f + alphaBq)
+            val b0 = ((1f - cosW0) * 0.5f) * a0Inv
+            val b1 = (1f - cosW0) * a0Inv
+            val b2 = b0
+            val a1 = (-2f * cosW0) * a0Inv
+            val a2 = (1f - alphaBq) * a0Inv
+
+            val startBlend = min(1f, max(prevUw, prevWx) / LPF_BLEND_RAMP_THRESHOLD)
+            val endBlend = min(1f, max(nextUw, nextWx) / LPF_BLEND_RAMP_THRESHOLD)
+            var blend = startBlend
+            val blendStep = (endBlend - startBlend) * invFrames
+
+            var z1L = lpfZ1L
+            var z2L = lpfZ2L
+            var z1R = lpfZ1R
+            var z2R = lpfZ2R
+
+            for (i in 0 until frameCount) {
+                blend += blendStep
+                val idx = i * 2
+                val xL = sanitizeSample(mixFloatScratch[idx])
+                val xR = sanitizeSample(mixFloatScratch[idx + 1])
+
+                val yL = b0 * xL + z1L
+                z1L = flushDenormal(b1 * xL - a1 * yL + z2L)
+                z2L = flushDenormal(b2 * xL - a2 * yL)
+
+                val yR = b0 * xR + z1R
+                z1R = flushDenormal(b1 * xR - a1 * yR + z2R)
+                z2R = flushDenormal(b2 * xR - a2 * yR)
+
+                val clampedBlend = blend.coerceIn(0f, 1f)
+                mixFloatScratch[idx] = xL + (yL - xL) * clampedBlend
+                mixFloatScratch[idx + 1] = xR + (yR - xR) * clampedBlend
+            }
+
+            lpfZ1L = if (z1L.isFinite()) z1L else 0f
+            lpfZ2L = if (z2L.isFinite()) z2L else 0f
+            lpfZ1R = if (z1R.isFinite()) z1R else 0f
+            lpfZ2R = if (z2R.isFinite()) z2R else 0f
+        } else {
+            lpfZ1L = 0f
+            lpfZ2L = 0f
+            lpfZ1R = 0f
+            lpfZ2R = 0f
+        }
+
+        // 2. Lightweight stereo Schroeder/Freeverb-style indoor room reverb tail.
+        if (reverbWanted) {
+            val roomNorm = (
+                (nextRoom - AcousticEnvironmentState.MIN_ROOM_SIZE_METERS) /
+                    (AcousticEnvironmentState.MAX_ROOM_SIZE_METERS - AcousticEnvironmentState.MIN_ROOM_SIZE_METERS)
+                ).coerceIn(0f, 1f)
+            val feedback = (REVERB_MIN_FEEDBACK + (REVERB_MAX_FEEDBACK - REVERB_MIN_FEEDBACK) * roomNorm)
+                .coerceIn(REVERB_MIN_FEEDBACK, REVERB_MAX_FEEDBACK)
+            val damp1 = (0.25f + 0.35f * nextUw + 0.15f * (1f - roomNorm)).coerceIn(0.15f, 0.75f)
+            val damp2 = 1f - damp1
+
+            val startWet = (prevIn * (1f - 0.65f * prevUw) * REVERB_MAX_WET_MIX).coerceIn(0f, REVERB_MAX_WET_MIX)
+            val endWet = (nextIn * (1f - 0.65f * nextUw) * REVERB_MAX_WET_MIX).coerceIn(0f, REVERB_MAX_WET_MIX)
+            val wetStep = (endWet - startWet) * invFrames
+
+            val stillAudible = reverb.processBlock(
+                stereoInterleaved = mixFloatScratch,
+                frameCount = frameCount,
+                feedback = feedback,
+                damp1 = damp1,
+                damp2 = damp2,
+                startWet = startWet,
+                wetStep = wetStep,
+            )
+            envReverbTailActive = stillAudible || nextIn > ENV_EPSILON
+        }
+    }
+
+    /**
+     * Deterministic low-pass cutoff calculation combining underwater submersion and outdoor
+     * weather air absorption. Exposed internally for unit testing.
+     */
+    internal fun computeLowPassCutoffHz(
+        underwaterDepth: Float,
+        weatherIntensity: Float,
+        indoorEnclosure: Float,
+    ): Float {
+        val uw = if (underwaterDepth.isFinite()) underwaterDepth.coerceIn(0f, 1f) else 0f
+        val wx = if (weatherIntensity.isFinite()) weatherIntensity.coerceIn(0f, 1f) else 0f
+        val indoor = if (indoorEnclosure.isFinite()) indoorEnclosure.coerceIn(0f, 1f) else 0f
+        val maxCutoff = min(ENV_MAX_CUTOFF_HZ, sampleRateHz * 0.42f)
+
+        val uwCutoff = if (uw > ENV_EPSILON) {
+            maxCutoff * (UNDERWATER_DEEP_CUTOFF_HZ / maxCutoff).pow(sqrt(uw))
+        } else {
+            maxCutoff
+        }
+
+        // Entering an enclosed room attenuates outdoor storm high-frequency air damping.
+        val effectiveWeather = wx * (1f - indoor * 0.75f)
+        val wxCutoff = if (effectiveWeather > ENV_EPSILON) {
+            maxCutoff * (WEATHER_MAX_DAMPING_CUTOFF_HZ / maxCutoff).pow(effectiveWeather)
+        } else {
+            maxCutoff
+        }
+
+        return min(uwCutoff, wxCutoff).coerceIn(ENV_MIN_CUTOFF_HZ, maxCutoff)
+    }
+
+    private fun computeLowPassQ(underwaterDepth: Float): Float {
+        val uw = if (underwaterDepth.isFinite()) underwaterDepth.coerceIn(0f, 1f) else 0f
+        return BUTTERWORTH_Q + 0.45f * uw
+    }
+
+    private fun snapNearZero(value: Float): Float = if (abs(value) < ENV_EPSILON) 0f else value
+
+    private fun sanitizeSample(value: Float): Float = if (value.isFinite()) value else 0f
+
     private fun computeHeadShadowAlpha(cosIncidenceToEar: Float): Float {
         // Angle in [0, PI] from the ear's outward normal (0 = directly on that ear's side, PI = opposite ear).
         val theta = acos(cosIncidenceToEar.coerceIn(-1f, 1f))
@@ -680,6 +963,131 @@ class BinauralHrtfMixer(
         }
     }
 
+    private class CombFilter(size: Int) {
+        private val buffer = FloatArray(size)
+        private var index = 0
+        private var filterStore = 0f
+
+        fun process(input: Float, feedback: Float, damp1: Float, damp2: Float): Float {
+            val output = buffer[index]
+            filterStore = flushDenormal(output * damp2 + filterStore * damp1)
+            val next = (input + filterStore * feedback).coerceIn(-REVERB_STATE_LIMIT, REVERB_STATE_LIMIT)
+            buffer[index] = flushDenormal(next)
+            var nextIdx = index + 1
+            if (nextIdx >= buffer.size) nextIdx = 0
+            index = nextIdx
+            return output
+        }
+
+        fun reset() {
+            for (i in buffer.indices) buffer[i] = 0f
+            index = 0
+            filterStore = 0f
+        }
+    }
+
+    private class AllPassFilter(size: Int) {
+        private val buffer = FloatArray(size)
+        private var index = 0
+
+        fun process(input: Float): Float {
+            val bufOut = buffer[index]
+            val output = -input + bufOut
+            val next = (input + bufOut * ALLPASS_FEEDBACK).coerceIn(-REVERB_STATE_LIMIT, REVERB_STATE_LIMIT)
+            buffer[index] = flushDenormal(next)
+            var nextIdx = index + 1
+            if (nextIdx >= buffer.size) nextIdx = 0
+            index = nextIdx
+            return output
+        }
+
+        fun reset() {
+            for (i in buffer.indices) buffer[i] = 0f
+            index = 0
+        }
+    }
+
+    /**
+     * Lightweight stereo Schroeder/Freeverb-style reverb (4 damped comb filters + 2 series all-pass
+     * filters per channel with stereo delay spread). Pre-allocated on mixer init; zero allocations
+     * during [processBlock].
+     */
+    private class StereoSchroederReverb(sampleRateHz: Int) {
+        private val scale = sampleRateHz.toDouble() / SAMPLE_RATE_HZ.toDouble()
+        private val combsL = Array(COMB_TUNING_L.size) { i ->
+            CombFilter((COMB_TUNING_L[i] * scale).roundToInt().coerceAtLeast(16))
+        }
+        private val combsR = Array(COMB_TUNING_R.size) { i ->
+            CombFilter((COMB_TUNING_R[i] * scale).roundToInt().coerceAtLeast(16))
+        }
+        private val allPassL = Array(ALLPASS_TUNING_L.size) { i ->
+            AllPassFilter((ALLPASS_TUNING_L[i] * scale).roundToInt().coerceAtLeast(8))
+        }
+        private val allPassR = Array(ALLPASS_TUNING_R.size) { i ->
+            AllPassFilter((ALLPASS_TUNING_R[i] * scale).roundToInt().coerceAtLeast(8))
+        }
+
+        fun processBlock(
+            stereoInterleaved: FloatArray,
+            frameCount: Int,
+            feedback: Float,
+            damp1: Float,
+            damp2: Float,
+            startWet: Float,
+            wetStep: Float,
+        ): Boolean {
+            var wet = startWet
+            var maxWetAbs = 0f
+
+            for (i in 0 until frameCount) {
+                wet += wetStep
+                val curWet = wet.coerceIn(0f, REVERB_MAX_WET_MIX)
+                val curDry = 1f - 0.15f * curWet
+
+                val idx = i * 2
+                val dryL = stereoInterleaved[idx]
+                val dryR = stereoInterleaved[idx + 1]
+                val safeL = if (dryL.isFinite()) dryL else 0f
+                val safeR = if (dryR.isFinite()) dryR else 0f
+
+                // Cross-coupled stereo input so panned sources excite natural room reflections in both ears.
+                val inL = (safeL * 0.7f + safeR * 0.3f) * REVERB_INPUT_GAIN
+                val inR = (safeR * 0.7f + safeL * 0.3f) * REVERB_INPUT_GAIN
+
+                var sumL = 0f
+                var sumR = 0f
+                for (c in 0 until combsL.size) {
+                    sumL += combsL[c].process(inL, feedback, damp1, damp2)
+                    sumR += combsR[c].process(inR, feedback, damp1, damp2)
+                }
+
+                var outL = sumL
+                var outR = sumR
+                for (a in 0 until allPassL.size) {
+                    outL = allPassL[a].process(outL)
+                    outR = allPassR[a].process(outR)
+                }
+
+                val absL = abs(outL)
+                val absR = abs(outR)
+                if (absL > maxWetAbs) maxWetAbs = absL
+                if (absR > maxWetAbs) maxWetAbs = absR
+
+                stereoInterleaved[idx] = safeL * curDry + outL * curWet
+                stereoInterleaved[idx + 1] = safeR * curDry + outR * curWet
+            }
+
+            return maxWetAbs > REVERB_SILENCE_THRESHOLD
+        }
+
+        fun reset() {
+            for (c in combsL) c.reset()
+            for (c in combsR) c.reset()
+            for (a in allPassL) a.reset()
+            for (a in allPassR) a.reset()
+        }
+    }
+
     companion object {
         const val SAMPLE_RATE_HZ = 44_100
         const val MAX_SOURCES = 16
@@ -702,5 +1110,31 @@ class BinauralHrtfMixer(
         private const val NEAR_FIELD_METERS = 0.5f
         private const val LIMITER_THRESHOLD = 0.85f
         private val SQRT2 = sqrt(2f)
+
+        // Environmental DSP smoothing and filter constants.
+        private const val ENV_SMOOTH_TAU_SEC = 0.085f // ~170-255 ms settling window
+        private const val ENV_EPSILON = 1e-4f
+        private const val LPF_BLEND_RAMP_THRESHOLD = 0.05f
+        private const val ENV_MIN_CUTOFF_HZ = 500f
+        private const val ENV_MAX_CUTOFF_HZ = 18_000f
+        private const val UNDERWATER_DEEP_CUTOFF_HZ = 650f
+        private const val WEATHER_MAX_DAMPING_CUTOFF_HZ = 4_200f
+        private const val BUTTERWORTH_Q = 0.70710677f
+
+        // Lightweight stereo Schroeder/Freeverb tuning (at 44.1 kHz, +23-sample stereo spread).
+        private val COMB_TUNING_L = intArrayOf(1116, 1188, 1277, 1356)
+        private val COMB_TUNING_R = intArrayOf(1139, 1211, 1300, 1379)
+        private val ALLPASS_TUNING_L = intArrayOf(556, 441)
+        private val ALLPASS_TUNING_R = intArrayOf(579, 464)
+        private const val ALLPASS_FEEDBACK = 0.5f
+        private const val REVERB_INPUT_GAIN = 0.22f
+        private const val REVERB_MIN_FEEDBACK = 0.58f
+        private const val REVERB_MAX_FEEDBACK = 0.84f
+        private const val REVERB_MAX_WET_MIX = 0.38f
+        private const val REVERB_STATE_LIMIT = 4.0f
+        private const val REVERB_SILENCE_THRESHOLD = 1e-5f
+        private const val DENORMAL_THRESHOLD = 1e-20f
+
+        private fun flushDenormal(value: Float): Float = if (abs(value) < DENORMAL_THRESHOLD) 0f else value
     }
 }

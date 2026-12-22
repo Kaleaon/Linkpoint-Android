@@ -352,6 +352,9 @@ class LiveRegionsAndPanelFocusTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to listOf(
                 "linkpointAssertiveAlert()",
                 "build_locked_notice",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt" to listOf(
+                "linkpointAssertiveAlert()",
                 "contents_error_banner",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to listOf(
