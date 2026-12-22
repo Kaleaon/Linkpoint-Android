@@ -1031,6 +1031,7 @@ private fun Main(
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val isCompactHeight = maxHeight < 480.dp
                     val shellHeight = maxHeight
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
@@ -1058,6 +1059,7 @@ private fun Main(
                             subtitle = residentSubtitle,
                             balance = balanceText,
                             isWide = isWide,
+                            isCompactHeight = isCompactHeight,
                             snack = snack,
                             host = host,
                             destinationBadges = destinationBadges,
@@ -3191,9 +3193,10 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
 ) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = state.packGeometry.toolbarHeightDp.dp),
+            .heightIn(min = state.packGeometry.toolbarHeightDp.dp)
+            .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
