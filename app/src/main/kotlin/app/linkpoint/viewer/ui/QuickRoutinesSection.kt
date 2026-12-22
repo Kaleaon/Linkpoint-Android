@@ -208,7 +208,7 @@ fun QuickRoutinesSection(
                     ),
                 )
                 Surface(
-                    color = cs.primaryContainer.copy(alpha = 0.22f),
+                    color = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
                     modifier = Modifier
@@ -630,7 +630,7 @@ private fun QuickRoutineCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val containerColor = if (isRunning) {
-        cs.primaryContainer.copy(alpha = 0.22f)
+        cs.subtleContainerTint(ContainerTone.PRIMARY)
     } else {
         cs.surfaceContainerHigh
     }

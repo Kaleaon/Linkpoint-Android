@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -24,12 +25,14 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SimWideDeletesFlags
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -223,6 +226,13 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_debug_apply_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_object_return_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_target_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_choose_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_scripts_only").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_others_land").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_all_estate").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_btn").performScrollTo().assertIsNotEnabled()
 
         // Estate tab write actions disabled
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
@@ -488,5 +498,150 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_terrain_bake_dismiss_btn").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("estate_terrain_bake_confirm_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun debugTabObjectReturnPicksNearbyResidentAndSendsSimWideDeletesAfterConfirmation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sock = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = true,
+            ),
+            nearby = listOf(
+                NearbyAvatar(id = grieferId, name = "Vex Nightshade", x = 128, y = 128, z = 25, distance = 12.0),
+            ),
+            knownNames = mapOf(grieferId to "Vex Nightshade"),
+        )!!
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Return button disabled until target is chosen
+        val _ = composeRule.onNodeWithTag("estate_debug_return_btn").performScrollTo().assertIsNotEnabled()
+
+        // Choose nearby resident from picker
+        val _ = composeRule.onNodeWithTag("estate_debug_return_choose_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_pick_resident_$grieferId").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Toggle scripted-only and others'-land-only filters
+        val _ = composeRule.onNodeWithTag("estate_debug_return_scripts_only").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_others_land").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Click Return Objects -> confirm in dialog
+        val _ = composeRule.onNodeWithTag("estate_debug_return_btn")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_confirm_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        var receivedBody: ByteArray? = null
+        val buf = ByteArray(4096)
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < deadline && receivedBody == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.SimWideDeletes) {
+                receivedBody = pkt.body
+            }
+        }
+        assertNotNull("Expected SimWideDeletes UDP packet after Object Return confirmation", receivedBody)
+        val reader = WireReader(receivedBody!!)
+        assertEquals(selfId, reader.uuid())
+        assertEquals(UUID.fromString("99999999-9999-9999-9999-999999999999"), reader.uuid())
+        assertEquals(grieferId, reader.uuid())
+        val expectedFlags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
+            SimWideDeletesFlags.SCRIPTED_ONLY or
+            SimWideDeletesFlags.OTHERS_LAND_ONLY
+        assertEquals(expectedFlags.toLong(), reader.u32())
+        assertEquals(0, reader.remaining)
+    }
+
+    @Test
+    fun debugTabObjectReturnAcceptsDirectUuidAndSendsEstateObjectReturnWhenAllRegionsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val offlineTargetId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val sock = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = true,
+            ),
+        )!!
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Enter offline resident UUID directly
+        composeRule.onNodeWithTag("estate_debug_return_target_input")
+            .performScrollTo()
+            .performTextInput(offlineTargetId.toString())
+        val _ = composeRule.onNodeWithTag("estate_debug_return_all_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("estate_debug_return_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_debug_return_confirm_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        var receivedReturn: Incoming.EstateOwnerMessage? = null
+        val buf = ByteArray(4096)
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < deadline && receivedReturn == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.EstateOwnerMessage) {
+                val decoded = Messages.parse(pkt.messageId, pkt.body) as? Incoming.EstateOwnerMessage
+                if (decoded?.method == "estateobjectreturn") {
+                    receivedReturn = decoded
+                }
+            }
+        }
+        assertNotNull("Expected estateobjectreturn UDP packet after estate-wide return confirmation", receivedReturn)
+        assertEquals(
+            listOf(SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS.toString(), offlineTargetId.toString()),
+            receivedReturn!!.params,
+        )
     }
 }

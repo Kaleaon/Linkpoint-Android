@@ -9,6 +9,7 @@ import app.linkpoint.core.model.EstateAccessListFlags
 import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SimWideDeletesFlags
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -70,6 +71,33 @@ class RegionEstateAdminTest {
         val r = WireReader(packet.body)
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun simWideDeletesEncodesLow129WithFlagsAndTarget() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val targetId = UUID.randomUUID()
+        val flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
+            SimWideDeletesFlags.SCRIPTED_ONLY or
+            SimWideDeletesFlags.OTHERS_LAND_ONLY
+
+        assertEquals(1, SimWideDeletesFlags.OTHERS_LAND_ONLY)
+        assertEquals(2, SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS)
+        assertEquals(4, SimWideDeletesFlags.SCRIPTED_ONLY)
+        assertEquals(7, flags)
+
+        val packet = Messages.simWideDeletes(agentId, sessionId, targetId, flags)
+        assertEquals(Msg.SimWideDeletes, packet.id)
+        assertEquals(129, Msg.SimWideDeletes and 0xFFFF)
+        assertTrue(packet.reliable)
+
+        val r = WireReader(packet.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(targetId, r.uuid())
+        assertEquals(flags.toLong(), r.u32())
         assertEquals(0, r.remaining)
     }
 
@@ -454,6 +482,44 @@ class RegionEstateAdminTest {
             val fallbackMsg = Messages.parse(Msg.EstateOwnerMessage, fallbackBody) as Incoming.EstateOwnerMessage
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)
+
+            // 6b. returnEstateObjects dispatches SimWideDeletes for current region and estateobjectreturn for all estate regions
+            val returnTargetId = UUID.randomUUID()
+            sim.packets.clear()
+            session.returnEstateObjects(
+                targetId = returnTargetId,
+                scriptedOnly = true,
+                othersLandOnly = false,
+                allEstateRegions = false,
+            )
+            val simWideBody = sim.awaitPacket(Msg.SimWideDeletes)
+            val simWideReader = WireReader(simWideBody)
+            assertEquals(sim.agent, simWideReader.uuid())
+            assertEquals(sessionId, simWideReader.uuid())
+            assertEquals(returnTargetId, simWideReader.uuid())
+            assertEquals(
+                (SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or SimWideDeletesFlags.SCRIPTED_ONLY).toLong(),
+                simWideReader.u32(),
+            )
+            assertEquals(0, simWideReader.remaining)
+
+            sim.packets.clear()
+            session.returnEstateObjects(
+                targetId = returnTargetId,
+                scriptedOnly = true,
+                othersLandOnly = true,
+                allEstateRegions = true,
+            )
+            val (_, estateReturnBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estateobjectreturn") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estateobjectreturn"
+            }
+            val estateReturnMsg = Messages.parse(Msg.EstateOwnerMessage, estateReturnBody) as Incoming.EstateOwnerMessage
+            assertEquals("estateobjectreturn", estateReturnMsg.method)
+            val expectedAllFlags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS or
+                SimWideDeletesFlags.SCRIPTED_ONLY or
+                SimWideDeletesFlags.OTHERS_LAND_ONLY
+            assertEquals(listOf(expectedAllFlags.toString(), returnTargetId.toString()), estateReturnMsg.params)
 
             // 7. canManageEstate is false for regular resident (neither manager nor simOwner)
             session.setRegionForTest(
