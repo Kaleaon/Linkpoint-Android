@@ -228,6 +228,19 @@ fun ThemedButton(
     }
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
     val shadowColor = cs.scrim
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
+        resolveThemedOutlinedButtonBorderPolicy(
+            enabled = enabled,
+            isRetroBevel = isRetroBevel,
+            look = look,
+            stateTokens = stateTokens,
+            glassEnabled = glassEnabled,
+            callerBorder = border,
+        )
+    } else {
+        null
+    }
     val applySurfaceTreatment = !applyRetroBevel && variant != ThemedButtonVariant.TEXT && enabled
     val treatmentModifier = if (!applySurfaceTreatment) {
         Modifier
@@ -307,7 +320,8 @@ fun ThemedButton(
                         isLight = lp.isLight,
                         refractionStrength = 0.65f,
                         glassEnabled = true,
-                        borderColor = look.outlinedButtonBorder,
+                        borderColor = outlinedBorderPolicy?.frostedRimBorderColor ?: look.outlinedButtonBorder,
+                        rimWidth = outlinedBorderPolicy?.frostedRimBorderWidth ?: look.controlBorderWidth,
                         overlayColor = look.paletteOverlayColor,
                         overlayOpacity = look.paletteOverlayOpacity,
                         overlayBlendMode = look.paletteOverlayBlendMode,
@@ -356,7 +370,6 @@ fun ThemedButton(
         onClick()
     }
 
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
@@ -391,12 +404,7 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = resolvedColors,
-                border = border ?: resolveThemedOutlinedButtonBorder(
-                    enabled = enabled,
-                    isRetroBevel = isRetroBevel,
-                    look = look,
-                    stateTokens = stateTokens,
-                ),
+                border = outlinedBorderPolicy?.buttonBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -1822,6 +1830,7 @@ fun ThemedSurface(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
                     overlayColor = look.paletteOverlayColor,
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
@@ -1935,6 +1944,7 @@ fun ThemedCard(
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                     frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                    frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
                     overlayColor = look.paletteOverlayColor,
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
@@ -2457,6 +2467,7 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+        frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
         overlayColor = look.paletteOverlayColor,
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
@@ -2782,6 +2793,7 @@ fun ThemedClickableSurface(
                             glassEnabled = glassEnabled,
                             useShaderBackdrop = surfacePolicy.useShaderBackdrop,
                             frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
                             overlayColor = look.paletteOverlayColor,
                             overlayOpacity = look.paletteOverlayOpacity,
                             overlayBlendMode = look.paletteOverlayBlendMode,
