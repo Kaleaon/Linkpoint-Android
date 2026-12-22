@@ -226,9 +226,13 @@
     <string name="commerce_linden_payment_error_self_transfer">Você não pode enviar L$ para si mesmo.</string>
     <string name="commerce_linden_payment_modal_asset">Activo</string>
     <string name="commerce_linden_payment_modal_asset_type">Tipo de Activo</string>
+    <string name="commerce_linden_payment_modal_asset_types">Tipos de ativo</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Envio de %1$s</string>
     <string name="commerce_linden_payment_modal_back">Para trás</string>
     <string name="commerce_linden_payment_modal_balance_after">Equilíbrio Depois</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirmar taxa de envio em lote</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Itens</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Envio de ativos em lote</string>
     <string name="commerce_linden_payment_modal_buy_l">Compre L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirmar pagamento L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirmar pagamento em L$</string>
@@ -244,6 +248,7 @@
     <string name="commerce_linden_payment_modal_owner">Dono.</string>
     <string name="commerce_linden_payment_modal_pay_title">Pagar L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Nota de pagamento (opcional)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Confirme a taxa total em L$ do envio em lote</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Por favor, confirme os detalhes exatos do pagamento</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Por favor, confirme a taxa de upload do L$.</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Valores rápidos</string>
@@ -254,6 +259,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Revisar pagamento</string>
     <string name="commerce_linden_payment_modal_target_folder">Pasta do alvo</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Este objeto escondeu todos os botões de pagamento L$ e entrada personalizada.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Taxa total de envio</string>
     <string name="commerce_linden_payment_modal_transaction_history">Histórico de Transação</string>
     <string name="commerce_linden_payment_modal_upload_fee">Taxa de Envio</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Valores do vendedor</string>
@@ -480,6 +486,65 @@
     <string name="transactions_window_all">Tudo</string>
     <string name="transactions_window_session">Sessão</string>
     <string name="transactions_window_today">Hoje</string>
+    <string name="upload_bulk_add_files">Adicionar arquivos</string>
+    <string name="upload_bulk_add_photos">Adicionar fotos</string>
+    <string name="upload_bulk_clear">Limpar</string>
+    <string name="upload_bulk_complete_notice">Envio em lote concluído: %1$d enviados, %2$d com falha, %3$d ignorados.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Confirmar envio gratuito (%1$d item)</item>
+        <item quantity="many">Confirmar envio gratuito (%1$d itens)</item>
+        <item quantity="other">Confirmar envio gratuito (%1$d itens)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Confirmar e enviar %1$d item (%2$s)</item>
+        <item quantity="many">Confirmar e enviar %1$d itens (%2$s)</item>
+        <item quantity="other">Confirmar e enviar %1$d itens (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Atual: %1$s</string>
+    <string name="upload_bulk_dest_default">Pastas padrão</string>
+    <string name="upload_bulk_dest_label">Destino</string>
+    <string name="upload_bulk_edit_cd">Editar %1$s</string>
+    <string name="upload_bulk_edit_done">Concluído</string>
+    <string name="upload_bulk_edit_name_label">Nome do ativo</string>
+    <string name="upload_bulk_empty_queue">Nenhum ativo na fila de envio</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d item · Saldo %2$s</item>
+        <item quantity="many">%1$d itens · Saldo %2$s</item>
+        <item quantity="other">%1$d itens · Saldo %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Incluir</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="many">%1$d itens</item>
+        <item quantity="other">%1$d itens</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">Malhas 3D devem ser enviadas individualmente</string>
+    <string name="upload_bulk_next_owner_label">Próximo proprietário</string>
+    <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_subtitle">Fila de envio em lote</string>
+    <string name="upload_bulk_queue_summary">Fila de envio · %1$d compatíveis, %2$d ignorados</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Fila de envio · %1$d compatíveis</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Cotar e enviar %1$d item</item>
+        <item quantity="many">Cotar e enviar %1$d itens</item>
+        <item quantity="other">Cotar e enviar %1$d itens</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Cotando %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Remover %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Tentar novamente %1$d item com falha</item>
+        <item quantity="many">Tentar novamente %1$d itens com falha</item>
+        <item quantity="other">Tentar novamente %1$d itens com falha</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Ignorar</string>
+    <string name="upload_bulk_skipped_prefix">Ignorado · %1$s</string>
+    <string name="upload_bulk_status_failed">Falha · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Enviado</string>
+    <string name="upload_bulk_status_uploading">Enviando…</string>
+    <string name="upload_bulk_total_fee_label">Taxa total de envio</string>
+    <string name="upload_bulk_unsupported_format">Formato de arquivo não suportado</string>
+    <string name="upload_bulk_uploading_progress">Enviando %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Ignorado pelo usuário</string>
     <string name="upload_camera_capturing">Capturando…</string>
     <string name="upload_camera_decode_failed">Falha ao decodificar o quadro capturado</string>
     <string name="upload_camera_dialog_title">Capturar foto de textura</string>

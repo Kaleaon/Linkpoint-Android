@@ -228,9 +228,13 @@
     <string name="commerce_linden_payment_error_self_transfer">Нельзя переводить L$ самому себе.</string>
     <string name="commerce_linden_payment_modal_asset">Ресурс</string>
     <string name="commerce_linden_payment_modal_asset_type">Тип ресурса</string>
+    <string name="commerce_linden_payment_modal_asset_types">Типы ресурсов</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Загрузка: %1$s</string>
     <string name="commerce_linden_payment_modal_back">Назад</string>
     <string name="commerce_linden_payment_modal_balance_after">Баланс после</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Подтвердите плату за пакетную загрузку</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">Элементы</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Пакетная загрузка ресурсов</string>
     <string name="commerce_linden_payment_modal_buy_l">Купить L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Подтвердить оплату L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Подтвердите платёж L$</string>
@@ -246,6 +250,7 @@
     <string name="commerce_linden_payment_modal_owner">Владелец</string>
     <string name="commerce_linden_payment_modal_pay_title">Оплатить L$</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Комментарий к платежу (необязательно)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">Подтвердите общую плату в L$ за пакетную загрузку</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Подтвердите точные данные платежа</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Подтвердите рассчитанную плату за загрузку в L$</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Быстрые суммы</string>
@@ -256,6 +261,7 @@
     <string name="commerce_linden_payment_modal_review_payment">Проверить платёж</string>
     <string name="commerce_linden_payment_modal_target_folder">Целевая папка</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">Этот объект скрыл все кнопки оплаты L$ и ручной ввод суммы.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">Общая плата за загрузку</string>
     <string name="commerce_linden_payment_modal_transaction_history">История транзакций</string>
     <string name="commerce_linden_payment_modal_upload_fee">Плата за загрузку</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Суммы продавца</string>
@@ -486,6 +492,71 @@
     <string name="transactions_window_all">Все</string>
     <string name="transactions_window_session">Сессия</string>
     <string name="transactions_window_today">Сегодня</string>
+    <string name="upload_bulk_add_files">Добавить файлы</string>
+    <string name="upload_bulk_add_photos">Добавить фото</string>
+    <string name="upload_bulk_clear">Очистить</string>
+    <string name="upload_bulk_complete_notice">Пакетная загрузка завершена: загружено %1$d, ошибок %2$d, пропущено %3$d.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="one">Подтвердить бесплатную загрузку (%1$d элемент)</item>
+        <item quantity="few">Подтвердить бесплатную загрузку (%1$d элемента)</item>
+        <item quantity="many">Подтвердить бесплатную загрузку (%1$d элементов)</item>
+        <item quantity="other">Подтвердить бесплатную загрузку (%1$d элемента)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="one">Подтвердить и загрузить %1$d элемент (%2$s)</item>
+        <item quantity="few">Подтвердить и загрузить %1$d элемента (%2$s)</item>
+        <item quantity="many">Подтвердить и загрузить %1$d элементов (%2$s)</item>
+        <item quantity="other">Подтвердить и загрузить %1$d элемента (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">Текущая: %1$s</string>
+    <string name="upload_bulk_dest_default">Папки по умолчанию</string>
+    <string name="upload_bulk_dest_label">Назначение</string>
+    <string name="upload_bulk_edit_cd">Изменить %1$s</string>
+    <string name="upload_bulk_edit_done">Готово</string>
+    <string name="upload_bulk_edit_name_label">Имя ресурса</string>
+    <string name="upload_bulk_empty_queue">В очереди загрузки нет ресурсов</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="one">%1$d элемент · Баланс %2$s</item>
+        <item quantity="few">%1$d элемента · Баланс %2$s</item>
+        <item quantity="many">%1$d элементов · Баланс %2$s</item>
+        <item quantity="other">%1$d элемента · Баланс %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">Включить</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D-меши необходимо загружать по отдельности</string>
+    <string name="upload_bulk_next_owner_label">Следующий владелец</string>
+    <string name="upload_bulk_preparing">Подготовка…</string>
+    <string name="upload_bulk_queue_subtitle">Очередь пакетной загрузки</string>
+    <string name="upload_bulk_queue_summary">Очередь загрузки · %1$d совместимых, %2$d пропущено</string>
+    <string name="upload_bulk_queue_summary_compatible_only">Очередь загрузки · %1$d совместимых</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="one">Оценить и загрузить %1$d элемент</item>
+        <item quantity="few">Оценить и загрузить %1$d элемента</item>
+        <item quantity="many">Оценить и загрузить %1$d элементов</item>
+        <item quantity="other">Оценить и загрузить %1$d элемента</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">Оценка %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">Удалить %1$s</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="one">Повторить %1$d неудачный элемент</item>
+        <item quantity="few">Повторить %1$d неудачных элемента</item>
+        <item quantity="many">Повторить %1$d неудачных элементов</item>
+        <item quantity="other">Повторить %1$d неудачного элемента</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">Пропустить</string>
+    <string name="upload_bulk_skipped_prefix">Пропущено · %1$s</string>
+    <string name="upload_bulk_status_failed">Ошибка · %1$s</string>
+    <string name="upload_bulk_status_uploaded">Загружено</string>
+    <string name="upload_bulk_status_uploading">Загрузка…</string>
+    <string name="upload_bulk_total_fee_label">Общая плата за загрузку</string>
+    <string name="upload_bulk_unsupported_format">Неподдерживаемый формат файла</string>
+    <string name="upload_bulk_uploading_progress">Загрузка %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">Пропущено пользователем</string>
     <string name="upload_camera_capturing">Съёмка…</string>
     <string name="upload_camera_decode_failed">Не удалось декодировать захваченный кадр</string>
     <string name="upload_camera_dialog_title">Сделать фото текстуры</string>

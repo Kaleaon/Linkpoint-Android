@@ -1515,7 +1515,8 @@ class InventoryActionLogicTest {
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
 
-        val infoSrc = readUiFile("InfoScreens.kt") + readUiFile("InventoryModalsHost.kt")
+        val infoSrc = readUiFile("InfoScreens.kt") + readUiFile("InventoryModalsHost.kt") +
+            readUiFile("InventorySearchAndStatusSection.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
         assertTrue("InfoScreens must use link-aware primaryTapDecision", infoSrc.contains("InventoryActionLogic.primaryTapDecision(inv, item)"))

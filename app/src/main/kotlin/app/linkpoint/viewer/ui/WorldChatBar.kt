@@ -1936,7 +1936,7 @@ fun WorldChatBar(
             )
         }
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+            NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD -> if (glassEnabled) {
                 Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
             } else {
                 Modifier.fillMaxWidth()

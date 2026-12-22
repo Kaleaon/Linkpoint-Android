@@ -222,9 +222,13 @@
     <string name="commerce_linden_payment_error_self_transfer">자신에게 L$를 보낼 수 없습니다.</string>
     <string name="commerce_linden_payment_modal_asset">- 연혁</string>
     <string name="commerce_linden_payment_modal_asset_type">자산 유형</string>
+    <string name="commerce_linden_payment_modal_asset_types">에셋 유형</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">%1$s 업로드</string>
     <string name="commerce_linden_payment_modal_back">기타 제품</string>
     <string name="commerce_linden_payment_modal_balance_after">균형 후에</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">일괄 업로드 수수료 확인</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_items_label">항목</string>
+    <string name="commerce_linden_payment_modal_bulk_upload_subtitle">에셋 일괄 업로드</string>
     <string name="commerce_linden_payment_modal_buy_l">L$ 구매</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">지불 L$ %1$s를 확인하십시오</string>
     <string name="commerce_linden_payment_modal_confirm_title">L$ 결제 확인</string>
@@ -240,6 +244,7 @@
     <string name="commerce_linden_payment_modal_owner">소유자</string>
     <string name="commerce_linden_payment_modal_pay_title">L$ 결제</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">지불 참고 (선택 사항)</string>
+    <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">합산된 일괄 업로드 L$ 수수료를 확인해 주세요</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">정확한 지불 세부사항을 확인하십시오</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">견적 요청 L$ 업로드 수수료</string>
     <string name="commerce_linden_payment_modal_quick_amounts">빠른 금액</string>
@@ -250,6 +255,7 @@
     <string name="commerce_linden_payment_modal_review_payment">결제 검토</string>
     <string name="commerce_linden_payment_modal_target_folder">대상 폴더</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">이 객체는 모든 L$ 지불 버튼과 사용자 정의 입력을 숨겼습니다.</string>
+    <string name="commerce_linden_payment_modal_total_upload_fee">총 업로드 수수료</string>
     <string name="commerce_linden_payment_modal_transaction_history">거래 내역</string>
     <string name="commerce_linden_payment_modal_upload_fee">관련 상품</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">벤더 금액</string>
@@ -468,6 +474,53 @@
     <string name="transactions_window_all">전체</string>
     <string name="transactions_window_session">세션</string>
     <string name="transactions_window_today">오늘</string>
+    <string name="upload_bulk_add_files">파일 추가</string>
+    <string name="upload_bulk_add_photos">사진 추가</string>
+    <string name="upload_bulk_clear">지우기</string>
+    <string name="upload_bulk_complete_notice">일괄 업로드 완료: %1$d개 업로드됨, %2$d개 실패, %3$d개 건너뜀.</string>
+    <plurals name="upload_bulk_confirm_free">
+        <item quantity="other">무료 업로드 확인 (%1$d개)</item>
+    </plurals>
+    <plurals name="upload_bulk_confirm_paid">
+        <item quantity="other">확인 및 %1$d개 업로드 (%2$s)</item>
+    </plurals>
+    <string name="upload_bulk_dest_current">현재: %1$s</string>
+    <string name="upload_bulk_dest_default">기본 폴더</string>
+    <string name="upload_bulk_dest_label">대상</string>
+    <string name="upload_bulk_edit_cd">%1$s 편집</string>
+    <string name="upload_bulk_edit_done">완료</string>
+    <string name="upload_bulk_edit_name_label">에셋 이름</string>
+    <string name="upload_bulk_empty_queue">업로드 대기열에 에셋이 없습니다</string>
+    <plurals name="upload_bulk_fee_subtext">
+        <item quantity="other">%1$d개 · 잔액 %2$s</item>
+    </plurals>
+    <string name="upload_bulk_include_item">포함</string>
+    <plurals name="upload_bulk_items_count">
+        <item quantity="other">%1$d개</item>
+    </plurals>
+    <string name="upload_bulk_mesh_not_supported">3D 메시는 개별적으로 업로드해야 합니다</string>
+    <string name="upload_bulk_next_owner_label">다음 소유자</string>
+    <string name="upload_bulk_preparing">준비 중…</string>
+    <string name="upload_bulk_queue_subtitle">일괄 업로드 대기열</string>
+    <string name="upload_bulk_queue_summary">업로드 대기열 · %1$d개 호환, %2$d개 건너뜀</string>
+    <string name="upload_bulk_queue_summary_compatible_only">업로드 대기열 · %1$d개 호환</string>
+    <plurals name="upload_bulk_quote_and_upload">
+        <item quantity="other">견적 및 %1$d개 업로드</item>
+    </plurals>
+    <string name="upload_bulk_quoting_progress">견적 확인 중 %1$d / %2$d…</string>
+    <string name="upload_bulk_remove_cd">%1$s 제거</string>
+    <plurals name="upload_bulk_retry_failed">
+        <item quantity="other">실패한 %1$d개 재시도</item>
+    </plurals>
+    <string name="upload_bulk_skip_item">건너뛰기</string>
+    <string name="upload_bulk_skipped_prefix">건너뜀 · %1$s</string>
+    <string name="upload_bulk_status_failed">실패 · %1$s</string>
+    <string name="upload_bulk_status_uploaded">업로드됨</string>
+    <string name="upload_bulk_status_uploading">업로드 중…</string>
+    <string name="upload_bulk_total_fee_label">총 업로드 수수료</string>
+    <string name="upload_bulk_unsupported_format">지원되지 않는 파일 형식</string>
+    <string name="upload_bulk_uploading_progress">업로드 중 %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_user_skipped">사용자가 건너뜀</string>
     <string name="upload_camera_capturing">촬영 중…</string>
     <string name="upload_camera_decode_failed">촬영한 프레임을 디코딩하지 못했습니다</string>
     <string name="upload_camera_dialog_title">텍스처 사진 촬영</string>

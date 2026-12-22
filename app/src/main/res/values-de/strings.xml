@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
     <string name="action_cancel">Abbrechen</string>
@@ -167,6 +168,7 @@
     <string name="core_login_tos_required">Du musst den Nutzungsbedingungen des Grids zustimmen, bevor du dich anmeldest</string>
     <string name="core_login_update_required">Dieses Grid erfordert eine neuere Viewer-Version</string>
     <string name="core_login_xmlrpc_fault">XML-RPC-Fehler des Login-Servers: %1$s</string>
+    <string name="core_notice_ancestor_contains_protected_folder">Der Ordner %1$s enthält den geschützten Ordner %2$s und kann nicht geändert werden.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d defekter Link im Outfit übersprungen.</item>
         <item quantity="other">%1$d defekte Links im Outfit übersprungen.</item>
@@ -378,12 +380,27 @@
         <item quantity="other">Outfit teilweise aktualisiert (%1$d gespeichert, %2$d fehlgeschlagen).</item>
     </plurals>
     <string name="core_notice_use_move_to_trash">Verwende In den Papierkorb verschieben, um Elemente dorthin zu legen.</string>
+    <string name="core_notice_user_folder_cannot_empty">Der geschützte Ordner %1$s kann nicht geleert werden. Hebe zuerst den Schutz auf.</string>
+    <string name="core_notice_user_folder_protected">Der geschützte Ordner %1$s kann nicht geändert werden. Hebe zuerst den Schutz auf.</string>
     <string name="core_notice_wearables_syncing">Kleidung wird noch vom Server synchronisiert. Bitte gleich erneut versuchen.</string>
     <string name="core_recovery_attempts_progress">Versuch %1$d von %2$d</string>
     <string name="core_recovery_custom_error">Wiederherstellungsfehler (%1$s) nach Erreichen des Wiederholungslimits (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Technische Details ausblenden</string>
     <string name="core_recovery_retries_exhausted">Vorgang fehlgeschlagen nach Erreichen des Wiederholungslimits (%1$d)</string>
     <string name="core_recovery_show_technical_details">Technische Details anzeigen</string>
+    <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
+    <string name="desktop_camera_hud_mode_look">BLICK</string>
+    <string name="desktop_camera_hud_mode_orb">ORBIT</string>
+    <string name="desktop_camera_hud_mode_toggle_cd">Zwischen Orbit- und Mouselook-Kameramodus wechseln</string>
+    <string name="desktop_camera_hud_orbit_down_cd">Kamera nach unten schwenken</string>
+    <string name="desktop_camera_hud_orbit_left_cd">Kamera nach links schwenken</string>
+    <string name="desktop_camera_hud_orbit_right_cd">Kamera nach rechts schwenken</string>
+    <string name="desktop_camera_hud_orbit_up_cd">Kamera nach oben schwenken</string>
+    <string name="desktop_camera_hud_reset_cd">Kamera auf Standardansicht zurücksetzen</string>
+    <string name="desktop_camera_hud_title">Kamera-Steuerung</string>
+    <string name="desktop_floater_resize_handle_cd">Größe des schwebenden Fensters ändern</string>
+    <string name="desktop_taskbar_cam_hud">KAMERA</string>
+    <string name="desktop_taskbar_cam_hud_cd">Schwebendes Kamera-Steuerungs-HUD umschalten</string>
     <string name="diagnostics_active_agents_label">Aktive Avatare</string>
     <string name="diagnostics_active_scripts_label">Aktive Skripte</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
@@ -793,7 +810,6 @@
     <string name="inbound_share_login_ready_text_choose">Geteilter Text nach der Anmeldung zur Auswahl bereit.</string>
     <string name="inbound_share_login_ready_texture_mode">Das Textur-Upload-Studio öffnet sich nach der Anmeldung.</string>
     <string name="inbound_share_preview_quoted">„%1$s“</string>
-    <string name="inbound_share_queue_complete">Stapel fertig: %1$d von %2$d hochgeladen.</string>
     <string name="inbound_share_queue_progress">Foto %1$d von %2$d (%3$d erledigt)</string>
     <string name="inbound_share_queue_skip">Überspringen</string>
     <string name="inbound_share_queue_uploaded_cd">Hochgeladen</string>
@@ -1037,6 +1053,21 @@
     <string name="inventory_properties_save_failed">Es konnten keine Item-Eigenschaften gespeichert werden.</string>
     <string name="inventory_properties_saved">Gespeicherte Eigenschaften für \"%1$s\".</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
+    <string name="inventory_protect_folder">Ordner schützen</string>
+    <string name="inventory_protected_badge">Geschützter Ordner</string>
+    <string name="inventory_protected_folder_lock_cd">Geschützter Ordner</string>
+    <string name="inventory_protected_folders_close_cd">Geschützte Ordner schließen</string>
+    <plurals name="inventory_protected_folders_count">
+        <item quantity="one">%1$d geschützter Ordner</item>
+        <item quantity="other">%1$d geschützte Ordner</item>
+    </plurals>
+    <string name="inventory_protected_folders_empty">Noch keine geschützten Ordner. Öffne das Aktionsmenü eines benutzerdefinierten Ordners und tippe auf „Ordner schützen“.</string>
+    <string name="inventory_protected_folders_empty_search">Keine geschützten Ordner entsprechen deinem Filter.</string>
+    <string name="inventory_protected_folders_helper">Tippe auf einen Ordner, um ihn im Inventar zu öffnen. Geschützte Ordner können nicht umbenannt, verschoben oder gelöscht werden.</string>
+    <string name="inventory_protected_folders_search_placeholder">Geschützte Ordner filtern…</string>
+    <string name="inventory_protected_folders_title">Geschützte Ordner</string>
+    <string name="inventory_protected_folders_unprotect">Schutz aufheben</string>
+    <string name="inventory_protected_folders_unprotect_cd">Schutz für %1$s aufheben</string>
     <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
     <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
@@ -1070,6 +1101,7 @@
     <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
+    <string name="inventory_share_blocked_user_protected_folder">Geschützte Ordner können nicht geteilt werden. Hebe zuerst den Schutz des Ordners auf.</string>
     <string name="inventory_share_clear_search_cd">Suche löschen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
@@ -1116,6 +1148,7 @@
     <string name="inventory_tab_recent">Jüngste</string>
     <string name="inventory_tab_worn">verschlissen</string>
     <string name="inventory_takeoff_failed">%1$s konnte nicht abgelegt werden. Bitte erneut versuchen.</string>
+    <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="link_manager_action_clean_up">Bereinigen</string>
     <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Zyklischer Link</string>
