@@ -1050,8 +1050,8 @@ private fun Main(
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
-                    val isCompactHeight = maxHeight < 480.dp
                     val shellHeight = maxHeight
+                    val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -3817,9 +3817,9 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val pillColors = lcarsColors.primaryBlockFor(blockIndex, active)
-                        val pillBg = pillColors.background
-                        val pillFg = pillColors.foreground
+                        val blockColor = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColor.background
+                        val pillFg = blockColor.foreground
                         Column(
                             modifier =
                             itemModifier
