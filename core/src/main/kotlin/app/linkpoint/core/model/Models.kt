@@ -523,6 +523,7 @@ sealed interface SessionNoticeReason {
     data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object RlvaRezRestricted : SessionNoticeReason
     data object RlvaShareRestricted : SessionNoticeReason
+    data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason

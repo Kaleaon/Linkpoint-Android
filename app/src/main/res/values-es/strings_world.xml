@@ -669,6 +669,7 @@
     <string name="world_action_creator_fallback">Creador</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
+    <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
@@ -2023,12 +2024,16 @@
     <string name="world_highlight_transparent_title">Resaltar transparentes</string>
     <string name="world_hud_action_adjust">Ajuste</string>
     <string name="world_hud_action_detach">Desmontaje</string>
+    <string name="world_hud_action_drop">Soltar</string>
     <string name="world_hud_action_front">Al frente</string>
     <string name="world_hud_action_front_cd">Traer %1$s al frente</string>
     <string name="world_hud_action_reattach">Volver a adjuntar</string>
     <string name="world_hud_attached_section">Adjuntados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desacoplados</string>
+    <string name="world_hud_drop_confirm_action">Soltar HUD</string>
+    <string name="world_hud_drop_confirm_body">¿Soltar \"%1$s\" en el suelo? Puedes recogerlo o volver a anexarlo en el mundo si la parcela permite construir.</string>
+    <string name="world_hud_drop_confirm_title">¿Soltar HUD en el terreno?</string>
     <string name="world_hud_empty_attached">No hay HUDs adjuntados actualmente</string>
     <string name="world_hud_exit_stereo_chip">Salir de estéreo</string>
     <string name="world_hud_front_badge">Al frente</string>
@@ -2064,6 +2069,7 @@
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplificados)</string>
     <string name="world_hud_stats_particles">%1$d partículas</string>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
+    <string name="world_hud_status_drop_requested">Se solicitó soltar %1$s.</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Reiniciar scripts</string>

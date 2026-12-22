@@ -684,6 +684,7 @@
     <string name="world_action_creator_fallback">Создатель</string>
     <string name="world_action_derender_perm">Скрыть (пост.)</string>
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
+    <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
@@ -2094,12 +2095,16 @@
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
+    <string name="world_hud_action_drop">Бросить</string>
     <string name="world_hud_action_front">Наверх</string>
     <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
+    <string name="world_hud_drop_confirm_action">Бросить HUD</string>
+    <string name="world_hud_drop_confirm_body">Бросить «%1$s» на землю? Вы сможете подобрать или снова прикрепить его в мире, если на участке разрешено строительство.</string>
+    <string name="world_hud_drop_confirm_title">Бросить HUD на землю?</string>
     <string name="world_hud_empty_attached">Сейчас нет прикреплённых HUD</string>
     <string name="world_hud_exit_stereo_chip">Выйти из стерео</string>
     <string name="world_hud_front_badge">Сверху</string>
@@ -2135,6 +2140,7 @@
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d упрощ.)</string>
     <string name="world_hud_stats_particles">%1$d частиц</string>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
+    <string name="world_hud_status_drop_requested">Запрошен сброс для %1$s.</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>

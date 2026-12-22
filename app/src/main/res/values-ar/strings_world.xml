@@ -714,6 +714,7 @@
     <string name="world_action_creator_fallback">المُنشئ</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
+    <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
@@ -2236,12 +2237,16 @@
     <string name="world_highlight_transparent_title">تمييز الشفاف</string>
     <string name="world_hud_action_adjust">عادل</string>
     <string name="world_hud_action_detach">فصل</string>
+    <string name="world_hud_action_drop">إسقاط</string>
     <string name="world_hud_action_front">للأمام</string>
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
+    <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
+    <string name="world_hud_drop_confirm_body">هل تريد إسقاط \"%1$s\" على الأرض؟ يمكنك التقاطه أو إرفاقه مجدداً في العالم إذا كانت قطعة الأرض تسمح بالبناء.</string>
+    <string name="world_hud_drop_confirm_title">إسقاط شاشة العرض على الأرض؟</string>
     <string name="world_hud_empty_attached">لا توجد شاشات HUD مرفقة حالياً</string>
     <string name="world_hud_exit_stereo_chip">إنهاء وضع الاستريو</string>
     <string name="world_hud_front_badge">في الأمام</string>
@@ -2277,6 +2282,7 @@
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d مبسّط)</string>
     <string name="world_hud_stats_particles">%1$d جسيمات</string>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
+    <string name="world_hud_status_drop_requested">تم طلب إسقاط %1$s.</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>

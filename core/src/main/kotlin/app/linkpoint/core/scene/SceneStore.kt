@@ -2144,6 +2144,23 @@ class SceneStore(
         }
     }
 
+    private fun collectDescendantFullIds(rootLocalId: Long): Set<java.util.UUID> {
+        val initial = childrenByParent[rootLocalId] ?: return emptySet()
+        if (initial.isEmpty()) return emptySet()
+        val result = LinkedHashSet<java.util.UUID>()
+        var frontier = initial.toList()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                objects[cid]?.fullId?.let { result.add(it) }
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+        return result
+    }
+
     private fun emitAttachmentLifecycleEvents(prev: SimObject?, incoming: SimObject) {
         val prevAttachItemId = prev?.attachItemId
         if (
@@ -2165,6 +2182,7 @@ class SceneStore(
                     attachmentPoint = prev.attachmentPoint,
                     attachItemId = prevAttachItemId,
                     isTemporary = prev.isTemporaryOnRez,
+                    descendantFullIds = collectDescendantFullIds(prev.localId),
                 ),
             )
         }

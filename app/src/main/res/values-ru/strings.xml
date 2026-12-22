@@ -383,6 +383,7 @@
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
     <string name="core_notice_teleport_failed_detail">Ошибка телепортации: %1$s</string>
     <string name="core_notice_teleport_timed_out">Превышено время ожидания телепортации</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Временные прикрепления нельзя бросить на землю.</string>
     <string name="core_notice_trash_folder_cannot_remove">Нельзя снимать наряды, пока они находятся в Корзине.</string>
     <string name="core_notice_trash_folder_cannot_update">Нельзя обновлять наряд, пока он находится в Корзине.</string>
     <string name="core_notice_trash_folder_cannot_wear">Нельзя надеть наряд, пока он находится в Корзине.</string>

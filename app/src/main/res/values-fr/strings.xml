@@ -371,6 +371,7 @@
     <string name="core_notice_teleport_failed">Échec de la téléportation</string>
     <string name="core_notice_teleport_failed_detail">Échec de la téléportation : %1$s</string>
     <string name="core_notice_teleport_timed_out">Délai de téléportation dépassé</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Les objets attachés temporaires ne peuvent pas être déposés au sol.</string>
     <string name="core_notice_trash_folder_cannot_remove">Impossible de retirer des tenues tant qu\'elles sont dans la corbeille.</string>
     <string name="core_notice_trash_folder_cannot_update">Impossible de mettre à jour une tenue tant qu\'elle est dans la corbeille.</string>
     <string name="core_notice_trash_folder_cannot_wear">Impossible de porter une tenue tant qu\'elle est dans la corbeille.</string>

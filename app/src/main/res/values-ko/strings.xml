@@ -347,6 +347,7 @@
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
     <string name="core_notice_teleport_failed_detail">텔레포트 실패: %1$s</string>
     <string name="core_notice_teleport_timed_out">텔레포트 시간이 초과되었습니다</string>
+    <string name="core_notice_temp_attachment_cannot_drop">임시 부착물은 지면에 내려놓을 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_remove">휴지통에 있는 의상은 제거할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_update">휴지통에 있는 의상은 업데이트할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_wear">휴지통에 있는 의상은 착용할 수 없습니다.</string>

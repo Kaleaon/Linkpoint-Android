@@ -371,6 +371,7 @@
     <string name="core_notice_teleport_failed">Teletrasporto non riuscito</string>
     <string name="core_notice_teleport_failed_detail">Teletrasporto non riuscito: %1$s</string>
     <string name="core_notice_teleport_timed_out">Tempo scaduto per il teletrasporto</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Gli allegati temporanei non possono essere lasciati sul terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">Impossibile rimuovere outfit mentre sono nel Cestino.</string>
     <string name="core_notice_trash_folder_cannot_update">Impossibile aggiornare un outfit mentre è nel Cestino.</string>
     <string name="core_notice_trash_folder_cannot_wear">Impossibile indossare un outfit mentre è nel Cestino.</string>

@@ -185,6 +185,9 @@ object Msg {
 
     /** ObjectDetach: Low 113, NotTrusted, Unencoded (message_template.msg). Detach worn scene objects by local ID. */
     val ObjectDetach = low(113)
+
+    /** ObjectDrop: Low 114, NotTrusted, Unencoded (message_template.msg). Drop worn scene objects onto land by local ID. */
+    val ObjectDrop = low(114)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
     val ObjectGrab = low(117)

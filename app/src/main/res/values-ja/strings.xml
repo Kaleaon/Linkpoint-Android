@@ -347,6 +347,7 @@
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>
     <string name="core_notice_teleport_failed_detail">テレポートに失敗しました: %1$s</string>
     <string name="core_notice_teleport_timed_out">テレポートがタイムアウトしました</string>
+    <string name="core_notice_temp_attachment_cannot_drop">一時的な装着物は地面にドロップできません。</string>
     <string name="core_notice_trash_folder_cannot_remove">ゴミ箱内のアウトフィットは取り外せません。</string>
     <string name="core_notice_trash_folder_cannot_update">ゴミ箱内のアウトフィットは更新できません。</string>
     <string name="core_notice_trash_folder_cannot_wear">ゴミ箱内のアウトフィットは着用できません。</string>

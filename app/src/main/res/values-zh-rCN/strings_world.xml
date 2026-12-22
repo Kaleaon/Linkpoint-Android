@@ -639,6 +639,7 @@
     <string name="world_action_creator_fallback">创建者</string>
     <string name="world_action_derender_perm">德伦德( Perm)</string>
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
@@ -1881,12 +1882,16 @@
     <string name="world_highlight_transparent_title">高亮透明表面</string>
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
+    <string name="world_hud_action_drop">丢弃</string>
     <string name="world_hud_action_front">置顶</string>
     <string name="world_hud_action_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
+    <string name="world_hud_drop_confirm_action">丢弃 HUD</string>
+    <string name="world_hud_drop_confirm_body">要将“%1$s”丢弃到地面吗？如果地块允许建造，您可以在世界中将其拾回或重新穿戴。</string>
+    <string name="world_hud_drop_confirm_title">将 HUD 丢弃到地面？</string>
     <string name="world_hud_empty_attached">当前未佩戴任何 HUD</string>
     <string name="world_hud_exit_stereo_chip">退出立体模式</string>
     <string name="world_hud_front_badge">最前</string>
@@ -1922,6 +1927,7 @@
     <string name="world_hud_stats_jelly_dolls_suffix">（%1$d 简化）</string>
     <string name="world_hud_stats_particles">%1$d 粒子</string>
     <string name="world_hud_stats_shadows_suffix"> · 阴影</string>
+    <string name="world_hud_status_drop_requested">已请求丢弃 %1$s。</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>

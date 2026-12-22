@@ -8791,6 +8791,25 @@ internal fun WorldWornHudSheet(
                         hudPanelStatusIsError = true
                     }
                 },
+                canDropHud = { option ->
+                    host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+                },
+                onDropHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
+                    val result = host.session.dropWornObjectResult(
+                        localId = option.localId,
+                        attachmentPointName = option.pointName,
+                    )
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
+                    }
+                },
                 onReattachHud = { option ->
                     if (!canMutateAttachments) return@WornHudPanel
                     when (resolveHudReattachAvailability(option, inventoryState)) {
