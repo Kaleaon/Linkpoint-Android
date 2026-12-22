@@ -587,7 +587,8 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun mapScreenGatesSimulatorActionsWhileKeepingLocalControlsInteractive() {
-        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt") +
+            readAppSource("app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt")
 
         assertTrue(
             "MapScreen must collect host.session.state",
