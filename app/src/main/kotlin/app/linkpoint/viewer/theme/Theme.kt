@@ -877,7 +877,7 @@ fun LinkpointTheme(
     val scheme = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
         buildLinkpointColorScheme(effectivePalette, layout)
     }
-    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
+    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
     val resolvedLook = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
