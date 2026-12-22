@@ -6660,7 +6660,7 @@
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
-    <string name="shell_design_pack_chevron">CHEVRON %1$s ; %2$s</string>
+    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
     <string name="shell_design_pack_pip_os">[ نظام PIP-OS ]</string>
