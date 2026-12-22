@@ -6585,6 +6585,7 @@ private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
+
 @Composable
 internal fun WorldVideoRecordingSideEffects(
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
