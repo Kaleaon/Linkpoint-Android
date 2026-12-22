@@ -997,7 +997,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_crystal_loader_content_description">Caricamento</string>
     <string name="shell_crystal_logo_content_description">Logo di cristallo Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOCCATO</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOCCATO</string>
     <string name="shell_design_pack_link">LINK</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1488,6 +1488,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
     <string name="shell_split_cockpit_pane_sound">Suono</string>
     <string name="shell_split_cockpit_pane_voice">Voce</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d di %2$d bloccato: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Armeria</string>
+    <string name="shell_stargate_sector_cartography">Cartografia</string>
+    <string name="shell_stargate_sector_command">Comando</string>
+    <string name="shell_stargate_sector_comms">Comunicazioni</string>
+    <string name="shell_stargate_sector_contacts">Contatti</string>
+    <string name="shell_stargate_sector_gate_room">Sala dello Stargate</string>
+    <string name="shell_stargate_sector_operations">Operazioni</string>
     <string name="shell_state_off">SPENTO</string>
     <string name="shell_state_on">ATTIVO</string>
     <plurals name="shell_tab_unread_count">
