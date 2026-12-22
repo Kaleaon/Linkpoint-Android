@@ -1234,6 +1234,7 @@ fun OfflineGridScreen(
     var stagedAssets by remember { mutableStateOf<List<StagedOfflineAsset>>(emptyList()) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var confirmClearCurrentGrid by remember { mutableStateOf(false) }
+    var confirmClearAllGrids by remember { mutableStateOf(false) }
     var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
     val importOarLauncher = rememberLauncherForActivityResult(
@@ -1508,7 +1509,7 @@ fun OfflineGridScreen(
                     item(key = "offline_grid_cache_sizing") {
                         OfflineGridCacheSizingCard(
                             host = host,
-                            usedBytes = cacheOverview?.totalBytesUsed ?: 0L,
+                            usedBytes = cacheOverview?.allGridsBytesUsed ?: 0L,
                         )
                     }
                     item(key = "offline_grid_cache") {
@@ -1576,19 +1577,13 @@ fun OfflineGridScreen(
                                     )
                                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
-                                ThemedButton(
+                                SharedCachePurgeActionRow(
                                     enabled = host != null && !isCacheBusy,
-                                    onClick = { confirmClearCurrentGrid = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_grid_clear_all_caches_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.offline_grid_cache_clear_all))
-                                }
+                                    onClearCurrentGrid = { confirmClearCurrentGrid = true },
+                                    onClearAllGrids = { confirmClearAllGrids = true },
+                                    clearCurrentGridTestTag = "offline_grid_clear_current_grid_button",
+                                    clearAllGridsTestTag = "offline_grid_clear_all_grids_button",
+                                )
                             }
                             val gridEntries = cacheOverview?.gridEntries.orEmpty()
                             if (gridEntries.isNotEmpty()) {
@@ -1598,46 +1593,32 @@ fun OfflineGridScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                gridEntries.forEach { entry ->
+                                val totalReclaimableGridBytes = gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
+                                gridEntries.forEachIndexed { idx, entry ->
                                     val gridLabel = remember(entry.gridKey, customGrids, host) {
                                         host?.resolveGridDisplayLabel(entry.gridKey) ?: entry.gridKey
                                     }
-                                    val formattedSize = AssetCacheManager.formatBytes(entry.bytesUsed)
-                                    SafeListItem(
-                                        headlineContent = {
-                                            Text(
-                                                text = gridLabel,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        supportingContent = {
-                                            Text(
-                                                text = if (entry.isActive) {
-                                                    stringResource(
-                                                        R.string.offline_grid_cached_grids_active_summary,
-                                                        formattedSize,
-                                                    )
-                                                } else {
-                                                    formattedSize
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (entry.isActive) cs.primary else cs.onSurfaceVariant,
-                                            )
-                                        },
-                                        trailingContent = {
-                                            ThemedButton(
-                                                enabled = host != null && !isCacheBusy,
-                                                onClick = { pendingClearGrid = entry },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("offline_grid_clear_grid_${entry.gridKey}"),
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                            ) {
-                                                Text(stringResource(R.string.offline_grid_cache_clear_bucket))
-                                            }
-                                        },
+                                    val shareRatio = computeCachedGridShareRatio(
+                                        reclaimableBytes = entry.reclaimableBytes,
+                                        totalReclaimableBytes = totalReclaimableGridBytes,
+                                    )
+                                    val barColor = when {
+                                        entry.isActive -> cs.primary
+                                        idx % 2 == 1 -> cs.secondary
+                                        else -> cs.tertiary
+                                    }
+                                    SharedCachedGridRow(
+                                        entry = entry,
+                                        gridLabel = gridLabel,
+                                        shareRatio = shareRatio,
+                                        barColor = barColor,
+                                        clearEnabled = host != null && !isCacheBusy,
+                                        onRequestClearGrid = { pendingClearGrid = entry },
+                                        rowTestTag = "offline_grid_cached_grid_row_${entry.gridKey}",
+                                        activeBadgeTestTag = "offline_grid_cached_grid_active_badge_${entry.gridKey}",
+                                        sizeTestTag = "offline_grid_cached_grid_size_${entry.gridKey}",
+                                        preservedTestTag = "offline_grid_cached_grid_preserved_${entry.gridKey}",
+                                        clearButtonTestTag = "offline_grid_clear_grid_${entry.gridKey}",
                                     )
                                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
@@ -1702,21 +1683,29 @@ fun OfflineGridScreen(
     }
 
     if (confirmClearCurrentGrid) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
-            message = stringResource(
-                R.string.settings_cache_settings_clear_current_grid_body,
-                activeGridLabel,
-                AssetCacheManager.formatBytes(cacheOverview?.activeGridReclaimableBytes ?: 0L),
-            ),
-            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        SharedClearCurrentGridDialog(
+            activeGridLabel = activeGridLabel,
+            reclaimableBytes = cacheOverview?.activeGridReclaimableBytes ?: 0L,
             onConfirm = {
                 confirmClearCurrentGrid = false
                 host?.clearAllCaches()
             },
             onDismiss = { confirmClearCurrentGrid = false },
-            confirmTestTag = "offline_grid_clear_all_confirm",
-            dismissTestTag = "offline_grid_clear_all_dismiss",
+            confirmTestTag = "offline_grid_clear_current_grid_confirm",
+            dismissTestTag = "offline_grid_clear_current_grid_dismiss",
+        )
+    }
+
+    if (confirmClearAllGrids) {
+        SharedClearAllGridsDialog(
+            totalReclaimableBytes = cacheOverview?.clearAllReclaimableBytes ?: 0L,
+            onConfirm = {
+                confirmClearAllGrids = false
+                host?.clearAllGridCaches()
+            },
+            onDismiss = { confirmClearAllGrids = false },
+            confirmTestTag = "offline_grid_clear_all_grids_confirm",
+            dismissTestTag = "offline_grid_clear_all_grids_dismiss",
         )
     }
 
@@ -1981,23 +1970,9 @@ private fun OfflineGridClearGridDialog(
     val targetLabel = remember(target.gridKey, customGrids, host) {
         host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
     }
-    val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
-    ConfirmDestructiveDialog(
-        title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
-        message = if (target.isActive) {
-            stringResource(
-                R.string.settings_cache_settings_clear_current_grid_body,
-                targetLabel,
-                formattedSize,
-            )
-        } else {
-            stringResource(
-                R.string.settings_cache_cached_grids_clear_inactive_body,
-                targetLabel,
-                formattedSize,
-            )
-        },
-        confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+    SharedClearGridDialog(
+        target = target,
+        targetLabel = targetLabel,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         confirmTestTag = "offline_grid_clear_grid_confirm",

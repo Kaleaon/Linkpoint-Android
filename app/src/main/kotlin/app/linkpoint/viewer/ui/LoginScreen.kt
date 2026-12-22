@@ -1104,7 +1104,7 @@ private fun ColumnScope.LoginBrandHeader(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(RoundedCornerShape(layout.cornerSmall / 2))
+                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
                                         cs.primary
@@ -1129,7 +1129,7 @@ private fun ColumnScope.LoginBrandHeader(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = pillColors.container,
-                borderColor = cs.onSurface.copy(alpha = 0.18f),
+                borderColor = look.liquidGlassActivePillBorder,
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
@@ -4713,7 +4713,7 @@ internal fun LoginCardShell(
             }
         }
 
-        CardStyle.FROSTED -> {
+        CardStyle.FROSTED, CardStyle.SOFT -> {
             if (glassEnabled) {
                 Box(
                     modifier = modifier.themedLiquidGlass(
@@ -4816,7 +4816,7 @@ internal fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier
