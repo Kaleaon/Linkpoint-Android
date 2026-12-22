@@ -131,7 +131,7 @@ class J2kDecoderBenchmarkTest {
     fun benchmarkPureKotlinJ2kDecodeRealisticSizes() {
         assertNull("Pure-JVM benchmark expects no native J2K backend", J2kDecoder.currentNativeDecoder())
 
-        for ((size, samples) in listOf(256 to 10, 512 to 7)) {
+        for ((size, samples) in listOf(256 to 15, 512 to 15)) {
             val srcPixels = buildDeterministicRgbaPixels(size, size)
             val encoded = J2kEncoder.encode(
                 width = size,
