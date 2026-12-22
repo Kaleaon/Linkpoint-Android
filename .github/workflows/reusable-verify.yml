@@ -12,13 +12,16 @@ on:
         type: boolean
         default: false
       instrumentation_non_blocking:
-        description: 'Run and report instrumentation tests without blocking on their failure (manual Publish override only)'
+        description: 'Run and report instrumentation and macrobenchmark tests without blocking on their failure (manual Publish override only)'
         type: boolean
         default: false
     outputs:
       instrumentation_outcome:
         description: 'Aggregated outcome of the app-instrumentation tests and report verification steps'
         value: ${{ jobs.app-instrumentation.outputs.instrumentation_outcome }}
+      macrobenchmark_outcome:
+        description: 'Aggregated outcome of the app-macrobenchmark tests and baseline comparison steps'
+        value: ${{ jobs.app-macrobenchmark.outputs.macrobenchmark_outcome }}
 
 permissions:
   contents: read
@@ -881,7 +884,7 @@ jobs:
         run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
       - name: Save Gradle configuration cache (app-instrumentation)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: success() && steps.app-instrumentation-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -900,6 +903,8 @@ jobs:
     if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      macrobenchmark_outcome: ${{ (steps.app-macrobenchmark-tests.outcome == 'failure' || steps.macrobenchmark-report.outcome == 'failure') && 'failure' || steps.app-macrobenchmark-tests.outcome }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1055,7 +1060,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-macrobenchmark)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: success() && steps.app-macrobenchmark-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
