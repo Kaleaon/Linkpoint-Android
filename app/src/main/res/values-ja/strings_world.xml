@@ -769,12 +769,10 @@
     <string name="world_ao_transport_off">クライアントAO オフ</string>
     <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
-    <string name="world_area_search_action_beacon">ビーコン</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
     <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>
     <string name="world_area_search_action_focus">フォーカス</string>
-    <string name="world_area_search_action_inspect">オブジェクトを調査</string>
     <string name="world_area_search_action_inspect_short">調査</string>
     <string name="world_area_search_action_more">その他の操作</string>
     <string name="world_area_search_action_owner_profile">所有者のプロフィール</string>
