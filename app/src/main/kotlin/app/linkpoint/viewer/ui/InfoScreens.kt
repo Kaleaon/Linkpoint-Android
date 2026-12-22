@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -133,7 +132,6 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -171,13 +169,11 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -2503,106 +2499,6 @@ internal fun InventoryActionBottomSheet(
                     onEmptyTrashRequest = onEmptyTrashRequest,
                     onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun InventoryDestinationFolderPickerDialog(
-    title: String,
-    inv: InventoryState,
-    worldInput: WorldInputController,
-    candidateFolders: List<InventoryFolder>,
-    currentParentId: UUID? = null,
-    disableCurrentParent: Boolean = false,
-    filterTestTag: String,
-    dialogTestTag: String? = null,
-    onSelectFolder: (InventoryFolder) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var searchQuery by remember { mutableStateOf("") }
-    val destinations = remember(inv, candidateFolders, searchQuery) {
-        val q = searchQuery.trim()
-        candidateFolders.filter { dest ->
-            q.isEmpty() ||
-                dest.name.contains(q, ignoreCase = true) ||
-                inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-        }
-    }
-    ThemedDialog(
-        title = title,
-        onDismissRequest = onDismiss,
-        modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
-        scrollableBody = false,
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-            ) { Text(stringResource(R.string.action_cancel)) }
-        },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(worldInput)
-                    .testTag(filterTestTag),
-            )
-            if (destinations.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_info_no_matching_destination_folders),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    items(destinations, key = { it.id }) { dest ->
-                        val isCurrentParent = currentParentId != null && dest.id == currentParentId
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = dest.name.ifBlank { stringResource(R.string.social_info_my_inventory) },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = if (isCurrentParent) {
-                                        stringResource(
-                                            R.string.social_info_breadcrumb_current_folder,
-                                            inv.folderBreadcrumb(dest.id),
-                                        )
-                                    } else {
-                                        inv.folderBreadcrumb(dest.id)
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
-                            },
-                            modifier = if (isCurrentParent && disableCurrentParent) {
-                                Modifier.fillMaxWidth()
-                            } else {
-                                Modifier.fillMaxWidth().audioClickable(role = Role.Button) {
-                                    onSelectFolder(dest)
-                                }
-                            },
-                        )
-                    }
-                }
             }
         }
     }
@@ -5105,113 +5001,6 @@ private fun GroupsDialogsHost(
             onDismiss = { modals.confirmBanTarget = null },
         )
     }
-}
-
-@Composable
-private fun GroupActiveRoleCard(
-    activeRoleTitle: String,
-    roleCount: Int,
-    canSendNotices: Boolean,
-    canInvite: Boolean,
-    onPostNotice: () -> Unit,
-    onInviteMember: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedCard(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.group_active_role_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = activeRoleTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (roleCount > 0) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerHigh,
-                        borderColor = cs.outlineVariant,
-                    ) {
-                        Text(
-                            text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-            if (canSendNotices || canInvite) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    if (canSendNotices) {
-                        ThemedButton(
-                            onClick = onPostNotice,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_post_notice"),
-                        ) {
-                            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_post_notice), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (canInvite) {
-                        ThemedButton(
-                            onClick = onInviteMember,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_invite_member"),
-                        ) {
-                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_invite_member), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupPreferenceToggleRow(
-    label: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ThemedSwitchRow(
-        title = label,
-        summary = description,
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-    )
 }
 
 @Composable
