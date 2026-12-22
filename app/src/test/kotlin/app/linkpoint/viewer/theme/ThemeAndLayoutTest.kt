@@ -1220,6 +1220,13 @@ class ThemeAndLayoutTest {
                 LookResolver.densityTokensFor(pack),
                 tokens,
             )
+            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
+                assertEquals(
+                    "${pack.key} densityTokens match profile defaults",
+                    LookResolver.densityTokensFor(pack.densityProfile),
+                    tokens,
+                )
+            }
             assertTrue(
                 "${pack.key} must preserve >= 48.dp minimum touch target",
                 tokens.minTouchTarget >= 48.dp,

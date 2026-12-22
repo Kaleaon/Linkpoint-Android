@@ -663,17 +663,30 @@ object LookResolver {
         )
     }
 
-    /** Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile]. */
+    /**
+     * Convenience overload deriving [ResolvedDensityTokens] from [LayoutPack.densityProfile],
+     * preserving the Swiss Grid 8dp / 16dp / 24dp modular rhythm when [LayoutPack.navChrome]
+     * is [NavChrome.SWISS_GRID] and Frutiger Aero's layout gap/spacing overrides when
+     * [LayoutPack.navChrome] is [NavChrome.FRUTIGER_AERO].
+     */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
-        return if (layout.navChrome == NavChrome.FRUTIGER_AERO) {
-            base.copy(
+        return when (layout.navChrome) {
+            NavChrome.SWISS_GRID -> base.copy(
+                rowVerticalPadding = 16.dp,
+                listSpacing = 16.dp,
+                screenPadding = 16.dp,
+                cardPadding = 16.dp,
+                sectionSpacing = 24.dp,
+            )
+
+            NavChrome.FRUTIGER_AERO -> base.copy(
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
-        } else {
-            base
+
+            else -> base
         }
     }
 

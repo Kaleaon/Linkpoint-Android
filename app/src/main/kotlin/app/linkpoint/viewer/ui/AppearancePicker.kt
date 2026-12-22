@@ -372,7 +372,7 @@ fun AppearanceBottomSheet(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
-                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 14.dp)
+                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1196,7 +1196,7 @@ private fun LiveDesignPreviewCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(previewPad),
-                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 12.dp)),
+                            verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
