@@ -1195,7 +1195,15 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbit camera up</string>
     <string name="desktop_camera_hud_reset_cd">Reset camera to default view</string>
     <string name="desktop_camera_hud_title">Camera Controls</string>
+    <string name="desktop_floater_close_cd">Close %1$s</string>
+    <string name="desktop_floater_minimise_cd">Minimize %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Close dialog</string>
+    <string name="desktop_floater_resize_cd">Resize %1$s</string>
     <string name="desktop_floater_resize_handle_cd">Resize floater window</string>
+    <string name="desktop_floater_restore_cd">Restore %1$s</string>
+    <string name="desktop_floater_shade_cd">Shade %1$s</string>
+    <string name="desktop_floater_titlebar_cd">%1$s window title bar; drag or use arrow keys to move, Shift plus arrows to resize</string>
+    <string name="desktop_floater_unshade_cd">Unshade %1$s</string>
     <string name="desktop_taskbar_cam_hud">CAM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Toggle floating camera controls HUD</string>
     <string name="dest_grid_console_all_count">ALL: %1$d</string>
@@ -4762,6 +4770,9 @@
     <string name="settings_controls_subtitle_haptics_off">Tactile haptics off · %1$s SL Controls</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Use the two-pane split cockpit on 1440dp and wider screens</string>
+    <string name="settings_desktop_floaters_summary_on">Show overlapping floating tool windows over the 3D world on 1440dp and wider screens</string>
+    <string name="settings_desktop_floaters_title">Desktop floaters</string>
     <string name="settings_dev_activate_3d_hud">Activate 3D Diagnostic HUD</string>
     <string name="settings_dev_activate_file_log_export">Activate File Log Export to Downloads</string>
     <string name="settings_dev_activate_perf_overlay">Activate Performance Monitor Overlay</string>
@@ -8782,6 +8793,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_pbr_channel_occlusion">Occlusion</string>
     <string name="upload_pbr_channel_roughness">Roughness</string>
     <string name="upload_pbr_dialog_title">Scan PBR Material</string>
+    <string name="upload_pbr_error_incomplete_texture_set">Incomplete confirmed texture set</string>
+    <string name="upload_pbr_error_missing_material_quote">Missing server fee quote for material</string>
+    <string name="upload_pbr_error_missing_texture_payload">Missing encoded texture payload</string>
+    <string name="upload_pbr_error_missing_texture_quote">Missing server fee quote</string>
+    <string name="upload_pbr_error_transport_failed">Upload transport failed</string>
     <string name="upload_pbr_guardrail_blocked">Blocked by L$ spend guardrails for combined pack fee %1$s.</string>
     <string name="upload_pbr_invert_normal_y">Invert Normal Y</string>
     <string name="upload_pbr_map_confirmed">Uploaded</string>
@@ -8803,6 +8819,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_pbr_roughness_bias">Roughness</string>
     <string name="upload_pbr_scan_button">Scan PBR Material</string>
     <string name="upload_pbr_seam_blend">Seam Blend</string>
+    <string name="upload_pbr_stage_material">Material</string>
     <string name="upload_pbr_synthesizing">Synthesizing PBR maps…</string>
     <string name="upload_pbr_use_material">Use PBR Material</string>
     <string name="upload_perm_copy">Copy</string>
