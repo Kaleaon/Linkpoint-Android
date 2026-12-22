@@ -418,7 +418,7 @@ class ShellErgonomicsAndA11yContractTest {
                 "internal fun ShellTopBarFrame(",
                 "ErrorRecoveryBanner(host)",
                 "internal fun ShellTitleHeading(",
-                "stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)",
+                "internal fun resolveTabLabelRes(",
                 "LocalLinkpointLayout.current.spacingUnit",
                 "LocalLinkpointLook.current.listSpacing",
                 "LocalLinkpointLook.current.navIndicatorShape",

@@ -1939,11 +1939,15 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
             assertEquals(
-                "${pack.key} LiveDesignPreviewCard must use Color.Transparent",
+                "${pack.key} LiveDesignPreviewCard must use Color.Transparent when glass is enabled",
                 Color.Transparent,
-                previewCardContainerColor(look.previewCardChrome, look.cardSurface),
+                previewCardContainerColor(look.previewCardChrome, look.cardSurface, glassEnabled = true),
             )
             if (look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS) {
+                assertFalse(
+                    "${pack.key} preview must disable shader backdrop when glass is disabled",
+                    previewCardUsesShaderBackdrop(look.previewCardChrome, glassEnabled = false),
+                )
                 assertEquals(
                     "${pack.key} LiveDesignPreviewCard must fall back to opaque cardSurface when glassEnabled = false",
                     look.cardSurface.copy(alpha = 1f),
@@ -1985,6 +1989,44 @@ class LookTokenAndControlContractTest {
                     "$tag CardStyle.SOFT cardBorder width must be >= 1.dp",
                     softLook.cardBorder!!.width >= 1.dp,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun cardStyleSoftMatchesFrostedSurfaceTokensAndBorderFloorAcrossAllSoftPacks() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        for (palette in listOf(Palettes.ALL.first(), Palettes.requireByKey("paper"), Palettes.requireByKey("cyber_ice"))) {
+            val frostedScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedExtra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, frostedScheme, frostedExtra)
+
+            for (pack in softPacks) {
+                assertEquals("${pack.key} must use CardStyle.SOFT", CardStyle.SOFT, pack.look.card)
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val softLook = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key} × ${pack.key}"
+
+                assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
+                assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
+                assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
+                assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                val cardBorder = requireNotNull(softLook.cardBorder) { "$tag cardBorder must be non-null with 1.dp floor" }
+                val panelBorder = requireNotNull(softLook.panelBorder) { "$tag panelBorder must be non-null with 1.dp floor" }
+                val frostedCardBorder = requireNotNull(frostedLook.cardBorder) { "$tag frosted cardBorder must be non-null" }
+                val frostedPanelBorder = requireNotNull(frostedLook.panelBorder) { "$tag frosted panelBorder must be non-null" }
+                assertTrue("$tag cardBorder.width must enforce >= 1.dp floor", cardBorder.width >= 1.dp)
+                assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
+                assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
+                assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
             }
         }
     }
