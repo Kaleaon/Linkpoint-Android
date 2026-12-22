@@ -1,0 +1,327 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import app.linkpoint.viewer.theme.ColorContrast
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class LiquidGlassShaderContractTest {
+
+    private fun resolveSkinContractsFile(): File {
+        val candidates = listOf(
+            File("src/main/design-tokens/skin-contracts.v1.json"),
+            File("app/src/main/design-tokens/skin-contracts.v1.json"),
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate skin-contracts.v1.json from ${File(".").absolutePath}")
+    }
+
+    @Test
+    fun refractiveGlassAgslDeclaresAsymmetricCornerUniformsAndSmoothedRim() {
+        val agsl = LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must keep uCornerRadius uniform for contract compatibility",
+            agsl.contains("uniform float uCornerRadius;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must declare uBottomCornerRadius uniform for docked sheets",
+            agsl.contains("uniform float uBottomCornerRadius;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must select top vs bottom radius by p.y before sdRoundBox",
+            agsl.contains("float r = (p.y < 0.0) ? rTop : rBottom;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must smooth Fresnel rim width across p.y",
+            agsl.contains("smoothstep(-14.0, 14.0, p.y)"),
+        )
+    }
+
+    @Test
+    fun skinContractsDocumentsTopAndBottomCornerRadiusBounds() {
+        val root = Json.parseToJsonElement(resolveSkinContractsFile().readText(Charsets.UTF_8)).jsonObject
+        val uniforms = root
+            .getValue("shaders").jsonObject
+            .getValue("REFRACTIVE_GLASS_AGSL").jsonObject
+            .getValue("uniforms").jsonArray
+            .associateBy { it.jsonObject.getValue("name").jsonPrimitive.content }
+
+        for (uniformName in listOf("uCornerRadius", "uBottomCornerRadius")) {
+            val uniform = uniforms[uniformName]?.jsonObject
+            assertNotNull("skin-contracts.v1.json must declare $uniformName", uniform)
+            assertEquals("float", uniform!!.getValue("glslType").jsonPrimitive.content)
+            assertEquals("px", uniform.getValue("unit").jsonPrimitive.content)
+            assertEquals(0, uniform.getValue("min").jsonPrimitive.int)
+            assertEquals(LIQUID_GLASS_MAX_CORNER_RADIUS_PX.toInt(), uniform.getValue("max").jsonPrimitive.int)
+        }
+    }
+
+    @Test
+    fun clampLiquidGlassCornerRadiusPxCapsPillRadiiAtHalfDimensionAnd128Px() {
+        // 999.dp at 3x density (~2997px) on a 48dp-tall (144px) pill chat bar or HUD chip
+        val pillRadiusPx = 999f * 3f
+        assertEquals(
+            72f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = pillRadiusPx, widthPx = 1080f, heightPx = 144f),
+            0.0001f,
+        )
+
+        // Tall surface where min(w, h) * 0.5f > 128f must cap at the 128px contract maximum
+        assertEquals(
+            LIQUID_GLASS_MAX_CORNER_RADIUS_PX,
+            clampLiquidGlassCornerRadiusPx(radiusPx = pillRadiusPx, widthPx = 1080f, heightPx = 600f),
+            0.0001f,
+        )
+
+        // Normal corner radius within both bounds is preserved
+        assertEquals(
+            44f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = 44f, widthPx = 600f, heightPx = 300f),
+            0.0001f,
+        )
+
+        // Docked flat-bottom sheet corner radius of 0px stays 0px
+        assertEquals(
+            0f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = 0f, widthPx = 1080f, heightPx = 500f),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun clampLiquidGlassCornerRadiusPxHandlesZeroNegativeAndNonFiniteInputsSafely() {
+        val zeroDims = clampLiquidGlassCornerRadiusPx(radiusPx = 24f, widthPx = 0f, heightPx = 0f)
+        assertFalse("Zero dimensions must not produce NaN", zeroDims.isNaN())
+        assertEquals(0.5f, zeroDims, 0.0001f)
+
+        val negativeDims = clampLiquidGlassCornerRadiusPx(radiusPx = 24f, widthPx = -50f, heightPx = 200f)
+        assertFalse("Negative dimensions must not produce NaN", negativeDims.isNaN())
+        assertEquals(0.5f, negativeDims, 0.0001f)
+
+        val negativeRadius = clampLiquidGlassCornerRadiusPx(radiusPx = -12f, widthPx = 400f, heightPx = 200f)
+        assertEquals(0f, negativeRadius, 0.0001f)
+
+        val nanRadius = clampLiquidGlassCornerRadiusPx(radiusPx = Float.NaN, widthPx = 400f, heightPx = 200f)
+        assertEquals(0f, nanRadius, 0.0001f)
+
+        val nanDims = clampLiquidGlassCornerRadiusPx(radiusPx = 24f, widthPx = Float.NaN, heightPx = Float.NaN)
+        assertFalse("NaN dimensions must not produce NaN", nanDims.isNaN())
+        assertEquals(0.5f, nanDims, 0.0001f)
+    }
+
+    @Test
+    fun liquidGlassDrawCacheReusesStrokeAndInvalidatesOnDensityChange() {
+        val cache = LiquidGlassDrawCache()
+        val first = cache.rimStroke(strokeWidthPx = 2.75f)
+        val second = cache.rimStroke(strokeWidthPx = 2.75f)
+        assertSame("Repeated draws at same density must reuse Stroke instance", first, second)
+
+        val afterDensityChange = cache.rimStroke(strokeWidthPx = 3.0f)
+        assertNotSame("Density change must invalidate cached Stroke", first, afterDensityChange)
+        assertEquals(3.0f, afterDensityChange.width, 0.0001f)
+    }
+
+    @Test
+    fun liquidGlassDrawCacheReusesShaderBrushUntilShaderInstanceChanges() {
+        val cache = LiquidGlassDrawCache()
+        val shaderA = Any()
+        val shaderB = Any()
+        var creations = 0
+
+        val brushA1 = cache.shaderBrush(shaderKey = shaderA) {
+            creations += 1
+            SolidColor(Color.White)
+        }
+        val brushA2 = cache.shaderBrush(shaderKey = shaderA) {
+            creations += 1
+            SolidColor(Color.White)
+        }
+        assertSame("Repeated draws for the same shader must reuse Brush instance", brushA1, brushA2)
+        assertEquals(1, creations)
+
+        val brushB = cache.shaderBrush(shaderKey = shaderB) {
+            creations += 1
+            SolidColor(Color.Black)
+        }
+        assertNotSame("New shader instance must allocate a new Brush", brushA1, brushB)
+        assertEquals(2, creations)
+    }
+
+    @Test
+    fun liquidGlassDrawCacheCachesBorderContrastUntilThemeColorsChange() {
+        val cache = LiquidGlassDrawCache()
+        val outlineA = Color(0.5f, 0.5f, 0.5f, 1f)
+        val surfaceA = Color(0.12f, 0.14f, 0.18f, 0.85f)
+        val outlineB = Color(0.6f, 0.6f, 0.65f, 1f)
+        val surfaceB = Color(0.92f, 0.94f, 0.96f, 0.85f)
+        var contrastCalls = 0
+
+        val compute: (Color, Color) -> Color = { fg, bg ->
+            contrastCalls += 1
+            ColorContrast.ensureMinContrast(fg = fg, bg = bg, minRatio = ColorContrast.WCAG_AA_CHROME)
+        }
+
+        val first = cache.resolvedBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        val second = cache.resolvedBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        assertEquals(first, second)
+        assertEquals("Contrast calculation must be cached across repeated draws", 1, contrastCalls)
+
+        // Explicit borderColor bypasses contrast computation without clobbering cache
+        val explicit = Color(0.2f, 0.8f, 0.9f, 1f)
+        val explicitResult = cache.resolvedBorderColor(
+            explicitBorderColor = explicit,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        assertEquals(explicit, explicitResult)
+        assertEquals(1, contrastCalls)
+
+        // Changing outlineVariant invalidates cached contrast
+        val afterOutlineChange = cache.resolvedBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outlineB,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        assertEquals(2, contrastCalls)
+        assertTrue(
+            "Cached contrast result must satisfy WCAG AA chrome ratio",
+            ColorContrast.contrastRatio(afterOutlineChange, surfaceA.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        // Changing surfaceContainerHigh invalidates cached contrast
+        val afterSurfaceChange = cache.resolvedBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outlineB,
+            surfaceContainerHigh = surfaceB,
+            computeContrast = compute,
+        )
+        assertEquals(3, contrastCalls)
+        assertTrue(
+            "Cached contrast result after surface change must satisfy WCAG AA chrome ratio",
+            ColorContrast.contrastRatio(afterSurfaceChange, surfaceB.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+
+    @Test
+    fun liquidGlassDrawCacheReusesFallbackBrushesAndAsymmetricPath() {
+        val cache = LiquidGlassDrawCache()
+        val tint = Color(0.1f, 0.15f, 0.2f, 0.8f)
+        val highlight = Color(0.9f, 0.95f, 1f, 1f)
+
+        val fill1 = cache.fallbackFillBrush(tint)
+        val fill2 = cache.fallbackFillBrush(tint)
+        assertSame(fill1, fill2)
+
+        val cap1 = cache.specularCapBrush(highlight, isLight = false)
+        val cap2 = cache.specularCapBrush(highlight, isLight = false)
+        assertSame(cap1, cap2)
+
+        val capLight = cache.specularCapBrush(highlight, isLight = true)
+        assertNotSame(cap1, capLight)
+
+        assertNull(cache.asymmetricPath(size = Size(400f, 200f), topRadiusPx = 22f, bottomRadiusPx = 22f))
+    }
+
+    @Test
+    fun liquidGlassDrawCacheCachesCompositeEnvelopeBorderContrastUntilInputsChange() {
+        val cache = LiquidGlassDrawCache()
+        val outline = Color(0.5f, 0.5f, 0.5f, 1f)
+        val opaqueSurface = Color(0.12f, 0.14f, 0.18f, 1f)
+        val tintA = Color(0.12f, 0.14f, 0.18f, 0.82f)
+        val tintB = Color(0.20f, 0.24f, 0.30f, 0.82f)
+        val highlight = Color(0.95f, 0.97f, 1f, 1f)
+        var contrastCalls = 0
+
+        val compute: () -> Color = {
+            contrastCalls += 1
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = outline,
+                backgrounds = listOf(opaqueSurface, tintA.copy(alpha = 1f)) +
+                    ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = tintA,
+                        highlight = highlight,
+                        isLight = false,
+                        refractionStrength = 1.0f,
+                    ),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        val first = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintA,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        val second = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintA,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        assertEquals(first, second)
+        assertEquals("Composite envelope contrast must be cached across repeated draws", 1, contrastCalls)
+
+        // Changing tint invalidates cached contrast
+        val afterTintChange = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintB,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            computeContrast = compute,
+        )
+        assertEquals(2, contrastCalls)
+        assertTrue(afterTintChange != Color.Unspecified)
+
+        // Changing refractionStrength invalidates cached contrast
+        val afterRefractionChange = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = opaqueSurface,
+            tint = tintB,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 0.5f,
+            computeContrast = compute,
+        )
+        assertEquals(3, contrastCalls)
+        assertTrue(afterRefractionChange != Color.Unspecified)
+    }
+}

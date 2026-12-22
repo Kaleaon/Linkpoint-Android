@@ -583,6 +583,27 @@ internal class LocalProbeCapturePass(
     }
 
     /**
+     * Read-only check indicating whether [stepAndRender] will render a 3D scene cubemap face on
+     * this frame, without mutating scheduler state.
+     */
+    fun willCaptureFace(
+        probeLocalId: Long?,
+        probeCenter: Vec3?,
+        probe: ReflectionProbeParams?,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): Boolean = scheduler.willCaptureFace(
+        probeLocalId = if (probeCenter != null && probe != null) probeLocalId else null,
+        isDynamic = probe?.isDynamic == true,
+        structuralVersion = structuralVersion,
+        moderateLoad = moderateLoad,
+        allowCapture = allowCapture,
+        allowDynamicRecapture = allowDynamicRecapture,
+    )
+
+    /**
      * Advance local reflection probe capture/prefiltering by at most one cubemap face (during
      * capture) or one GGX prefilter mip level (6 face passes during prefiltering) on the current
      * frame, and return the currently ready local cubemap texture + optional 3-band SH irradiance
