@@ -63,6 +63,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -2536,84 +2537,95 @@ internal fun SearchResultCard(
                 },
             ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (actionLabel != null) {
-                if (isLoading) {
-                    ThemedButton(
-                        onClick = {},
-                        enabled = false,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointPoliteStatus()
-                            .testTag("grid_search_result_loading"),
-                    ) {
-                        CrystalLoader(
-                            size = 16.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            contentDescription = null,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.commerce_grid_search_loading))
-                    }
-                } else {
-                    ThemedEntityActionButton(
-                        actionLabel = actionLabel,
-                        entityName = title,
-                        onClick = onAction,
-                        style = EntityActionButtonStyle.OUTLINED,
+        AdaptiveContentActionRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 6.dp,
+            content = {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (secondaryActionLabel != null && onSecondaryAction != null) {
-                if (secondaryIsLoading) {
-                    ThemedButton(
-                        onClick = {},
-                        enabled = false,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointPoliteStatus()
-                            .testTag("grid_search_result_loading"),
-                    ) {
-                        CrystalLoader(
-                            size = 16.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            contentDescription = null,
+            },
+            actions = {
+                if (actionLabel != null) {
+                    if (isLoading) {
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_result_loading"),
+                        ) {
+                            CrystalLoader(
+                                size = 16.dp,
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.commerce_grid_search_loading),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        ThemedEntityActionButton(
+                            actionLabel = actionLabel,
+                            entityName = title,
+                            onClick = onAction,
+                            style = EntityActionButtonStyle.OUTLINED,
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.commerce_grid_search_loading))
                     }
-                } else {
-                    ThemedEntityActionButton(
-                        actionLabel = secondaryActionLabel,
-                        entityName = title,
-                        onClick = onSecondaryAction,
-                        modifier = if (secondaryActionTestTag != null) {
-                            Modifier.testTag(secondaryActionTestTag)
-                        } else {
-                            Modifier
-                        },
-                        style = EntityActionButtonStyle.TONAL,
-                        enabled = secondaryEnabled,
-                    )
                 }
-            }
-        }
+                if (secondaryActionLabel != null && onSecondaryAction != null) {
+                    if (secondaryIsLoading) {
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_result_loading"),
+                        ) {
+                            CrystalLoader(
+                                size = 16.dp,
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.commerce_grid_search_loading),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        ThemedEntityActionButton(
+                            actionLabel = secondaryActionLabel,
+                            entityName = title,
+                            onClick = onSecondaryAction,
+                            modifier = if (secondaryActionTestTag != null) {
+                                Modifier.testTag(secondaryActionTestTag)
+                            } else {
+                                Modifier
+                            },
+                            style = EntityActionButtonStyle.TONAL,
+                            enabled = secondaryEnabled,
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -132,6 +134,8 @@ internal fun LocalTexturePickerSheet(
 
     val cameraCaptureFocusRequester = remember { FocusRequester() }
     var showCameraDialog by remember { mutableStateOf(false) }
+    var showSketchpadDialog by remember { mutableStateOf(false) }
+    var sketchpadInitialEntryId by remember { mutableStateOf<UUID?>(null) }
     var isImporting by remember { mutableStateOf(initialImporting) }
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
@@ -357,6 +361,24 @@ internal fun LocalTexturePickerSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_build_studio_local_texture_capture_camera))
                 }
+                ThemedButton(
+                    enabled = !isImporting,
+                    onClick = {
+                        if (isImporting) return@ThemedButton
+                        statusError = null
+                        statusNotice = null
+                        sketchpadInitialEntryId = null
+                        showSketchpadDialog = true
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("local_texture_sketchpad_btn"),
+                ) {
+                    Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_build_studio_local_texture_sketchpad))
+                }
             }
 
             if (isImporting) {
@@ -470,6 +492,12 @@ internal fun LocalTexturePickerSheet(
                             onApply = {
                                 applyAndMaybeDismiss(entry)
                             },
+                            onEditSketch = {
+                                statusError = null
+                                statusNotice = null
+                                sketchpadInitialEntryId = entry.id
+                                showSketchpadDialog = true
+                            },
                             onUpload = {
                                 flushPendingRemoval()
                                 onDismiss()
@@ -530,6 +558,29 @@ internal fun LocalTexturePickerSheet(
             restoreFocusRequester = cameraCaptureFocusRequester,
         )
     }
+
+    if (showSketchpadDialog && host != null) {
+        val defaultName = remember(sketchpadInitialEntryId) {
+            sketchpadInitialEntryId?.let { textureStore.get(it)?.displayName }
+                ?: "sketch_${System.currentTimeMillis() / 1000L}"
+        }
+        LocalTextureSketchpadDialog(
+            host = host,
+            displayName = defaultName,
+            initialUvOverlay = SecondLifeUvOverlay.NONE,
+            initialLocalTextureId = sketchpadInitialEntryId,
+            onBoundLocalTexture = { entry ->
+                val _ = onApplyLocalTexture(entry)
+            },
+            onPromoteToUpload = { id ->
+                showSketchpadDialog = false
+                flushPendingRemoval()
+                onDismiss()
+                onPromoteToUpload(id)
+            },
+            onDismiss = { showSketchpadDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -537,13 +588,19 @@ private fun LocalTextureEntryRow(
     entry: LocalTextureEntry,
     textureStore: LocalTextureStore,
     onApply: () -> Unit,
+    onEditSketch: () -> Unit,
     onUpload: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
-    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
+    val thumb by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = entry.id,
+        key2 = entry.contentVersion,
+        key3 = thumbSizePx,
+    ) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx, textureStore)?.asImageBitmap()
@@ -614,6 +671,14 @@ private fun LocalTextureEntryRow(
                     onClick = onApply,
                     style = EntityActionButtonStyle.OUTLINED,
                     modifier = Modifier.testTag("local_texture_apply_btn"),
+                )
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.Edit,
+                    actionLabel = stringResource(R.string.world_build_studio_local_texture_edit_sketch),
+                    entityName = entry.displayName,
+                    onClick = onEditSketch,
+                    tint = cs.secondary,
+                    modifier = Modifier.testTag("local_texture_edit_sketch_btn"),
                 )
                 ThemedEntityIconButton(
                     icon = Icons.Filled.CloudUpload,
