@@ -49,6 +49,7 @@ import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -147,6 +148,16 @@ fun QuickPrefsDrawer(
         ) {
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
+
+            ThemedHorizontalDivider()
+
+            // Built-in client-side Pose Stand
+            ThemedSectionTitle(stringResource(R.string.world_pose_stand_title))
+            PoseStandControlCard(
+                host = host,
+                tagPrefix = "quick_prefs",
+                showAutoStandToggle = false,
+            )
 
             ThemedHorizontalDivider()
 

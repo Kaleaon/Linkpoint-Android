@@ -63,6 +63,7 @@ internal class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.miniMapState.value = host.miniMapState.value.copy(
@@ -87,6 +88,10 @@ internal class ViewerHostSettingsBackupController(
         host.renderEngineBackend.value = nextBackend
         host.filamentGraphicsApi.value = nextFilamentApi
         val cachedVulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(host.app, allowEglProbe = false)
+        val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs,
+            currentAppVersion = RenderBackendProbe.currentAppVersionToken(host.app),
+        )
         host.renderBackendStatus.value = RenderBackendProbe.detectDeviceGlEsVersion(host.app).let { (major, minor) ->
             RenderBackendProbe.evaluatePreFlight(
                 requested = nextBackend,
@@ -94,6 +99,8 @@ internal class ViewerHostSettingsBackupController(
                 glesMinor = minor,
                 filamentApiPreference = nextFilamentApi,
                 vulkanCapability = cachedVulkanCapability,
+                vulkanRuntimeFallbackActive = activeLatch != null,
+                vulkanRuntimeFallbackLatch = activeLatch,
             )
         }
         if (cachedVulkanCapability.gpuRenderer.isBlank()) {
@@ -205,6 +212,7 @@ internal class ViewerHostSettingsBackupController(
         val reloadedMouselookVis = prefs.mouselookSelfVisibility
         host.mouselookSelfVisibility.value = reloadedMouselookVis
         host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
+        host.showHudsInMouselook.value = prefs.showHudsInMouselook
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
             mouselookSelfVisibility = reloadedMouselookVis,
         )
@@ -225,7 +233,8 @@ internal class ViewerHostSettingsBackupController(
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
         host.serverDmHistorySyncEnabled.value = prefs.serverDmHistorySyncEnabled
         host.session.setServerDmSyncEnabled(prefs.serverDmHistorySyncEnabled)
-        host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
+        host.chatTranslationFollowsAppLanguage.value = prefs.isChatTranslationFollowingAppLanguage
+        host.chatTranslationTargetLanguage.value = prefs.resolveChatTranslationTargetLanguage(host.app)
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
         host.reloadPersistedGroupChatSilence(activeGridScope, clearUntilRelog = false)

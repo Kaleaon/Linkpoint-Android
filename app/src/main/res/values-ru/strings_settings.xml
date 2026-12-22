@@ -742,6 +742,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Как в приложении (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
@@ -924,6 +925,9 @@
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
+    <string name="settings_desktop_floaters_summary_off">Использовать двухпанельную компоновку на экранах шириной от 1440dp</string>
+    <string name="settings_desktop_floaters_summary_on">Показывать перекрывающиеся плавающие окна поверх 3D-мира на экранах шириной от 1440dp</string>
+    <string name="settings_desktop_floaters_title">Плавающие окна рабочего стола</string>
     <string name="settings_dev_activate_3d_hud">Включить 3D-диагностический HUD</string>
     <string name="settings_dev_activate_file_log_export">Включить экспорт лог-файлов в «Загрузки»</string>
     <string name="settings_dev_activate_perf_overlay">Включить оверлей монитора производительности</string>
@@ -1036,6 +1040,8 @@
     <string name="settings_estate_admin_terrain_download_raw">Скачать RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">Изменить %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">Диапазоны высот</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">Не удалось прочитать выбранный файл.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">Не удалось записать в выбранный файл.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">Поверхности земли</string>
     <string name="settings_estate_admin_terrain_lower_limit">Лимит снижения (м)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">PBR-материалы не найдены в инвентаре.</string>
@@ -1080,6 +1086,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV-трансформация</string>
     <string name="settings_estate_admin_terrain_water_and_limits">Вода и лимиты терраформинга</string>
     <string name="settings_estate_admin_terrain_water_height">Уровень воды (м)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Превышено время ожидания запуска загрузки RAW-рельефа симулятором.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Превышено время ожидания пакетов передачи RAW-рельефа от симулятора.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Размер загружаемого RAW-рельефа превысил максимально допустимый.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">Сеанс был отключён во время передачи RAW-рельефа.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Симулятор прервал загрузку RAW-рельефа (код %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Симулятор прервал отправку RAW-рельефа (код %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">Заголовочный пакет передачи RAW-рельефа был усечён.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">Отправка RAW-рельефа остановилась в ожидании подтверждения пакета %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">Превышено время ожидания отправки файла RAW-рельефа симулятору.</string>
     <string name="settings_estate_admin_tp_home_all">Телепортировать всех домой</string>
     <string name="settings_estate_admin_tp_home_resident">Телепортировать резидента домой</string>
     <string name="settings_estate_tools_abandon_land">Отказаться от земли</string>
@@ -2220,6 +2237,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>

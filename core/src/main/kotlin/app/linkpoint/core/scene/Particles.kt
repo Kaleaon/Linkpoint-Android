@@ -33,13 +33,23 @@ data class ParticleParams(
     val endScaleY: Float,
     val startGlow: Float = 0f,
     val endGlow: Float = 0f,
+    val blendFuncSource: Int = BF_SOURCE_ALPHA,
+    val blendFuncDest: Int = BF_ONE_MINUS_SOURCE_ALPHA,
 ) {
     val interpColor get() = dataFlags and 0x001L != 0L
     val interpScale get() = dataFlags and 0x002L != 0L
     val bounce get() = dataFlags and 0x004L != 0L
+    val wind get() = dataFlags and 0x008L != 0L
+    val followSrc get() = dataFlags and 0x010L != 0L
     val followVelocity get() = dataFlags and 0x020L != 0L
+    val targetPos get() = dataFlags and 0x040L != 0L
+    val targetLinear get() = dataFlags and 0x080L != 0L
     val emissive get() = dataFlags and 0x100L != 0L
+    val ribbon get() = dataFlags and 0x400L != 0L
     val objectRelative get() = partFlags and 0x01L != 0L
+
+    /** Packed `(blendFuncSource, blendFuncDest)` key for zero-allocation batching. */
+    val blendMode: Int get() = packBlendMode(blendFuncSource, blendFuncDest)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -68,7 +78,9 @@ data class ParticleParams(
             endScaleX == other.endScaleX &&
             endScaleY == other.endScaleY &&
             startGlow == other.startGlow &&
-            endGlow == other.endGlow
+            endGlow == other.endGlow &&
+            blendFuncSource == other.blendFuncSource &&
+            blendFuncDest == other.blendFuncDest
     }
 
     override fun hashCode(): Int {
@@ -97,6 +109,8 @@ data class ParticleParams(
         result = 31 * result + endScaleY.hashCode()
         result = 31 * result + startGlow.hashCode()
         result = 31 * result + endGlow.hashCode()
+        result = 31 * result + blendFuncSource
+        result = 31 * result + blendFuncDest
         return result
     }
 
@@ -110,11 +124,61 @@ data class ParticleParams(
         const val PATTERN_ANGLE_CONE = 0x08
         const val PATTERN_ANGLE_CONE_EMPTY = 0x10
 
+        const val FLAG_INTERP_COLOR: Long = 0x001L
+        const val FLAG_INTERP_SCALE: Long = 0x002L
+        const val FLAG_BOUNCE: Long = 0x004L
+        const val FLAG_WIND: Long = 0x008L
+        const val FLAG_FOLLOW_SRC: Long = 0x010L
+        const val FLAG_FOLLOW_VELOCITY: Long = 0x020L
+        const val FLAG_TARGET_POS: Long = 0x040L
+        const val FLAG_TARGET_LINEAR: Long = 0x080L
+        const val FLAG_EMISSIVE: Long = 0x100L
+        const val FLAG_RIBBON: Long = 0x400L
+        const val FLAG_GLOW_EXT: Long = 0x10000L
+        const val FLAG_BLEND_EXT: Long = 0x20000L
+
+        const val BF_ONE: Int = 0
+        const val BF_ZERO: Int = 1
+        const val BF_DEST_COLOR: Int = 2
+        const val BF_SOURCE_COLOR: Int = 3
+        const val BF_ONE_MINUS_DEST_COLOR: Int = 4
+        const val BF_ONE_MINUS_SOURCE_COLOR: Int = 5
+        const val BF_SOURCE_ALPHA: Int = 7
+        const val BF_ONE_MINUS_SOURCE_ALPHA: Int = 9
+
+        val DEFAULT_BLEND_MODE: Int = packBlendMode(BF_SOURCE_ALPHA, BF_ONE_MINUS_SOURCE_ALPHA)
+
+        fun isValidBlendFunc(value: Int): Boolean = when (value) {
+            BF_ONE,
+            BF_ZERO,
+            BF_DEST_COLOR,
+            BF_SOURCE_COLOR,
+            BF_ONE_MINUS_DEST_COLOR,
+            BF_ONE_MINUS_SOURCE_COLOR,
+            BF_SOURCE_ALPHA,
+            BF_ONE_MINUS_SOURCE_ALPHA,
+            -> true
+
+            else -> false
+        }
+
+        fun sanitizeBlendFunc(value: Int, fallback: Int): Int = if (isValidBlendFunc(value)) value else fallback
+
+        fun packBlendMode(blendFuncSource: Int, blendFuncDest: Int): Int {
+            val src = sanitizeBlendFunc(blendFuncSource, BF_SOURCE_ALPHA)
+            val dst = sanitizeBlendFunc(blendFuncDest, BF_ONE_MINUS_SOURCE_ALPHA)
+            return (src and 0xFF) or ((dst and 0xFF) shl 8)
+        }
+
+        fun unpackBlendFuncSource(blendMode: Int): Int = sanitizeBlendFunc(blendMode and 0xFF, BF_SOURCE_ALPHA)
+
+        fun unpackBlendFuncDest(blendMode: Int): Int = sanitizeBlendFunc((blendMode ushr 8) and 0xFF, BF_ONE_MINUS_SOURCE_ALPHA)
+
         /** Decode a PSBlock. Returns null for an empty or malformed block. */
         fun parse(data: ByteArray, start: Int = 0, end: Int = data.size): ParticleParams? {
             val size = end - start
             if (size < LEGACY_SIZE || size > MAX_SIZE) return null
-            val c = Cursor(data, start)
+            val c = Cursor(data, start, end)
             try {
                 if (size > LEGACY_SIZE) {
                     if (c.u32().toInt() != SYS_SIZE) return null
@@ -146,19 +210,53 @@ data class ParticleParams(
                 val esy = c.fixed(false, 3, 5)
                 var sg = 0f
                 var eg = 0f
-                if (size > LEGACY_SIZE && dataFlags and 0x10000L != 0L && c.remaining >= 2) {
+                if (size > LEGACY_SIZE && dataFlags and FLAG_GLOW_EXT != 0L && c.remaining >= 2) {
                     sg = c.u8() / 255f
                     eg = c.u8() / 255f
                 }
-                return ParticleParams(partFlags, pattern, maxAge, startAge, inner, outer, rate, radius, smin, smax, count, av, acc, tex, target, dataFlags, partMax, sc, ec, ssx, ssy, esx, esy, sg, eg)
+                var bfSrc = BF_SOURCE_ALPHA
+                var bfDst = BF_ONE_MINUS_SOURCE_ALPHA
+                if (size > LEGACY_SIZE && dataFlags and FLAG_BLEND_EXT != 0L && c.remaining >= 2) {
+                    bfSrc = sanitizeBlendFunc(c.u8(), BF_SOURCE_ALPHA)
+                    bfDst = sanitizeBlendFunc(c.u8(), BF_ONE_MINUS_SOURCE_ALPHA)
+                }
+                return ParticleParams(
+                    partFlags = partFlags,
+                    pattern = pattern,
+                    maxAge = maxAge,
+                    startAge = startAge,
+                    innerAngle = inner,
+                    outerAngle = outer,
+                    burstRate = rate,
+                    burstRadius = radius,
+                    burstSpeedMin = smin,
+                    burstSpeedMax = smax,
+                    burstPartCount = count,
+                    angularVelocity = av,
+                    partAcceleration = acc,
+                    textureId = tex,
+                    targetId = target,
+                    dataFlags = dataFlags,
+                    partMaxAge = partMax,
+                    startColor = sc,
+                    endColor = ec,
+                    startScaleX = ssx,
+                    startScaleY = ssy,
+                    endScaleX = esx,
+                    endScaleY = esy,
+                    startGlow = sg,
+                    endGlow = eg,
+                    blendFuncSource = bfSrc,
+                    blendFuncDest = bfDst,
+                )
             } catch (_: IndexOutOfBoundsException) {
                 return null
             }
         }
     }
 
-    private class Cursor(val d: ByteArray, var pos: Int) {
-        val remaining get() = d.size - pos
+    private class Cursor(val d: ByteArray, var pos: Int, val end: Int = d.size) {
+        val remaining get() = end - pos
         fun u8(): Int = d[pos++].toInt() and 0xFF
         fun u16(): Int = u8() or (u8() shl 8)
         fun u32(): Long = u16().toLong() or (u16().toLong() shl 16)
@@ -377,6 +475,8 @@ class ParticleSpriteBuffer(initialCapacity: Int = DEFAULT_INITIAL_CAPACITY) {
 
     fun isEmissive(index: Int): Boolean = isEmissiveFlag(flags(index))
     fun isFollowVelocity(index: Int): Boolean = isFollowVelocityFlag(flags(index))
+    fun isRibbon(index: Int): Boolean = isRibbonFlag(flags(index))
+    fun isRibbonStart(index: Int): Boolean = isRibbonStartFlag(flags(index))
 
     /** Materialize one sprite at [index] into a legacy [ParticleSprite] object. */
     fun toSprite(index: Int): ParticleSprite {
@@ -430,33 +530,46 @@ class ParticleSpriteBuffer(initialCapacity: Int = DEFAULT_INITIAL_CAPACITY) {
 
         const val FLAG_EMISSIVE: Int = 1 shl 0
         const val FLAG_FOLLOW_VELOCITY: Int = 1 shl 1
-        const val FLAG_MASK: Int = FLAG_EMISSIVE or FLAG_FOLLOW_VELOCITY
+        const val FLAG_RIBBON: Int = 1 shl 2
+        const val FLAG_RIBBON_START: Int = 1 shl 3
+        const val FLAG_MASK: Int = FLAG_EMISSIVE or FLAG_FOLLOW_VELOCITY or FLAG_RIBBON or FLAG_RIBBON_START
 
         const val DEFAULT_INITIAL_CAPACITY: Int = 32
 
-        fun packFlags(emissive: Boolean, followVelocity: Boolean): Int {
+        fun packFlags(
+            emissive: Boolean,
+            followVelocity: Boolean,
+            ribbon: Boolean = false,
+            ribbonStart: Boolean = false,
+        ): Int {
             var bits = 0
             if (emissive) bits = bits or FLAG_EMISSIVE
             if (followVelocity) bits = bits or FLAG_FOLLOW_VELOCITY
+            if (ribbon) bits = bits or FLAG_RIBBON
+            if (ribbonStart) bits = bits or FLAG_RIBBON_START
             return bits
         }
 
         fun isEmissiveFlag(packedFlags: Int): Boolean = (packedFlags and FLAG_EMISSIVE) != 0
 
         fun isFollowVelocityFlag(packedFlags: Int): Boolean = (packedFlags and FLAG_FOLLOW_VELOCITY) != 0
+
+        fun isRibbonFlag(packedFlags: Int): Boolean = (packedFlags and FLAG_RIBBON) != 0
+
+        fun isRibbonStartFlag(packedFlags: Int): Boolean = (packedFlags and FLAG_RIBBON_START) != 0
     }
 }
 
 /**
- * Reusable per-frame collection of packed [ParticleSpriteBuffer]s keyed by `(textureId, emissive)`
- * without allocating [Pair] keys or discarding inner buffers between frames.
+ * Reusable per-frame collection of packed [ParticleSpriteBuffer]s keyed by `(textureId, blendMode)`
+ * without allocating key objects or discarding inner buffers between frames.
  */
 class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACITY) {
     private var textureIds = arrayOfNulls<UUID>(initialBatchCapacity.coerceAtLeast(1))
-    private var emissives = BooleanArray(initialBatchCapacity.coerceAtLeast(1))
+    private var blendModes = IntArray(initialBatchCapacity.coerceAtLeast(1))
     private var buffers = arrayOfNulls<ParticleSpriteBuffer>(initialBatchCapacity.coerceAtLeast(1))
 
-    /** Number of active `(textureId, emissive)` batches populated in the current frame. */
+    /** Number of active `(textureId, blendMode)` batches populated in the current frame. */
     var batchCount: Int = 0
         private set
 
@@ -493,30 +606,30 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
         batchCount = 0
     }
 
-    /** Find the active [ParticleSpriteBuffer] for `(textureId, emissive)`, or `null` if absent. */
-    fun find(textureId: UUID, emissive: Boolean): ParticleSpriteBuffer? {
+    /** Find the active [ParticleSpriteBuffer] for `(textureId, blendMode)`, or `null` if absent. */
+    fun find(textureId: UUID, blendMode: Int = ParticleParams.DEFAULT_BLEND_MODE): ParticleSpriteBuffer? {
         for (i in 0 until batchCount) {
-            if (emissives[i] == emissive && textureIds[i] == textureId) {
+            if (blendModes[i] == blendMode && textureIds[i] == textureId) {
                 return buffers[i]
             }
         }
         return null
     }
 
-    /** Returns `true` if an active batch exists for `(textureId, emissive)`. */
-    fun contains(textureId: UUID, emissive: Boolean): Boolean = find(textureId, emissive) != null
+    /** Returns `true` if an active batch exists for `(textureId, blendMode)`. */
+    fun contains(textureId: UUID, blendMode: Int = ParticleParams.DEFAULT_BLEND_MODE): Boolean = find(textureId, blendMode) != null
 
     /**
-     * Return the active [ParticleSpriteBuffer] for `(textureId, emissive)`, activating a pooled
+     * Return the active [ParticleSpriteBuffer] for `(textureId, blendMode)`, activating a pooled
      * buffer (or allocating one once if the pool has never reached this size) if not yet present.
      */
     fun getOrCreate(
         textureId: UUID,
-        emissive: Boolean,
+        blendMode: Int = ParticleParams.DEFAULT_BLEND_MODE,
         expectedAdditionalSprites: Int = 0,
     ): ParticleSpriteBuffer {
         for (i in 0 until batchCount) {
-            if (emissives[i] == emissive && textureIds[i] == textureId) {
+            if (blendModes[i] == blendMode && textureIds[i] == textureId) {
                 val existing = buffers[i]!!
                 if (expectedAdditionalSprites > 0) {
                     existing.ensureCapacity(existing.size + expectedAdditionalSprites)
@@ -528,7 +641,7 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
         if (slot >= textureIds.size) {
             val nextCapacity = textureIds.size * 2
             textureIds = textureIds.copyOf(nextCapacity)
-            emissives = emissives.copyOf(nextCapacity)
+            blendModes = blendModes.copyOf(nextCapacity)
             buffers = buffers.copyOf(nextCapacity)
         }
         var buffer = buffers[slot]
@@ -544,7 +657,7 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
             }
         }
         textureIds[slot] = textureId
-        emissives[slot] = emissive
+        blendModes[slot] = blendMode
         batchCount = slot + 1
         return buffer
     }
@@ -554,9 +667,9 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
         return textureIds[index]!!
     }
 
-    fun emissiveAt(index: Int): Boolean {
+    fun blendModeAt(index: Int): Int {
         checkBatchIndex(index)
-        return emissives[index]
+        return blendModes[index]
     }
 
     fun bufferAt(index: Int): ParticleSpriteBuffer {
@@ -581,8 +694,8 @@ class ParticleBatchSet(initialBatchCapacity: Int = DEFAULT_INITIAL_BATCH_CAPACIT
  * responsible for emitting and moving particles.
  *
  * Particle state is stored in fixed-capacity Structure-of-Arrays primitive buffers so stepping,
- * emission, expiry (O(1) swap-with-last), and sprite packing perform zero per-particle heap
- * allocations.
+ * emission, expiry (O(1) swap-with-last for billboards, single-pass chronological compaction for
+ * ribbons), and sprite packing perform zero per-particle heap allocations.
  */
 class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime(), private val maxLive: Int = 400) {
     private val rnd = java.util.Random(seed)
@@ -597,12 +710,76 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
     private var liveCount = 0
     private var sinceBurst = 0f
     private var systemAge = 0f
+    private var hasPrevOrigin = false
+    private var prevOriginX = 0f
+    private var prevOriginY = 0f
+    private var prevOriginZ = 0f
+    private var spinX = 0f
+    private var spinY = 0f
+    private var spinZ = 0f
+    private var spinW = 1f
     val count: Int get() = liveCount
 
     private fun rand() = rnd.nextFloat()
 
-    /** Advance by [dt] seconds; the emitter sits at [origin] with orientation [rot]. */
-    fun step(dt: Float, origin: Vec3, rot: Quat) {
+    /**
+     * Advance by [dt] seconds; the emitter sits at [origin] with orientation [rot], optional
+     * resolved [targetPos] for `TARGET_POS` / `TARGET_LINEAR`, and optional region [wind].
+     */
+    fun step(
+        dt: Float,
+        origin: Vec3,
+        rot: Quat,
+        targetPos: Vec3? = null,
+        wind: Vec3 = Vec3.ZERO,
+    ) {
+        if (hasPrevOrigin && params.followSrc && !params.targetLinear) {
+            val deltaX = origin.x - prevOriginX
+            val deltaY = origin.y - prevOriginY
+            val deltaZ = origin.z - prevOriginZ
+            if (deltaX != 0f || deltaY != 0f || deltaZ != 0f) {
+                for (i in 0 until liveCount) {
+                    px[i] += deltaX
+                    py[i] += deltaY
+                    pz[i] += deltaZ
+                }
+            }
+        }
+        prevOriginX = origin.x
+        prevOriginY = origin.y
+        prevOriginZ = origin.z
+        hasPrevOrigin = true
+
+        val omega = params.angularVelocity
+        val omegaSq = omega.x * omega.x + omega.y * omega.y + omega.z * omega.z
+        if (omegaSq > 1e-12f && dt != 0f) {
+            val omegaLen = sqrt(omegaSq)
+            val halfAngle = 0.5f * omegaLen * dt
+            val s = sin(halfAngle) / omegaLen
+            val dqx = omega.x * s
+            val dqy = omega.y * s
+            val dqz = omega.z * s
+            val dqw = cos(halfAngle)
+            val nx = dqw * spinX + dqx * spinW + dqy * spinZ - dqz * spinY
+            val ny = dqw * spinY - dqx * spinZ + dqy * spinW + dqz * spinX
+            val nz = dqw * spinZ + dqx * spinY - dqy * spinX + dqz * spinW
+            val nw = dqw * spinW - dqx * spinX - dqy * spinY - dqz * spinZ
+            val nLen = sqrt(nx * nx + ny * ny + nz * nz + nw * nw)
+            if (nLen > 1e-6f) {
+                val invLen = 1f / nLen
+                spinX = nx * invLen
+                spinY = ny * invLen
+                spinZ = nz * invLen
+                spinW = nw * invLen
+            }
+        }
+
+        // Compose effective emission rotation = rot * spin without allocating a Quat.
+        val effQx = rot.w * spinX + rot.x * spinW + rot.y * spinZ - rot.z * spinY
+        val effQy = rot.w * spinY - rot.x * spinZ + rot.y * spinW + rot.z * spinX
+        val effQz = rot.w * spinZ + rot.x * spinY - rot.y * spinX + rot.z * spinW
+        val effQw = rot.w * spinW - rot.x * spinX - rot.y * spinY - rot.z * spinZ
+
         systemAge += dt
         val active = systemAge >= params.startAge && (params.maxAge <= 0f || systemAge <= params.maxAge + params.startAge)
         if (active) {
@@ -610,9 +787,12 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
             val rate = params.burstRate.coerceAtLeast(0.01f)
             while (sinceBurst >= rate) {
                 sinceBurst -= rate
-                repeat(params.burstPartCount) { if (liveCount < capacity) emit(origin, rot) }
+                repeat(params.burstPartCount) {
+                    if (liveCount < capacity) emit(origin, effQx, effQy, effQz, effQw)
+                }
             }
         }
+
         val rawAcc = params.partAcceleration
         val accX: Float
         val accY: Float
@@ -633,47 +813,154 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
             accY = rawAcc.y
             accZ = rawAcc.z
         }
+
         val maxPartAge = params.partMaxAge
+        val safeMaxAge = maxPartAge.coerceAtLeast(0.001f)
+        val invMaxAge = 1f / safeMaxAge
         val bounce = params.bounce
+        val useWind = params.wind
+        val windBlend = dt.coerceIn(0f, 1f)
+        val useTargetLinear = params.targetLinear
+        val useTargetPos = !useTargetLinear && params.targetPos
+        val resolvedTarget = targetPos ?: origin
+        val targetX = resolvedTarget.x
+        val targetY = resolvedTarget.y
+        val targetZ = resolvedTarget.z
+        val originX = origin.x
+        val originY = origin.y
         val originZ = origin.z
-        var i = 0
-        while (i < liveCount) {
-            val nextAge = pAge[i] + dt
-            if (nextAge > maxPartAge) {
-                val last = --liveCount
-                if (i != last) {
-                    px[i] = px[last]
-                    py[i] = py[last]
-                    pz[i] = pz[last]
-                    pvx[i] = pvx[last]
-                    pvy[i] = pvy[last]
-                    pvz[i] = pvz[last]
-                    pAge[i] = pAge[last]
+        val linearVx = (targetX - originX) * invMaxAge
+        val linearVy = (targetY - originY) * invMaxAge
+        val linearVz = (targetZ - originZ) * invMaxAge
+        val safeDt = dt.coerceAtLeast(0.001f)
+
+        if (params.ribbon) {
+            var writeIdx = 0
+            for (readIdx in 0 until liveCount) {
+                val nextAge = pAge[readIdx] + dt
+                if (nextAge > maxPartAge) continue
+                var vx: Float
+                var vy: Float
+                var vz: Float
+                var x: Float
+                var y: Float
+                var z: Float
+                if (useTargetLinear) {
+                    val t = (nextAge * invMaxAge).coerceIn(0f, 1f)
+                    x = originX + (targetX - originX) * t
+                    y = originY + (targetY - originY) * t
+                    z = originZ + (targetZ - originZ) * t
+                    vx = linearVx
+                    vy = linearVy
+                    vz = linearVz
+                } else {
+                    vx = pvx[readIdx] + accX * dt
+                    vy = pvy[readIdx] + accY * dt
+                    vz = pvz[readIdx] + accZ * dt
+                    if (useWind) {
+                        vx += (wind.x - vx) * windBlend
+                        vy += (wind.y - vy) * windBlend
+                        vz += (wind.z - vz) * windBlend
+                    }
+                    if (useTargetPos) {
+                        val remaining = (maxPartAge - nextAge).coerceAtLeast(safeDt)
+                        val steer = (dt / remaining).coerceIn(0f, 1f)
+                        val desiredVx = (targetX - px[readIdx]) / remaining
+                        val desiredVy = (targetY - py[readIdx]) / remaining
+                        val desiredVz = (targetZ - pz[readIdx]) / remaining
+                        vx += (desiredVx - vx) * steer
+                        vy += (desiredVy - vy) * steer
+                        vz += (desiredVz - vz) * steer
+                    }
+                    x = px[readIdx] + vx * dt
+                    y = py[readIdx] + vy * dt
+                    z = pz[readIdx] + vz * dt
+                    if (bounce && z < originZ) {
+                        z = originZ
+                        vz = -vz * 0.5f
+                    }
                 }
-                continue
+                px[writeIdx] = x
+                py[writeIdx] = y
+                pz[writeIdx] = z
+                pvx[writeIdx] = vx
+                pvy[writeIdx] = vy
+                pvz[writeIdx] = vz
+                pAge[writeIdx] = nextAge
+                writeIdx++
             }
-            pAge[i] = nextAge
-            val vx = pvx[i] + accX * dt
-            val vy = pvy[i] + accY * dt
-            var vz = pvz[i] + accZ * dt
-            val x = px[i] + vx * dt
-            val y = py[i] + vy * dt
-            var z = pz[i] + vz * dt
-            if (bounce && z < originZ) {
-                z = originZ
-                vz = -vz * 0.5f
+            liveCount = writeIdx
+        } else {
+            var i = 0
+            while (i < liveCount) {
+                val nextAge = pAge[i] + dt
+                if (nextAge > maxPartAge) {
+                    val last = --liveCount
+                    if (i != last) {
+                        px[i] = px[last]
+                        py[i] = py[last]
+                        pz[i] = pz[last]
+                        pvx[i] = pvx[last]
+                        pvy[i] = pvy[last]
+                        pvz[i] = pvz[last]
+                        pAge[i] = pAge[last]
+                    }
+                    continue
+                }
+                pAge[i] = nextAge
+                var vx: Float
+                var vy: Float
+                var vz: Float
+                var x: Float
+                var y: Float
+                var z: Float
+                if (useTargetLinear) {
+                    val t = (nextAge * invMaxAge).coerceIn(0f, 1f)
+                    x = originX + (targetX - originX) * t
+                    y = originY + (targetY - originY) * t
+                    z = originZ + (targetZ - originZ) * t
+                    vx = linearVx
+                    vy = linearVy
+                    vz = linearVz
+                } else {
+                    vx = pvx[i] + accX * dt
+                    vy = pvy[i] + accY * dt
+                    vz = pvz[i] + accZ * dt
+                    if (useWind) {
+                        vx += (wind.x - vx) * windBlend
+                        vy += (wind.y - vy) * windBlend
+                        vz += (wind.z - vz) * windBlend
+                    }
+                    if (useTargetPos) {
+                        val remaining = (maxPartAge - nextAge).coerceAtLeast(safeDt)
+                        val steer = (dt / remaining).coerceIn(0f, 1f)
+                        val desiredVx = (targetX - px[i]) / remaining
+                        val desiredVy = (targetY - py[i]) / remaining
+                        val desiredVz = (targetZ - pz[i]) / remaining
+                        vx += (desiredVx - vx) * steer
+                        vy += (desiredVy - vy) * steer
+                        vz += (desiredVz - vz) * steer
+                    }
+                    x = px[i] + vx * dt
+                    y = py[i] + vy * dt
+                    z = pz[i] + vz * dt
+                    if (bounce && z < originZ) {
+                        z = originZ
+                        vz = -vz * 0.5f
+                    }
+                }
+                px[i] = x
+                py[i] = y
+                pz[i] = z
+                pvx[i] = vx
+                pvy[i] = vy
+                pvz[i] = vz
+                i++
             }
-            px[i] = x
-            py[i] = y
-            pz[i] = z
-            pvx[i] = vx
-            pvy[i] = vy
-            pvz[i] = vz
-            i++
         }
     }
 
-    private fun emit(origin: Vec3, rot: Quat) {
+    private fun emit(origin: Vec3, qx: Float, qy: Float, qz: Float, qw: Float) {
         val speed = params.burstSpeedMin + rand() * (params.burstSpeedMax - params.burstSpeedMin)
         var dirX: Float
         var dirY: Float
@@ -707,10 +994,6 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
             }
         }
         if (params.objectRelative || params.pattern != ParticleParams.PATTERN_EXPLODE) {
-            val qx = rot.x
-            val qy = rot.y
-            val qz = rot.z
-            val qw = rot.w
             val tx = 2f * (qy * dirZ - qz * dirY)
             val ty = 2f * (qz * dirX - qx * dirZ)
             val tz = 2f * (qx * dirY - qy * dirX)
@@ -756,10 +1039,18 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
         val dsy = params.endScaleY - ssy
         val startGlow = params.startGlow
         val dGlow = params.endGlow - startGlow
-        val packedFlags = ParticleSpriteBuffer.packFlags(
+        val isRibbon = params.ribbon
+        val basePackedFlags = ParticleSpriteBuffer.packFlags(
             emissive = params.emissive,
             followVelocity = params.followVelocity,
+            ribbon = isRibbon,
+            ribbonStart = false,
         )
+        val firstPackedFlags = if (isRibbon) {
+            basePackedFlags or ParticleSpriteBuffer.FLAG_RIBBON_START
+        } else {
+            basePackedFlags
+        }
         for (i in 0 until toWrite) {
             val t = (pAge[i] / denom).coerceIn(0f, 1f)
             val r: Float
@@ -794,7 +1085,7 @@ class ParticleEmitter(val params: ParticleParams, seed: Long = System.nanoTime()
                 sizeX = sizeX,
                 sizeY = sizeY,
                 glow = glow,
-                packedFlags = packedFlags,
+                packedFlags = if (i == 0) firstPackedFlags else basePackedFlags,
                 vx = pvx[i],
                 vy = pvy[i],
                 vz = pvz[i],

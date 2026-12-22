@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -65,6 +66,16 @@ import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke? = when (look.look.seg) {
+    SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+        null
+    } else {
+        look.cardBorder ?: BorderStroke(look.controlBorderWidth, look.headerDividerColor)
+    }
+
+    SegStyle.PIVOT, SegStyle.TEXT -> null
+}
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
@@ -100,7 +111,7 @@ internal fun segmentedSubViewLetterSpacing(
         SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
         SegStyle.TEXT -> when {
-            uppercaseLabels -> 0.8.sp
+            uppercaseLabels && headerLetterSpacing > 0f -> 0.8.sp
             headerLetterSpacing != 0f -> headerLetterSpacing.sp
             else -> 0.sp
         }
@@ -162,15 +173,7 @@ fun ThemedSegmentedSubViewBar(
         SegStyle.FILL -> inactiveContainer
         SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
     }
-    val containerBorder = when (segStyle) {
-        SegStyle.FILL -> if (isRetroBevel) {
-            null
-        } else {
-            look.cardBorder ?: BorderStroke(look.controlBorderWidth, dividerColor)
-        }
-
-        SegStyle.PIVOT, SegStyle.TEXT -> null
-    }
+    val containerBorder = resolveSegmentedSubViewBarBorder(look)
     val containerShape = when (segStyle) {
         SegStyle.FILL -> segShape
         SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
@@ -210,7 +213,7 @@ fun ThemedSegmentedSubViewBar(
                 Modifier.drawBehind {
                     val strokePx = 1.dp.toPx()
                     drawRect(
-                        color = dividerColor.copy(alpha = 0.45f),
+                        color = dividerColor.copy(alpha = look.segmentedDividerAlpha),
                         topLeft = Offset(0f, size.height - strokePx),
                         size = Size(size.width, strokePx),
                     )

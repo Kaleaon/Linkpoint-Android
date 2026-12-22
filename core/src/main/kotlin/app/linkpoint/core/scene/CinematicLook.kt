@@ -12,7 +12,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.tan
 
 /** One-click Aurora/Black-Dragon-inspired photography look filters. */
 enum class PhotoLookFilter(
@@ -134,6 +136,68 @@ data class CinematicLookSettings(
     }
 }
 
+/**
+ * Ephemeral A/B comparison state for live press-and-hold bypass, dual-viewport split-wipe,
+ * and optional pinned reference look preset. Intentionally excluded from [SavedLookPreset]
+ * JSON and persistent preferences so comparison toggles never corrupt saved looks.
+ */
+data class CinematicLookComparisonState(
+    val bypassActive: Boolean = false,
+    val splitWipeEnabled: Boolean = false,
+    val splitRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+    val referenceLook: CinematicLookSettings? = null,
+    val referenceLabel: String? = null,
+) {
+    /** Return a sanitized copy with finite clamped [splitRatio] and sanitized [referenceLook]. */
+    fun sanitized(): CinematicLookComparisonState {
+        val cleanLabel = referenceLabel?.trim()?.take(SavedLookPreset.MAX_NAME_LENGTH)?.ifEmpty { null }
+        val cleanReference = referenceLook?.sanitized()
+        return CinematicLookComparisonState(
+            bypassActive = bypassActive,
+            splitWipeEnabled = splitWipeEnabled,
+            splitRatio = CinematicLook.clampSplitRatio(splitRatio),
+            referenceLook = cleanReference,
+            referenceLabel = if (cleanReference != null) cleanLabel else null,
+        )
+    }
+
+    companion object {
+        val DEFAULT = CinematicLookComparisonState()
+    }
+}
+
+/** Asymmetric perspective frustum bounds for Filament `Camera.setProjection(Projection.PERSPECTIVE, ...)`. */
+data class AsymmetricPerspectiveFrustum(
+    val left: Double,
+    val right: Double,
+    val bottom: Double,
+    val top: Double,
+    val near: Double,
+    val far: Double,
+)
+
+/** Paired left/right asymmetric perspective frustums that divide a full-screen perspective camera at a vertical seam. */
+data class SplitWipeFrustums(
+    val left: AsymmetricPerspectiveFrustum,
+    val right: AsymmetricPerspectiveFrustum,
+    val clampedSplitRatio: Float,
+)
+
+/** Reason live dual-viewport split-wipe automatically falls back to single-pass press-and-hold bypass. */
+enum class LiveSplitWipeFallbackReason {
+    PANORAMA_CAPTURE,
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    STEREO_PREVIEW,
+    GLES_BACKEND,
+}
+
+/** Availability decision for live dual-viewport split-wipe in the 3D viewport. */
+data class LiveSplitWipeAvailability(
+    val available: Boolean,
+    val fallbackReason: LiveSplitWipeFallbackReason? = null,
+)
+
 /** User-saved named look preset persisted across app restarts. */
 data class SavedLookPreset(
     val id: String,
@@ -199,7 +263,102 @@ object CinematicLook {
     const val MIN_BLOOM_ANAMORPHISM: Float = 0.25f
     const val MAX_BLOOM_ANAMORPHISM: Float = 4.0f
     const val DEFAULT_BLOOM_ANAMORPHISM: Float = 1.0f
+    const val MIN_SPLIT_WIPE_RATIO: Float = 0.05f
+    const val MAX_SPLIT_WIPE_RATIO: Float = 0.95f
+    const val DEFAULT_SPLIT_WIPE_RATIO: Float = 0.5f
     const val EEP_TONEMAPPER_AMOUNT_THRESHOLD: Double = 0.5
+
+    /** Clamp a split-wipe divider ratio to [MIN_SPLIT_WIPE_RATIO]..[MAX_SPLIT_WIPE_RATIO], replacing non-finite values with [DEFAULT_SPLIT_WIPE_RATIO]. */
+    fun clampSplitRatio(ratio: Float): Float = if (ratio.isFinite()) {
+        ratio.coerceIn(MIN_SPLIT_WIPE_RATIO, MAX_SPLIT_WIPE_RATIO)
+    } else {
+        DEFAULT_SPLIT_WIPE_RATIO
+    }
+
+    /**
+     * Compute left and right asymmetric perspective frustums for a vertical split-wipe seam at
+     * [splitRatio] so 3D geometry aligns seamlessly across the two sub-viewports (`0..splitX` and
+     * `splitX..viewportWidth`) within a single Filament frame.
+     */
+    fun computeSplitWipeFrustums(
+        fovYDegrees: Double,
+        aspect: Double,
+        near: Double,
+        far: Double,
+        splitRatio: Float,
+    ): SplitWipeFrustums {
+        val clampedRatio = clampSplitRatio(splitRatio)
+        val safeFovDeg = if (fovYDegrees.isFinite()) fovYDegrees.coerceIn(1.0, 175.0) else 60.0
+        val safeAspect = if (aspect.isFinite() && aspect > 0.0) aspect else 1.0
+        val safeNear = if (near.isFinite() && near > 0.0) near else 0.1
+        val safeFar = if (far.isFinite() && far > safeNear) far else safeNear + 100.0
+
+        val top = safeNear * tan((safeFovDeg * PI / 180.0) * 0.5)
+        val bottom = -top
+        val fullRight = top * safeAspect
+        val fullLeft = -fullRight
+        val splitPlane = fullLeft + (fullRight - fullLeft) * clampedRatio.toDouble()
+
+        return SplitWipeFrustums(
+            left = AsymmetricPerspectiveFrustum(
+                left = fullLeft,
+                right = splitPlane,
+                bottom = bottom,
+                top = top,
+                near = safeNear,
+                far = safeFar,
+            ),
+            right = AsymmetricPerspectiveFrustum(
+                left = splitPlane,
+                right = fullRight,
+                bottom = bottom,
+                top = top,
+                near = safeNear,
+                far = safeFar,
+            ),
+            clampedSplitRatio = clampedRatio,
+        )
+    }
+
+    /**
+     * Determine whether live dual-viewport split-wipe is permitted, or must automatically fall
+     * back to single-pass press-and-hold bypass under battery saver, thermal throttling, stereo
+     * preview, GLES fallback, or 360-degree panorama capture.
+     */
+    fun resolveLiveSplitWipeAvailability(
+        batterySaverEnabled: Boolean,
+        thermalThrottling: Boolean,
+        stereoPreviewEnabled: Boolean,
+        isFilamentBackend: Boolean,
+        capturingPanorama: Boolean = false,
+    ): LiveSplitWipeAvailability = when {
+        capturingPanorama -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.PANORAMA_CAPTURE,
+        )
+
+        batterySaverEnabled -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.BATTERY_SAVER,
+        )
+
+        thermalThrottling -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.THERMAL_THROTTLING,
+        )
+
+        stereoPreviewEnabled -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.STEREO_PREVIEW,
+        )
+
+        !isFilamentBackend -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.GLES_BACKEND,
+        )
+
+        else -> LiveSplitWipeAvailability(available = true, fallbackReason = null)
+    }
 
     /**
      * Returns `true` when the user has activated a non-neutral Phototools exposure control

@@ -299,7 +299,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "tiny_op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 0.03,
                 "p95": 0.04,
             }
@@ -314,7 +314,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "tiny_op",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 10,
+                    "sampleCount": 15,
                     "median": 0.01,
                     "p95": 0.02,
                     "minDeltaAbs": 0.05,
@@ -543,7 +543,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "op",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 10,
+                    "sampleCount": 15,
                     "median": 10.0,
                     "p95": 12.0,
                 }
@@ -556,7 +556,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -581,7 +581,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "op",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 10,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -597,7 +597,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                         "metric": "op",
                         "unit": "ms",
                         "direction": "lower_is_better",
-                        "sampleCount": 10,
+                        "sampleCount": 15,
                         "median": 10.0,
                         "p95": 12.0,
                     }
@@ -657,7 +657,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                             "metric": "metric_a",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 9,
+                            "sampleCount": 15,
                             "median": 10.0,
                             "p95": 11.0,
                             "hardThresholdPct": 200.0,
@@ -674,7 +674,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                             "metric": "metric_a",
                             "unit": "ms",
                             "direction": "lower_is_better",
-                            "sampleCount": 9,
+                            "sampleCount": 15,
                             "median": 12.345,
                             "p95": 14.0,
                         }
@@ -1506,7 +1506,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "metric": "metric_a",
                     "unit": "ms",
                     "direction": "lower_is_better",
-                    "sampleCount": 5,
+                    "sampleCount": 15,
                     "median": 10.0,
                     "p95": 12.0,
                 }
@@ -1518,7 +1518,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "metric": "metric_a",
                 "unit": "ms",
                 "direction": "lower_is_better",
-                "sampleCount": 5,
+                "sampleCount": 15,
                 "median": 10.0,
                 "p95": 12.0,
             }
@@ -2539,6 +2539,159 @@ jobs:
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 15)
+        self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
+
+    def test_validate_baseline_rejects_bimodal_spread_ratio_and_supports_opt_out(self) -> None:
+        base_commit = {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"}
+        valid_doc = {
+            "schemaVersion": 1,
+            "commit": base_commit,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteA::unimodal": {
+                    "suite": "SuiteA",
+                    "metric": "unimodal",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 3.5,
+                }
+            },
+        }
+        self.assertIs(report_benchmarks.validate_baseline_document(valid_doc, require_commit=True), valid_doc)
+
+        # Bimodal entry (> 4.0x) must fail validation and CLI --validate-baseline.
+        bimodal_doc = json.loads(json.dumps(valid_doc))
+        bimodal_doc["benchmarks"]["SuiteA::unimodal"]["p95"] = 4.5
+        with self.assertRaisesRegex(ValueError, r"bimodal/noisy p95-to-median spread ratio \(4\.50x"):
+            report_benchmarks.validate_baseline_document(bimodal_doc, require_commit=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, bimodal_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("bimodal/noisy p95-to-median spread ratio", stderr_buf.getvalue())
+
+        # Per-metric maxP95ToMedianRatio override allows justified higher bound.
+        override_doc = json.loads(json.dumps(bimodal_doc))
+        override_doc["benchmarks"]["SuiteA::unimodal"]["maxP95ToMedianRatio"] = 5.0
+        self.assertIs(report_benchmarks.validate_baseline_document(override_doc, require_commit=True), override_doc)
+
+        # Explicit allowBimodalSpread opt-out allows bimodal entry.
+        opt_out_doc = json.loads(json.dumps(bimodal_doc))
+        opt_out_doc["benchmarks"]["SuiteA::unimodal"]["allowBimodalSpread"] = True
+        self.assertIs(report_benchmarks.validate_baseline_document(opt_out_doc, require_commit=True), opt_out_doc)
+
+        # Invalid maxP95ToMedianRatio (<= 1.0) or non-bool allowBimodalSpread must fail.
+        bad_default = json.loads(json.dumps(valid_doc))
+        bad_default["defaults"]["maxP95ToMedianRatio"] = 1.0
+        with self.assertRaisesRegex(ValueError, r"defaults\.maxP95ToMedianRatio .* must be > 1\.0"):
+            report_benchmarks.validate_baseline_document(bad_default, require_commit=True)
+
+        bad_opt_out = json.loads(json.dumps(valid_doc))
+        bad_opt_out["benchmarks"]["SuiteA::unimodal"]["allowBimodalSpread"] = "yes"
+        with self.assertRaisesRegex(ValueError, r"allowBimodalSpread must be a boolean"):
+            report_benchmarks.validate_baseline_document(bad_opt_out, require_commit=True)
+
+    def test_compare_against_baseline_warns_on_bimodal_spread_and_preserves_setting_on_write(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteA::tight": {
+                    "suite": "SuiteA",
+                    "metric": "tight",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.5,
+                },
+                "SuiteA::opted_out": {
+                    "suite": "SuiteA",
+                    "metric": "opted_out",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 6.0,
+                    "allowBimodalSpread": True,
+                },
+            },
+        }
+        records = {
+            "SuiteA::tight": {
+                "key": "SuiteA::tight",
+                "suite": "SuiteA",
+                "metric": "tight",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 0.3,
+                "p95": 1.5,  # 5.0x spread while p95 itself didn't regress
+            },
+            "SuiteA::opted_out": {
+                "key": "SuiteA::opted_out",
+                "suite": "SuiteA",
+                "metric": "opted_out",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 1.0,
+                "p95": 6.0,
+            },
+            "SuiteA::brand_new_bimodal": {
+                "key": "SuiteA::brand_new_bimodal",
+                "suite": "SuiteA",
+                "metric": "brand_new_bimodal",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 0.5,
+                "p95": 5.0,  # 10.0x spread on new metric
+            },
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline, in_ci=False)
+        self.assertEqual(comp["failures"], [])
+        bimodal_warnings = [w for w in comp["warnings"] if w["kind"] == "bimodal_spread"]
+        self.assertEqual(
+            sorted(w["key"] for w in bimodal_warnings),
+            ["SuiteA::brand_new_bimodal", "SuiteA::tight"],
+        )
+        rows_by_key = {row["key"]: row for row in comp["rows"]}
+        self.assertEqual(rows_by_key["SuiteA::tight"]["status"], report_benchmarks.STATUS_WARN)
+        self.assertEqual(rows_by_key["SuiteA::opted_out"]["status"], report_benchmarks.STATUS_OK)
+        self.assertEqual(rows_by_key["SuiteA::brand_new_bimodal"]["status"], report_benchmarks.STATUS_WARN)
+
+        md = report_benchmarks.render_markdown(comp, [], 1)
+        self.assertIn("max p95/median spread `4.00x`", md)
+
+        # build_baseline_document preserves defaults.maxP95ToMedianRatio and per-metric allowBimodalSpread.
+        refreshed = report_benchmarks.build_baseline_document(records, existing_baseline=baseline)
+        self.assertEqual(refreshed["defaults"]["maxP95ToMedianRatio"], 4.0)
+        self.assertEqual(refreshed["defaults"]["minSamples"], 15)
+        self.assertTrue(refreshed["benchmarks"]["SuiteA::opted_out"]["allowBimodalSpread"])
 
     def test_load_baseline_and_cli_reject_duplicate_json_keys(self) -> None:
         dup_json = """

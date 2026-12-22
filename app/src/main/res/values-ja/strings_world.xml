@@ -378,9 +378,27 @@
     <string name="outfits_remove_folder_failed_fallback">%1$s を外せませんでした</string>
     <string name="outfits_remove_folder_success_fallback">%1$s を外しました</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
+    <string name="phototools_clear_reference_a">Aを解除</string>
+    <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
+    <string name="phototools_compare_after_badge">変更後</string>
+    <string name="phototools_compare_before_badge">変更前</string>
+    <string name="phototools_compare_divider_cd">分割比較の仕切り線</string>
+    <string name="phototools_compare_divider_state">変更前 %1$d%%</string>
+    <string name="phototools_compare_hold">比較</string>
+    <string name="phototools_compare_hold_active_state">適用前のルックを表示中</string>
+    <string name="phototools_compare_hold_cd">長押しして元のシーンと比較</string>
+    <string name="phototools_compare_hold_inactive_state">現在のルックを表示中</string>
     <string name="phototools_lens_caption">ビューポート内の看板・ポスター・QRコードを枠で囲み、文字抽出・安全なリンク確認・オフライン翻訳を行います。</string>
     <string name="phototools_lens_capture">ビューポートを枠指定してスキャン</string>
     <string name="phototools_mode_lens">レンズ</string>
+    <string name="phototools_pin_reference_a">Aを固定</string>
+    <string name="phototools_pin_reference_a_cd">現在のルックをA/B比較の基準Aとして固定</string>
+    <string name="phototools_split_compare">分割</string>
+    <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
+    <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_gles">ライブ分割にはFilamentが必要です。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_stereo">ステレオプレビュー中はライブ分割を利用できません。比較を長押しして確認してください。</string>
+    <string name="phototools_split_fallback_thermal">冷却中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
     <string name="planet_action_backward_cd">後退</string>
     <string name="planet_action_fly">飛行</string>
     <string name="planet_action_fly_active">飛行 ✓</string>
@@ -439,6 +457,8 @@
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>
+    <string name="render_auto_reason_init_failure_latched">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました (%1$s)。再度試すには「Vulkan を再試行」をタップしてください。</string>
+    <string name="render_auto_reason_init_failure_latched_generic">この OS とアプリのバージョンで Vulkan の初期化に失敗したため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_runtime_crash_latched">この OS ビルドで以前の Vulkan ネイティブクラッシュが検出されたため、自動モードは OpenGL ES に切り替えました。再度試すには「Vulkan を再試行」をタップしてください。</string>
     <string name="render_auto_reason_sdk_too_old">自動 Vulkan には Android API %1$d 以上が必要なため（この端末は API %2$d）、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_vulkan_unavailable">この端末では Vulkan 1.1 以上のハードウェアサポートが利用できないため、自動モードは OpenGL ES を選択しました。</string>
@@ -453,6 +473,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkanは、このGPU(%1$s)で初期化できませんでした。 FilamentはOpenGL ESに自動的に切り替えます。</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ ハードウェアのサポートは、このデバイスで利用できなくなります。 Filament は自動的に OpenGL ES に切り替えます。</string>
     <string name="render_fallback_vulkan_unsupported">Linkpoint が Vulkan 1.1+ を要求している間、この装置は Vulkan %1$d.%2$d を、報告します。 Filament は OpenGL ES に自動的に転換しました。</string>
+    <string name="snapshot_preview_split_compare_cd">変更前後の分割カーテンを切り替え</string>
+    <string name="snapshot_preview_split_compare_toggle">A/B分割</string>
     <string name="sound_audio_profile_glass_aqua">グラス＆アクア</string>
     <string name="sound_audio_profile_minimal_editorial">ミニマルエディトリアル</string>
     <string name="sound_audio_profile_neutral">ニュートラル</string>
@@ -632,6 +654,11 @@
     <plurals name="world_action_arc_label_jellydoll">
         <item quantity="other">ARC %1$d · 添付 %2$d 件 (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">ジェリードール</string>
+    <string name="world_action_arc_triage_near_limit">上限付近</string>
+    <string name="world_action_arc_triage_over_limit">上限超過</string>
+    <string name="world_action_arc_triage_title">描画複雑度 (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">予算内</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -771,12 +798,10 @@
     <string name="world_ao_transport_off">クライアントAO オフ</string>
     <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
-    <string name="world_area_search_action_beacon">ビーコン</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
     <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>
     <string name="world_area_search_action_focus">フォーカス</string>
-    <string name="world_area_search_action_inspect">オブジェクトを調査</string>
     <string name="world_area_search_action_inspect_short">調査</string>
     <string name="world_area_search_action_more">その他の操作</string>
     <string name="world_area_search_action_owner_profile">所有者のプロフィール</string>
@@ -1052,10 +1077,24 @@
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
+    <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">スタジオプランのRezに失敗しました。</string>
     <string name="world_build_rez_studio_plan_here">スタジオプランをここにRez</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">プリム「%1$s」のRez後に切断されました。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">%2$d 個中 %1$d 個のプリムをRezした後に切断されました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">「%1$s」に対するシミュレーターの ObjectUpdate 待機中に切断されました。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">Rez済みの %1$d 個のプリムをリンクする前に切断されました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">テクスチャのアップロード（%1$d / %2$d）の前に切断されました。</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Rez中に接続が失われました。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">接続が切断されました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -1064,6 +1103,13 @@
         <item quantity="other">ローカルテクスチャ %1$d 件を参照</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">スタジオプランファイルが空です。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">.pfs スタジオプランの JSON が無効です。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">ローカルテクスチャ項目に有効な localTextureId UUID がありません。</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">ルートプリムインデックス %1$d は %2$d 個のプリムに対して範囲外です。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">未対応の .pfs スキーマバージョン %1$d です（対応バージョン: %2$d）。</string>
     <string name="world_build_rez_studio_plan_permission_allowed">オブジェクト作成：許可</string>
     <string name="world_build_rez_studio_plan_permission_denied">オブジェクト作成：不可</string>
     <string name="world_build_rez_studio_plan_phase_linking">リンクセットを結合中：%1$s</string>
@@ -2013,6 +2059,8 @@
     <string name="world_hud_action_front_cd">%1$s を前面に表示</string>
     <string name="world_hud_action_reattach">再装着</string>
     <string name="world_hud_attached_section">装着中</string>
+    <string name="world_hud_complexity_xray_cd">ライブARC複雑度バッジを切り替え</string>
+    <string name="world_hud_complexity_xray_chip">ARC X線</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">取り外し済み</string>
     <string name="world_hud_drop_confirm_action">HUDをドロップ</string>
@@ -2029,6 +2077,7 @@
     <string name="world_hud_live_face_inactive_cd">カメラでライブ表情トラッキングを開始</string>
     <string name="world_hud_live_face_on">ライブ表情 · カメラ</string>
     <string name="world_hud_menu_scale_padding">全体の倍率と余白…</string>
+    <string name="world_hud_mouselook_hidden_notice">マウスルック中は装着中のHUDが非表示になります。マウスルックを終了するか、操作設定で「マウスルック時にHUDを表示」を有効にしてください。</string>
     <string name="world_hud_pan_down_cd">HUD を下に移動</string>
     <string name="world_hud_pan_left_cd">HUDを左に移動</string>
     <string name="world_hud_pan_right_cd">HUDを右に移動</string>
@@ -3398,6 +3447,12 @@
     <string name="world_world_up">アップスカート</string>
     <string name="world_xr_head_track_off">ヘッド トラック: オフ</string>
     <string name="world_xr_head_track_on">ヘッド トラック: オン</string>
+    <string name="world_xray_badge_arc_anon_cd">付近の住人、ARC %1$s、タップして調整</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">付近の住人、ARC %1$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_badge_arc_cd">%1$s、ARC %2$s、タップして調整</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s、ARC %2$s、ジェリードール有効、タップして調整</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
     <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
 </resources>

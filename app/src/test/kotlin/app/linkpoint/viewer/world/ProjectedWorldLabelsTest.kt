@@ -1,16 +1,21 @@
 package app.linkpoint.viewer.world
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -353,7 +358,9 @@ class ProjectedWorldLabelsTest {
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val coordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
-        val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportLabelsAndReticle.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
         val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
         val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
@@ -1415,6 +1422,185 @@ class ProjectedWorldLabelsTest {
         )
     }
 
+    @Test
+    fun `mouselook HIDE_HEAD_ONLY hides chat bubbles, hover text, and script error badges on rigged-head linksets worn on non-head slots`() {
+        val store = SceneStore()
+        val selfUuid = UUID(9L, 40L)
+        val otherUuid = UUID(9L, 41L)
+        val headMeshId = UUID(9L, 99L)
+        val selfRiggedHeadRootUuid = UUID(9L, 42L)
+        val selfRiggedHeadChildUuid = UUID(9L, 43L)
+        val selfChestUuid = UUID(9L, 44L)
+        val otherRiggedHeadUuid = UUID(9L, 45L)
+
+        val selfAv = SimObject(
+            localId = 1L,
+            fullId = selfUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(8f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val otherAv = SimObject(
+            localId = 2L,
+            fullId = otherUuid,
+            pcode = PCode.AVATAR,
+            position = Vec3(12f, 0f, 2f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        // Self rigged mesh head linkset worn on Avatar Center (non-head slot 40) + unrigged sibling child.
+        val selfRiggedHeadRoot = SimObject(
+            localId = 501L,
+            fullId = selfRiggedHeadRootUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 40,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            text = "Rigged Head Root Hover",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        val selfRiggedHeadChild = SimObject(
+            localId = 502L,
+            fullId = selfRiggedHeadChildUuid,
+            parentId = selfRiggedHeadRoot.localId,
+            attachmentPoint = 0,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.05f),
+            text = "Rigged Head Child Hover",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Self non-head body attachment on Chest (slot 1) must stay visible.
+        val selfChest = SimObject(
+            localId = 503L,
+            fullId = selfChestUuid,
+            parentId = selfAv.localId,
+            attachmentPoint = 1,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.1f),
+            text = "Chest Gadget Hover",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        // Other avatar's rigged mesh head on Avatar Center (slot 40) must stay visible.
+        val otherRiggedHead = SimObject(
+            localId = 504L,
+            fullId = otherRiggedHeadUuid,
+            parentId = otherAv.localId,
+            attachmentPoint = 40,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.15f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            text = "Friend Rigged Head Hover",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+
+        store.putForTest(selfAv)
+        store.putForTest(otherAv)
+        store.putForTest(selfRiggedHeadRoot)
+        store.putForTest(selfRiggedHeadChild)
+        store.putForTest(selfChest)
+        store.putForTest(otherRiggedHead)
+
+        val nowMs = 1_700_000_010_000L
+        val utterances = mapOf(
+            selfRiggedHeadRootUuid to listOf(
+                OverheadChatUtterance(1L, selfRiggedHeadRootUuid, "Rigged Head", null, true, "Head root chat", ChatType.NORMAL, nowMs - 1_000L),
+            ),
+            selfRiggedHeadChildUuid to listOf(
+                OverheadChatUtterance(2L, selfRiggedHeadChildUuid, "Head Child", null, true, "Head child chat", ChatType.NORMAL, nowMs - 1_000L),
+            ),
+            selfChestUuid to listOf(
+                OverheadChatUtterance(3L, selfChestUuid, "Chest Gadget", null, true, "Chest chat", ChatType.NORMAL, nowMs - 1_000L),
+            ),
+            otherRiggedHeadUuid to listOf(
+                OverheadChatUtterance(4L, otherRiggedHeadUuid, "Friend Head", null, true, "Friend chat", ChatType.NORMAL, nowMs - 1_000L),
+            ),
+        )
+
+        fun errorGroup(objectId: UUID, name: String): ScriptDebugObjectGroup = ScriptDebugObjectGroup(
+            objectId = objectId,
+            objectName = name,
+            ownerId = selfUuid,
+            position = Vec3(8f, 0f, 2f),
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 1L,
+                    objectId = objectId,
+                    objectName = name,
+                    ownerId = selfUuid,
+                    position = Vec3(8f, 0f, 2f),
+                    message = "Script run-time error",
+                    timestampMs = nowMs,
+                ),
+            ),
+            unreadCount = 1,
+            lastTimestampMs = nowMs,
+        )
+
+        val scriptErrorGroups = listOf(
+            errorGroup(selfRiggedHeadRootUuid, "Rigged Head Root"),
+            errorGroup(selfRiggedHeadChildUuid, "Rigged Head Child"),
+            errorGroup(selfChestUuid, "Chest Gadget"),
+            errorGroup(otherRiggedHeadUuid, "Friend Rigged Head"),
+        )
+
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = store,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfAv.localId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+
+        val cameraPose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showAvatarNameplateLabels = false
+        coordinator.showChatBubbleLabels = true
+        coordinator.allowChatBubbleLabels = true
+        coordinator.showObjectChatBubbleLabels = true
+
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfUuid,
+            knownNameProvider = { null },
+            pose = cameraPose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = selfAv.localId,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = 8_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+            hideSelfAttachments = true,
+            hideSelfHeadOnly = true,
+            scriptDebugGroups = scriptErrorGroups,
+            overheadChatUtterances = utterances,
+            nowMs = nowMs,
+            mouselookSelfVisibility = snapshot,
+        )
+
+        val hoverIds = coordinator.projectedWorldLabels.value
+            .filter { it.kind == ProjectedWorldLabelKind.HOVER_TEXT }
+            .map { it.localId }
+            .toSet()
+        val bubbleIds = coordinator.projectedWorldLabels.value
+            .filter { it.kind == ProjectedWorldLabelKind.CHAT_BUBBLE }
+            .map { it.localId }
+            .toSet()
+        val badgeIds = coordinator.projectedScriptErrorBadges.value
+            .map { it.objectId }
+            .toSet()
+
+        assertEquals(setOf(503L, 504L), hoverIds)
+        assertEquals(setOf(503L, 504L), bubbleIds)
+        assertEquals(setOf(selfChestUuid, otherRiggedHeadUuid), badgeIds)
+    }
+
     private fun compositeSrgbOverOpaque(fg: Color, bg: Color): Color {
         val a = fg.alpha.coerceIn(0f, 1f)
         val inv = 1f - a
@@ -2171,5 +2357,131 @@ class ProjectedWorldLabelsTest {
             positionChangeThresholdPx = 10.0f,
         )
         assertEquals(snapshotBeforeMicroShift, coordinator.projectedWorldLabels.value)
+    }
+
+    @Test
+    fun `projectLabels attaches X-Ray ARC severity and respects RLVa hidden names`() {
+        val store = SceneStore()
+        val selfId = UUID(1L, 1L)
+        val heavyId = UUID(1L, 2L)
+        val lightId = UUID(1L, 3L)
+
+        store.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 2L, fullId = heavyId, pcode = PCode.AVATAR, position = Vec3(10f, -1f, 2f)))
+        store.putForTest(SimObject(localId = 3L, fullId = lightId, pcode = PCode.AVATAR, position = Vec3(10f, 1f, 2f)))
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(heavyId to "Heavy Avatar", lightId to "Light Avatar")
+        val reports = mapOf(
+            2L to AvatarComplexityReport(heavyId, 2L, score = 145_000, attachmentCount = 8, triangleEstimate = 50_000, isJellyDoll = true),
+            3L to AvatarComplexityReport(lightId, 3L, score = 25_000, attachmentCount = 2, triangleEstimate = 8_000, isJellyDoll = false),
+        )
+
+        // X-Ray enabled with names allowed (even when showAvatarNameplates = false).
+        val xrayLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = false,
+            allowAvatarNames = true,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(2, xrayLabels.size)
+        val heavyLabel = xrayLabels.first { it.localId == 2L }
+        assertEquals(heavyId, heavyLabel.avatarFullId)
+        assertEquals("Heavy Avatar", heavyLabel.text)
+        assertEquals(145_000, heavyLabel.arcScore)
+        assertEquals(AvatarComplexitySeverity.JELLYDOLL, heavyLabel.complexitySeverity)
+        assertTrue(heavyLabel.isJellyDoll)
+
+        val lightLabel = xrayLabels.first { it.localId == 3L }
+        assertEquals(25_000, lightLabel.arcScore)
+        assertEquals(AvatarComplexitySeverity.LOW, lightLabel.complexitySeverity)
+        assertFalse(lightLabel.isJellyDoll)
+
+        // RLVa allowAvatarNames = false with X-Ray enabled: still projects ARC pills with empty name text.
+        val rlvaHiddenLabels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = false,
+            showComplexityXRay = true,
+            avatarComplexityProvider = reports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(2, rlvaHiddenLabels.size)
+        assertTrue("RLVa hidden names must never leak resident names into X-Ray labels", rlvaHiddenLabels.all { it.text.isEmpty() })
+        assertEquals(145_000, rlvaHiddenLabels.first { it.localId == 2L }.arcScore)
+
+        // Coordinator detects ARC score changes without needing screen-position movement.
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        coordinator.showHoverTextLabels = false
+        coordinator.showAvatarNameplateLabels = false
+        coordinator.showComplexityXRay = true
+        val mutableReports = reports.toMutableMap()
+        val t0 = 1_000_000_000L
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = t0,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = mutableReports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        assertEquals(25_000, coordinator.projectedWorldLabels.value.first { it.localId == 3L }.arcScore)
+
+        mutableReports[3L] = AvatarComplexityReport(lightId, 3L, score = 88_000, attachmentCount = 5, triangleEstimate = 32_000, isJellyDoll = false)
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = t0 + 100_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = mutableReports::get,
+            maxAvatarComplexity = 100_000,
+        )
+        val updatedLight = coordinator.projectedWorldLabels.value.first { it.localId == 3L }
+        assertEquals(88_000, updatedLight.arcScore)
+        assertEquals(AvatarComplexitySeverity.NEAR_LIMIT, updatedLight.complexitySeverity)
     }
 }
