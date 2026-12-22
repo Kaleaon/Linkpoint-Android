@@ -352,7 +352,7 @@ fun Modifier.transcriptSearchKeyShortcuts(
             true
         }
 
-        isOpen && keyEvent.key == Key.Escape -> {
+        shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = isOpen) -> {
             onClose()
             true
         }

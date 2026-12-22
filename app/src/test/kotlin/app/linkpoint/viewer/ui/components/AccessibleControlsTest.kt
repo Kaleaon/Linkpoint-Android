@@ -2657,8 +2657,8 @@ class AccessibleControlsTest {
         assertTrue("VoiceUi must preserve voice_ptt_hold_button testTag", voiceSrc.contains("voice_ptt_hold_button"))
 
         val joystickSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt").readText()
-        assertTrue("VirtualTouchJoystick must be focusable", joystickSrc.contains(".linkpointFocusable(shape = CircleShape)"))
-        assertTrue("VirtualTouchJoystick must handle key events", joystickSrc.contains(".onKeyEvent"))
+        assertTrue("VirtualTouchJoystick must be focusable", joystickSrc.contains(".linkpointDpadCapture("))
+        assertTrue("VirtualTouchJoystick must handle key events", joystickSrc.contains("onCapturedKeyEvent"))
         assertTrue("VirtualTouchJoystick must reset on focus loss", joystickSrc.contains(".onFocusChanged"))
         assertTrue("VirtualTouchJoystick must load localized strings via stringResource", joystickSrc.contains("stringResource("))
         assertFalse(
@@ -2679,8 +2679,8 @@ class AccessibleControlsTest {
                 val src = file.readText()
                 val pointerMatches = Regex("""\.pointerInput\s*\(""").findAll(src).toList()
                 if (pointerMatches.isEmpty()) return@forEach
-                val hasFocusable = src.contains(".focusable(") || src.contains(".linkpointFocusable(")
-                val hasOnKeyEvent = src.contains(".onKeyEvent")
+                val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
+                val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
                 for (match in pointerMatches) {
                     val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
                     if (window.contains("PointerEventPass.Final")) continue
@@ -2927,8 +2927,8 @@ class AccessibleControlsTest {
             minimap.contains(".linkpointFocusableHeader(headerFocusRequester)"),
         )
         assertTrue(
-            "minimap_canvas must use linkpointFocusable",
-            minimap.contains(".linkpointFocusable(shape = look.tileShape)"),
+            "minimap_canvas must use linkpointFocusable or linkpointDpadCapture",
+            minimap.contains(".linkpointDpadCapture("),
         )
 
         val mcpHud = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt").readText()

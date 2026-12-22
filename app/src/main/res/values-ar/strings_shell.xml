@@ -33,6 +33,14 @@
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">إغلاق %1$s</string>
+    <string name="desktop_floater_minimise_cd">تصغير %1$s</string>
+    <string name="desktop_floater_modal_close_cd">إغلاق مربع الحوار</string>
+    <string name="desktop_floater_resize_cd">تغيير حجم %1$s</string>
+    <string name="desktop_floater_restore_cd">استعادة %1$s</string>
+    <string name="desktop_floater_shade_cd">طي %1$s</string>
+    <string name="desktop_floater_titlebar_cd">شريط عنوان نافذة %1$s؛ اسحب أو استخدم مفاتيح الأسهم للتحريك، وShift مع الأسهم لتغيير الحجم</string>
+    <string name="desktop_floater_unshade_cd">بسط %1$s</string>
     <string name="dest_grid_console_all_count">الكل: %1$d</string>
     <string name="dest_grid_console_clear">مسح</string>
     <string name="dest_grid_console_clear_filter">مسح الفلتر</string>
@@ -1200,6 +1208,12 @@
         <item quantity="other">%1$d تقرير محفوظ · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">تصدير ملفات السجل</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">فرض التنقل السفلي المدمج وشريط مفاتيح الاختيار</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">معطّل — يتبع تلقائياً إعدادات شاشة اللمس ولوحة الاتجاهات ولوحة المفاتيح ذات 12 مفتاحاً.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">مفعّل — يحاكي هاتفاً قابلاً للطي بدون شاشة لمس مع علامات تبويب سفلية مدمجة وتلميحات مفاتيح الاختيار.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">اكتشاف الأجهزة تلقائياً</string>
+    <string name="shell_dev_keypad_mode_switch_title">فرض وضع لوحة المفاتيح / الهاتف القابل للطي</string>
+    <string name="shell_dev_keypad_mode_title">معاينة لوحة المفاتيح / الهاتف القابل للطي</string>
     <string name="shell_dev_manual_export">تصدير يدوي</string>
     <string name="shell_dev_overlays_logging_subtitle">فعّل تشخيص مشهد 3D وتصدير السجلات وقياس الأداء المباشر</string>
     <string name="shell_dev_overlays_logging_title">طبقات المطورين والسجلات</string>
@@ -1668,6 +1682,10 @@
     <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
     <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
     <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
+    <string name="shell_soft_key_back">رجوع</string>
+    <string name="shell_soft_key_close">إغلاق</string>
+    <string name="shell_soft_key_options">خيارات</string>
+    <string name="shell_soft_key_select">اختيار</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>

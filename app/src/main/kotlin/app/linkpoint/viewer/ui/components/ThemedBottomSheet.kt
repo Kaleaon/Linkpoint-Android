@@ -25,14 +25,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,12 +55,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -68,6 +76,8 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -88,6 +98,12 @@ enum class SheetDragHandleStyle {
 enum class AdaptiveSheetArchetype {
     /** Always presents as a modal bottom sheet across all window sizes. */
     DEFAULT,
+
+    /**
+     * `world-hud-drawer` (e.g. World tools, worn HUDs, map legend): bottom sheet `< 600.dp`,
+     * `340.dp` trailing side sheet `600..1023.dp`, `360.dp` centered modal `>= 1024.dp`.
+     */
+    WORLD_HUD_DRAWER,
 
     /**
      * `content-reader-sheet` (e.g. Notecard reader): bottom sheet `< 600.dp`, `480.dp` trailing
@@ -157,6 +173,26 @@ fun resolveAdaptiveSheetSpec(
             maxWidth = Dp.Unspecified,
             twoColumn = false,
         )
+
+        AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
+            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                maxWidth = Dp.Unspecified,
+                twoColumn = false,
+            )
+
+            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                maxWidth = 340.dp,
+                twoColumn = false,
+            )
+
+            else -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = 360.dp,
+                twoColumn = false,
+            )
+        }
 
         AdaptiveSheetArchetype.CONTENT_READER -> when {
             windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
@@ -601,7 +637,7 @@ fun ThemedBottomSheet(
     onDismissRequest: () -> Unit,
     title: String,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState? = null,
     subtitle: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = onDismissRequest,
@@ -662,7 +698,7 @@ fun ThemedBottomSheet(
     onDismissRequest: () -> Unit,
     paneTitleText: String,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
@@ -707,7 +743,7 @@ fun ThemedBottomSheet(
 private fun ThemedBottomSheetImpl(
     onDismissRequest: () -> Unit,
     modifier: Modifier,
-    sheetState: SheetState,
+    sheetState: SheetState?,
     title: String?,
     subtitle: String?,
     accentColor: Color,
@@ -785,8 +821,20 @@ private fun ThemedBottomSheetImpl(
         dialogShape = tokens.dialogShape,
     )
 
+    val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    val sheetCloseSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
     val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?) -> Unit =
         { surfaceModifier, displayDragHandle, surfaceInsetsModifier ->
+            app.linkpoint.viewer.ui.RegisterSoftKeys(
+                right = if (canDismiss) {
+                    app.linkpoint.viewer.ui.SoftKeyAction(
+                        label = sheetCloseSoftKeyLabel,
+                        onInvoke = handleDismissRequest,
+                    )
+                } else {
+                    null
+                },
+            )
             CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -796,7 +844,9 @@ private fun ThemedBottomSheetImpl(
 
                 ThemedDockedSheetSurface(
                     modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
                             shouldDismissOverlayOnKeyEvent(
                                 keyEvent.key,
                                 keyEvent.type,
@@ -838,7 +888,9 @@ private fun ThemedBottomSheetImpl(
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
                                 embeddedInSheet = true,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
                                 content = content,
                             )
                         } else {
@@ -852,6 +904,7 @@ private fun ThemedBottomSheetImpl(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .weight(1f, fill = false)
                                             .background(cs.surfaceDim.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.TopCenter,
                                     ) {
@@ -876,9 +929,57 @@ private fun ThemedBottomSheetImpl(
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
             if (!safePane.isConstrained) {
                 RegisterBackdropBlurOverlay()
+                val coroutineScope = rememberCoroutineScope()
+                val blockedByConfirmGuard = remember { booleanArrayOf(false) }
+                val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true,
+                    confirmValueChange = { targetValue ->
+                        if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
+                            blockedByConfirmGuard[0] = true
+                            currentOnDismissBlocked?.invoke()
+                            val _ = coroutineScope.launch {
+                                yield()
+                                blockedByConfirmGuard[0] = false
+                            }
+                            false
+                        } else {
+                            true
+                        }
+                    },
+                )
+                var hasBeenVisible by remember(effectiveSheetState) {
+                    mutableStateOf(effectiveSheetState.isVisible)
+                }
+                LaunchedEffect(effectiveSheetState, canDismiss) {
+                    snapshotFlow { effectiveSheetState.currentValue to effectiveSheetState.targetValue }
+                        .collect { (currentValue, targetValue) ->
+                            if (currentValue != SheetValue.Hidden) {
+                                hasBeenVisible = true
+                            } else if (hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
+                                effectiveSheetState.show()
+                            }
+                        }
+                }
                 ModalBottomSheet(
-                    onDismissRequest = handleDismissRequest,
-                    sheetState = sheetState,
+                    onDismissRequest = {
+                        val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
+                        blockedByConfirmGuard[0] = false
+                        if (!alreadyReportedBlocked) {
+                            handleDismissRequest()
+                        }
+                        if (
+                            !currentCanDismiss &&
+                            (
+                                effectiveSheetState.currentValue == SheetValue.Hidden ||
+                                    effectiveSheetState.targetValue == SheetValue.Hidden
+                                )
+                        ) {
+                            val _ = coroutineScope.launch {
+                                effectiveSheetState.show()
+                            }
+                        }
+                    },
+                    sheetState = effectiveSheetState,
                     shape = RectangleShape,
                     containerColor = Color.Transparent,
                     contentColor = tokens.contentColor,
@@ -887,7 +988,16 @@ private fun ThemedBottomSheetImpl(
                     modifier = modifier,
                 ) {
                     SyncDialogWindowSystemBars()
-                    sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
+                    val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
+                        Modifier.heightIn(max = windowHeightDp)
+                    } else {
+                        Modifier
+                    }
+                    sheetSurfaceContent(
+                        bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                        showDragHandle,
+                        null,
+                    )
                 }
             } else {
                 ThemedModalDialog(
