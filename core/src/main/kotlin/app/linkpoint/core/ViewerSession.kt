@@ -29789,6 +29789,9 @@ class ViewerSession(
                 else ->
                     "$capitalizedNoun transfer failed (status $status)"
             }
+            if (status == Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS) {
+                throw InsufficientTransferPermissionsException(message)
+            }
             throw java.io.IOException(message)
         } finally {
             val _ = activeUdpTransfers.remove(transferId, pending)
@@ -30022,6 +30025,28 @@ class ViewerSession(
             running = finalControlledRunning,
             errors = errors,
             newAssetId = newAssetId,
+        )
+    }
+
+    /**
+     * Sequentially fetch and recompile all [scripts] inside task object [taskId] to [target].
+     *
+     * Delegates to [BulkScriptRecompiler.recompileTaskScripts].
+     */
+    suspend fun recompileTaskScripts(
+        taskId: UUID,
+        scripts: List<TaskInventoryItem>,
+        target: ScriptTarget,
+        onProgress: (BulkScriptRecompileProgress) -> Unit = {},
+    ): BulkScriptRecompileProgress {
+        requireConnected()
+        return BulkScriptRecompiler.recompileTaskScripts(
+            session = this,
+            taskId = taskId,
+            scripts = scripts,
+            target = target,
+            propertiesLookup = { objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId] },
+            onProgress = onProgress,
         )
     }
 
