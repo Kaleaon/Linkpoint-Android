@@ -1385,7 +1385,10 @@ object LookResolver {
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
 
-            CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED ->
+            CardStyle.BEVEL ->
+                if (!isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
+            CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED ->
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
         val panelBorder = when (look.card) {
