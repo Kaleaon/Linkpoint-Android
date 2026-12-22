@@ -432,7 +432,8 @@ class InteractiveMapSearchTeleportTest {
         assertEquals(180f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(360f), 0.001f)
         assertEquals(150f, MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(300f), 0.001f)
 
-        val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
+        val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt") +
+            readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt")
         val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
         assertFalse(
             "Portrait world map container must not wrap worldMapCanvas in verticalScroll",

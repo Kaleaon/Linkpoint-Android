@@ -165,6 +165,8 @@ class LinkpointLoadingStateTest {
 
         val infoScreens = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("LinkpointLoadingState("))
