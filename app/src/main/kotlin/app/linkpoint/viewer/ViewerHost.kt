@@ -9237,6 +9237,29 @@ class ViewerHost(
 
     fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
 
+    fun hotReloadLocalTexture(
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBottomUp: ByteArray,
+        hasAlpha: Boolean,
+        pngBytes: ByteArray = ByteArray(0),
+    ): LocalTextureEntry? = localTextureController.hotReloadLocalTexture(
+        localTextureId = localTextureId,
+        width = width,
+        height = height,
+        rgbaBottomUp = rgbaBottomUp,
+        hasAlpha = hasAlpha,
+        pngBytes = pngBytes,
+    )
+
+    fun applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID,
+    ): Boolean = localTextureController.applyLocalBomOverride(bakedSlot, localTextureId)
+
+    fun clearLocalBomOverride(bakedSlot: Int): Boolean = localTextureController.clearLocalBomOverride(bakedSlot)
+
     fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
 
     fun removeLocalTexture(localTextureId: UUID) = localTextureController.removeLocalTexture(localTextureId)
