@@ -313,8 +313,11 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -3028,6 +3031,9 @@ class ViewerHost(
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
 
+    /** Set of panel IDs currently rolled up (shaded) to their titlebar strip in desktop floaters mode. */
+    val shadedLayoutPanels: StateFlow<Set<String>> = layoutPackController.shadedPanels
+
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
 
@@ -4678,6 +4684,7 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+    val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -10000,6 +10007,43 @@ class ViewerHost(
 
     fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
         layoutPackController.setPanelVisible(panelId, visible)
+    }
+
+    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    }
+
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
+        layoutPackController.floatPanel(panelId, rect)
+    }
+
+    fun focusLayoutPanel(panelId: String) {
+        layoutPackController.focusPanel(panelId)
+    }
+
+    fun minimiseLayoutPanel(panelId: String) {
+        layoutPackController.minimisePanel(panelId)
+    }
+
+    fun unminimiseLayoutPanel(panelId: String) {
+        layoutPackController.unminimisePanel(panelId)
+    }
+
+    fun closeLayoutPanel(panelId: String) {
+        layoutPackController.closePanel(panelId)
+    }
+
+    fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
+        layoutPackController.dockPanel(panelId, slot)
+    }
+
+    fun toggleLayoutPanelShaded(panelId: String) {
+        layoutPackController.togglePanelShaded(panelId)
+    }
+
+    fun setDesktopFloatersEnabled(enabled: Boolean) {
+        prefs.desktopFloatersEnabled = enabled
+        desktopFloatersEnabled.value = enabled
     }
 
     fun setCrtEffectsEnabled(enabled: Boolean) {

@@ -465,7 +465,63 @@ class StudioPlanRezzerTest {
         val interrupted = outcome as StudioPlanRezOutcome.Interrupted
         assertEquals(2, interrupted.rezzedCount)
         assertEquals(listOf(1001L, 1002L), interrupted.localIds)
+        assertEquals(
+            StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrim("Post 1"),
+            interrupted.interruptionReason,
+        )
         assertTrue(session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun codecEmitsTypedParseExceptionsForAllInvalidPayloads() {
+        val emptyErr = runCatching { StudioPlanCodec.parse("   ") }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(StudioPlanParseFailure.EmptyFile, emptyErr?.failure)
+
+        val badJsonErr = runCatching { StudioPlanCodec.parse("{not-json") }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(StudioPlanParseFailure.InvalidJson, badJsonErr?.failure)
+
+        val badVersionErr = runCatching {
+            StudioPlanCodec.parse("""{"version":99,"name":"Future","prims":[]}""")
+        }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(
+            StudioPlanParseFailure.UnsupportedSchemaVersion(
+                version = 99,
+                expectedVersion = StudioPlanCodec.CURRENT_SCHEMA_VERSION,
+            ),
+            badVersionErr?.failure,
+        )
+
+        val badRootErr = runCatching {
+            StudioPlanCodec.parse("""{"version":1,"name":"Out","rootIndex":3,"prims":[{"name":"Only"}]}""")
+        }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(
+            StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 3, primCount = 1),
+            badRootErr?.failure,
+        )
+
+        val badTexErr = runCatching {
+            StudioPlanCodec.parse(
+                """{"version":1,"name":"Tex","prims":[],"localTextures":[{"localTextureId":"not-a-uuid"}]}""",
+            )
+        }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(StudioPlanParseFailure.InvalidLocalTextureId, badTexErr?.failure)
+    }
+
+    @Test
+    fun rezPlanEmitsTypedFailureReasonWhenObjectUpdateTimesOut() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoEmitObjectUpdate = false
+        val coordinator = StudioPlanRezCoordinator(session, rezObjectTimeoutMs = 50L)
+        val plan = StudioPlan(
+            name = "TimeoutBox",
+            prims = listOf(StudioPlanPrim(name = "StuckPrim")),
+        )
+
+        val outcome = coordinator.rezPlan(plan)
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        assertEquals(0, failed.rezzedCount)
+        assertEquals(StudioPlanRezFailureReason.ObjectUpdateTimedOut("StuckPrim"), failed.failureReason)
     }
 
     companion object {

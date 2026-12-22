@@ -148,6 +148,52 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveSplitCockpitMode_routes1440dpFlatToDesktopFloatersWhenEnabledAndPreservesPostures() {
+        // Default / disabled keeps 1440dp on WIDE_HORIZONTAL.
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(1440f, WindowPostureState.FLAT, desktopFloatersEnabled = false),
+        )
+        // Below 1440dp stays WIDE_HORIZONTAL even when desktopFloatersEnabled is true.
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(1439.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        // Flat >= 1440dp with desktopFloatersEnabled routes to DESKTOP_FLOATERS.
+        assertEquals(
+            SplitCockpitMode.DESKTOP_FLOATERS,
+            resolveSplitCockpitMode(1440f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.DESKTOP_FLOATERS,
+            resolveSplitCockpitMode(1920f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        // Separating foldable postures still take precedence over DESKTOP_FLOATERS.
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(0, 1000, 2000, 1000),
+            isSeparating = true,
+        )
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(1000, 0, 1000, 1800),
+            isSeparating = true,
+        )
+        assertEquals(
+            SplitCockpitMode.TABLETOP,
+            resolveSplitCockpitMode(1600f, tabletop, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.BOOK,
+            resolveSplitCockpitMode(1600f, book, desktopFloatersEnabled = true),
+        )
+    }
+
+    @Test
     fun resolveSplitCockpitMode_blocksWideSplitOnCompactHeightLandscapePhones() {
         // Landscape phones: wide width but compact height (< 480dp) stay single-pane.
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(640f, WindowPostureState.FLAT, 360f))
@@ -272,16 +318,18 @@ class WindowPostureTest {
         assertTrue(postureSrc.contains("windowLayoutInfo(activity)"))
         assertTrue(postureSrc.contains("LocalWindowPosture"))
 
+        val scaffoldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt")
+        assertTrue(scaffoldSrc.contains("SplitCockpitMode.TABLETOP"))
+        assertTrue(scaffoldSrc.contains("SplitCockpitMode.BOOK"))
+        assertTrue(scaffoldSrc.contains("posture_hinge_spacer"))
+
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         assertTrue(rootSrc.contains("LocalWindowPosture provides windowPosture"))
         assertTrue(rootSrc.contains("resolveSplitCockpitMode("))
-        assertTrue(rootSrc.contains("SplitCockpitMode.TABLETOP"))
-        assertTrue(rootSrc.contains("SplitCockpitMode.BOOK"))
-        assertTrue(rootSrc.contains("posture_hinge_spacer"))
-        assertTrue(rootSrc.contains("Alignment.BottomCenter"))
+        assertTrue(rootSrc.contains("FoldableTwoPaneScaffold("))
         assertTrue(rootSrc.contains("R.string.shell_root_open_bottom_cockpit"))
-        assertTrue(rootSrc.contains("Modifier.weight(0.64f).fillMaxHeight()"))
-        assertTrue(rootSrc.contains("Modifier.weight(0.36f).fillMaxHeight()"))
+        assertTrue(rootSrc.contains("0.64f"))
+        assertTrue(rootSrc.contains("0.36f"))
 
         val cockpitSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
         assertTrue(cockpitSrc.contains("LocalWindowPosture.current"))

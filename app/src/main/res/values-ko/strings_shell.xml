@@ -23,6 +23,14 @@
     <string name="custom_grid_nearby_heading">근처 그리드</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi 네트워크 검색 중…</string>
+    <string name="desktop_floater_close_cd">%1$s 닫기</string>
+    <string name="desktop_floater_minimise_cd">%1$s 최소화</string>
+    <string name="desktop_floater_modal_close_cd">대화 상자 닫기</string>
+    <string name="desktop_floater_resize_cd">%1$s 크기 조절</string>
+    <string name="desktop_floater_restore_cd">%1$s 복원</string>
+    <string name="desktop_floater_shade_cd">%1$s 말아 올리기</string>
+    <string name="desktop_floater_titlebar_cd">%1$s 창 제목 표시줄; 드래그하거나 화살표 키로 이동, Shift와 화살표 키로 크기 조절</string>
+    <string name="desktop_floater_unshade_cd">%1$s 펼치기</string>
     <string name="dest_grid_console_all_count">전체: %1$d</string>
     <string name="dest_grid_console_clear">퀵메뉴</string>
     <string name="dest_grid_console_clear_filter">필터 초기화</string>
