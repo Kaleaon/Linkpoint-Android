@@ -328,3 +328,58 @@ internal fun uploadGlesProjectorUniforms(
         }
     }
 }
+
+/**
+ * Bind ES 3.0 lit-program PBR sampler units (`uNormalMap`, `uMetallicRoughnessMap`, `uEmissiveMap`),
+ * directional sun shadow map + matrix/parameters (`uShadowMap`, `uLightViewProj`, `uShadowParams`),
+ * and active spotlight projector uniforms/textures on consecutive texture units starting at 5.
+ */
+internal fun bindGlesLitEs3MapsShadowAndProjectors(
+    program: GlesProgram,
+    shadowActive: Boolean,
+    shadowMapTexId: Int,
+    whiteTextureId: Int,
+    lightViewProjMatrix: FloatArray,
+    shadowTexel: Float,
+    projectors: List<GlesActiveProjector>,
+    projectorUniformBuffers: GlesProjectorUniformBuffers,
+    activateTextureUnit: (Int) -> Unit,
+) {
+    val normLoc = program.uniform("uNormalMap")
+    if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
+    val mrLoc = program.uniform("uMetallicRoughnessMap")
+    if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
+    val emLoc = program.uniform("uEmissiveMap")
+    if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
+    val shLoc = program.uniform("uShadowMap")
+    if (shLoc >= 0) {
+        activateTextureUnit(4)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (shadowActive) shadowMapTexId else whiteTextureId,
+        )
+        GLES20.glUniform1i(shLoc, 4)
+    }
+    val lvpLoc = program.uniform("uLightViewProj")
+    if (lvpLoc >= 0) {
+        GLES20.glUniformMatrix4fv(lvpLoc, 1, false, lightViewProjMatrix, 0)
+    }
+    val spLoc = program.uniform("uShadowParams")
+    if (spLoc >= 0) {
+        GLES20.glUniform4f(
+            spLoc,
+            if (shadowActive) 1f else 0f,
+            shadowTexel,
+            0.0025f,
+            0.68f,
+        )
+    }
+    uploadGlesProjectorUniforms(
+        program = program,
+        projectors = projectors,
+        buffers = projectorUniformBuffers,
+        firstTextureUnit = 5,
+        whiteTextureId = whiteTextureId,
+        activateTextureUnit = activateTextureUnit,
+    )
+}

@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -92,6 +91,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -106,10 +106,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -129,13 +131,13 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -151,9 +153,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
-
-/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
-internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -175,13 +174,6 @@ enum class LocalChatRange(
     }
 }
 
-/** Parsed local chat payload supporting optional `/channel message` prefix (e.g. `/1 dance`). */
-data class ParsedLocalChatCommand(
-    val message: String,
-    val chatType: Int,
-    val channel: Int,
-)
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
@@ -197,46 +189,6 @@ fun parseLocalChatCommand(
         chatType = parsed.chatType,
         channel = parsed.channel,
     )
-}
-
-/** Client-side AO command modes accepted by `cao <on|off|toggle>`. */
-enum class AoCommandMode {
-    ON,
-    OFF,
-    TOGGLE,
-}
-
-/**
- * Structured Lumiya/Firestorm/Second Life local chat command action parsed from either the 3D
- * `WorldChatBar` or the full `ChatScreen` local chat composer.
- */
-sealed class SlashCommandAction {
-    data class TeleportLocalCoords(val x: Float, val y: Float, val z: Float?) : SlashCommandAction()
-    data class TeleportToAltitude(val z: Float) : SlashCommandAction()
-    data object TeleportToFloor : SlashCommandAction()
-    data object TeleportToCamera : SlashCommandAction()
-    data class TeleportToResident(val query: String) : SlashCommandAction()
-    data class TeleportDestination(
-        val regionName: String,
-        val x: Float = 128f,
-        val y: Float = 128f,
-        val z: Float = 25f,
-    ) : SlashCommandAction()
-    data object TeleportHome : SlashCommandAction()
-    data object SetHomeHere : SlashCommandAction()
-    data class CreateLandmarkHere(val name: String?) : SlashCommandAction()
-    data class FollowResident(val query: String) : SlashCommandAction()
-    data object StopAutoPilot : SlashCommandAction()
-    data class LookAtResident(val query: String) : SlashCommandAction()
-    data class SetDrawDistance(val meters: Float) : SlashCommandAction()
-    data class SetClientAo(val mode: AoCommandMode) : SlashCommandAction()
-    data object ClearChat : SlashCommandAction()
-    data class EvaluateMath(
-        val expression: String,
-        val result: Double,
-        val formattedResult: String,
-    ) : SlashCommandAction()
-    data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }
 
 private val FIRESTORM_COMMAND_TOKENS = setOf(
@@ -1436,20 +1388,6 @@ internal fun worldChatUnreadBadgeLabel(
     showFeed: Boolean,
 ): String? = if (showFeed) null else formatShellBadgeCount(localUnreadCount)
 
-/**
- * Pure visibility gate for the auto-fading nearby chat overlay strip.
- * Hides immediately when the mini-feed is open, a command error banner is visible, or no toasts remain.
- */
-internal fun shouldShowNearbyChatOverlay(
-    showFeed: Boolean,
-    commandError: String?,
-    activeToasts: List<NearbyChatToastItem>,
-): Boolean = !showFeed && commandError == null && activeToasts.isNotEmpty()
-
-internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(expandFrom = Alignment.Bottom)
-
-internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
-
 @Composable
 private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
     val context = LocalContext.current
@@ -1503,29 +1441,30 @@ fun WorldChatBar(
     val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
 
-    val allChat by host.session.chat.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val connState by host.session.state.collectAsState()
-    val chatScreenVisible by host.chatScreenVisible.collectAsState()
-    val chatUnread by host.session.chatUnreadState.collectAsState()
-    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
-    val localAutoTranslate by host.chatTranslationLocalAuto.collectAsState()
-    val targetLanguage by host.chatTranslationTargetLanguage.collectAsState()
-    val translationStates by host.chatTranslationController.messageStates.collectAsState()
-    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
-    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsState()
+    val allChat by host.session.chat.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val chatScreenVisible by host.chatScreenVisible.collectAsStateWithLifecycle()
+    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+    val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
     val dictationController = rememberWorldChatDictationController(host)
-    val dictationState by dictationController.state.collectAsState()
+    val dictationState by dictationController.state.collectAsStateWithLifecycle()
 
     val localLines = remember(allChat, mutedIds) {
         allChat
@@ -1619,7 +1558,7 @@ fun WorldChatBar(
         toastQueue.updateTimeoutMs(toastTimeoutMs)
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -1683,7 +1622,6 @@ fun WorldChatBar(
         }
     }
 
-    val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke = if (
@@ -1695,6 +1633,12 @@ fun WorldChatBar(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
+    val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
+        navChrome = pack.navChrome,
+        look = look,
+        inputFocused = inputFocused,
+        glassEnabled = glassEnabled,
+    )
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
@@ -1974,15 +1918,10 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
 
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            NavChrome.WINAMP_CLASSIC ->
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
-            NavChrome.FRUTIGER_AERO ->
-                Modifier
-                    .fillMaxWidth()
-                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
 
             else -> Modifier.fillMaxWidth()
         }
@@ -1992,10 +1931,10 @@ fun WorldChatBar(
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = shape,
-            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            shape = chatBarSurfaceConfig.shape,
+            containerColor = chatBarSurfaceConfig.containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
@@ -2200,7 +2139,9 @@ fun WorldChatBar(
                         }
                     }
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) {
