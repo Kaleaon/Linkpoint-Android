@@ -122,6 +122,100 @@ class StudioProjectStoreTest {
         assertEquals("Backup Good", recovered.project!!.manifest.projectName)
     }
 
+    @Test
+    fun journalEnforcesEntryCountAndByteCapsByCompactingOldestEntries() {
+        val dir = tempFolder.newFolder("studio-journal-caps")
+        val entryCapStore = StudioProjectStore(
+            projectDir = dir,
+            maxJournalEntries = 3,
+            maxJournalBytes = 64L * 1024L,
+        )
+        for (seq in 1L..6L) {
+            entryCapStore.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = seq,
+                    localId = seq,
+                    editKind = "TRANSFORM",
+                    beforeJson = """{"x":$seq}""",
+                    afterJson = """{"x":${seq + 1}}""",
+                ),
+            )
+        }
+        val afterEntryCap = entryCapStore.readJournal()
+        assertEquals(listOf(4L, 5L, 6L), afterEntryCap.entries.map { it.sequence })
+        assertFalse(entryCapStore.journalTempFile.exists())
+
+        // Now enforce a tighter byte cap on readJournal() to verify on-read compaction.
+        val byteBudget = (entryCapStore.journalFile.length() / 2L).coerceAtLeast(160L)
+        val tightStore = StudioProjectStore(
+            projectDir = dir,
+            maxJournalEntries = 10,
+            maxJournalBytes = byteBudget,
+        )
+        val compactedRead = tightStore.readJournal()
+        assertTrue("Expected compacted journal file to stay within byte cap", tightStore.journalFile.length() <= byteBudget)
+        assertTrue("Expected newest sequence 6 to survive compaction", compactedRead.entries.last().sequence == 6L)
+        assertTrue("Expected at least one oldest entry evicted", compactedRead.entries.size < 3)
+    }
+
+    @Test
+    fun forDeviceTierScalesBackupsAndPrunesExcessBackupsOnSave() {
+        val dir = tempFolder.newFolder("studio-tier-backups")
+        val highEndStore = StudioProjectStore.forDeviceTier(dir, app.linkpoint.core.DeviceTierDefaults.HIGH_END)
+        for (i in 1..4) {
+            val _ = highEndStore.saveAtomic(sampleProject("Version $i", x = i.toFloat()))
+        }
+        assertTrue(highEndStore.backupFile(1).isFile)
+        assertTrue(highEndStore.backupFile(2).isFile)
+        assertTrue(highEndStore.backupFile(3).isFile)
+
+        // Saving with CONSTRAINED tier (maxBackups = 1) rotates by rename and prunes stale bak.2/bak.3.
+        val constrainedStore = StudioProjectStore.forDeviceTier(dir, app.linkpoint.core.DeviceTierDefaults.CONSTRAINED)
+        val _ = constrainedStore.saveAtomic(sampleProject("Version 5", x = 5f))
+        assertTrue(constrainedStore.projectFile.isFile)
+        assertTrue(constrainedStore.backupFile(1).isFile)
+        assertFalse(constrainedStore.backupFile(2).exists())
+        assertFalse(constrainedStore.backupFile(3).exists())
+
+        val bak1 = constrainedStore.backupFile(1).inputStream().use { PrimforgeProjectCodec.read(it) }
+        assertEquals("Version 4", bak1.project.manifest.projectName)
+    }
+
+    @Test
+    fun reclaimBytesRemovesTempsBackupsAndJournalWhilePreservingPrimaryProject() {
+        val dir = tempFolder.newFolder("studio-reclaim")
+        val store = StudioProjectStore(projectDir = dir, maxBackups = 2)
+        val _ = store.saveAtomic(sampleProject("Project v1", x = 10f))
+        val _ = store.saveAtomic(sampleProject("Project v2", x = 20f))
+        val _ = store.saveAtomic(sampleProject("Project v3", x = 30f))
+        store.tempFile.writeBytes(ByteArray(512) { 0x42 })
+        for (seq in 1L..5L) {
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = seq,
+                    localId = 1L,
+                    editKind = "SHAPE",
+                    beforeJson = """{"v":$seq}""",
+                    afterJson = """{"v":${seq + 1}}""",
+                ),
+            )
+        }
+
+        val primaryBytes = store.projectFile.length()
+        val beforeTotal = store.totalBytesOnDisk()
+        assertTrue(beforeTotal > primaryBytes)
+
+        val result = store.reclaimBytes(bytesToFree = Long.MAX_VALUE / 4L)
+        assertTrue("Expected reclaimBytes to free non-primary files", result.bytesFreed > 0L)
+        assertTrue("Primary project.pfs must never be deleted by reclamation", store.projectFile.isFile)
+        assertEquals(primaryBytes, store.projectFile.length())
+        assertFalse("Temp file should be reclaimed", store.tempFile.exists())
+        assertFalse("Backup 1 should be reclaimed", store.backupFile(1).exists())
+        assertFalse("Backup 2 should be reclaimed", store.backupFile(2).exists())
+        assertFalse("Journal should be reclaimed under extreme pressure", store.journalFile.exists())
+        assertEquals(primaryBytes, store.totalBytesOnDisk())
+    }
+
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(
         manifest = PfsManifest(projectName = name),
         regionName = "Studio Region",
