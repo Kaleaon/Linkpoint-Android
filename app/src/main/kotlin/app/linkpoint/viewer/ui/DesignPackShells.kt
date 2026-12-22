@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -60,8 +59,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -170,7 +174,9 @@ internal fun PipBoyConsoleShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val crtEnabled = LocalCrtEffectsEnabled.current
-    val presence by state.host.session.presenceConfig.collectAsState()
+    val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
+    val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
+    val simTelemetry by state.host.session.simTelemetry.collectAsStateWithLifecycle()
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -180,6 +186,10 @@ internal fun PipBoyConsoleShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val dockTelemetryInRail = state.isWide && state.isCompactHeight
+    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val formattedBalance = formatPipBoyBalanceValue(state.balance)
+    val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
     Box(
         modifier = Modifier
@@ -254,6 +264,23 @@ internal fun PipBoyConsoleShell(
                             )
                         }
                     }
+                    if (dockTelemetryInRail) {
+                        ThemedHorizontalDivider(
+                            thickness = chromeRuleWidth,
+                            color = cs.primary.copy(alpha = 0.7f),
+                        )
+                        PipBoyRailTelemetryBlock(
+                            status = presence.status,
+                            statusLabel = linkStatusLabel,
+                            simTelemetry = simTelemetry,
+                            balanceValue = formattedBalance,
+                            crtStateLabel = crtStateLabel,
+                            borderWidth = chromeRuleWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shell_pipboy_rail_telemetry"),
+                        )
+                    }
                 }
                 ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
             }
@@ -262,7 +289,7 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                hideBottomBarOnWide = false,
+                hideBottomBarOnWide = state.isCompactHeight,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
@@ -270,20 +297,32 @@ internal fun PipBoyConsoleShell(
                     ) {
                         // Top phosphor bezel hairline + status row
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
-                        ShellHeaderRow(
-                            state = state,
-                            titleText = "[ ${state.title} ]",
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(
+                                top = if (dockTelemetryInRail) 0.dp else 4.dp,
+                                bottom = if (dockTelemetryInRail) 0.dp else 2.dp,
+                            ),
+                        ) {
+                            ShellHeaderRow(
+                                state = state,
+                                titleText = "[ ${state.title} ]",
+                                subtitleText = state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(
+                                    start = 10.dp,
+                                    end = 4.dp,
+                                ),
+                            )
+                        }
                         // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
                         if (!state.isWide) {
                             PipBoyTelemetryStrip(
-                                selectedDestination = state.selectedDestination,
-                                presenceStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
+                                agentPosition = agentPosition,
+                                presenceStatus = presence.status,
+                                presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
+                                simTelemetry = simTelemetry,
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
@@ -307,8 +346,10 @@ internal fun PipBoyConsoleShell(
                         ) {
                             ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
                             PipBoyTelemetryStrip(
-                                selectedDestination = state.selectedDestination,
-                                presenceStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
+                                agentPosition = agentPosition,
+                                presenceStatus = presence.status,
+                                presenceStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault()),
+                                simTelemetry = simTelemetry,
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
@@ -463,8 +504,10 @@ internal fun stepCompactDestination(
 
 @Composable
 private fun PipBoyTelemetryStrip(
-    selectedDestination: NavDestination,
+    agentPosition: Vec3?,
+    presenceStatus: PresenceStatus,
     presenceStatusLabel: String,
+    simTelemetry: SimTelemetry,
     balance: String,
     crtEnabled: Boolean,
     borderWidth: Dp,
@@ -476,13 +519,15 @@ private fun PipBoyTelemetryStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PipBoyTelemetryCell(
-            label = stringResource(R.string.shell_pipboy_telemetry_mod),
-            value = localizedTabLabel(selectedDestination, ShellTabLabelCasing.UPPERCASE),
+            label = stringResource(R.string.shell_pipboy_telemetry_pos),
+            value = formatPipBoyCoordinates(agentPosition),
             borderWidth = borderWidth,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1.1f),
         )
         PipBoyLinkGaugeCell(
+            status = presenceStatus,
             statusLabel = presenceStatusLabel,
+            simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.weight(1.15f),
         )
@@ -508,6 +553,73 @@ internal fun formatPipBoyBalanceValue(balance: String): String = balance
     .trim()
     .ifBlank { "—" }
 
+internal fun formatPipBoyCoordinates(position: Vec3?): String {
+    if (position == null) return "—"
+    if (!position.x.isFinite() || !position.y.isFinite() || !position.z.isFinite()) return "—"
+    return "${position.x.roundToInt()},${position.y.roundToInt()},${position.z.roundToInt()}"
+}
+
+internal fun resolvePipBoyLinkGaugeBars(
+    status: PresenceStatus,
+    simTelemetry: SimTelemetry,
+): Int {
+    val baseBars = when (status) {
+        PresenceStatus.ONLINE -> 8
+        PresenceStatus.AWAY, PresenceStatus.BUSY -> 5
+    }
+    if (!simTelemetry.hasLiveSample) return baseBars
+    val lossPenalty = when {
+        simTelemetry.packetLossRatio >= 0.15f -> 4
+        simTelemetry.packetLossRatio >= 0.05f -> 2
+        simTelemetry.packetLossRatio > 0.02f -> 1
+        else -> 0
+    }
+    val fps = simTelemetry.simFps
+    val fpsPenalty = when {
+        fps == null -> 0
+        fps < 20f -> 3
+        fps < 35f -> 1
+        else -> 0
+    }
+    return (baseBars - lossPenalty - fpsPenalty).coerceIn(1, 8)
+}
+
+@Composable
+private fun PipBoyRailTelemetryBlock(
+    status: PresenceStatus,
+    statusLabel: String,
+    simTelemetry: SimTelemetry,
+    balanceValue: String,
+    crtStateLabel: String,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PipBoyLinkGaugeCell(
+            status = status,
+            statusLabel = statusLabel,
+            simTelemetry = simTelemetry,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PipBoyTelemetryCell(
+            label = "L$",
+            value = balanceValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_crt),
+            value = crtStateLabel,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 @Composable
 private fun PipBoyTelemetryCell(
     label: String,
@@ -523,13 +635,14 @@ private fun PipBoyTelemetryCell(
             .border(borderWidth, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            softWrap = false,
         )
         Text(
             text = value,
@@ -537,20 +650,25 @@ private fun PipBoyTelemetryCell(
             fontWeight = FontWeight.Bold,
             color = cs.primary,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
 private fun PipBoyLinkGaugeCell(
+    status: PresenceStatus,
     statusLabel: String,
+    simTelemetry: SimTelemetry,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
-    val filledBars = if (statusLabel.contains("AWAY") || statusLabel.contains("BUSY")) 5 else 8
+    val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
     Column(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
@@ -560,7 +678,7 @@ private fun PipBoyLinkGaugeCell(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -568,6 +686,7 @@ private fun PipBoyLinkGaugeCell(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
             )
             Text(
                 text = statusLabel,
@@ -575,21 +694,28 @@ private fun PipBoyLinkGaugeCell(
                 fontWeight = FontWeight.Bold,
                 color = cs.primary,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("shell_pipboy_link_gauge_bars"),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (i in 0 until 8) {
+                val filled = i < filledBars
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(4.dp)
                         .background(
-                            if (i < filledBars) cs.primary else cs.primary.copy(alpha = 0.18f),
-                        ),
+                            if (filled) cs.primary else cs.primary.copy(alpha = 0.18f),
+                        )
+                        .testTag(if (filled) "shell_pipboy_link_bar_filled_$i" else "shell_pipboy_link_bar_empty_$i"),
                 )
             }
         }
@@ -1064,7 +1190,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = layout.cornerLarge,
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
-                            borderWidth = chromeRuleWidth,
+                            rimWidth = chromeRuleWidth,
                         )
                         .testTag("shell_liquid_glass_rail"),
                 ) {
@@ -1156,7 +1282,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = layout.cornerLarge,
                             alpha = 0.80f,
                             refractionStrength = 1.0f,
-                            borderWidth = chromeRuleWidth,
+                            rimWidth = chromeRuleWidth,
                         )
                         .testTag("shell_liquid_glass_topbar"),
                 ) {
@@ -1205,7 +1331,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = dockPillRadius,
                             alpha = 0.82f,
                             refractionStrength = 1.1f,
-                            borderWidth = chromeRuleWidth,
+                            rimWidth = chromeRuleWidth,
                         )
                         .testTag("shell_liquid_glass_dock"),
                 ) {

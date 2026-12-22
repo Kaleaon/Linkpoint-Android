@@ -167,12 +167,14 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 11 verified non-chip horizontalScroll sites under
+        // Explicit allowlist of the 12 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
-        // Chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
+        // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Featured layout/palette combo preview cards (appearance_featured_combos)
             "AppearancePicker.kt" to 1,
+            // 1: Compact hero primary actions kept single-row to preserve above-the-fold layout
+            "DestinationScreens.kt" to 1,
             // 1: Inventory folder breadcrumb trail (inventory_breadcrumb_row)
             "InfoScreens.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
@@ -213,13 +215,16 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
-    fun fixedRowBlocksDoNotHoldThreeOrMoreUnconditionalThemedButtons() {
+    fun fixedRowBlocksDoNotHoldThreeOrMoreThemedButtons() {
         // Explicit allowlist of verified fixed multi-button Row sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
-        // New 3+ button action bars must use ThemedFlowActionRow instead of Row.
+        // New 3+ button action bars (including conditional if branches) must use
+        // ThemedFlowActionRow instead of Row.
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Compact hero primary actions (transactions_primary_actions) intentionally kept single-row
             "DestinationScreens.kt" to 1,
+            // 1: Pre-existing conditional multi-button Row in EEP editor footer
+            "EepEditorDialog.kt" to 1,
         )
 
         val root = uiRootDir()
@@ -236,8 +241,76 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Non-wrapping Row blocks holding 3+ unconditional ThemedButton controls are disallowed under ui/. " +
-                "Migrate action bars to ThemedFlowActionRow.",
+            "Non-wrapping Row blocks holding 3+ ThemedButton controls (including conditional if branches) " +
+                "are disallowed under ui/. Migrate action bars to ThemedFlowActionRow.",
+            allowlist,
+            actualCounts,
+        )
+    }
+
+    @Test
+    fun fixedRowBlocksDoNotHoldThreeOrMoreThemedChips() {
+        // Explicit allowlist of pre-existing fixed multi-chip Row sites under
+        // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
+        // New 3+ chip filter strips must use ThemedFlowActionRow instead of Row.
+        val allowlist: Map<String, Int> = linkedMapOf(
+            // 1: Pre-existing horizontally scrolled chip strip in AreaSearchPanel
+            "AreaSearchPanel.kt" to 1,
+        )
+
+        val root = uiRootDir()
+        val actualCounts = linkedMapOf<String, Int>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val violations = countFixedRowsWithThreeOrMoreThemedChips(uiFile(relPath))
+                if (violations > 0) {
+                    actualCounts[relPath] = violations
+                }
+            }
+
+        assertEquals(
+            "Non-wrapping Row blocks holding 3+ ThemedChip controls are disallowed under ui/. " +
+                "Migrate chip rows to ThemedFlowActionRow.",
+            allowlist,
+            actualCounts,
+        )
+    }
+
+    @Test
+    fun singleLineThemedButtonTextsSpecifyEllipsisOverflow() {
+        // Explicit allowlist of pre-existing single-line ThemedButton Text labels without
+        // TextOverflow.Ellipsis under app/src/main/kotlin/app/linkpoint/viewer/ui/.
+        // New maxLines = 1 button labels must specify overflow = TextOverflow.Ellipsis.
+        val allowlist: Map<String, Int> = linkedMapOf(
+            // Pre-existing single-line button labels outside this migration scope
+            "ChatScreen.kt" to 2,
+            "LoginScreen.kt" to 3,
+            "PhototoolsDrawer.kt" to 1,
+            "PlacesDrawer.kt" to 9,
+            "PlanetScreen.kt" to 1,
+            "WorldTouchCockpit.kt" to 13,
+            "components/TranscriptAutoScroll.kt" to 1,
+        )
+
+        val root = uiRootDir()
+        val actualCounts = linkedMapOf<String, Int>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val violations = countUnellipsizedSingleLineThemedButtonTexts(uiFile(relPath))
+                if (violations > 0) {
+                    actualCounts[relPath] = violations
+                }
+            }
+
+        assertEquals(
+            "Text calls inside ThemedButton with maxLines = 1 must set overflow = TextOverflow.Ellipsis " +
+                "to prevent mid-glyph clipping on compact viewports.",
             allowlist,
             actualCounts,
         )
@@ -252,11 +325,22 @@ class ReflowAndOverflowUiTest {
                 ThemedButton(onClick = {}) { Text("C") }
             }
         """.trimIndent()
+        val conditionalOffending = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedButton(onClick = {}) { Text("Accept") }
+                ThemedButton(onClick = {}) { Text("Decline") }
+                if (canBlock) {
+                    ThemedButton(onClick = {}) { Text("Block") }
+                }
+            }
+        """.trimIndent()
         val wrapping = """
             ThemedFlowActionRow {
                 ThemedButton(onClick = {}) { Text("A") }
                 ThemedButton(onClick = {}) { Text("B") }
-                ThemedButton(onClick = {}) { Text("C") }
+                if (canBlock) {
+                    ThemedButton(onClick = {}) { Text("C") }
+                }
             }
         """.trimIndent()
         val twoButtonRow = """
@@ -265,13 +349,76 @@ class ReflowAndOverflowUiTest {
                 ThemedButton(onClick = {}) { Text("B") }
             }
         """.trimIndent()
+        val mutuallyExclusiveRow = """
+            Row {
+                if (canStack) {
+                    ThemedButton(onClick = {}) { Text("Replace") }
+                    ThemedButton(onClick = {}) { Text("Add") }
+                } else {
+                    ThemedButton(onClick = {}) { Text("Wear") }
+                }
+            }
+        """.trimIndent()
 
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(offending))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(conditionalOffending))
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedButtons(wrapping))
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedButtons(twoButtonRow))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedButtons(mutuallyExclusiveRow))
     }
 
-    private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int {
+    @Test
+    fun multiChipRowScannerDetectsThreeChipRowAndAllowsFlowActionRow() {
+        val offending = """
+            Row(modifier = Modifier.selectableGroup()) {
+                ThemedChip(selected = true, onClick = {}, label = { Text("All") })
+                ThemedChip(selected = false, onClick = {}, label = { Text("Temporary") })
+                ThemedChip(selected = false, onClick = {}, label = { Text("Permanent") })
+            }
+        """.trimIndent()
+        val wrapping = """
+            ThemedFlowActionRow(modifier = Modifier.selectableGroup()) {
+                ThemedChip(selected = true, onClick = {}, label = { Text("All") })
+                ThemedChip(selected = false, onClick = {}, label = { Text("Temporary") })
+                ThemedChip(selected = false, onClick = {}, label = { Text("Permanent") })
+            }
+        """.trimIndent()
+
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offending))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(wrapping))
+    }
+
+    @Test
+    fun singleLineButtonTextScannerDetectsMissingEllipsisOverflow() {
+        val offending = """
+            ThemedButton(onClick = {}) {
+                Text("Decline", maxLines = 1)
+            }
+        """.trimIndent()
+        val ellipsized = """
+            ThemedButton(onClick = {}) {
+                Text("Decline", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        """.trimIndent()
+        val multiLine = """
+            ThemedButton(onClick = {}) {
+                Text("Decline", maxLines = 2)
+            }
+        """.trimIndent()
+
+        assertEquals(1, countUnellipsizedSingleLineThemedButtonTexts(offending))
+        assertEquals(0, countUnellipsizedSingleLineThemedButtonTexts(ellipsized))
+        assertEquals(0, countUnellipsizedSingleLineThemedButtonTexts(multiLine))
+    }
+
+    private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int = countFixedRowsWithThreeOrMoreControls(source, "ThemedButton")
+
+    private fun countFixedRowsWithThreeOrMoreThemedChips(source: String): Int = countFixedRowsWithThreeOrMoreControls(source, "ThemedChip")
+
+    private fun countFixedRowsWithThreeOrMoreControls(
+        source: String,
+        controlName: String,
+    ): Int {
         val masked = maskCommentsAndStrings(source)
         val n = masked.length
         var violations = 0
@@ -287,8 +434,13 @@ class ReflowAndOverflowUiTest {
                 if (pos < n && masked[pos] == '{') {
                     val bodyEnd = skipBalanced(masked, pos, '{', '}')
                     if (bodyEnd < 0) break
-                    val topLevelButtons = countTopLevelThemedButtons(masked, pos + 1, bodyEnd - 1)
-                    if (topLevelButtons >= 3) {
+                    val controlCount = countControlsAcrossConditionalIfBranches(
+                        masked = masked,
+                        start = pos + 1,
+                        endExclusive = bodyEnd - 1,
+                        controlName = controlName,
+                    )
+                    if (controlCount >= 3) {
                         violations++
                     }
                 }
@@ -300,33 +452,212 @@ class ReflowAndOverflowUiTest {
         return violations
     }
 
-    private fun countTopLevelThemedButtons(
+    private fun countControlsAcrossConditionalIfBranches(
         masked: String,
         start: Int,
         endExclusive: Int,
+        controlName: String,
     ): Int {
-        var depth = 0
         var count = 0
         var i = start
         while (i < endExclusive) {
-            val ch = masked[i]
-            if (ch == '{') {
-                depth++
-                i++
-            } else if (ch == '}') {
-                depth--
-                i++
-            } else if (depth == 0 && isWordAt(masked, i, "ThemedButton")) {
-                val next = skipWhitespace(masked, i + "ThemedButton".length)
-                if (next < endExclusive && masked[next] == '(') {
-                    count++
+            when {
+                isWordAt(masked, i, controlName) -> {
+                    var pos = skipWhitespace(masked, i + controlName.length)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        count++
+                        val afterArgs = skipBalanced(masked, pos, '(', ')')
+                        if (afterArgs < 0 || afterArgs > endExclusive) break
+                        pos = skipWhitespace(masked, afterArgs)
+                        if (pos < endExclusive && masked[pos] == '{') {
+                            val afterBody = skipBalanced(masked, pos, '{', '}')
+                            if (afterBody < 0 || afterBody > endExclusive) break
+                            i = afterBody
+                        } else {
+                            i = afterArgs
+                        }
+                    } else {
+                        i += controlName.length
+                    }
                 }
-                i += "ThemedButton".length
+
+                isWordAt(masked, i, "if") -> {
+                    var pos = skipWhitespace(masked, i + 2)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterCond = skipBalanced(masked, pos, '(', ')')
+                        if (afterCond < 0 || afterCond > endExclusive) break
+                        pos = skipWhitespace(masked, afterCond)
+                        if (pos < endExclusive && masked[pos] == '{') {
+                            val thenEnd = skipBalanced(masked, pos, '{', '}')
+                            if (thenEnd < 0 || thenEnd > endExclusive) break
+                            var branchMax = countControlsAcrossConditionalIfBranches(
+                                masked = masked,
+                                start = pos + 1,
+                                endExclusive = thenEnd - 1,
+                                controlName = controlName,
+                            )
+                            pos = skipWhitespace(masked, thenEnd)
+                            while (pos < endExclusive && isWordAt(masked, pos, "else")) {
+                                pos = skipWhitespace(masked, pos + 4)
+                                if (pos < endExclusive && isWordAt(masked, pos, "if")) {
+                                    pos = skipWhitespace(masked, pos + 2)
+                                    if (pos >= endExclusive || masked[pos] != '(') break
+                                    val elseCondEnd = skipBalanced(masked, pos, '(', ')')
+                                    if (elseCondEnd < 0 || elseCondEnd > endExclusive) break
+                                    pos = skipWhitespace(masked, elseCondEnd)
+                                    if (pos >= endExclusive || masked[pos] != '{') break
+                                    val elseIfEnd = skipBalanced(masked, pos, '{', '}')
+                                    if (elseIfEnd < 0 || elseIfEnd > endExclusive) break
+                                    val elseIfCount = countControlsAcrossConditionalIfBranches(
+                                        masked = masked,
+                                        start = pos + 1,
+                                        endExclusive = elseIfEnd - 1,
+                                        controlName = controlName,
+                                    )
+                                    if (elseIfCount > branchMax) branchMax = elseIfCount
+                                    pos = skipWhitespace(masked, elseIfEnd)
+                                } else if (pos < endExclusive && masked[pos] == '{') {
+                                    val elseEnd = skipBalanced(masked, pos, '{', '}')
+                                    if (elseEnd < 0 || elseEnd > endExclusive) break
+                                    val elseCount = countControlsAcrossConditionalIfBranches(
+                                        masked = masked,
+                                        start = pos + 1,
+                                        endExclusive = elseEnd - 1,
+                                        controlName = controlName,
+                                    )
+                                    if (elseCount > branchMax) branchMax = elseCount
+                                    pos = elseEnd
+                                    break
+                                } else {
+                                    break
+                                }
+                            }
+                            count += branchMax
+                            i = pos
+                        } else {
+                            i = afterCond
+                        }
+                    } else {
+                        i += 2
+                    }
+                }
+
+                masked[i] == '{' -> {
+                    val afterBlock = skipBalanced(masked, i, '{', '}')
+                    if (afterBlock < 0 || afterBlock > endExclusive) break
+                    i = afterBlock
+                }
+
+                else -> i++
+            }
+        }
+        return count
+    }
+
+    private fun countUnellipsizedSingleLineThemedButtonTexts(source: String): Int {
+        val masked = maskCommentsAndStrings(source)
+        val n = masked.length
+        var violations = 0
+        var i = 0
+        while (i < n) {
+            if (isWordAt(masked, i, "ThemedButton")) {
+                var pos = skipWhitespace(masked, i + "ThemedButton".length)
+                if (pos < n && masked[pos] == '(') {
+                    pos = skipBalanced(masked, pos, '(', ')')
+                    if (pos < 0) break
+                    pos = skipWhitespace(masked, pos)
+                }
+                if (pos < n && masked[pos] == '{') {
+                    val bodyEnd = skipBalanced(masked, pos, '{', '}')
+                    if (bodyEnd < 0) break
+                    violations += countUnellipsizedSingleLineTextsInRange(masked, pos + 1, bodyEnd - 1)
+                    i = bodyEnd
+                } else {
+                    i += "ThemedButton".length
+                }
             } else {
                 i++
             }
         }
-        return count
+        return violations
+    }
+
+    private fun countUnellipsizedSingleLineTextsInRange(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+    ): Int {
+        var violations = 0
+        var i = start
+        while (i < endExclusive) {
+            if (isWordAt(masked, i, "Text")) {
+                val parenPos = skipWhitespace(masked, i + 4)
+                if (parenPos < endExclusive && masked[parenPos] == '(') {
+                    val argEnd = skipBalanced(masked, parenPos, '(', ')')
+                    if (argEnd < 0 || argEnd > endExclusive) break
+                    if (hasMaxLinesOne(masked, parenPos + 1, argEnd - 1) &&
+                        !hasEllipsisOverflow(masked, parenPos + 1, argEnd - 1)
+                    ) {
+                        violations++
+                    }
+                    i = argEnd
+                } else {
+                    i += 4
+                }
+            } else {
+                i++
+            }
+        }
+        return violations
+    }
+
+    private fun hasMaxLinesOne(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+    ): Boolean {
+        var i = start
+        while (i < endExclusive) {
+            if (isWordAt(masked, i, "maxLines")) {
+                var pos = skipWhitespace(masked, i + "maxLines".length)
+                if (pos < endExclusive && masked[pos] == '=') {
+                    pos = skipWhitespace(masked, pos + 1)
+                    if (pos < endExclusive && masked[pos] == '1') {
+                        val next = pos + 1
+                        if (next >= endExclusive || !masked[next].isDigit()) {
+                            return true
+                        }
+                    }
+                }
+                i += "maxLines".length
+            } else {
+                i++
+            }
+        }
+        return false
+    }
+
+    private fun hasEllipsisOverflow(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+    ): Boolean {
+        var i = start
+        while (i < endExclusive) {
+            if (isWordAt(masked, i, "TextOverflow")) {
+                var pos = skipWhitespace(masked, i + "TextOverflow".length)
+                if (pos < endExclusive && masked[pos] == '.') {
+                    pos = skipWhitespace(masked, pos + 1)
+                    if (pos < endExclusive && isWordAt(masked, pos, "Ellipsis")) {
+                        return true
+                    }
+                }
+                i += "TextOverflow".length
+            } else {
+                i++
+            }
+        }
+        return false
     }
 
     private fun isWordAt(text: String, index: Int, word: String): Boolean {

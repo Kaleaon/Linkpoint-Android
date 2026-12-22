@@ -637,6 +637,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Хранить кэш во внешнем приватном хранилище приложения</string>
     <string name="settings_cache_shared_appsearch_index_label">Устаревший поисковый индекс</string>
     <string name="settings_cache_shared_bug_reports_label">Диагностические отчёты об ошибках</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Проекты Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
@@ -1678,6 +1679,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Скрывает голову, глаза и прикрепления области головы, оставляя тело и предметы в руках видимыми.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Отображает всё тело аватара и все прикрепления в режиме от первого лица.</string>
     <string name="settings_mouselook_self_visibility_title">Видимость аватара от первого лица</string>
+    <string name="settings_music_beat_haptics_intensity_label">Интенсивность вибрации в ритм</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Регулирует силу ритмичных басовых импульсов на телефоне или Bluetooth-геймпаде</string>
+    <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
+    <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
+    <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>
@@ -2011,6 +2017,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Владелец: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Участок #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
@@ -2212,6 +2219,13 @@
     <string name="settings_tactile_haptic_feedback">Тактильный отклик</string>
     <string name="settings_tactile_haptics_disabled_summary">Отключён — без виброотклика для 3D-вида и настроек</string>
     <string name="settings_tactile_haptics_enabled_summary">Включён — чёткий отклик при касании 3D-объектов, HUD, движении и переключении настроек (следует системным параметрам)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Глянцевый блеск влажного стекла, сияние авроры и светящийся док Vista/7</string>
+    <string name="settings_theme_palette_aero_aurora_name">Стекло Aero Аврора</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero аврора, сияющий циан авроры Vista/7 и весенне-зелёные акценты на полуночном стекле</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, небо и природа, светлая основа</string>
     <string name="settings_world_haptics_intensity_label">Интенсивность тактильного отклика мира</string>
     <string name="settings_world_haptics_intensity_summary">Регулирует силу вибрации телефона и Bluetooth-геймпада для событий мира</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Выключен — вибрация событий мира следует ползунку интенсивности и режиму «Не беспокоить»</string>

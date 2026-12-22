@@ -53,6 +53,9 @@
         <item quantity="one">RESUME (+%1$d new)</item>
         <item quantity="other">RESUME (+%1$d new)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARN</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live telemetry log (%1$d entry)</item>
         <item quantity="other">Live telemetry log (%1$d entries)</item>
@@ -546,6 +549,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSED</string>
     <string name="parcel_audio_bar_badge_stopped">STOPPED</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Toggle beat-reactive music haptics</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Beat haptics off</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Beat haptics on</string>
     <string name="parcel_audio_bar_collapse_cd">Collapse parcel music controls</string>
     <string name="parcel_audio_bar_collapsed_state">Collapsed</string>
     <string name="parcel_audio_bar_error_fallback">Stream error. Tap Retry to reconnect.</string>
@@ -700,6 +706,8 @@
     <string name="service_live_update_chip_voice_connecting">Voice…</string>
     <string name="service_live_update_chip_voice_listen_only">Listen</string>
     <string name="service_live_update_chip_voice_muted">Muted</string>
+    <string name="service_live_update_rally_content">Rally · %1$s · %2$d/%3$d arrived</string>
+    <string name="service_live_update_rally_content_short">Rally · %1$d/%2$d arrived</string>
     <string name="service_region_restart_content">Region restarting</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <string name="service_status_connected">Connected</string>
@@ -990,12 +998,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_chrome_audio_off">Audio Off</string>
     <string name="shell_chrome_audio_on">Audio On</string>
     <string name="shell_chrome_close_named_cd">Close %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">File  View  World  Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
+    <string name="shell_classic_menu_balance">Balance</string>
+    <string name="shell_classic_menu_file">File</string>
+    <string name="shell_classic_menu_help">Help</string>
+    <string name="shell_classic_menu_more_hub">More hub</string>
+    <string name="shell_classic_menu_view">View</string>
+    <string name="shell_classic_menu_world">World</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
@@ -1387,7 +1401,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
-    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
+    <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>

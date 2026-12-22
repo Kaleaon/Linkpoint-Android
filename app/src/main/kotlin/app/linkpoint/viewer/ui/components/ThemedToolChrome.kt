@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -60,11 +62,17 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -97,6 +105,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MetallicEffect
+import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -157,6 +167,7 @@ internal enum class PanelLeadingBadge {
     MAC_AQUA_TRAFFIC_LIGHTS,
     M3_PILL,
     PSP_DOT,
+    CYBERPUNK_BRACKET,
 }
 
 internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL }
@@ -272,8 +283,7 @@ internal fun panelChromeStyle(
         glassEnabled = glassEnabled,
     )
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
@@ -306,6 +316,7 @@ internal fun panelChromeStyle(
         NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
         NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
         NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+        NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
@@ -380,6 +391,11 @@ internal fun panelChromeStyle(
             pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
 
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
+            pack.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = pack.headerLetterSpacing.sp,
+            )
 
             else -> typography.titleMedium
         }
@@ -746,6 +762,55 @@ internal fun resolveChromeSurfaceContainerColor(
     fallbackContainerColor
 }
 
+internal data class HudSurfaceBorderPolicy(
+    val surfaceBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudSurfaceBorderPolicy(
+    pack: LayoutPack,
+    styleBorder: BorderStroke?,
+    fallbackBorder: BorderStroke?,
+    borderOverride: BorderStroke? = null,
+    hasContainerColorOverride: Boolean = false,
+    glassEnabled: Boolean = true,
+): HudSurfaceBorderPolicy {
+    val usesFrostedShader = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+    if (usesFrostedShader) {
+        val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
+        return if (borderOverride != null && overrideSolidColor != null) {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = null,
+                rimBorderColor = overrideSolidColor,
+                rimBorderWidth = borderOverride.width,
+            )
+        } else {
+            HudSurfaceBorderPolicy(
+                surfaceBorder = borderOverride,
+                rimBorderColor = null,
+                rimBorderWidth = 1.dp,
+            )
+        }
+    }
+    val resolvedSurfaceBorder = borderOverride
+        ?: styleBorder
+        ?: if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled)) {
+            fallbackBorder
+        } else {
+            null
+        }
+    return HudSurfaceBorderPolicy(
+        surfaceBorder = resolvedSurfaceBorder,
+        rimBorderColor = null,
+        rimBorderWidth = 1.dp,
+    )
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -753,6 +818,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
     bottomCornerRadius: Dp? = null,
+    rimBorderColor: Color? = null,
+    rimBorderWidth: Dp = 1.dp,
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
@@ -765,6 +832,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
                 bottomCornerRadius = bottomCornerRadius ?: effectiveCornerRadius,
+                borderColor = rimBorderColor,
+                rimWidth = rimBorderWidth,
                 drawRim = drawRim,
             )
         } else {
@@ -792,10 +861,10 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceTreatment.STANDARD -> this
     }
-    return if (pack.navChrome == NavChrome.PIP_BOY) {
-        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
-    } else {
-        treatmentModifier
+    return when (pack.navChrome) {
+        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.CYBERPUNK -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        else -> treatmentModifier
     }
 }
 
@@ -849,6 +918,24 @@ internal fun PanelLeadingDecoration(
                     .background(accentColor),
             )
             Spacer(Modifier.width(8.dp))
+        }
+
+        PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
+            modifier = Modifier.clearAndSetSemantics {},
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 4.dp, height = 14.dp)
+                    .clip(ChamferedCornerShape(1.5.dp))
+                    .background(accentColor),
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                Modifier
+                    .size(width = 6.dp, height = 2.dp)
+                    .background(accentColor.copy(alpha = 0.85f)),
+            )
         }
     }
 }
@@ -971,13 +1058,22 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
-    val effectiveBorder = borderOverride ?: style.border
+    val borderPolicy = resolveHudSurfaceBorderPolicy(
+        pack = pack,
+        styleBorder = style.border,
+        fallbackBorder = resolvedLook.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant),
+        borderOverride = borderOverride,
+        hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
+    )
     val surfaceModifier = modifier.themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
         containerColorOverride = containerColorOverride,
+        rimBorderColor = borderPolicy.rimBorderColor,
+        rimBorderWidth = borderPolicy.rimBorderWidth,
         glassEnabled = glassEnabled,
     )
 
@@ -993,7 +1089,7 @@ fun ThemedHudSurface(
         shape = style.shape,
         color = effectiveContainerColor,
         contentColor = contentColor,
-        border = effectiveBorder,
+        border = borderPolicy.surfaceBorder,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
@@ -1442,6 +1538,11 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerLow
         }
 
+        NavChrome.CYBERPUNK -> {
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerLow
+        }
+
         else -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -1485,6 +1586,34 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+internal data class HudChipBorderPolicy(
+    val modifierBorder: BorderStroke?,
+    val rimBorderColor: Color?,
+    val rimBorderWidth: Dp,
+)
+
+internal fun resolveHudChipBorderPolicy(
+    navChrome: NavChrome,
+    isActive: Boolean,
+    effectiveBorder: BorderStroke?,
+): HudChipBorderPolicy {
+    val usesFrostedChipRim = navChrome == NavChrome.LIQUID_GLASS && !isActive
+    val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
+    return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
+        HudChipBorderPolicy(
+            modifierBorder = null,
+            rimBorderColor = solidColor,
+            rimBorderWidth = effectiveBorder?.width ?: 1.dp,
+        )
+    } else {
+        HudChipBorderPolicy(
+            modifierBorder = effectiveBorder,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
+}
+
 /**
  * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
  * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
@@ -1523,7 +1652,7 @@ internal fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
 ): Boolean = when {
     navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    navChrome == NavChrome.FRUTIGER_AERO -> true
     navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
@@ -1704,21 +1833,30 @@ fun ThemedHudChip(
         Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val chipBorderPolicy = resolveHudChipBorderPolicy(
+        navChrome = pack.navChrome,
+        isActive = isActive,
+        effectiveBorder = effectiveBorder,
+    )
     val skinSurfaceModifier = when {
         pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
             alpha = 0.74f,
             refractionStrength = 0.8f,
+            borderColor = chipBorderPolicy.rimBorderColor,
+            rimWidth = chipBorderPolicy.rimBorderWidth,
         )
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive ->
+        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
+            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
             Modifier.frutigerAeroGloss(
                 cornerRadius = 24.dp,
-                tint = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainerHigh.copy(alpha = 0.38f),
+                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
             )
+        }
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
             Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
@@ -1745,7 +1883,13 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, shape) else Modifier)
+                .then(
+                    if (chipBorderPolicy.modifierBorder != null) {
+                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(topPivotBarModifier)
                 .padding(
                     horizontal = densityTokens.menuItemHorizontalPadding,
@@ -1906,6 +2050,14 @@ fun ThemedSectionTitle(
                         .background(cs.primary),
                 )
 
+                NavChrome.CYBERPUNK -> Box(
+                    Modifier
+                        .size(width = 12.dp, height = 8.dp)
+                        .clip(ChamferedCornerShape(2.dp))
+                        .background(cs.primary)
+                        .clearAndSetSemantics {},
+                )
+
                 else -> Unit
             }
             Text(
@@ -1921,7 +2073,15 @@ fun ThemedSectionTitle(
         }
         if (hasDivider) {
             Spacer(Modifier.height(4.dp))
-            ThemedHorizontalDivider()
+            if (pack.navChrome == NavChrome.LEFT_RAIL) {
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
+            } else {
+                ThemedHorizontalDivider()
+            }
         }
     }
 }
@@ -2032,6 +2192,317 @@ fun ThemedStackedTrack(
                 )
                 cursorX += w
             }
+        }
+    }
+}
+
+/**
+ * Resolved metallic hairline and stepped corner styling for Art Deco chrome.
+ *
+ * When [useGradient] is `true`, [gradientStops] holds the specular stops derived from
+ * [MetallicEffect.gradient]. When reduced motion or high-contrast accessibility mode is
+ * active (or the palette has no enabled metallic effect), [useGradient] is `false` and
+ * callers render with [solidColor] directly.
+ */
+@Immutable
+data class ArtDecoMetallicStyle(
+    val useGradient: Boolean,
+    val solidColor: Color,
+    val subtleColor: Color,
+    val gradientStops: List<Color>,
+    val variant: MetallicVariant?,
+    val intensity: Float,
+) {
+    /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
+    fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {
+        Brush.linearGradient(
+            colors = gradientStops,
+            start = Offset.Zero,
+            end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
+        )
+    } else {
+        SolidColor(solidColor)
+    }
+
+    /** Builds a horizontal [Brush] across `(0, 0) -> (width, 0)` or a [SolidColor] fallback. */
+    fun horizontalBrush(width: Float): Brush = if (useGradient && gradientStops.size >= 2) {
+        Brush.horizontalGradient(
+            colors = gradientStops,
+            startX = 0f,
+            endX = width.coerceAtLeast(1f),
+        )
+    } else {
+        SolidColor(solidColor)
+    }
+}
+
+/**
+ * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
+ * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
+ * or [highContrast] is enabled.
+ */
+fun resolveArtDecoMetallicStyle(
+    metallic: MetallicEffect?,
+    fallbackAccent: Color,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = false,
+): ArtDecoMetallicStyle {
+    val active = metallic?.takeIf { it.enabled }
+    if (active == null) {
+        return ArtDecoMetallicStyle(
+            useGradient = false,
+            solidColor = fallbackAccent,
+            subtleColor = fallbackAccent.copy(alpha = 0.55f),
+            gradientStops = listOf(fallbackAccent),
+            variant = null,
+            intensity = 0f,
+        )
+    }
+
+    val clampedIntensity = active.intensity.coerceIn(0f, 1f)
+    val baseColor = Color(active.gradient.base)
+    val shadowColor = Color(active.gradient.shadow)
+    val highlightColor = Color(active.gradient.highlight)
+    val shimmerColor = Color(active.gradient.shimmer)
+    val useGradient = !reducedMotion && !highContrast && clampedIntensity > 0f
+    val stops = if (useGradient) {
+        listOf(
+            shadowColor,
+            baseColor,
+            highlightColor,
+            shimmerColor,
+            baseColor,
+        )
+    } else {
+        listOf(baseColor)
+    }
+
+    return ArtDecoMetallicStyle(
+        useGradient = useGradient,
+        solidColor = baseColor,
+        subtleColor = baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f)),
+        gradientStops = stops,
+        variant = active.variant,
+        intensity = clampedIntensity,
+    )
+}
+
+/**
+ * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
+ * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ */
+@Composable
+fun rememberHighContrastEnabled(): Boolean {
+    if (LocalInspectionMode.current) return false
+    val context = LocalContext.current
+    return remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                val uiModeManager = context.getSystemService(UiModeManager::class.java)
+                (uiModeManager?.contrast ?: 0f) >= 0.5f
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+    }
+}
+
+/**
+ * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline
+ * highlights around a surface without intruding into content or touch targets.
+ */
+fun Modifier.artDecoSteppedFrame(
+    style: ArtDecoMetallicStyle,
+    outerStrokeWidth: Dp = 1.dp,
+    bracketStrokeWidth: Dp = 1.5.dp,
+    stepOuterLength: Dp = 10.dp,
+    stepInnerLength: Dp = 5.dp,
+    stepInset: Dp = 3.dp,
+): Modifier = drawWithContent {
+    drawContent()
+    drawArtDecoSteppedFrame(
+        style = style,
+        outerStrokeWidth = outerStrokeWidth,
+        bracketStrokeWidth = bracketStrokeWidth,
+        stepOuterLength = stepOuterLength,
+        stepInnerLength = stepInnerLength,
+        stepInset = stepInset,
+    )
+}
+
+/**
+ * Theme-aware convenience overload for [artDecoSteppedFrame] reading [LocalLinkpoint],
+ * [LocalLinkpointMotion], reduced motion, and high-contrast accessibility state.
+ */
+@Composable
+fun Modifier.artDecoSteppedFrame(
+    metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
+    fallbackAccent: Color = MaterialTheme.colorScheme.primary,
+    outerStrokeWidth: Dp = 1.dp,
+    bracketStrokeWidth: Dp = 1.5.dp,
+    stepOuterLength: Dp = 10.dp,
+    stepInnerLength: Dp = 5.dp,
+    stepInset: Dp = 3.dp,
+): Modifier {
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+        resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = fallbackAccent,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+        )
+    }
+    return artDecoSteppedFrame(
+        style = style,
+        outerStrokeWidth = outerStrokeWidth,
+        bracketStrokeWidth = bracketStrokeWidth,
+        stepOuterLength = stepOuterLength,
+        stepInnerLength = stepInnerLength,
+        stepInset = stepInset,
+    )
+}
+
+private fun DrawScope.drawArtDecoSteppedFrame(
+    style: ArtDecoMetallicStyle,
+    outerStrokeWidth: Dp,
+    bracketStrokeWidth: Dp,
+    stepOuterLength: Dp,
+    stepInnerLength: Dp,
+    stepInset: Dp,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 4f || h <= 4f) return
+
+    val outerPx = outerStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
+    val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
+    val brush = style.strokeBrush(size)
+    val subtleBrush = if (style.useGradient) brush else SolidColor(style.subtleColor)
+
+    // 1. Thin outer hairline perimeter
+    val halfOuter = outerPx / 2f
+    drawRect(
+        brush = subtleBrush,
+        topLeft = Offset(halfOuter, halfOuter),
+        size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
+        alpha = if (style.useGradient) 0.72f else 1f,
+        style = Stroke(width = outerPx),
+    )
+
+    // 2. Stepped geometric L-brackets at all 4 corners (outer + recessed inner tier)
+    val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)
+    val outerLen = stepOuterLength.toPx().coerceAtMost(maxCornerSpan)
+    val insetPx = stepInset.toPx().coerceAtMost(maxCornerSpan * 0.45f)
+    val innerLen = stepInnerLength.toPx().coerceAtMost((maxCornerSpan - insetPx).coerceAtLeast(0f))
+    val halfBracket = bracketPx / 2f
+
+    fun drawCorner(cornerX: Float, cornerY: Float, dirX: Float, dirY: Float) {
+        val ox = cornerX + dirX * halfBracket
+        val oy = cornerY + dirY * halfBracket
+        drawLine(
+            brush = brush,
+            start = Offset(ox, oy),
+            end = Offset(ox + dirX * outerLen, oy),
+            strokeWidth = bracketPx,
+        )
+        drawLine(
+            brush = brush,
+            start = Offset(ox, oy),
+            end = Offset(ox, oy + dirY * outerLen),
+            strokeWidth = bracketPx,
+        )
+        if (innerLen >= 2f) {
+            val ix = ox + dirX * insetPx
+            val iy = oy + dirY * insetPx
+            drawLine(
+                brush = brush,
+                start = Offset(ix, iy),
+                end = Offset(ix + dirX * innerLen, iy),
+                strokeWidth = outerPx,
+            )
+            drawLine(
+                brush = brush,
+                start = Offset(ix, iy),
+                end = Offset(ix, iy + dirY * innerLen),
+                strokeWidth = outerPx,
+            )
+        }
+    }
+
+    drawCorner(0f, 0f, 1f, 1f)
+    drawCorner(w, 0f, -1f, 1f)
+    drawCorner(0f, h, 1f, -1f)
+    drawCorner(w, h, -1f, -1f)
+}
+
+/**
+ * Stepped geometric Art Deco double-hairline rule divider tinted by the active palette's
+ * metallic gold tokens (degrading to solid accent gold in reduced-motion or high-contrast mode).
+ */
+@Composable
+fun ArtDecoRuleHeaderDivider(
+    modifier: Modifier = Modifier,
+    metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
+    fallbackAccent: Color = MaterialTheme.colorScheme.primary,
+    showSteppedTicks: Boolean = true,
+) {
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+        resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = fallbackAccent,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+        )
+    }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (showSteppedTicks) 6.dp else 4.dp),
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 2f || h <= 2f) return@Canvas
+        val primaryStroke = 1.5.dp.toPx().coerceAtLeast(1f)
+        val secondaryStroke = 1.dp.toPx().coerceAtLeast(1f)
+        val brush = style.horizontalBrush(w)
+        val topY = primaryStroke / 2f
+        val bottomY = (h - secondaryStroke / 2f).coerceAtLeast(topY + primaryStroke)
+
+        // Primary upper metallic hairline
+        drawLine(
+            brush = brush,
+            start = Offset(0f, topY),
+            end = Offset(w, topY),
+            strokeWidth = primaryStroke,
+        )
+
+        // Inset lower stepped hairline
+        val stepInset = if (showSteppedTicks) 8.dp.toPx().coerceAtMost(w * 0.15f) else 0f
+        drawLine(
+            brush = brush,
+            start = Offset(stepInset, bottomY),
+            end = Offset((w - stepInset).coerceAtLeast(stepInset), bottomY),
+            strokeWidth = secondaryStroke,
+            alpha = if (style.useGradient) 0.78f else 0.85f,
+        )
+
+        if (showSteppedTicks && stepInset >= 3f) {
+            drawLine(
+                brush = brush,
+                start = Offset(stepInset, topY),
+                end = Offset(stepInset, bottomY),
+                strokeWidth = secondaryStroke,
+            )
+            drawLine(
+                brush = brush,
+                start = Offset(w - stepInset, topY),
+                end = Offset(w - stepInset, bottomY),
+                strokeWidth = secondaryStroke,
+            )
         }
     }
 }
