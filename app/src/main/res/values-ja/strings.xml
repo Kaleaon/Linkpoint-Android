@@ -857,7 +857,7 @@
     <string name="inventory_marketplace_action_associate">出品 ID を関連付け</string>
     <string name="inventory_marketplace_action_sync_stock">在庫を同期</string>
     <string name="inventory_marketplace_action_unlist">非公開にする</string>
-    <string name="inventory_marketplace_action_web">Web</string>
+    <string name="inventory_marketplace_action_web">ウェブ</string>
     <string name="inventory_marketplace_activate_confirm_body">Second Life Marketplace で \"%1$s\" (ID #%2$d) を公開しますか？購入者がすぐに購入できるようになります。</string>
     <string name="inventory_marketplace_activate_confirm_title">出品を公開しますか？</string>
     <string name="inventory_marketplace_activated_notice">Marketplace で \"%1$s\" を公開しました。</string>
@@ -1010,7 +1010,7 @@
     <string name="inventory_tab_all">すべて</string>
     <string name="inventory_tab_inbox">インボックス</string>
     <string name="inventory_tab_library">ライブラリ</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">マーケットプレイス</string>
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
