@@ -76,7 +76,6 @@ import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.releaseUnusedSecondaryTerrainPbrArrays
 import app.linkpoint.viewer.world.resampleRgba8Slice
-import app.linkpoint.viewer.world.resolveTerrainEmissiveFactor
 import app.linkpoint.viewer.world.resolveTerrainPbrArrayDimension
 import app.linkpoint.viewer.world.resolveTerrainPbrSliceCacheMaxEntries
 import app.linkpoint.viewer.world.resolveTerrainSrgbUseFlag
@@ -1037,6 +1036,7 @@ internal class GlesEnvironmentPasses(
         projectors: List<GlesActiveProjector> = emptyList(),
         projectorBuffers: GlesProjectorUniformBuffers? = null,
         counters: GlesFrameCounters? = null,
+        waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
     ) {
         if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1052,24 +1052,16 @@ internal class GlesEnvironmentPasses(
             GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
             GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
             GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
+            GlesWaterPlanarReflectionPass.uploadWaterClipUniform(program, waterClipZ)
             GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
             GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
             GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
             GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
             val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS)
-            val lightCountLoc = program.uniform("uLightCount")
-            if (lightCountLoc >= 0) {
-                GLES20.glUniform1i(lightCountLoc, clampedLights)
-            }
+            program.uniform("uLightCount").takeIf { it >= 0 }?.let { GLES20.glUniform1i(it, clampedLights) }
             if (clampedLights > 0 && lightPosRange != null && lightColorInt != null) {
-                val posRangeLoc = program.uniform("uLightPosRange")
-                if (posRangeLoc >= 0) {
-                    GLES20.glUniform4fv(posRangeLoc, clampedLights, lightPosRange, 0)
-                }
-                val colorIntLoc = program.uniform("uLightColorInt")
-                if (colorIntLoc >= 0) {
-                    GLES20.glUniform4fv(colorIntLoc, clampedLights, lightColorInt, 0)
-                }
+                program.uniform("uLightPosRange").takeIf { it >= 0 }?.let { GLES20.glUniform4fv(it, clampedLights, lightPosRange, 0) }
+                program.uniform("uLightColorInt").takeIf { it >= 0 }?.let { GLES20.glUniform4fv(it, clampedLights, lightColorInt, 0) }
             }
         }
 
@@ -4432,168 +4424,6 @@ internal object GlesHudDrawPlanner {
         } finally {
             ops.depthMask(true)
             ops.disableBlend()
-        }
-    }
-}
-
-internal fun resolveGlesTerrainDetailTextureIds(
-    info: TerrainInfo,
-    out: MutableList<UUID>,
-    resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
-) {
-    for (i in 0..3) {
-        val matId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
-        val pbrBaseId = if (matId != null && resolveMaterialBaseColor != null) {
-            resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
-        } else {
-            null
-        }
-        out[i] = pbrBaseId ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-    }
-}
-
-internal fun resolveGlesEs2TerrainLayers(
-    info: TerrainInfo,
-    pbrEnabled: Boolean,
-    requestMaterial: ((UUID) -> Unit)?,
-    peekMaterial: ((UUID) -> GltfMaterial?)?,
-    resolveMaterialBaseColor: ((UUID) -> UUID?)?,
-    outDetailIds: MutableList<UUID>,
-    outFallbacks: Array<FloatArray>,
-    outBaseColorFactors: Array<FloatArray>,
-    outEmissiveFactors: Array<FloatArray>,
-) {
-    for (i in 0..3) {
-        val matId = if (pbrEnabled) {
-            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
-        } else {
-            null
-        }
-        val mat = if (matId != null && peekMaterial != null) {
-            requestMaterial?.invoke(matId)
-            peekMaterial(matId)
-        } else {
-            null
-        }
-        val defFb = TerrainComposition.FALLBACK_COLORS[i]
-        if (mat != null) {
-            val baseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
-            val baseR = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(0) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            val baseG = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(1) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            val baseB = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(2) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            if (baseTex != null) {
-                outDetailIds[i] = baseTex
-                outFallbacks[i][0] = defFb[0]
-                outFallbacks[i][1] = defFb[1]
-                outFallbacks[i][2] = defFb[2]
-                outBaseColorFactors[i][0] = baseR
-                outBaseColorFactors[i][1] = baseG
-                outBaseColorFactors[i][2] = baseB
-            } else {
-                outDetailIds[i] = FaceAppearance.NULL_ID
-                outFallbacks[i][0] = baseR
-                outFallbacks[i][1] = baseG
-                outFallbacks[i][2] = baseB
-                outBaseColorFactors[i][0] = 1f
-                outBaseColorFactors[i][1] = 1f
-                outBaseColorFactors[i][2] = 1f
-            }
-            val em = resolveTerrainEmissiveFactor(mat.emissive, mat.emissiveStrength)
-            outEmissiveFactors[i][0] = DynamicSH.linearToSrgb(em[0].toDouble().coerceAtLeast(0.0)).toFloat()
-            outEmissiveFactors[i][1] = DynamicSH.linearToSrgb(em[1].toDouble().coerceAtLeast(0.0)).toFloat()
-            outEmissiveFactors[i][2] = DynamicSH.linearToSrgb(em[2].toDouble().coerceAtLeast(0.0)).toFloat()
-        } else {
-            val fallbackBase = if (matId != null && resolveMaterialBaseColor != null) {
-                resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
-            } else {
-                null
-            }
-            outDetailIds[i] = fallbackBase ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-            outFallbacks[i][0] = defFb[0]
-            outFallbacks[i][1] = defFb[1]
-            outFallbacks[i][2] = defFb[2]
-            outBaseColorFactors[i][0] = 1f
-            outBaseColorFactors[i][1] = 1f
-            outBaseColorFactors[i][2] = 1f
-            outEmissiveFactors[i].fill(0f)
-        }
-    }
-}
-
-internal fun reconcileGlesTerrainDetailSlots(
-    detailTextureIds: List<UUID>,
-    detailGlIds: IntArray,
-    detailApplied: BooleanArray,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    resolveTexture: (UUID) -> Pair<Int, Boolean>?,
-    detailFlipY: BooleanArray? = null,
-    resolveTopDown: ((UUID) -> Boolean)? = null,
-    onUnbindTexture: (UUID) -> Unit = {},
-) {
-    for (i in 0..3) {
-        val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-        if (id == FaceAppearance.NULL_ID) {
-            detailIds[i]?.let(onUnbindTexture)
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIds[i] = null
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-            continue
-        }
-        if (detailIds[i] != id) {
-            detailIds[i]?.let(onUnbindTexture)
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIds[i] = id
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-        }
-        if (detailApplied[i] && detailGlIds[i] != 0 && !detailIsPreview[i]) continue
-        val resolved = resolveTexture(id)
-        if (resolved == null || resolved.first == 0) {
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-            continue
-        }
-        val (glId, isPreview) = resolved
-        detailGlIds[i] = glId
-        detailApplied[i] = true
-        detailIds[i] = id
-        detailIsPreview[i] = isPreview
-        detailFlipY?.set(i, resolveTopDown?.invoke(id) == true)
-    }
-}
-
-internal fun handleGlesTerrainDetailTextureDestroy(
-    oldGlId: Int,
-    replacementGlId: Int?,
-    detailGlIds: IntArray,
-    detailApplied: BooleanArray,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    detailFlipY: BooleanArray? = null,
-    replacementFlipY: Boolean = false,
-) {
-    if (oldGlId == 0) return
-    val validReplacement = replacementGlId?.takeIf { it != 0 }
-    for (i in 0..3) {
-        if (detailGlIds[i] == oldGlId) {
-            if (validReplacement != null) {
-                detailGlIds[i] = validReplacement
-                detailApplied[i] = true
-                detailIsPreview[i] = false
-                detailFlipY?.set(i, replacementFlipY)
-            } else {
-                detailGlIds[i] = 0
-                detailApplied[i] = false
-                detailIds[i] = null
-                detailIsPreview[i] = false
-                detailFlipY?.set(i, false)
-            }
         }
     }
 }
