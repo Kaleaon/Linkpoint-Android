@@ -120,9 +120,11 @@ object LiquidGlassShaderSources {
             float edgeDist = clamp(-d / max(14.0, r * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
-            // Curved upper glass specular meniscus
+            // Curved upper glass specular meniscus (damped in dark mode and concentrated toward the top edge
+            // so additive brightening stays within the WCAG 2.2 AA translucent contrast envelope)
             float meniscusCurve = 0.24 + 0.07 * sin(uv.x * 3.14159);
-            float topSpecular = smoothstep(meniscusCurve, 0.0, uv.y) * (0.20 + 0.14 * uIsLight) * uRefraction;
+            float meniscusBand = smoothstep(meniscusCurve, 0.0, uv.y);
+            float topSpecular = (meniscusBand * meniscusBand) * (0.06 + 0.14 * uIsLight) * uRefraction;
 
             // Bottom internal caustic glow
             float bottomCaustic = smoothstep(0.68, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.4) * 0.14 * uRefraction;
@@ -450,8 +452,8 @@ private fun liquidGlassSpecularCapBrush(
     isLight: Boolean,
 ): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
-        0.0f to highlight.copy(alpha = if (isLight) 0.34f else 0.18f),
-        0.35f to highlight.copy(alpha = if (isLight) 0.08f else 0.03f),
+        0.0f to highlight.copy(alpha = if (isLight) 0.22f else 0.07f),
+        0.26f to highlight.copy(alpha = if (isLight) 0.05f else 0.015f),
         1.0f to Color.Transparent,
     ),
 )
@@ -967,6 +969,7 @@ internal fun macAquaGelColorStops(
         )
     }
     val baseAlpha = base.alpha.coerceIn(0f, 1f)
+    val highlightScale = baseAlpha * highlight.alpha.coerceIn(0f, 1f)
     return MacAquaGelPalette(
         bodyStops = listOf(
             0.0f to base.copy(alpha = baseAlpha * 0.96f),
@@ -974,12 +977,12 @@ internal fun macAquaGelColorStops(
             1.0f to base.copy(alpha = baseAlpha * 0.88f),
         ),
         specularStops = listOf(
-            highlight.copy(alpha = 0.46f * baseAlpha),
-            highlight.copy(alpha = 0.04f * baseAlpha),
+            highlight.copy(alpha = 0.46f * highlightScale),
+            highlight.copy(alpha = 0.04f * highlightScale),
         ),
         bottomBounceStops = listOf(
             Color.Transparent,
-            highlight.copy(alpha = 0.18f * baseAlpha),
+            highlight.copy(alpha = 0.18f * highlightScale),
         ),
         flatFillColor = null,
     )
@@ -2413,6 +2416,7 @@ private class ThemedLiquidGlassNode(
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
         val topRadiusPx = cornerRadius.toPx()
         val bottomRadiusPx = bottomCornerRadius.toPx()
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
@@ -2437,7 +2441,6 @@ private class ThemedLiquidGlassNode(
         }
 
         if (!glassEnabled) {
-            val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
             val opaqueBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
                 bg = opaqueSurfaceColor,
@@ -2457,22 +2460,34 @@ private class ThemedLiquidGlassNode(
 
         val lp = currentValueOf(LocalLinkpoint)
         val look = currentValueOf(LocalLinkpointLook)
-        val baseTint = cs.surfaceContainerHigh.copy(alpha = alpha)
-        val tint = if (look.paletteOverlayEnabled) {
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+        val rawBaseTint = if (look.paletteOverlayEnabled) {
             applyLiquidGlassOverlayTint(
-                tint = baseTint,
+                tint = cs.surfaceContainerHigh,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
             )
         } else {
-            baseTint
+            cs.surfaceContainerHigh
         }
-        val highlight = lp.specularHighlight
-        val isLight = lp.isLight
-        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
+        val tint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = rawBaseTint,
+            alpha = alpha,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrastAgainstAll(
             fg = cs.outlineVariant,
-            bg = tint.copy(alpha = 1f),
+            backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = tint,
+                    highlight = highlight,
+                    isLight = isLight,
+                    refractionStrength = refractionStrength,
+                ),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
 
@@ -2652,20 +2667,30 @@ internal fun Modifier.themedSurfaceTreatment(
             cornerRadius = cornerRadius,
         )
 
-        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
-            tint = resolvedContainer.copy(alpha = 0.82f),
-            accent = colorScheme.primary,
-            highlight = highlightColor,
-            cornerRadius = cornerRadius,
-            isLight = isLight,
-            refractionStrength = 0.85f,
-            glassEnabled = true,
-            borderColor = frostedRimBorderColor,
-            rimWidth = frostedRimBorderWidth,
-            overlayColor = overlayColor,
-            overlayOpacity = overlayOpacity,
-            overlayBlendMode = overlayBlendMode,
-        )
+        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
+            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = resolvedContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = frostedHighlight,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            liquidGlassSurface(
+                tint = frostedTint,
+                accent = colorScheme.primary,
+                highlight = frostedHighlight,
+                cornerRadius = cornerRadius,
+                isLight = isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedRimBorderColor,
+                rimWidth = frostedRimBorderWidth,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+        }
 
         surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
             val edgePx = 1.dp.toPx()

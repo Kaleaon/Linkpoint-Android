@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">وصلة نسخ</string>
     <string name="chat_link_copy_message">رسالة</string>
     <string name="chat_link_copy_specific_link">وصلة نسخ: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">إجراءات الرابط</string>
     <string name="chat_link_open_copy_menu_a11y">خيارات النسخ المفتوحة</string>
+    <string name="chat_link_open_link">فتح الرابط</string>
+    <string name="chat_link_open_specific_link">فتح الرابط: %1$s</string>
     <string name="chat_logs_channels_more_cd">المزيد من قنوات السجل (%1$d)</string>
     <string name="contacts_open_link_failed">لا يتوفر تطبيق لفتح هذا الرابط.</string>
     <string name="core_appearance_bake_in_progress">جارٍ خَبز المظهر…</string>
@@ -415,6 +418,7 @@
     <string name="core_notice_teleport_failed">فشل الانتقال الفوري</string>
     <string name="core_notice_teleport_failed_detail">فشل الانتقال الفوري: %1$s</string>
     <string name="core_notice_teleport_timed_out">انتهت مهلة الانتقال الفوري</string>
+    <string name="core_notice_temp_attachment_cannot_drop">لا يمكن إسقاط الملحقات المؤقتة على الأرض.</string>
     <string name="core_notice_trash_folder_cannot_remove">لا يمكن إزالة الأزياء أثناء وجودها في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_update">لا يمكن تحديث زي أثناء وجوده في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_wear">لا يمكن ارتداء زي أثناء وجوده في سلة المهملات.</string>
@@ -1513,7 +1517,6 @@
     <string name="offline_grid_assets_refresh">تحديث المشهد</string>
     <string name="offline_grid_assets_search">تصفية كائنات المشهد</string>
     <string name="offline_grid_cache_budget_announced">تم تحديث حد ذاكرة التخزين المؤقت دون اتصال إلى %1$s.</string>
-    <string name="offline_grid_cache_clear_all">مسح جميع ذاكرات التخزين المؤقت للشبكة</string>
     <string name="offline_grid_cache_clear_bucket">مسح</string>
     <string name="offline_grid_cache_gauge_cd">استخدام سعة التخزين المؤقت دون اتصال</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1543,7 +1546,14 @@
     <string name="offline_grid_recovery_cancel_btn">إلغاء</string>
     <string name="offline_grid_recovery_cancelled_notice">تم إلغاء الاسترداد التلقائي.</string>
     <string name="offline_grid_recovery_exhausted_badge">مستنفد</string>
-    <string name="offline_grid_recovery_exhausted_body">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="zero">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="one">توقفت إعادة الاتصال التلقائية بعد محاولة واحدة (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="two">توقفت إعادة الاتصال التلقائية بعد محاولتين (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="few">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="many">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="other">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">تقدم مهلة الاسترداد التلقائي</string>
     <string name="offline_grid_recovery_progress_state">تقدم الاسترداد %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">إعادة الاتصال الآن</string>
@@ -2273,7 +2283,14 @@
     <string name="world_eep_slider_cloud_coverage">تغطية السحب</string>
     <string name="world_eep_slider_cloud_scale">مقياس السحب</string>
     <string name="world_eep_slider_day_length">طول اليوم</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ساعة</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="zero">%1$d ساعات</item>
+        <item quantity="one">ساعة واحدة (%1$d)</item>
+        <item quantity="two">ساعتان (%1$d)</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">كثافة الضباب</string>
     <string name="world_eep_slider_fresnel_offset">إزاحة فرينل</string>
     <string name="world_eep_slider_fresnel_scale">مقياس فرينل</string>
