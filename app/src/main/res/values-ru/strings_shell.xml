@@ -1036,7 +1036,7 @@
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // ЗАБЛОК.</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1539,6 +1539,14 @@
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>
+    <string name="shell_stargate_chevron_strip_state">Шеврон %1$d из %2$d заблокирован: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Оружейная</string>
+    <string name="shell_stargate_sector_cartography">Картография</string>
+    <string name="shell_stargate_sector_command">Командование</string>
+    <string name="shell_stargate_sector_comms">Связь</string>
+    <string name="shell_stargate_sector_contacts">Контакты</string>
+    <string name="shell_stargate_sector_gate_room">Зал Врат</string>
+    <string name="shell_stargate_sector_operations">Операции</string>
     <string name="shell_state_off">ВЫКЛ</string>
     <string name="shell_state_on">ВКЛ</string>
     <plurals name="shell_tab_unread_count">
