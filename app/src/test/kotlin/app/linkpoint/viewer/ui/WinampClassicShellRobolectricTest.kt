@@ -44,12 +44,14 @@ class WinampClassicShellRobolectricTest {
     private fun makeWinampState(
         isWide: Boolean,
         selected: NavDestination,
+        isCompactHeight: Boolean = false,
         onSelect: (NavDestination) -> Unit = {},
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
         subtitle = "Welcome Island · 128,128",
         balance = "L$1,250",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
         snack = SnackbarHostState(),
         host = testHost(),
         destinationBadges = mapOf(NavDestination.CHAT to 3),
@@ -183,6 +185,7 @@ class WinampClassicShellRobolectricTest {
                     state = makeWinampState(
                         isWide = true,
                         selected = NavDestination.CHAT,
+                        isCompactHeight = true,
                     ),
                 ) {
                     Text("Short landscape body")

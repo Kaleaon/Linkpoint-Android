@@ -2985,6 +2985,9 @@
     <string name="world_places_tab_history">História</string>
     <string name="world_places_tab_landmarks">Marcas</string>
     <string name="world_places_unpin_from_favorites">Desafixar dos favoritos</string>
+    <string name="world_places_view_mode_list">Lista</string>
+    <string name="world_places_view_mode_tiles">Blocos</string>
+    <string name="world_places_view_mode_toggle_cd">Alternar visualização de lugares em blocos ou lista</string>
     <string name="world_planet_leave">Sair</string>
     <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
     <string name="world_planet_leave_confirm_title">Sair do mundo?</string>

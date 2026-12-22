@@ -2783,6 +2783,9 @@
     <string name="world_places_tab_history">- 연혁</string>
     <string name="world_places_tab_landmarks">랜드마크</string>
     <string name="world_places_unpin_from_favorites">즐겨찾기에서 고정 해제</string>
+    <string name="world_places_view_mode_list">목록</string>
+    <string name="world_places_view_mode_tiles">타일</string>
+    <string name="world_places_view_mode_toggle_cd">장소 타일 또는 목록 보기 전환</string>
     <string name="world_planet_leave">나가기</string>
     <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
