@@ -1035,6 +1035,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_desktop_cam_hud">KAM-HUD</string>
+    <string name="shell_desktop_floater_open">Öffnen</string>
+    <string name="shell_desktop_nearby_chat_placeholder">Chat in der Nähe…</string>
+    <string name="shell_desktop_say_button">SAGEN</string>
+    <string name="shell_desktop_theme_studio">Design-Studio</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>
     <string name="shell_dest_invalid_input">ungültige Eingabe</string>

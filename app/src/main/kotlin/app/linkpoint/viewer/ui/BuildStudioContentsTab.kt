@@ -1,0 +1,921 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ScriptRunStatus
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TaskItemCopyResult
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+private enum class BulkScriptAction {
+    RESET_ALL,
+    STOP_ALL,
+}
+
+@Composable
+internal fun BuildStudioContentsTab(
+    host: ViewerHost,
+    selectedObject: SimObject,
+    inspectInfo: ObjectInspectInfo?,
+    items: List<TaskInventoryItem>?,
+    loadState: TaskInventoryLoadState?,
+    scriptStatusMap: Map<Pair<UUID, UUID>, ScriptRunStatus>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    copyingContents: Boolean = false,
+    copyWearFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onClearCopyWearError: () -> Unit = {},
+    onCopyWearError: (String) -> Unit = {},
+    onShowAddItemDialog: () -> Unit = {},
+    onEditScript: (TaskInventoryItem) -> Unit = {},
+    onViewNotecard: (TaskInventoryItem) -> Unit = {},
+    onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
+    onStatus: (String, Boolean) -> Unit = { _, _ -> },
+) {
+    val session = host.session
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val resources = context.resources
+    val scope = rememberCoroutineScope()
+    val objId = selectedObject.fullId
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+    val canModify =
+        remember(inspectInfo, session.selfId, activeGroupId) {
+            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+        }
+    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
+    val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
+    val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
+    var pendingBulkScriptAction by remember(selectedObject.localId) {
+        mutableStateOf<BulkScriptAction?>(null)
+    }
+    var showRecompileSheet by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
+    val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
+    val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
+    val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
+    val unknownLabel = stringResource(R.string.world_build_studio_script_status_unknown)
+    val checkingContentDesc = stringResource(R.string.world_build_studio_script_status_checking_cd)
+    val unknownContentDesc = stringResource(R.string.world_build_studio_script_status_unknown_cd)
+    val runScriptContentDesc = stringResource(R.string.world_build_studio_script_run)
+    val stopScriptContentDesc = stringResource(R.string.world_build_studio_script_stop)
+    val resetScriptContentDesc = stringResource(R.string.world_build_studio_script_reset)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(
+            stringResource(R.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
+        )
+        ThemedIconButton(
+            enabled = isConnected,
+            onClick = {
+                val _ = runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { onStatus(it, true) },
+                ) {
+                    session.requestTaskInventory(selectedObject.localId)
+                }
+            },
+            modifier =
+            Modifier
+                .defaultMinSize(
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                ).testTag("contents_refresh"),
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.world_build_refresh_contents_cd))
+        }
+    }
+    if (!canModify) {
+        LinkpointInlineStatusBanner(
+            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            onDismiss = null,
+            testTag = "contents_read_only_banner",
+        )
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedButton(
+            enabled = canMutateContents,
+            onClick = {
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                session.createTaskScript(selectedObject.localId)
+                            }
+                        ) {
+                            onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
+                    }
+                }
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            Text(stringResource(R.string.world_build_studio_new_script))
+        }
+        ThemedButton(
+            enabled = canMutateContents,
+            onClick = onShowAddItemDialog,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(
+                Icons.Filled.Inventory2,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            Text(stringResource(R.string.world_build_studio_add_item))
+        }
+    }
+    if (scriptItems.isNotEmpty() && objId != null) {
+        val runAllStatusMsg = pluralStringResource(
+            R.plurals.world_build_studio_scripts_run_all_status,
+            scriptItems.size,
+            scriptItems.size,
+            boxName,
+        )
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_scripts_section_title, scriptItems.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = { pendingBulkScriptAction = BulkScriptAction.RESET_ALL },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_reset_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_reset_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else {
+                                try {
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { onStatus(it, true) },
+                                        ) {
+                                            for (script in scriptItems) {
+                                                session.setScriptRunning(objId, script.itemId, running = true)
+                                            }
+                                        }
+                                    ) {
+                                        onStatus(runAllStatusMsg, false)
+                                    }
+                                } catch (e: IllegalArgumentException) {
+                                    onStatus(e.message ?: readOnlyMsg, true)
+                                }
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_run_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_run_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = { pendingBulkScriptAction = BulkScriptAction.STOP_ALL },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_stop_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Stop,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_stop_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else if (!isConnected) {
+                                onStatus(disconnectedMsg, true)
+                            } else {
+                                showRecompileSheet = true
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_recompile_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
+                    }
+                }
+            }
+        }
+    }
+    if (!items.isNullOrEmpty()) {
+        val bulkUnpackEligibility =
+            remember(inspectInfo, selectedObject.ownerId, items, session.selfId, activeGroupId) {
+                ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+                    objectProperties = inspectInfo,
+                    objectOwnerId = selectedObject.ownerId,
+                    items = items,
+                    agentId = session.selfId,
+                    activeGroupId = activeGroupId,
+                )
+            }
+        val canBulkCopyContents = isConnected && !copyingContents && bulkUnpackEligibility.hasEligibleItems
+        val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedButton(
+                enabled = canBulkCopyContents,
+                onClick = {
+                    onClearCopyWearError()
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = {
+                                onCopyWearError(it)
+                                onStatus(it, true)
+                            },
+                        ) {
+                            host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
+                        }
+                    ) {
+                        onStatus(
+                            resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
+                            false,
+                        )
+                    }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("contents_copy_to_inventory"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
+            }
+            ThemedButton(
+                enabled = canBulkCopyContents,
+                onClick = {
+                    onClearCopyWearError()
+                    if (runConnectedSessionAction(
+                            session = session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = {
+                                onCopyWearError(it)
+                                onStatus(it, true)
+                            },
+                        ) {
+                            host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
+                        }
+                    ) {
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_copying_wearing_items,
+                                eligibleCopyCount,
+                                eligibleCopyCount,
+                            ),
+                            false,
+                        )
+                    }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("contents_copy_and_wear"),
+            ) {
+                Text(stringResource(R.string.world_build_studio_copy_and_wear))
+            }
+        }
+    }
+    if (copyWearFeedback is AsyncActionFeedback.Running) {
+        val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
+        val runningLabel = copyWearFeedback.label
+            ?.takeIf { it.isNotBlank() }
+            ?: copyingContentsLabel
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = runningLabel,
+            modifier = Modifier.testTag("contents_copying_indicator"),
+        )
+    } else {
+        LinkpointInlineStatusBanner(
+            feedback = copyWearFeedback,
+            onDismiss = {
+                onClearCopyWearError()
+                host.dismissUnpackProgress()
+            },
+            testTag = "contents_copy_wear_feedback",
+        )
+    }
+    when {
+        loadState is TaskInventoryLoadState.Failed -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.errorContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier =
+                Modifier.fillMaxWidth().linkpointAssertiveAlert().testTag(
+                    "contents_error_banner",
+                ),
+            ) {
+                Row(
+                    modifier =
+                    Modifier.fillMaxWidth().padding(
+                        horizontal = 12.dp,
+                        vertical = 10.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = cs.onErrorContainer,
+                    )
+                    Text(
+                        text = loadState.reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedButton(
+                        enabled = isConnected,
+                        onClick = {
+                            val _ = runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                session.requestTaskInventory(selectedObject.localId)
+                            }
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(
+                                minHeight = 48.dp,
+                            ).testTag("contents_retry"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(
+                            stringResource(R.string.action_retry),
+                            color = cs.onErrorContainer.copy(alpha = if (isConnected) 1f else 0.5f),
+                        )
+                    }
+                }
+            }
+        }
+
+        items == null -> {
+            Text(
+                stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
+        items.isEmpty() -> {
+            Text(
+                stringResource(R.string.world_build_studio_object_contains_no_items),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+
+        else -> {
+            for (item in items) {
+                val localizedTypeLabel = InventoryActionLogic.assetTypeLabel(item.assetType, context)
+                val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
+                val scriptStartedMsg = if (item.isScript) {
+                    stringResource(R.string.world_build_studio_script_started_status, item.name)
+                } else {
+                    ""
+                }
+                val scriptStoppedMsg = if (item.isScript) {
+                    stringResource(R.string.world_build_studio_script_stopped_status, item.name)
+                } else {
+                    ""
+                }
+                val scriptResetMsg = if (item.isScript) {
+                    stringResource(R.string.world_build_studio_script_reset_status, item.name)
+                } else {
+                    ""
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier =
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = 10.dp,
+                            vertical = 8.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(
+                                imageVector =
+                                if (item.isScript) {
+                                    Icons.Filled.Code
+                                } else {
+                                    Icons.Filled.Description
+                                },
+                                contentDescription = localizedTypeLabel,
+                                tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = item.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val runSuffix = when {
+                                    !item.isScript -> ""
+                                    runStatus == null -> " · " + if (isConnected) checkingLabel else unknownLabel
+                                    else -> " · " + if (runStatus.running) runningLabel else stoppedLabel
+                                }
+                                Text(
+                                    "$localizedTypeLabel$runSuffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (item.isScript) {
+                                val isStatusKnown = runStatus != null
+                                val isScriptRunning = runStatus?.running == true
+                                val canEditScript = ObjectPermissionsLogic.canModifyTaskItem(
+                                    inspectInfo = inspectInfo,
+                                    item = item,
+                                    agentId = session.selfId,
+                                    activeGroupId = activeGroupId,
+                                )
+                                ThemedIconButton(
+                                    enabled = canMutateContents && objId != null && isStatusKnown,
+                                    onClick = {
+                                        if (!isStatusKnown) return@ThemedIconButton
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
+                                        val targetObjectId = objId ?: return@ThemedIconButton
+                                        val nextRunning = !isScriptRunning
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                                }
+                                            ) {
+                                                onStatus(
+                                                    if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
+                                                    false,
+                                                )
+                                            }
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
+                                        }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minWidth = 48.dp,
+                                            minHeight = 48.dp,
+                                        ).testTag("contents_script_toggle_running"),
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            !isStatusKnown -> Icons.Filled.HourglassEmpty
+                                            isScriptRunning -> Icons.Filled.Stop
+                                            else -> Icons.Filled.PlayArrow
+                                        },
+                                        contentDescription = when {
+                                            !isStatusKnown -> if (isConnected) checkingContentDesc else unknownContentDesc
+                                            isScriptRunning -> stopScriptContentDesc
+                                            else -> runScriptContentDesc
+                                        },
+                                        tint = when {
+                                            !isStatusKnown -> cs.onSurfaceVariant
+                                            isScriptRunning -> cs.error
+                                            else -> cs.primary
+                                        },
+                                    )
+                                }
+                                ThemedIconButton(
+                                    enabled = canMutateContents && objId != null,
+                                    onClick = {
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
+                                        val targetObjectId = objId ?: return@ThemedIconButton
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.resetScript(targetObjectId, item.itemId)
+                                                }
+                                            ) {
+                                                onStatus(scriptResetMsg, false)
+                                            }
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
+                                        }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minWidth = 48.dp,
+                                            minHeight = 48.dp,
+                                        ).testTag("contents_script_reset"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = resetScriptContentDesc,
+                                        tint = cs.primary,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = { onEditScript(item) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("contents_edit_script"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (canEditScript) {
+                                                R.string.world_build_studio_edit
+                                            } else {
+                                                R.string.world_build_studio_inspect
+                                            },
+                                        ),
+                                    )
+                                }
+                            } else if (item.isNotecard) {
+                                ThemedButton(
+                                    onClick = { onViewNotecard(item) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("contents_read_notecard"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) { Text(stringResource(R.string.world_build_studio_read)) }
+                            }
+                            ThemedIconButton(
+                                enabled = isConnected,
+                                onClick = {
+                                    if (!session.isConnected()) {
+                                        onStatus(disconnectedMsg, true)
+                                        return@ThemedIconButton
+                                    }
+                                    scope.launch {
+                                        val copyResult = runCatching {
+                                            host.copyTaskItemToInventory(selectedObject, item)
+                                        }
+                                        val err = copyResult.exceptionOrNull()
+                                        if (err is CancellationException) throw err
+                                        if (err != null) {
+                                            onStatus(
+                                                if (err is IllegalStateException && !session.isConnected()) {
+                                                    disconnectedMsg
+                                                } else {
+                                                    err.message ?: resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name)
+                                                },
+                                                true,
+                                            )
+                                        } else {
+                                            handleTaskItemCopyOutcome(
+                                                outcome = copyResult.getOrThrow(),
+                                                itemName = item.name,
+                                                context = context,
+                                                onStatus = onStatus,
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(
+                                        minWidth = 48.dp,
+                                        minHeight = 48.dp,
+                                    ).testTag("contents_copy_item"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.ContentCopy,
+                                    contentDescription = stringResource(
+                                        if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                            R.string.world_build_move_to_inventory_cd
+                                        } else {
+                                            R.string.world_build_copy_to_inventory_cd
+                                        },
+                                    ),
+                                    tint = cs.primary,
+                                )
+                            }
+                            ThemedIconButton(
+                                enabled = canMutateContents,
+                                onClick = { onRequestDeleteItem(item) },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(
+                                        minWidth = 48.dp,
+                                        minHeight = 48.dp,
+                                    ).testTag("contents_delete_item"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.world_build_remove_item_cd),
+                                    tint = cs.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    BuildStudioBulkScriptConfirmDialog(
+        pendingBulkScriptAction = pendingBulkScriptAction,
+        onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
+        scriptItems = scriptItems,
+        objId = objId,
+        boxName = boxName,
+        canModify = canModify,
+        readOnlyMsg = readOnlyMsg,
+        session = session,
+        disconnectedMsg = disconnectedMsg,
+        onStatus = onStatus,
+    )
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+        BuildStudioBulkScriptRecompileSheet(
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            session = session,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+            onDismiss = { showRecompileSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioBulkScriptConfirmDialog(
+    pendingBulkScriptAction: BulkScriptAction?,
+    onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
+    scriptItems: List<TaskInventoryItem>,
+    objId: UUID?,
+    boxName: String,
+    canModify: Boolean,
+    readOnlyMsg: String,
+    session: ViewerSession,
+    disconnectedMsg: String,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val bulkAction = pendingBulkScriptAction
+    if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
+        val count = scriptItems.size
+        val title = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all_confirm_title)
+            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all_confirm_title)
+        }
+        val message = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_reset_all_confirm_message,
+                count,
+                count,
+                boxName,
+            )
+
+            BulkScriptAction.STOP_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_stop_all_confirm_message,
+                count,
+                count,
+                boxName,
+            )
+        }
+        val confirmLabel = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> stringResource(R.string.world_build_studio_scripts_reset_all)
+            BulkScriptAction.STOP_ALL -> stringResource(R.string.world_build_studio_scripts_stop_all)
+        }
+        val statusMsg = when (bulkAction) {
+            BulkScriptAction.RESET_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_reset_all_status,
+                count,
+                count,
+                boxName,
+            )
+
+            BulkScriptAction.STOP_ALL -> pluralStringResource(
+                R.plurals.world_build_studio_scripts_stop_all_status,
+                count,
+                count,
+                boxName,
+            )
+        }
+        ConfirmDestructiveDialog(
+            title = title,
+            message = message,
+            confirmLabel = confirmLabel,
+            onConfirm = {
+                onPendingBulkScriptActionChange(null)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                for (script in scriptItems) {
+                                    when (bulkAction) {
+                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
+                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                                    }
+                                }
+                            }
+                        ) {
+                            onStatus(statusMsg, false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
+                    }
+                }
+            },
+            onDismiss = { onPendingBulkScriptActionChange(null) },
+            confirmTestTag = "contents_scripts_confirm_action",
+            dismissTestTag = "contents_scripts_dismiss_action",
+        )
+    }
+}
+
+internal fun handleTaskItemCopyOutcome(
+    outcome: TaskItemCopyResult,
+    itemName: String,
+    context: Context,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    when (outcome) {
+        is TaskItemCopyResult.Verified -> {
+            val statusRes = if (outcome.wasMoved) {
+                R.string.world_build_studio_status_moved_to_inventory
+            } else {
+                R.string.world_build_studio_status_copied_to_inventory
+            }
+            onStatus(context.getString(statusRes, itemName), false)
+        }
+
+        is TaskItemCopyResult.PermissionDenied -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Unconfirmed -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Error -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+    }
+}

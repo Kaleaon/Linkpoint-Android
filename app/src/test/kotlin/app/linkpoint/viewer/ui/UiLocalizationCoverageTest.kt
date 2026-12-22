@@ -547,6 +547,7 @@ class UiLocalizationCoverageTest {
 
         val worldSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldTopCenterBannerSlot.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue("WorldScreen must define RenderFallbackReason.formatLocalized", worldSrc.contains("fun RenderFallbackReason.formatLocalized()"))
@@ -558,12 +559,27 @@ class UiLocalizationCoverageTest {
 
         for (surfacePath in listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsRolesSubView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupActiveRoleCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
@@ -3595,7 +3611,11 @@ class UiLocalizationCoverageTest {
             "opt.replace('_', ' ')" in routinesSrc,
         )
 
-        val buildStudioSrc = readUtf8(File(uiDir, "BuildStudioSheet.kt"))
+        val buildStudioSrc =
+            listOf(
+                "BuildStudioSheet.kt",
+                "BuildStudioPermissionsTab.kt",
+            ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
             "BuildStudioSheet should use inventory_properties_perm_modify",
             "R.string.inventory_properties_perm_modify" in buildStudioSrc,

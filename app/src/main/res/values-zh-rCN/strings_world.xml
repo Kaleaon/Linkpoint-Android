@@ -3200,6 +3200,8 @@
     <string name="world_sound_ears_avatar_summary">3D 声像跟随化身位置与朝向</string>
     <string name="world_sound_ears_camera_summary">3D 声像跟随镜头位置与视线方向</string>
     <string name="world_sound_enter_an_http_or_https">输入 http:// 或 https:// stream URL。</string>
+    <string name="world_sound_environment_acoustics">环境声学</string>
+    <string name="world_sound_environment_acoustics_summary">为3D世界音频应用水下低通、室内混响和暴风雨空气衰减效果</string>
     <string name="world_sound_explorer_blacklist_perm">加入黑名单（永久）</string>
     <string name="world_sound_explorer_blacklist_temp">加入黑名单（本次会话）</string>
     <string name="world_sound_explorer_blacklisted">已拉黑</string>

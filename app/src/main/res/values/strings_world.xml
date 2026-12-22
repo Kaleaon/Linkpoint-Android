@@ -3347,6 +3347,8 @@
     <string name="world_sound_ears_avatar_summary">3D panning follows your avatar body position &amp; facing</string>
     <string name="world_sound_ears_camera_summary">3D panning follows your camera position &amp; look direction</string>
     <string name="world_sound_enter_an_http_or_https">Enter an http:// or https:// stream URL.</string>
+    <string name="world_sound_environment_acoustics">Environment acoustics</string>
+    <string name="world_sound_environment_acoustics_summary">Apply underwater muffling, indoor room reverb, and storm air damping to 3D world audio</string>
     <string name="world_sound_explorer_blacklist_perm">Blacklist (Permanent)</string>
     <string name="world_sound_explorer_blacklist_temp">Blacklist (Session)</string>
     <string name="world_sound_explorer_blacklisted">Blacklisted</string>

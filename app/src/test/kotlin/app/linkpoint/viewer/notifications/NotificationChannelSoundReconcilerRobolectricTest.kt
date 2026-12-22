@@ -144,12 +144,12 @@ class NotificationChannelSoundReconcilerRobolectricTest {
         nm.createNotificationChannel(updatesV1)
         prefs.appUpdatesToneUri = Prefs.NOTIFICATION_TONE_SILENT
 
-        // Run reconciliation across all 12 channels
+        // Run reconciliation across all 13 channels (10 BackgroundNotificationChannel + voice/update)
         val firstResult = NotificationChannelSoundReconciler.reconcileAll(
             context = app,
             prefs = prefs,
         )
-        assertEquals(12, firstResult.totalRotated)
+        assertEquals(BackgroundNotificationChannel.entries.size + 3, firstResult.totalRotated)
         assertEquals(BackgroundNotificationChannel.entries.size, firstResult.rotatedBackgroundChannels.size)
         assertEquals(
             VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION + 1,

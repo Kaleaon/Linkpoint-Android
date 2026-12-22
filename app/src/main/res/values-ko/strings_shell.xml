@@ -996,6 +996,11 @@
     <string name="shell_design_pack_link">링크</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_desktop_cam_hud">카메라 HUD</string>
+    <string name="shell_desktop_floater_open">열기</string>
+    <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
+    <string name="shell_desktop_say_button">말하기</string>
+    <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
     <string name="shell_dest_invalid_input">잘못된 입력</string>
