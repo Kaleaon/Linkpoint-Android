@@ -81,7 +81,16 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun resolvePackRailBaseWidth_preservesStandardsContractsAndScalesDesktopSideDocksWithinBounds() {
         // LCARS declares a 76dp direct rail contract which must be preserved verbatim.
-        assertEquals(76.dp, resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars")))
+        val lcarsRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars"))
+        assertEquals(76.dp, lcarsRailWidth)
+
+        // Compact Dock declares a 72dp ultra-slim rail contract, strictly narrower than LCARS and >= 68dp floor.
+        val compactRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("compact"))
+        assertEquals(72.dp, compactRailWidth)
+        assertTrue(
+            "Compact rail width $compactRailWidth must stay in [68.dp, 72.dp] and < LCARS $lcarsRailWidth",
+            compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
+        )
 
         // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp).
         val ruleRailGeometry = LpLayoutModel.geometryFor("rule_rail")

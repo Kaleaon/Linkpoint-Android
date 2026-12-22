@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.awaitIdle
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -16,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -3630,6 +3638,310 @@ class SharedTextureCacheCoordinatorTest {
             assertEquals("destroy() must not increment gpuTextureEvictedBytes", bytesBeforeDestroy, coordinator.gpuTextureEvictedBytes)
         } finally {
             pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `500 pending hints including failures prune failed hints and skip peek probes on idle frames`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val failedIds = List(50) { UUID.randomUUID() }.toSet()
+            val pendingIds = List(450) { UUID.randomUUID() }
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+            )
+            val backend = FakeBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            // Populate 500 pending hints (450 never-ready + 50 that will fail with HTTP 404).
+            for (id in pendingIds) {
+                coordinator.recordHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = true, usage = TextureUsage.SRGB_COLOR)
+            }
+            for (id in failedIds) {
+                coordinator.recordHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = true, usage = TextureUsage.SRGB_COLOR)
+                assertTrue(fetcher.request(id, usage = TextureUsage.SRGB_COLOR))
+            }
+            assertEquals(500, coordinator.queuedHintCount)
+
+            // Wait for all 50 failure tombstones to be recorded and delivered.
+            scope.awaitIdle(timeoutMs = 10_000L, what = "failed texture fetches")
+            assertEquals(failedIds.size, coordinator.failedEventQueueSizeForTest)
+
+            // First drain prunes all 50 failed hints and leaves 450 pending hints, with 0 ready peeks.
+            coordinator.beginFrameBudget()
+            val firstUploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertTrue(firstUploaded.isEmpty())
+            assertEquals(450, coordinator.queuedHintCount)
+            for (id in failedIds) {
+                assertFalse("Failed hint $id must be pruned from queuedHints", coordinator.hasQueuedHints(id))
+            }
+            assertEquals(0, coordinator.drainReadyPeekCountForTest)
+
+            // Repeated idle-frame drains must perform zero fetcher.peek probes.
+            repeat(20) {
+                coordinator.beginFrameBudget()
+                assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8).isEmpty())
+            }
+            assertEquals(450, coordinator.queuedHintCount)
+            assertEquals(
+                "Idle frames with 450 pending hints must perform zero fetcher.peek probes",
+                0,
+                coordinator.drainReadyPeekCountForTest,
+            )
+
+            // Recording a hint for an already-failed texture enqueues a failure event and prunes on next drain.
+            val alreadyFailedId = failedIds.first()
+            coordinator.recordHint(alreadyFailedId, TextureColorSpace.SRGB, allowCompactRgb565 = true, usage = TextureUsage.SRGB_COLOR)
+            assertTrue(coordinator.hasQueuedHints(alreadyFailedId))
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8).isEmpty())
+            assertFalse(coordinator.hasQueuedHints(alreadyFailedId))
+
+            coordinator.destroy()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `pre-decoded hint budget-deferred ready event and async local texture upload and report UUIDs`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val registry = LocalTextureRegistry()
+        try {
+            val j2k = J2kEncoder.encodeCodestream(ByteArray(16 * 16 * 3) { 0x60 }, 16, 16, components = 3, levels = 1)
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, j2k)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val compressor = TextureBlockCompressor { _, width, height, _, _ ->
+                listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 64,
+                blockCompressor = compressor,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                    alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+                ),
+                localTextureResolver = registry::resolveTextureData,
+            )
+            var nowNs = 1_000_000L
+            var deferNextEstimate = false
+            val backend = object : FakeBackend(
+                supportedFormats = setOf(TexturePixelFormat.RGBA8, TexturePixelFormat.ETC2_RGB8),
+            ) {
+                override fun estimateBytes(data: TextureData): Long {
+                    if (deferNextEstimate) {
+                        deferNextEstimate = false
+                        nowNs += 10_000_000L
+                    }
+                    return super.estimateBytes(data)
+                }
+
+                override fun upload(
+                    id: UUID,
+                    data: TextureData,
+                    entry: SharedTextureEntry?,
+                ): FakeHandle {
+                    val handle = super.upload(id, data, entry)
+                    deferNextEstimate = true
+                    return handle
+                }
+            }
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                clockNs = { nowNs },
+                maxUploadTimeBudgetNs = 1_000_000L,
+            )
+
+            // 1. Decode a texture BEFORE recordHint is called.
+            val preDecodedId = UUID.randomUUID()
+            assertTrue(fetcher.request(preDecodedId, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "pre-decoded texture")
+            assertNotNull(fetcher.peek(preDecodedId, TextureUsage.SRGB_COLOR))
+
+            // Drain once to discard the earlier listener event before recordHint exists.
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8).isEmpty())
+
+            // Record hint for the pre-decoded texture first, then decode a second texture that will hit the time budget.
+            coordinator.recordHint(preDecodedId, TextureColorSpace.SRGB, allowCompactRgb565 = false, usage = TextureUsage.SRGB_COLOR)
+            val deferredId = UUID.randomUUID()
+            coordinator.recordHint(deferredId, TextureColorSpace.SRGB, allowCompactRgb565 = false, usage = TextureUsage.SRGB_COLOR)
+            assertTrue(fetcher.request(deferredId, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "second texture")
+
+            // Frame 1: first upload succeeds, second hits time budget mid-drain, marks deferredThisFrame,
+            // and re-queues deferredId for Frame 2.
+            coordinator.beginFrameBudget()
+            val frame1Uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(preDecodedId), frame1Uploaded)
+            assertTrue("Second texture must trigger uploadBudget.deferredThisFrame", coordinator.uploadsDeferredThisFrame)
+            assertFalse(coordinator.hasQueuedHints(preDecodedId))
+            assertTrue(coordinator.isResidentFull(preDecodedId, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false))
+            assertTrue("Budget-deferred hint must remain queued", coordinator.hasQueuedHints(deferredId))
+            assertTrue("Budget-deferred ready event must be re-queued", coordinator.readyEventQueueSizeForTest >= 1)
+
+            // Frame 2: budget-deferred texture uploads and is pruned.
+            deferNextEstimate = false
+            coordinator.beginFrameBudget()
+            val frame2Uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(deferredId), frame2Uploaded)
+            assertFalse(coordinator.hasQueuedHints(deferredId))
+            assertTrue(coordinator.isResidentFull(deferredId, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false))
+
+            // 3. Async local texture preparation (needs compression on background thread).
+            deferNextEstimate = false
+            val (localEntry, _) = registry.register(
+                displayName = "Async Local Brick",
+                width = 128,
+                height = 128,
+                rgbaBottomUp = ByteArray(128 * 128 * 4) { 0x50 },
+                hasAlpha = false,
+            )
+            val localReady = CompletableDeferred<Unit>()
+            val localListener = object : TextureFetcher.CompletionListener {
+                override fun onFullReady(id: UUID, usage: TextureUsage) {
+                    if (id == localEntry.id && usage == TextureUsage.SRGB_COLOR) {
+                        val _ = localReady.complete(Unit)
+                    }
+                }
+
+                override fun onFailed(id: UUID, usage: TextureUsage) = Unit
+            }
+            fetcher.addCompletionListener(localListener)
+            coordinator.recordHint(localEntry.id, TextureColorSpace.SRGB, allowCompactRgb565 = false, usage = TextureUsage.SRGB_COLOR)
+            assertTrue(fetcher.request(localEntry.id, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "async local texture prep")
+            withTimeout(5_000L) { localReady.await() }
+            fetcher.removeCompletionListener(localListener)
+
+            coordinator.beginFrameBudget()
+            val frame3Uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(localEntry.id), frame3Uploaded)
+            assertFalse(coordinator.hasQueuedHints(localEntry.id))
+            assertTrue(coordinator.isResidentFull(localEntry.id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false))
+
+            coordinator.destroy()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `destroy detaches completion listener and flushCachedTextures clears pending ready events`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val failId = UUID.randomUUID()
+            val j2k = J2kEncoder.encodeCodestream(ByteArray(16 * 16 * 3) { 0x55 }, 16, 16, components = 3, levels = 1)
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = if (url.contains(failId.toString())) {
+                    HttpResponse(404, ByteArray(0))
+                } else {
+                    HttpResponse(200, j2k)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+            )
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = null,
+                backend = FakeBackend(),
+                maxUploadsPerFrame = 8,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            // Queue a ready event and verify flushCachedTextures clears it.
+            val flushTestId = UUID.randomUUID()
+            assertTrue(fetcher.request(flushTestId, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "flush test decode")
+            assertTrue(coordinator.readyEventQueueSizeForTest >= 1)
+            coordinator.flushCachedTextures()
+            assertEquals(0, coordinator.readyEventQueueSizeForTest)
+            assertEquals(0, coordinator.failedEventQueueSizeForTest)
+
+            // Destroy coordinator, then trigger both a successful decode and a failure on TextureFetcher.
+            coordinator.destroy()
+            val postDestroyOkId = UUID.randomUUID()
+            assertTrue(fetcher.request(postDestroyOkId, usage = TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.request(failId, usage = TextureUsage.LINEAR_DATA))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "post-destroy fetches")
+
+            assertEquals(
+                "Destroyed coordinator must receive zero ready events",
+                0,
+                coordinator.readyEventQueueSizeForTest,
+            )
+            assertEquals(
+                "Destroyed coordinator must receive zero failed events",
+                0,
+                coordinator.failedEventQueueSizeForTest,
+            )
+        } finally {
             scope.cancel()
         }
     }
