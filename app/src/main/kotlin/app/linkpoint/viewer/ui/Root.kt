@@ -3680,7 +3680,11 @@ private fun TerminalWireframeShell(
                     color = cs.surface,
                     modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
+                        thickness = chromeRuleWidth,
+                        color = cs.primary.copy(alpha = 0.65f),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),

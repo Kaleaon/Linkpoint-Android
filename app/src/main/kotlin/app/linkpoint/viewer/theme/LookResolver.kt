@@ -1260,7 +1260,10 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_TERMINAL,
+        -> PreviewCardChrome.SWISS_HAIRLINE
 
         NavChrome.LEFT_RAIL -> PreviewCardChrome.ART_DECO_STEPPED
 
@@ -1276,7 +1279,7 @@ object LookResolver {
 
         NavChrome.MAC_AQUA -> PreviewCardChrome.MAC_AQUA_PINSTRIPE
 
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> PreviewCardChrome.CRT_TERMINAL
+        NavChrome.PIP_BOY -> PreviewCardChrome.CRT_TERMINAL
 
         NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
