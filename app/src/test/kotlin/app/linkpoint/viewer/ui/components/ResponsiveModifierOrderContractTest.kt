@@ -89,6 +89,27 @@ class ResponsiveModifierOrderContractTest {
             AdaptiveSheetPresentation.BOTTOM_SHEET,
             resolveAdaptiveSheetSpec(1280.dp, AdaptiveSheetArchetype.DEFAULT).presentation,
         )
+
+        // Landscape phones (height < 480.dp) stay in single-column BOTTOM_SHEET even when wide.
+        for ((width, height) in listOf(640.dp to 360.dp, 800.dp to 360.dp, 915.dp to 412.dp)) {
+            val landscapeReader = resolveAdaptiveSheetSpec(width, AdaptiveSheetArchetype.CONTENT_READER, height)
+            assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, landscapeReader.presentation)
+            assertFalse(landscapeReader.twoColumn)
+
+            val landscapeStudio = resolveAdaptiveSheetSpec(width, AdaptiveSheetArchetype.CREATIVE_STUDIO, height)
+            assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, landscapeStudio.presentation)
+            assertFalse(landscapeStudio.twoColumn)
+        }
+
+        // Height == 480.dp preserves tablet/desktop adaptive presentation.
+        assertEquals(
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+            resolveAdaptiveSheetSpec(600.dp, AdaptiveSheetArchetype.CONTENT_READER, 480.dp).presentation,
+        )
+        assertEquals(
+            AdaptiveSheetPresentation.CENTERED_MODAL,
+            resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO, 480.dp).presentation,
+        )
     }
 
     @Test
@@ -179,8 +200,14 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT, 480f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(1024f, WindowPostureState.FLAT, 768f))
         assertEquals(SplitCockpitMode.BOOK, resolveNonWorldSplitMode(720f, bookPosture))
+        assertEquals(SplitCockpitMode.BOOK, resolveNonWorldSplitMode(600f, bookPosture, 412f))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(412f, tabletopPosture))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(600f, tabletopPosture, 412f))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(720f, tabletopPosture))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(960f, tabletopPosture))
 

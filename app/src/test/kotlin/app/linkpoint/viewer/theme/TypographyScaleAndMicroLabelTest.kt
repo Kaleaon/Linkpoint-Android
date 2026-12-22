@@ -322,6 +322,62 @@ class TypographyScaleAndMicroLabelTest {
     }
 
     @Test
+    fun typographyForAppliesHeaderLetterSpacingToDisplayAndLabelRolesWithNeutralBody() {
+        val base = Typography()
+        for (largeTypeEnabled in listOf(false, true)) {
+            for (pack in LayoutPacks.ALL) {
+                val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = largeTypeEnabled)
+                val expectedTracking = pack.headerLetterSpacing.sp
+                val expectedLabelSmallTracking = pack.headerLetterSpacing
+                    .coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING)
+                    .sp
+                val tag = "${pack.key} (largeType=$largeTypeEnabled)"
+
+                // Headline and title roles always reflect pack.headerLetterSpacing.
+                assertEquals("$tag headlineLarge", expectedTracking, typo.headlineLarge.letterSpacing)
+                assertEquals("$tag headlineMedium", expectedTracking, typo.headlineMedium.letterSpacing)
+                assertEquals("$tag headlineSmall", expectedTracking, typo.headlineSmall.letterSpacing)
+                assertEquals("$tag titleLarge", expectedTracking, typo.titleLarge.letterSpacing)
+                assertEquals("$tag titleMedium", expectedTracking, typo.titleMedium.letterSpacing)
+                assertEquals("$tag titleSmall", expectedTracking, typo.titleSmall.letterSpacing)
+
+                // Display and label roles apply pack tracking when headerLetterSpacing > 0, with labelSmall capped.
+                if (pack.headerLetterSpacing > 0f) {
+                    assertEquals("$tag displayLarge", expectedTracking, typo.displayLarge.letterSpacing)
+                    assertEquals("$tag displayMedium", expectedTracking, typo.displayMedium.letterSpacing)
+                    assertEquals("$tag displaySmall", expectedTracking, typo.displaySmall.letterSpacing)
+                    assertEquals("$tag labelLarge", expectedTracking, typo.labelLarge.letterSpacing)
+                    assertEquals("$tag labelMedium", expectedTracking, typo.labelMedium.letterSpacing)
+                    assertEquals("$tag labelSmall", expectedLabelSmallTracking, typo.labelSmall.letterSpacing)
+                } else {
+                    assertEquals("$tag displayLarge", base.displayLarge.letterSpacing, typo.displayLarge.letterSpacing)
+                    assertEquals("$tag displayMedium", base.displayMedium.letterSpacing, typo.displayMedium.letterSpacing)
+                    assertEquals("$tag displaySmall", base.displaySmall.letterSpacing, typo.displaySmall.letterSpacing)
+                    assertEquals("$tag labelLarge", base.labelLarge.letterSpacing, typo.labelLarge.letterSpacing)
+                    assertEquals("$tag labelMedium", base.labelMedium.letterSpacing, typo.labelMedium.letterSpacing)
+                    assertEquals("$tag labelSmall", base.labelSmall.letterSpacing, typo.labelSmall.letterSpacing)
+                }
+
+                // Body roles always remain at neutral Material 3 tracking for readability.
+                assertEquals("$tag bodyLarge", base.bodyLarge.letterSpacing, typo.bodyLarge.letterSpacing)
+                assertEquals("$tag bodyMedium", base.bodyMedium.letterSpacing, typo.bodyMedium.letterSpacing)
+                assertEquals("$tag bodySmall", base.bodySmall.letterSpacing, typo.bodySmall.letterSpacing)
+            }
+        }
+
+        // Explicit verification for Art Deco (rule_rail, headerLetterSpacing = 1.4f).
+        val artDeco = LayoutPacks.RULE_RAIL
+        val artDecoTypo = LayoutPacks.typographyFor(artDeco, largeTypeEnabled = false)
+        assertEquals(1.4.sp, artDecoTypo.displayLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.headlineLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.titleLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.labelLarge.letterSpacing)
+        assertEquals(1.4.sp, artDecoTypo.labelMedium.letterSpacing)
+        assertEquals(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING.sp, artDecoTypo.labelSmall.letterSpacing)
+        assertEquals(base.bodyMedium.letterSpacing, artDecoTypo.bodyMedium.letterSpacing)
+    }
+
+    @Test
     fun headerLetterSpacingResolvesOnResolvedLookAndSwissUsesBundledInter() {
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
