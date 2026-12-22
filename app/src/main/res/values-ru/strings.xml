@@ -972,6 +972,13 @@
     <string name="inventory_marketplace_associate_id_label">ID объявления Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Введите корректный числовой ID объявления больше 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" связано с объявлением #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Ошибка запроса Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Ошибка запроса Marketplace (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Получен недопустимый ответ от Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Не удалось загрузить объявления Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Функция Direct Delivery недоступна в этом регионе.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace не поддерживается в этой сети.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Объявление #%1$d</string>
     <string name="inventory_marketplace_filter_active">Активные</string>
     <string name="inventory_marketplace_filter_all">Все</string>
     <string name="inventory_marketplace_filter_inactive">Неактивные</string>
