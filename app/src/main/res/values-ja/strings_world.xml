@@ -674,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">RLVaにより取り外しが制限されています</string>
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
+    <string name="world_action_status_no_textures_to_refresh">更新するテクスチャがありません</string>
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">%1$d件のテクスチャを更新しました</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$sをタッチしました</string>
     <string name="world_action_status_tp_offer_sent">テレポート招待を送信しました</string>
     <string name="world_action_status_updated_name_desc">名前と説明を更新しました</string>
     <string name="world_action_take_chip">取得</string>
     <string name="world_action_take_copy_chip">コピーを取得</string>
+    <string name="world_action_texture_refresh">テクスチャを更新</string>
     <string name="world_action_touch_fallback">タッチ</string>
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
     <string name="world_action_unpack_chip">展開</string>
@@ -918,6 +923,8 @@
     <string name="world_avatar_health_offline_hint">オフライン — スケルトン初期化はローカル実行です。スクリプト解除や再ベイクには接続してください</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">装着中のメッシュとスクリプト付きアタッチメントをリージョンと再同期します</string>
     <string name="world_avatar_health_refresh_attachments_title">アタッチメントを更新</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">アバターと装着中のアタッチメントのテクスチャを再読み込み</string>
+    <string name="world_avatar_health_refresh_textures_title">テクスチャを更新</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">ポーズのオフセットを消去し、関節を基準位置に戻します</string>
     <string name="world_avatar_health_reset_skeleton_title">スケルトン初期化と変形解除</string>
     <string name="world_avatar_health_scripts_empty">スクリプト付き装着物は検出されませんでした。</string>

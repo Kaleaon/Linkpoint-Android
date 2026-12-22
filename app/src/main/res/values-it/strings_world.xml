@@ -704,14 +704,21 @@
     <string name="world_action_status_detach_blocked_rlva">Rimozione bloccata da RLVa</string>
     <string name="world_action_status_friend_request_sent">Richiesta di amicizia inviata</string>
     <string name="world_action_status_move_to_trash_sent">Richiesta di spostamento nel cestino inviata</string>
+    <string name="world_action_status_no_textures_to_refresh">Nessuna texture da aggiornare</string>
     <string name="world_action_status_return_sent">Richiesta di restituzione inviata</string>
     <string name="world_action_status_take_copy_sent">Richiesta di copia inviata</string>
     <string name="world_action_status_take_sent">Richiesta di prelievo inviata</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">%1$d texture aggiornata</item>
+        <item quantity="many">%1$d texture aggiornate</item>
+        <item quantity="other">%1$d texture aggiornate</item>
+    </plurals>
     <string name="world_action_status_touched_object">Toccato %1$s</string>
     <string name="world_action_status_tp_offer_sent">Offerta di teletrasporto inviata</string>
     <string name="world_action_status_updated_name_desc">Nome e descrizione aggiornati</string>
     <string name="world_action_take_chip">Prendi</string>
     <string name="world_action_take_copy_chip">Prendi copia</string>
+    <string name="world_action_texture_refresh">Aggiorna texture</string>
     <string name="world_action_touch_fallback">Tocca</string>
     <string name="world_action_touched_object">Oggetto toccato</string>
     <string name="world_action_unpack_chip">Estrai</string>
@@ -990,6 +997,8 @@
     <string name="world_avatar_health_offline_hint">Offline — il ripristino scheletro è locale; connettiti per revocare script o rigenerare aspetto</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Risincronizza mesh indossate e accessori con script con la regione</string>
     <string name="world_avatar_health_refresh_attachments_title">Aggiorna accessori</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Ricarica le texture del tuo avatar e degli accessori indossati</string>
+    <string name="world_avatar_health_refresh_textures_title">Aggiorna texture</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Cancella gli offset del poser e riporta le articolazioni alla posa a riposo</string>
     <string name="world_avatar_health_reset_skeleton_title">Reimposta scheletro e annulla deformazione</string>
     <string name="world_avatar_health_scripts_empty">Nessun allegato con script rilevato.</string>

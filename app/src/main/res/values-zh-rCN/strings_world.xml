@@ -674,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
+    <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">已刷新 %1$d 张纹理</item>
+    </plurals>
     <string name="world_action_status_touched_object">已触碰 %1$s</string>
     <string name="world_action_status_tp_offer_sent">已发送传送邀请</string>
     <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
+    <string name="world_action_texture_refresh">刷新纹理</string>
     <string name="world_action_touch_fallback">触摸</string>
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unpack_chip">解包</string>
@@ -918,6 +923,8 @@
     <string name="world_avatar_health_offline_hint">离线 — 骨骼重置在本地执行；请连接后再撤销脚本或重新烘焙</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">与区域重新同步已穿戴的网格和脚本附件</string>
     <string name="world_avatar_health_refresh_attachments_title">刷新附件</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">重新加载您的化身和已穿戴附件的纹理</string>
+    <string name="world_avatar_health_refresh_textures_title">刷新纹理</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">清除姿态偏移并将化身关节恢复至默认姿态</string>
     <string name="world_avatar_health_reset_skeleton_title">重置骨骼并恢复变形</string>
     <string name="world_avatar_health_scripts_empty">未检测到带脚本的附件。</string>
