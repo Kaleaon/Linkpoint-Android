@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,6 +129,30 @@ class SharedTextureCacheCoordinatorTest {
         override fun destroyOnTeardown(texture: FakeHandle) {
             destroyEvents += DestroyEvent("teardown", null, texture)
         }
+    }
+
+    private fun gatedHttp(
+        gate: CompletableDeferred<HttpResponse>,
+        onGet: ((String) -> Unit)? = null,
+    ): Http = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            onGet?.invoke(url)
+            return gate.await()
+        }
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = gate.await()
     }
 
     private fun dummyHttp(): Http = object : Http {
@@ -845,29 +870,12 @@ class SharedTextureCacheCoordinatorTest {
     fun `gles backend rejects pooled compressed texture without charging budget or evicting resident textures`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
+        val httpGate = CompletableDeferred<HttpResponse>()
         try {
             val requestedUrls = CopyOnWriteArrayList<String>()
-            val trackingHttp =
-                object : Http {
-                    override suspend fun get(
-                        url: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse {
-                        requestedUrls.add(url)
-                        return HttpResponse(404, ByteArray(0))
-                    }
-
-                    override suspend fun post(
-                        url: String,
-                        body: ByteArray,
-                        contentType: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse = HttpResponse(404, ByteArray(0))
-                }
+            val trackingHttp = gatedHttp(httpGate) { url ->
+                requestedUrls.add(url)
+            }
             val fetcher = TextureFetcher(trackingHttp, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
             val glesBackend = FakeBackend(supportedFormats = setOf(TexturePixelFormat.RGBA8))
             val coordinator =
@@ -907,6 +915,7 @@ class SharedTextureCacheCoordinatorTest {
             assertNull("Stale compressed entry must be removed from sharedPool even when pinned", pool.peekTexture(compressedId))
             assertTrue("Fetcher must have queued a replacement uncompressed decode", fetcher.hasAny(compressedId))
         } finally {
+            httpGate.cancel()
             pool.shutdown()
             scope.cancel()
         }
@@ -2216,8 +2225,9 @@ class SharedTextureCacheCoordinatorTest {
     fun `lowered cap evicts stale resident texture and requests compliant decode`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
+        val httpGate = CompletableDeferred<HttpResponse>()
         try {
-            val fetcher = TextureFetcher(dummyHttp(), scope, { "https://sim.test/GetTexture" }, maxDimension = 512)
+            val fetcher = TextureFetcher(gatedHttp(httpGate), scope, { "https://sim.test/GetTexture" }, maxDimension = 512)
             val backend = FakeBackend()
             val coordinator =
                 SharedTextureCacheCoordinator(
@@ -2263,6 +2273,7 @@ class SharedTextureCacheCoordinatorTest {
             assertTrue(coordinator.isResidentFull(id))
             assertEquals(TextureEviction.gpuBytes(lowRes), coordinator.textureBytesUsed)
         } finally {
+            httpGate.cancel()
             pool.shutdown()
             scope.cancel()
         }
@@ -2272,8 +2283,9 @@ class SharedTextureCacheCoordinatorTest {
     fun `raised cap keeps rendering resident texture while requesting upgrade and promotes in place`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
+        val httpGate = CompletableDeferred<HttpResponse>()
         try {
-            val fetcher = TextureFetcher(dummyHttp(), scope, { "https://sim.test/GetTexture" }, maxDimension = 256)
+            val fetcher = TextureFetcher(gatedHttp(httpGate), scope, { "https://sim.test/GetTexture" }, maxDimension = 256)
             val backend = FakeBackend()
             val coordinator =
                 SharedTextureCacheCoordinator(
@@ -2323,6 +2335,7 @@ class SharedTextureCacheCoordinatorTest {
             assertSame(handle256, event.oldHandle)
             assertSame(handle512, event.replacement)
         } finally {
+            httpGate.cancel()
             pool.shutdown()
             scope.cancel()
         }

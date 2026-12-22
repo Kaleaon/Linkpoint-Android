@@ -66,7 +66,9 @@
 #  18. Rejects secret/credential template placeholders under pr_review in
 #      .revyl/config.yaml via tools/ci/check_revyl_config.py.
 #  19. Enforces the @Composable function line-count ratchet allowlist (default 600 lines)
-#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt.
+#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt,
+#      and the Kotlin production file line-count ratchet allowlist (default 2500 lines)
+#      via tools/ci/check_kotlin_file_size.py and tools/ci/kotlin_file_size_allowlist.txt.
 #  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
@@ -113,6 +115,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
+    "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
@@ -224,7 +227,7 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, and Wear XML when wear/build.gradle.kts exists.
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, Wear XML when wear/build.gradle.kts exists, and Macrobenchmark manifest XML when macrobenchmark/build.gradle.kts exists.
 if ! command -v python3 >/dev/null 2>&1; then
     echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
@@ -234,6 +237,7 @@ from pathlib import Path
 
 repo_root = Path(sys.argv[1])
 has_wear = (repo_root / "wear/build.gradle.kts").is_file()
+has_macrobenchmark = (repo_root / "macrobenchmark/build.gradle.kts").is_file()
 required_files = [
     "app/src/main/AndroidManifest.xml",
     "gradle/verification-metadata.xml",
@@ -242,6 +246,8 @@ res_dirs = ["app/src/main/res"]
 if has_wear:
     required_files.append("wear/src/main/AndroidManifest.xml")
     res_dirs.append("wear/src/main/res")
+if has_macrobenchmark:
+    required_files.append("macrobenchmark/src/main/AndroidManifest.xml")
 
 errors: list[str] = []
 xml_files: list[Path] = []
@@ -289,13 +295,19 @@ if errors:
         sys.stderr.write(f"{err}\n")
     sys.exit(1)
 
-checked_scope = (
-    "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, "
-    "wear/src/main/AndroidManifest.xml, wear/src/main/res/**/*.xml, "
-    "gradle/verification-metadata.xml"
-    if has_wear
-    else "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml"
-)
+scope_parts = [
+    "app/src/main/AndroidManifest.xml",
+    "app/src/main/res/**/*.xml",
+]
+if has_wear:
+    scope_parts.extend([
+        "wear/src/main/AndroidManifest.xml",
+        "wear/src/main/res/**/*.xml",
+    ])
+if has_macrobenchmark:
+    scope_parts.append("macrobenchmark/src/main/AndroidManifest.xml")
+scope_parts.append("gradle/verification-metadata.xml")
+checked_scope = ", ".join(scope_parts)
 print(
     f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed ({checked_scope})."
 )
@@ -303,7 +315,7 @@ print(
     exit 1
 fi
 
-# Verify direct [libraries] versions in gradle/libs.versions.toml have matching coverage in gradle/verification-metadata.xml.
+# Verify direct [libraries], [plugins], and standalone ktlint versions in gradle/libs.versions.toml have matching coverage in gradle/verification-metadata.xml.
 python3 - "$REPO_ROOT" <<'PY'
 import re
 import sys
@@ -312,6 +324,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
+ci_dir = str(repo_root / "tools/ci")
+if ci_dir not in sys.path:
+    sys.path.insert(0, ci_dir)
+from summarize_verification_diff import validate_strict_config  # noqa: E402
+
 catalog_path = repo_root / "gradle/libs.versions.toml"
 metadata_path = repo_root / "gradle/verification-metadata.xml"
 
@@ -333,7 +350,12 @@ root = tree.getroot()
 
 components: set[tuple[str, str, str]] = set()
 component_versions_by_module: dict[tuple[str, str], list[str]] = {}
+ignored_key_ids: set[str] = set()
+ignored_short_key_ids: set[str] = set()
+key_servers_enabled = True
+trusted_key_elements: list[ET.Element] = []
 unpinned_trusted_scopes: list[tuple[str, str | None, bool]] = []
+strict_config: dict[str, str] = {}
 errors: list[str] = []
 
 for child in root:
@@ -350,25 +372,59 @@ for child in root:
                 component_versions_by_module.setdefault((group, name), []).append(version)
     elif tag == "configuration":
         for cfg in child:
-            if local_tag(cfg.tag) != "trusted-keys":
-                continue
-            for tk in cfg:
-                if local_tag(tk.tag) != "trusted-key":
-                    continue
-                scope_elems: list[ET.Element] = []
-                if "group" in tk.attrib or "name" in tk.attrib:
-                    scope_elems.append(tk)
-                scope_elems.extend(sub for sub in tk if local_tag(sub.tag) == "trusting")
-                for elem in scope_elems:
-                    group_pat = elem.attrib.get("group", "").strip()
-                    name_pat = elem.attrib.get("name", "").strip() or None
-                    version_attr = elem.attrib.get("version", "").strip()
-                    file_attr = elem.attrib.get("file", "").strip()
-                    is_regex = elem.attrib.get("regex", "").strip().lower() == "true"
-                    # Only unpinned scopes (no version/file pin) cover arbitrary version bumps.
-                    if not group_pat or version_attr or file_attr:
+            cfg_tag = local_tag(cfg.tag)
+            if cfg_tag in ("verify-metadata", "verify-signatures"):
+                strict_config[cfg_tag] = (cfg.text or "").strip().lower()
+            elif cfg_tag == "key-servers":
+                strict_config["key-servers-enabled"] = cfg.attrib.get("enabled", "").strip().lower()
+                key_servers_enabled = cfg.attrib.get("enabled", "true").strip().lower() != "false"
+            elif cfg_tag == "ignored-keys":
+                for ik in cfg:
+                    if local_tag(ik.tag) != "ignored-key":
                         continue
-                    unpinned_trusted_scopes.append((group_pat, name_pat, is_regex))
+                    ignored_id = ik.attrib.get("id", "").strip().upper()
+                    if ignored_id:
+                        ignored_key_ids.add(ignored_id)
+                        if len(ignored_id) >= 16:
+                            ignored_short_key_ids.add(ignored_id[-16:])
+            elif cfg_tag == "trusted-keys":
+                for tk in cfg:
+                    if local_tag(tk.tag) == "trusted-key":
+                        trusted_key_elements.append(tk)
+
+for cfg_err in validate_strict_config(strict_config):
+    errors.append(
+        f"check_repo_guardrails error: gradle/verification-metadata.xml strict configuration violation: {cfg_err}."
+    )
+
+def is_ignored_key(key_id: str) -> bool:
+    normalized = key_id.strip().upper()
+    if not normalized:
+        return False
+    if normalized in ignored_key_ids or normalized in ignored_short_key_ids:
+        return True
+    if len(normalized) >= 16 and normalized[-16:] in ignored_key_ids:
+        return True
+    return False
+
+for tk in trusted_key_elements:
+    key_id = tk.attrib.get("id", "").strip()
+    if is_ignored_key(key_id):
+        continue
+    scope_elems: list[ET.Element] = []
+    if "group" in tk.attrib or "name" in tk.attrib:
+        scope_elems.append(tk)
+    scope_elems.extend(sub for sub in tk if local_tag(sub.tag) == "trusting")
+    for elem in scope_elems:
+        group_pat = elem.attrib.get("group", "").strip()
+        name_pat = elem.attrib.get("name", "").strip() or None
+        version_attr = elem.attrib.get("version", "").strip()
+        file_attr = elem.attrib.get("file", "").strip()
+        is_regex = elem.attrib.get("regex", "").strip().lower() == "true"
+        # Only unpinned scopes (no version/file pin) cover arbitrary version bumps.
+        if not group_pat or version_attr or file_attr:
+            continue
+        unpinned_trusted_scopes.append((group_pat, name_pat, is_regex))
 
 def covered_by_unpinned_trusted_key(group: str, name: str) -> bool:
     for group_pat, name_pat, is_regex in unpinned_trusted_scopes:
@@ -391,7 +447,12 @@ def covered_by_unpinned_trusted_key(group: str, name: str) -> bool:
         return True
     return False
 
-def resolve_version_value(raw_version: object, versions_table: dict[str, object], alias: str) -> str | None:
+def resolve_version_value(
+    raw_version: object,
+    versions_table: dict[str, object],
+    alias: str,
+    kind: str = "library",
+) -> str | None:
     if raw_version is None:
         return None
     if isinstance(raw_version, str):
@@ -402,10 +463,10 @@ def resolve_version_value(raw_version: object, versions_table: dict[str, object]
             ref_key = str(raw_version["ref"]).strip()
             if ref_key not in versions_table:
                 errors.append(
-                    f"check_repo_guardrails error: gradle/libs.versions.toml library '{alias}' references unknown version.ref '{ref_key}'."
+                    f"check_repo_guardrails error: gradle/libs.versions.toml {kind} '{alias}' references unknown version.ref '{ref_key}'."
                 )
                 return None
-            return resolve_version_value(versions_table[ref_key], versions_table, alias)
+            return resolve_version_value(versions_table[ref_key], versions_table, alias, kind=kind)
         for field in ("strictly", "require", "prefer"):
             if field in raw_version and isinstance(raw_version[field], str):
                 stripped = raw_version[field].strip()
@@ -420,11 +481,20 @@ if not isinstance(versions_table, dict):
 libraries_table = catalog.get("libraries", {})
 if not isinstance(libraries_table, dict):
     libraries_table = {}
+plugins_table = catalog.get("plugins", {})
+if not isinstance(plugins_table, dict):
+    plugins_table = {}
 
 total_versioned = 0
 skipped_bom = 0
 covered_by_component = 0
 covered_by_trusted_key = 0
+total_plugins = 0
+plugins_covered_by_component = 0
+plugins_covered_by_trusted_key = 0
+ktlint_checked = 0
+ktlint_covered_by_component = 0
+ktlint_covered_by_trusted_key = 0
 drifted: list[str] = []
 
 for alias, spec in libraries_table.items():
@@ -450,7 +520,7 @@ for alias, spec in libraries_table.items():
         if "version" not in spec:
             skipped_bom += 1
             continue
-        version = resolve_version_value(spec.get("version"), versions_table, alias)
+        version = resolve_version_value(spec.get("version"), versions_table, alias, kind="library")
         if version is None:
             skipped_bom += 1
             continue
@@ -477,6 +547,71 @@ for alias, spec in libraries_table.items():
             f"missing matching <component> entry and not covered by an unpinned <trusted-key> scope in gradle/verification-metadata.xml{existing_note}."
         )
 
+def check_strict_coordinate(kind_label: str, alias: str, group: str, name: str, version: str) -> str | None:
+    if (group, name, version) in components:
+        return "component"
+    existing_versions = sorted(set(component_versions_by_module.get((group, name), [])))
+    if existing_versions:
+        existing_note = f" (found <component> version(s): {', '.join(existing_versions)})"
+        drifted.append(
+            f"check_repo_guardrails error: verification-metadata drift for {kind_label} '{alias}' ({group}:{name}:{version}): "
+            f"missing exact <component> entry in gradle/verification-metadata.xml{existing_note}."
+        )
+        return None
+    if covered_by_unpinned_trusted_key(group, name):
+        return "trusted_key"
+    drifted.append(
+        f"check_repo_guardrails error: verification-metadata drift for {kind_label} '{alias}' ({group}:{name}:{version}): "
+        f"missing matching <component> entry and not covered by an active unpinned <trusted-key> scope in gradle/verification-metadata.xml (no <component> entry found)."
+    )
+    return None
+
+for alias, spec in plugins_table.items():
+    plugin_id = ""
+    version: str | None = None
+
+    if isinstance(spec, str):
+        parts = spec.split(":", 1)
+        if len(parts) == 2:
+            plugin_id, version = parts[0].strip(), parts[1].strip() or None
+        else:
+            continue
+    elif isinstance(spec, dict):
+        plugin_id = str(spec.get("id", "")).strip()
+        if "version" not in spec:
+            continue
+        version = resolve_version_value(spec.get("version"), versions_table, alias, kind="plugin")
+    else:
+        continue
+
+    if not plugin_id or not version:
+        continue
+
+    total_plugins += 1
+    marker_group = plugin_id
+    marker_name = f"{plugin_id}.gradle.plugin"
+    coverage = check_strict_coordinate("catalog plugin", alias, marker_group, marker_name, version)
+    if coverage == "component":
+        plugins_covered_by_component += 1
+    elif coverage == "trusted_key":
+        plugins_covered_by_trusted_key += 1
+
+if "ktlint" in versions_table:
+    ktlint_version = resolve_version_value(versions_table.get("ktlint"), versions_table, "ktlint", kind="version")
+    if ktlint_version:
+        ktlint_checked += 1
+        coverage = check_strict_coordinate(
+            "catalog version",
+            "ktlint",
+            "com.pinterest.ktlint",
+            "ktlint-cli",
+            ktlint_version,
+        )
+        if coverage == "component":
+            ktlint_covered_by_component += 1
+        elif coverage == "trusted_key":
+            ktlint_covered_by_trusted_key += 1
+
 if errors or drifted:
     for err in errors:
         sys.stderr.write(f"{err}\n")
@@ -491,9 +626,12 @@ if errors or drifted:
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: all {total_versioned} versioned [libraries] entries in gradle/libs.versions.toml "
-    f"are covered by gradle/verification-metadata.xml ({covered_by_component} via <component>, "
-    f"{covered_by_trusted_key} via unpinned <trusted-key>; {skipped_bom} BOM-managed skipped)."
+    f"[check_repo_guardrails] OK: all {total_versioned} versioned [libraries], "
+    f"{total_plugins} [plugins], and {ktlint_checked} ktlint entries in gradle/libs.versions.toml "
+    f"are covered by gradle/verification-metadata.xml "
+    f"({covered_by_component + plugins_covered_by_component + ktlint_covered_by_component} via <component>, "
+    f"{covered_by_trusted_key + plugins_covered_by_trusted_key + ktlint_covered_by_trusted_key} via unpinned <trusted-key>; "
+    f"{skipped_bom} BOM-managed skipped; key-servers={'enabled' if key_servers_enabled else 'disabled'})."
 )
 PY
 
@@ -504,6 +642,7 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
+./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
 IMPORT_BUILD_BASE_REF=""
 if [ "${GITHUB_EVENT_NAME:-}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA:-}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
   IMPORT_BUILD_BASE_REF="${MERGE_GROUP_BASE_SHA}"
@@ -1768,6 +1907,34 @@ end
 agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
 unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("--continue")
   errors << "AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug independently of unit test failures"
+end
+
+required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
+  :wear:assembleRelease
+  :macrobenchmark:assembleBenchmark
+]
+agents_unfolded = agents_md_text.gsub(/\\\r?\n/, " ")
+full_ci_section = agents_unfolded[/^[ \t]*-[ \t]+Full CI check suite\b.*?(?=^- |^#|\z)/m]
+full_ci_cmd_matches = if full_ci_section
+                        matches = full_ci_section.scan(/```[^\n]*\n(.*?\.\/gradlew\b.*?)```/m).flatten
+                        matches.concat(full_ci_section.scan(/`([^`]*\.\/gradlew\b[^`]*)`/).flatten)
+                        if matches.empty?
+                          matches = full_ci_section.lines.map(&:strip).select { |line| line.match?(/\.\/gradlew\b/) }
+                        end
+                        matches
+                      else
+                        []
+                      end
+if full_ci_cmd_matches.empty?
+  errors << "AGENTS.md: missing Full CI check suite ./gradlew command"
+else
+  full_ci_block = full_ci_cmd_matches.join(" ")
+  required_full_ci_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+    unless full_ci_block.match?(task_re)
+      errors << "AGENTS.md: Full CI check suite command must include #{task}"
+    end
+  end
 end
 
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")

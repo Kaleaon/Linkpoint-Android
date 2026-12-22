@@ -20,7 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
@@ -205,15 +207,23 @@ fun Modifier.audioClickable(
 /**
  * Audio-aware [combinedClickable] modifier that reads [LocalUiAudioFeedback] and dispatches
  * [sound] on click/double-click and [longClickSound] (defaulting to [sound]) on long-click when
- * [enabled] is `true`. Preserves `onLongClick = null` so drag-and-drop gestures are not
- * intercepted when no long-click handler is provided.
+ * [enabled] is `true`.
+ *
+ * Enforces WCAG 2.2 SC 4.1.2 and SC 2.1.1 metadata at the call site:
+ * - [role] defaults to [Role.Button] and is non-null.
+ * - [onClickLabel] is required and must be non-blank.
+ * - [onLongClickLabel] must be non-null and non-blank whenever [onLongClick] is provided, and
+ *   registers a matching [CustomAccessibilityAction] so TalkBack and keyboard users can invoke
+ *   the secondary action without a timed touch gesture.
+ * - Preserves `onLongClick = null` so drag-and-drop gestures are not intercepted when no
+ *   long-click handler is provided.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.audioCombinedClickable(
+    onClickLabel: String,
     enabled: Boolean = true,
-    onClickLabel: String? = null,
-    role: Role? = null,
+    role: Role = Role.Button,
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
@@ -222,20 +232,29 @@ fun Modifier.audioCombinedClickable(
     longClickSound: UiInteractionSound? = sound,
     onClick: () -> Unit,
 ): Modifier {
+    require(onClickLabel.isNotBlank()) {
+        "Modifier.audioCombinedClickable requires a non-blank onClickLabel."
+    }
+    if (onLongClick != null) {
+        require(!onLongClickLabel.isNullOrBlank()) {
+            "Modifier.audioCombinedClickable requires a non-blank onLongClickLabel when onLongClick is provided."
+        }
+    }
     val performUiAudio = LocalUiAudioFeedback.current
-    return this.combinedClickable(
+    val wrappedLongClick: (() -> Unit)? = onLongClick?.let { handler ->
+        {
+            if (longClickSound != null) {
+                performUiAudio(longClickSound)
+            }
+            handler()
+        }
+    }
+    val base = this.combinedClickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
         role = role,
-        onLongClickLabel = onLongClickLabel,
-        onLongClick = onLongClick?.let { handler ->
-            {
-                if (longClickSound != null) {
-                    performUiAudio(longClickSound)
-                }
-                handler()
-            }
-        },
+        onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
+        onLongClick = wrappedLongClick,
         onDoubleClick = onDoubleClick?.let { handler ->
             {
                 if (sound != null) {
@@ -252,6 +271,18 @@ fun Modifier.audioCombinedClickable(
             onClick()
         },
     )
+    return if (enabled && wrappedLongClick != null && !onLongClickLabel.isNullOrBlank()) {
+        base.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(label = onLongClickLabel) {
+                    wrappedLongClick()
+                    true
+                },
+            )
+        }
+    } else {
+        base
+    }
 }
 
 /**
