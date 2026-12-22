@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,19 +13,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
@@ -37,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -383,5 +395,115 @@ class WorldRadialPieMenuComposeRobolectricTest {
         assertFalse(menuOpen)
         assertEquals(1, moreActionsCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.BUTTON_TAP), captured)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun radialPieMenuSkipsDisabledSlicesAndInheritsLocalIndicationForScrimAndEnabledSlices() {
+        val selectedActions = mutableListOf<RadialPieAction>()
+        var indicationNodesCreated = 0
+        var focusEventsObserved = 0
+        val spyIndication = object : IndicationNodeFactory {
+            override fun create(interactionSource: InteractionSource): DelegatableNode {
+                indicationNodesCreated++
+                return object : Modifier.Node() {
+                    override fun onAttach() {
+                        val _ = coroutineScope.launch {
+                            interactionSource.interactions.collect { interaction ->
+                                if (interaction is FocusInteraction.Focus) {
+                                    focusEventsObserved++
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun equals(other: Any?): Boolean = this === other
+
+            override fun hashCode(): Int = System.identityHashCode(this)
+        }
+
+        // Only INSPECT is enabled; all other slices are disabled (e.g. RLVa restrictions)
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = true,
+            sitBlockedByRlva = true,
+        ).map { slice ->
+            slice.copy(enabled = slice.action == RadialPieAction.INSPECT)
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalIndication provides spyIndication) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Restricted Object",
+                            anchorXPx = 200f,
+                            anchorYPx = 400f,
+                            slices = slices,
+                            onSelectAction = { selectedActions += it },
+                            onMoreActions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Disabled slices must not be focusable
+        for (action in RadialPieAction.entries) {
+            val node = composeRule.onNodeWithTag("world_radial_slice_${action.name.lowercase()}")
+            if (action == RadialPieAction.INSPECT) {
+                val _ = node.assert(isFocusable())
+            } else {
+                val _ = node.assert(isNotFocusable())
+            }
+        }
+
+        // Focusing the enabled slice should trigger LocalIndication (not suppressed by indication = null)
+        // and sync focusedIndex so Enter dispatches INSPECT.
+        val focusBeforeSlice = focusEventsObserved
+        val inspectNode = composeRule.onNodeWithTag("world_radial_slice_inspect")
+        val _ = inspectNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = inspectNode.assertIsFocused()
+        assertTrue(
+            "Enabled pie slice must inherit LocalIndication instead of suppressing with indication = null",
+            focusEventsObserved > focusBeforeSlice,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_radial_pie_menu").performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(RadialPieAction.INSPECT), selectedActions)
+
+        // Focusing the dismiss scrim must also inherit LocalIndication (no indication = null suppression).
+        val focusBeforeScrim = focusEventsObserved
+        val scrimNode = composeRule.onNodeWithTag("world_radial_scrim")
+        val _ = scrimNode.assert(isFocusable())
+        val _ = scrimNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = scrimNode.assertIsFocused()
+        assertTrue(
+            "Dismiss scrim must inherit LocalIndication instead of suppressing with indication = null",
+            focusEventsObserved > focusBeforeScrim,
+        )
+        assertTrue("Expected LocalIndication nodes to be created for scrim and enabled slice", indicationNodesCreated >= 2)
+
+        // Cancel hub remains focusable when slices are restricted.
+        val cancelNode = composeRule.onNodeWithTag("world_radial_cancel_hub")
+        val _ = cancelNode.assert(isFocusable())
+        val _ = cancelNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = cancelNode.assertIsFocused()
     }
 }

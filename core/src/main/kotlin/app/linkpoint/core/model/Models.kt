@@ -523,6 +523,7 @@ sealed interface SessionNoticeReason {
     data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object RlvaRezRestricted : SessionNoticeReason
     data object RlvaShareRestricted : SessionNoticeReason
+    data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
@@ -3734,11 +3735,21 @@ data class ScriptDialog(
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
     val isTextBox: Boolean get() = textBoxIndex >= 0
 
+    /**
+     * Effective button labels in wire order: falls back to a single [DEFAULT_OK_BUTTON] at wire
+     * index 0 when a non-textbox `llDialog` has an empty [buttons] list.
+     */
+    val effectiveButtons: List<String> get() =
+        if (buttons.isEmpty()) listOf(DEFAULT_OK_BUTTON) else buttons
+
     /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
     val visibleButtons: List<String> get() =
-        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
+        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else effectiveButtons
 
     companion object {
+        /** Fallback button label for an `llDialog` that arrives with an empty button list. */
+        const val DEFAULT_OK_BUTTON = "OK"
+
         /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
         const val TEXT_BOX_MARKER = "!!llTextBox!!"
 
