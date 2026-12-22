@@ -1595,4 +1595,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DI %1$d</string>
     <string name="system_dialog_script_owner">Proprietario: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">L\'autorizzazione fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare la luce reale per il cielo EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Accesso fotocamera per luce EEP</string>
 </resources>

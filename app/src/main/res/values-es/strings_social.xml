@@ -1595,4 +1595,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DE %1$d</string>
     <string name="system_dialog_script_owner">Propietario: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Acceso a la cámara para igualar luz EEP</string>
 </resources>

@@ -1475,4 +1475,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 조명 일치를 위한 카메라 접근</string>
 </resources>

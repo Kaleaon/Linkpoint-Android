@@ -1475,4 +1475,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1个%1$d</string>
     <string name="system_dialog_script_owner">拥有者: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
 </resources>

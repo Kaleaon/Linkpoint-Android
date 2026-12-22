@@ -1775,4 +1775,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 من طراز %1$d</string>
     <string name="system_dialog_script_owner">مالك: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
 </resources>

@@ -1475,4 +1475,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 の %1$d</string>
     <string name="system_dialog_script_owner">所有者: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
 </resources>

@@ -1655,4 +1655,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 ИЗ %1$d</string>
     <string name="system_dialog_script_owner">Владелец: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
 </resources>

@@ -1,0 +1,388 @@
+package app.linkpoint.viewer.ui
+
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal interface EepCameraCaptureHandle {
+    fun captureLighting(
+        baseDraft: EepDraftState,
+        onSuccess: (EepDraftState) -> Unit,
+        onError: (Throwable) -> Unit,
+    )
+}
+
+internal typealias EepCameraSessionBinder = (
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    captureExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    onBound: (EepCameraCaptureHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+) -> () -> Unit
+
+private fun defaultEepCameraSessionBinder(
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    captureExecutor: ExecutorService,
+    dialogDisposed: AtomicBoolean,
+    onBound: (EepCameraCaptureHandle) -> Unit,
+    onError: (Throwable) -> Unit,
+): () -> Unit {
+    val ctx = previewView.context
+    val mainExecutor = ctx.mainExecutor
+    var effectDisposed = false
+    var resolvedProvider: ProcessCameraProvider? = null
+    val providerFuture = ProcessCameraProvider.getInstance(ctx)
+    providerFuture.addListener(
+        {
+            runCatching {
+                val provider = providerFuture.get()
+                if (effectDisposed || dialogDisposed.get()) {
+                    provider.unbindAll()
+                    return@runCatching
+                }
+                resolvedProvider = provider
+                val preview = Preview.Builder().build().apply {
+                    surfaceProvider = previewView.surfaceProvider
+                }
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(
+                        buildCameraCaptureResolutionSelector(EepPhotoLightingMatcher.MAX_ANALYSIS_EDGE_PX),
+                    )
+                    .build()
+                provider.unbindAll()
+                val preferred = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                val fallback = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+                val selector = when {
+                    provider.hasCamera(preferred) -> preferred
+                    provider.hasCamera(fallback) -> fallback
+                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
+                }
+                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                onBound(
+                    object : EepCameraCaptureHandle {
+                        override fun captureLighting(
+                            baseDraft: EepDraftState,
+                            onSuccess: (EepDraftState) -> Unit,
+                            onError: (Throwable) -> Unit,
+                        ) {
+                            if (dialogDisposed.get() || captureExecutor.isShutdown) return
+                            capture.takePicture(
+                                captureExecutor,
+                                object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(image: ImageProxy) {
+                                        if (dialogDisposed.get()) {
+                                            image.close()
+                                            return
+                                        }
+                                        val result = runCatching {
+                                            val rotation = image.imageInfo.rotationDegrees
+                                            val buffer = image.planes[0].buffer
+                                            val bytes = ByteArray(buffer.remaining())
+                                            val _ = buffer.get(bytes)
+                                            EepPhotoLightingMatcher.matchFromJpegBytes(
+                                                bytes = bytes,
+                                                rotationDegrees = rotation,
+                                                baseDraft = baseDraft,
+                                            ) ?: error(ctx.getString(R.string.world_eep_match_error_unreadable))
+                                        }
+                                        image.close()
+                                        mainExecutor.execute {
+                                            result.onSuccess(onSuccess).onFailure(onError)
+                                        }
+                                    }
+
+                                    override fun onError(exception: ImageCaptureException) {
+                                        mainExecutor.execute {
+                                            onError(exception)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    },
+                )
+            }.onFailure { err ->
+                if (!effectDisposed && !dialogDisposed.get()) {
+                    onError(err)
+                }
+            }
+        },
+        mainExecutor,
+    )
+    return {
+        effectDisposed = true
+        val _ = runCatching { resolvedProvider?.unbindAll() }
+    }
+}
+
+/**
+ * Lifecycle-aware CameraX still-capture modal that samples a real-world frame off the main thread
+ * and emits an extracted 17-parameter EEP Sky [EepDraftState].
+ *
+ * Caller MUST verify/request `Manifest.permission.CAMERA` on demand before showing this modal.
+ */
+@Composable
+internal fun EepCameraLightingCaptureDialog(
+    baseDraft: EepDraftState,
+    onMatched: (EepDraftState) -> Unit,
+    onDismiss: () -> Unit,
+    cameraSessionBinder: EepCameraSessionBinder? = null,
+) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+    val dialogDisposed = remember { AtomicBoolean(false) }
+
+    var useFrontCamera by remember { mutableStateOf(false) }
+    var bindRetryNonce by remember { mutableIntStateOf(0) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var captureHandle by remember { mutableStateOf<EepCameraCaptureHandle?>(null) }
+    var captureBusy by remember { mutableStateOf(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            dialogDisposed.set(true)
+            captureExecutor.shutdown()
+        }
+    }
+
+    DisposableEffect(previewView, lifecycleOwner, useFrontCamera, cameraSessionBinder, bindRetryNonce) {
+        val activePreviewView = previewView
+        if (activePreviewView == null) {
+            captureHandle = null
+            onDispose {}
+        } else {
+            val activeBinder = cameraSessionBinder ?: ::defaultEepCameraSessionBinder
+            val unbind = activeBinder(
+                activePreviewView,
+                lifecycleOwner,
+                useFrontCamera,
+                captureExecutor,
+                dialogDisposed,
+                { handle ->
+                    captureHandle = handle
+                    cameraError = null
+                },
+                { err ->
+                    captureHandle = null
+                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                },
+            )
+            onDispose {
+                captureHandle = null
+                unbind()
+            }
+        }
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.world_eep_match_camera_dialog_title),
+        onDismissRequest = {
+            if (!captureBusy) {
+                onDismiss()
+            }
+        },
+        canDismiss = !captureBusy,
+        dismissButton = {
+            ThemedButton(
+                enabled = !captureBusy,
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_camera_match_cancel_btn"),
+            ) {
+                Text(stringResource(R.string.world_eep_editor_confirm_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                enabled = captureHandle != null && !captureBusy,
+                onClick = {
+                    val handle = captureHandle ?: return@ThemedButton
+                    captureBusy = true
+                    cameraError = null
+                    handle.captureLighting(
+                        baseDraft = baseDraft,
+                        onSuccess = { matched ->
+                            if (dialogDisposed.get()) return@captureLighting
+                            captureBusy = false
+                            onMatched(matched)
+                        },
+                        onError = { err ->
+                            if (dialogDisposed.get()) return@captureLighting
+                            captureBusy = false
+                            cameraError = err.message ?: ctx.getString(R.string.world_eep_match_error_unreadable)
+                        },
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eep_camera_match_capture_btn"),
+            ) {
+                if (captureBusy) {
+                    CrystalLoader(
+                        size = 18.dp,
+                        variant = CrystalLoaderVariant.Inline,
+                        modifier = Modifier.testTag("eep_camera_match_busy"),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_eep_match_analyzing))
+                } else {
+                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.world_eep_match_camera_capture))
+                }
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("eep_camera_match_dialog"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.world_eep_match_camera_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
+                    .testTag("eep_camera_match_viewfinder"),
+            ) {
+                AndroidView(
+                    factory = { viewCtx ->
+                        PreviewView(viewCtx).also { previewView = it }
+                    },
+                    update = {},
+                    onRelease = { releasedView ->
+                        if (previewView === releasedView) {
+                            previewView = null
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedButton(
+                    enabled = !captureBusy,
+                    onClick = { useFrontCamera = !useFrontCamera },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_camera_match_flip_btn"),
+                ) {
+                    Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.upload_camera_flip))
+                }
+            }
+            cameraError?.let { err ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = err,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("eep_camera_match_error"),
+                    )
+                    ThemedButton(
+                        enabled = !captureBusy,
+                        onClick = {
+                            cameraError = null
+                            bindRetryNonce++
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("eep_camera_match_retry_btn"),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.upload_camera_retry))
+                    }
+                }
+            }
+        }
+    }
+}

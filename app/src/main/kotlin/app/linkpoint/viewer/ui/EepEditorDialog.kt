@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -70,7 +75,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = R.string.enum_eep_tab_sky), WATER("Water", labelRes = R.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = R.string.enum_eep_tab_day_cycle) }
@@ -273,6 +281,11 @@ fun EepEditorDialog(
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val cs = MaterialTheme.colorScheme
 
     var activeTab by remember { mutableStateOf(EepTab.SKY) }
@@ -294,9 +307,21 @@ fun EepEditorDialog(
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
     var showMyEnvironments by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showCameraMatcher by remember { mutableStateOf(false) }
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
     var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+
+    LaunchedEffect(envLockedByRlva) {
+        if (envLockedByRlva) {
+            showCameraMatcher = false
+        }
+    }
+
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+    )
 
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
@@ -362,6 +387,56 @@ fun EepEditorDialog(
         val next = transform(draft)
         draft = next
         previewLocally(next)
+    }
+
+    fun applyMatchedLighting(matched: EepDraftState) {
+        if (envLockedByRlva) {
+            errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
+            statusText = null
+            return
+        }
+        draft = matched
+        previewLocally(matched)
+        host.setPhototoolsSkyPreset(
+            preset = "Matched",
+            azimuthDeg = matched.sunAzimuth,
+            elevationDeg = matched.sunElevation,
+            activeAssetId = null,
+        )
+        errorText = null
+        statusText = eepContext.getString(R.string.world_eep_match_status_applied)
+    }
+
+    val photoMatcherLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null || working || envLockedByRlva) return@rememberLauncherForActivityResult
+        working = true
+        errorText = null
+        statusText = null
+        val snapshot = draft
+        scope.launch {
+            val matched = try {
+                withContext(Dispatchers.IO) {
+                    EepPhotoLightingMatcher.matchFromUri(
+                        contentResolver = eepContext.contentResolver,
+                        uri = uri,
+                        baseDraft = snapshot,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                working = false
+            }
+            if (matched != null) {
+                applyMatchedLighting(matched)
+            } else {
+                errorText = eepContext.getString(R.string.world_eep_match_error_unreadable)
+            }
+        }
     }
 
     fun executeGridApply(applyScope: GridApplyScope) {
@@ -500,6 +575,66 @@ fun EepEditorDialog(
         ) {
             when (activeTab) {
                 EepTab.SKY -> {
+                    ThemedSectionTitle(stringResource(R.string.world_eep_section_match_lighting))
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_eep_match_from_photo),
+                            icon = Icons.Filled.PhotoLibrary,
+                            enabled = !working && !envLockedByRlva,
+                            onClick = {
+                                if (working || envLockedByRlva) return@ThemedHudChip
+                                errorText = null
+                                val _ = photoMatcherLauncher.safeLaunch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                ) {
+                                    errorText = eepContext.getString(R.string.picker_photo_unavailable)
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("eep_match_photo"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_eep_match_from_camera),
+                            icon = Icons.Filled.CameraAlt,
+                            enabled = !working && !envLockedByRlva,
+                            onClick = {
+                                if (working || envLockedByRlva) return@ThemedHudChip
+                                errorText = null
+                                if (!hasCameraHardware(eepContext)) {
+                                    errorText = eepContext.getString(R.string.upload_camera_unavailable)
+                                } else {
+                                    cameraPermissionRequester.request(
+                                        onGranted = {
+                                            if (!envLockedByRlva) {
+                                                errorText = null
+                                                showCameraMatcher = true
+                                            }
+                                        },
+                                        onDenied = {
+                                            errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
+                                        },
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("eep_match_camera"),
+                        )
+                    }
+                    if (envLockedByRlva) {
+                        Text(
+                            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                            modifier = Modifier.testTag("eep_rlva_env_locked"),
+                        )
+                    }
+                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+
                     ThemedSectionTitle(stringResource(R.string.world_eep_section_sun_moon_geometry))
                     EepSliderRow(stringResource(R.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
                         updateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
@@ -697,6 +832,17 @@ fun EepEditorDialog(
                 showSaveDialog = false
                 executeSaveToInventory()
             },
+        )
+    }
+
+    if (showCameraMatcher && !envLockedByRlva) {
+        EepCameraLightingCaptureDialog(
+            baseDraft = draft,
+            onMatched = { matched ->
+                showCameraMatcher = false
+                applyMatchedLighting(matched)
+            },
+            onDismiss = { showCameraMatcher = false },
         )
     }
 

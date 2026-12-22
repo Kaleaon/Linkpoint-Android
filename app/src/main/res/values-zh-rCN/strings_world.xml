@@ -3237,4 +3237,15 @@
     <string name="world_xr_head_track_on">头轨: 打开</string>
     <string name="world_zen_mode_enter_cd">进入 Zen 3D 模式</string>
     <string name="world_zen_mode_exit_cd">退出 Zen 3D 模式</string>
+    <string name="world_eep_match_analyzing">正在分析…</string>
+    <string name="world_eep_match_camera_capture">采样光照</string>
+    <string name="world_eep_match_camera_dialog_title">从相机匹配天空</string>
+    <string name="world_eep_match_camera_hint">对准天空与地平线，点击“采样光照”即可匹配全部 17 项 EEP 天空参数。</string>
+    <string name="world_eep_match_camera_permission_denied">采样光照需要相机权限。</string>
+    <string name="world_eep_match_error_unreadable">无法解码图像以进行光照匹配。</string>
+    <string name="world_eep_match_finetune_eep_studio">在 EEP 工作室中微调</string>
+    <string name="world_eep_match_from_camera">从相机匹配</string>
+    <string name="world_eep_match_from_photo">从照片匹配</string>
+    <string name="world_eep_match_status_applied">已应用匹配的 EEP 天空光照。</string>
+    <string name="world_eep_section_match_lighting">从照片或相机匹配光照</string>
 </resources>

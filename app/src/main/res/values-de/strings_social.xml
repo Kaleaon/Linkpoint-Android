@@ -1535,4 +1535,6 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 VON %1$d</string>
     <string name="system_dialog_script_owner">Eigentümer: %1$s</string>
+    <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Kamerazugriff für EEP-Lichtabgleich</string>
 </resources>

@@ -3346,4 +3346,15 @@
     <string name="world_xr_head_track_on">Head Track: On</string>
     <string name="world_zen_mode_enter_cd">Enter Zen 3D mode</string>
     <string name="world_zen_mode_exit_cd">Exit Zen 3D mode</string>
+    <string name="world_eep_match_analyzing">Analyzing…</string>
+    <string name="world_eep_match_camera_capture">Sample Lighting</string>
+    <string name="world_eep_match_camera_dialog_title">Match Sky from Camera</string>
+    <string name="world_eep_match_camera_hint">Frame the sky and horizon, then tap Sample Lighting to match all 17 EEP sky parameters.</string>
+    <string name="world_eep_match_camera_permission_denied">Camera permission is required to sample lighting.</string>
+    <string name="world_eep_match_error_unreadable">Could not decode image for lighting match.</string>
+    <string name="world_eep_match_finetune_eep_studio">Fine-tune in EEP Studio</string>
+    <string name="world_eep_match_from_camera">Match from Camera</string>
+    <string name="world_eep_match_from_photo">Match from Photo</string>
+    <string name="world_eep_match_status_applied">Matched EEP sky lighting applied.</string>
+    <string name="world_eep_section_match_lighting">Match Lighting from Photo or Camera</string>
 </resources>

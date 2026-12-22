@@ -3333,4 +3333,15 @@
     <string name="world_xr_head_track_on">Head Track: Auf</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
+    <string name="world_eep_match_analyzing">Wird analysiert…</string>
+    <string name="world_eep_match_camera_capture">Licht erfassen</string>
+    <string name="world_eep_match_camera_dialog_title">Himmel per Kamera abgleichen</string>
+    <string name="world_eep_match_camera_hint">Himmel und Horizont erfassen und auf Licht erfassen tippen, um alle 17 EEP-Himmelsparameter abzugleichen.</string>
+    <string name="world_eep_match_camera_permission_denied">Für den Lichtabgleich ist die Kameraberechtigung erforderlich.</string>
+    <string name="world_eep_match_error_unreadable">Bild konnte für den Lichtabgleich nicht dekodiert werden.</string>
+    <string name="world_eep_match_finetune_eep_studio">Im EEP Studio feinjustieren</string>
+    <string name="world_eep_match_from_camera">Von Kamera abgleichen</string>
+    <string name="world_eep_match_from_photo">Von Foto abgleichen</string>
+    <string name="world_eep_match_status_applied">Abgeglichene EEP-Himmelsbeleuchtung angewendet.</string>
+    <string name="world_eep_section_match_lighting">Licht von Foto oder Kamera abgleichen</string>
 </resources>

@@ -3429,4 +3429,15 @@
     <string name="world_xr_head_track_on">Piste de tête : En marche</string>
     <string name="world_zen_mode_enter_cd">Activer le mode Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Quitter le mode Zen 3D</string>
+    <string name="world_eep_match_analyzing">Analyse…</string>
+    <string name="world_eep_match_camera_capture">Échantillonner</string>
+    <string name="world_eep_match_camera_dialog_title">Ciel depuis la caméra</string>
+    <string name="world_eep_match_camera_hint">Cadrez le ciel et l\'horizon, puis touchez Échantillonner pour ajuster les 17 paramètres du ciel EEP.</string>
+    <string name="world_eep_match_camera_permission_denied">L\'autorisation caméra est requise pour échantillonner la lumière.</string>
+    <string name="world_eep_match_error_unreadable">Impossible de décoder l\'image pour l\'éclairage.</string>
+    <string name="world_eep_match_finetune_eep_studio">Affiner dans Studio EEP</string>
+    <string name="world_eep_match_from_camera">Depuis la caméra</string>
+    <string name="world_eep_match_from_photo">Depuis une photo</string>
+    <string name="world_eep_match_status_applied">Éclairage EEP appliqué.</string>
+    <string name="world_eep_section_match_lighting">Adapter l\'éclairage (photo ou caméra)</string>
 </resources>
