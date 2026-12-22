@@ -31,6 +31,22 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noAppUnitTestsIntroduceRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("app")
+        val baselineFile =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val errors = WallClockPollingScanner.verifyRealDispatcherBaseline("app", testRoot, baselineFile)
+
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :app unit tests:\n" +
+                errors.joinToString("\n\n"),
+            errors.isEmpty(),
+        )
+    }
+
+    @Test
     fun scannerRejectsAllPollingFormsAndTightNanoTimeBenchmarksInAppModule() {
         val sample =
             """
@@ -168,5 +184,107 @@ class NoWallClockPollingGuardrailTest {
         val staleErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("app", testRoot, baseline)
         assertEquals(1, staleErrors.size)
         assertTrue(staleErrors.single().contains("Stale baseline entry"))
+    }
+
+    @Test
+    fun realDispatcherScannerDetectsShortDelaysAndUnguardedHasAnyWithoutRunTestFalsePositives() {
+        val badSample =
+            """
+            package app.linkpoint.viewer
+            class BadRealDispatcherAppTest {
+                fun badDelayRace() = runBlocking {
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    delay(120L)
+                    scope.cancel()
+                }
+                fun badUnguardedHasAny() {
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    assertTrue("queued", fetcher.hasAny(id))
+                    scope.cancel()
+                }
+            }
+            """.trimIndent()
+
+        val badViolations = WallClockPollingScanner.scanRealDispatcherSource("BadRealDispatcherAppTest.kt", badSample)
+        assertEquals("Expected 2 dispatchers + 1 short delay + 1 unguarded hasAny: $badViolations", 4, badViolations.size)
+        assertEquals(2, badViolations.count { it.reason.contains("Real coroutine dispatcher") })
+        assertEquals(1, badViolations.count { it.reason.contains("Short real-time delay()") })
+        assertEquals(1, badViolations.count { it.reason.contains("Unguarded fetcher.hasAny()") })
+
+        val goodSample =
+            """
+            package app.linkpoint.viewer
+            class GoodRunTestAppSuite {
+                fun virtualTimeTest() = runTest {
+                    delay(80L)
+                    advanceTimeBy(160L)
+                    runCurrent()
+                }
+            }
+            """.trimIndent()
+
+        val goodViolations = WallClockPollingScanner.scanRealDispatcherSource("GoodRunTestAppSuite.kt", goodSample)
+        assertTrue("runTest suites must not trigger real-dispatcher violations: $goodViolations", goodViolations.isEmpty())
+
+        val gatedHasAnySample =
+            """
+            package app.linkpoint.viewer
+            class GatedHasAnyAppTest {
+                fun gatedFetch() {
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val gate = CompletableDeferred<HttpResponse>()
+                    assertTrue("queued", fetcher.hasAny(id))
+                    gate.cancel()
+                    scope.cancel()
+                }
+            }
+            """.trimIndent()
+
+        val gatedViolations = WallClockPollingScanner.scanRealDispatcherSource("GatedHasAnyAppTest.kt", gatedHasAnySample)
+        assertEquals(1, gatedViolations.size)
+        assertEquals(0, gatedViolations.count { it.reason.contains("Unguarded fetcher.hasAny()") })
+    }
+
+    @Test
+    fun realDispatcherRatchetBaselineEnforcesDownwardOnlyInAppModule() {
+        val testRoot = tempFolder.newFolder("app-real-dispatcher-test")
+        val pkgDir = testRoot.resolve("app/linkpoint/viewer").apply { val _ = mkdirs() }
+        val legacyFile = pkgDir.resolve("LegacyRealDispatcherAppTest.kt")
+        legacyFile.writeText(
+            """
+            package app.linkpoint.viewer
+            class LegacyRealDispatcherAppTest {
+                fun legacy() = runBlocking {
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    delay(100L)
+                    scope.cancel()
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val baseline = tempFolder.newFile("app-real-dispatcher-baseline.txt")
+        baseline.writeText("# empty\n")
+        val unlistedErrors = WallClockPollingScanner.verifyRealDispatcherBaseline("app", testRoot, baseline)
+        assertEquals(1, unlistedErrors.size)
+        assertTrue(unlistedErrors.single().contains("Unlisted file"))
+        assertTrue(unlistedErrors.single().contains("runTest"))
+        assertTrue(unlistedErrors.single().contains("EventDrivenTestHarness"))
+
+        baseline.writeText("app/src/test/kotlin/app/linkpoint/viewer/LegacyRealDispatcherAppTest.kt 2\n")
+        assertTrue(
+            "Exact baseline match must pass",
+            WallClockPollingScanner.verifyRealDispatcherBaseline("app", testRoot, baseline).isEmpty(),
+        )
+
+        baseline.writeText("app/src/test/kotlin/app/linkpoint/viewer/LegacyRealDispatcherAppTest.kt 3\n")
+        val staleErrors = WallClockPollingScanner.verifyRealDispatcherBaseline("app", testRoot, baseline)
+        assertEquals(1, staleErrors.size)
+        assertTrue(staleErrors.single().contains("Stale baseline entry"))
+
+        baseline.writeText("app/src/test/kotlin/app/linkpoint/viewer/LegacyRealDispatcherAppTest.kt 1\n")
+        val increasedErrors = WallClockPollingScanner.verifyRealDispatcherBaseline("app", testRoot, baseline)
+        assertEquals(1, increasedErrors.size)
+        assertTrue(increasedErrors.single().contains("increased real-dispatcher violations from ceiling 1 to 2"))
     }
 }

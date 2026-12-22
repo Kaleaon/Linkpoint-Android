@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -317,6 +318,8 @@ internal fun BodyShapeStudioContent(
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.settings_outfits_error_shape_sync_failed),
+                context = ctx,
             ) {
                 syncedOk =
                     saveAndSyncShapeAction(
@@ -362,6 +365,8 @@ internal fun BodyShapeStudioContent(
             executeRebakeAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
+                fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+                context = ctx,
             ) {
                 rebakeAction()
             }?.let { syncError = it }
@@ -1088,10 +1093,10 @@ private fun BodyShapeStatusBanner(
         }
     }
     xmlError?.let { errorText ->
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            color = cs.subtleContainerTint(ContainerTone.ERROR),
-            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+            borderColor = cs.error.copy(alpha = 0.55f),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),

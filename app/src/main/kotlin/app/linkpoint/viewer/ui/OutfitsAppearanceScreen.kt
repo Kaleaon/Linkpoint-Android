@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -120,7 +119,6 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -149,6 +147,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1304,7 +1303,6 @@ private enum class QuickStripAction {
     DETACH_ALL_ATTACHMENTS,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -2465,7 +2463,6 @@ private fun OutfitsAndWornFolderActionDialogs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CurrentlyWornHeaderSection(
     isSearchActive: Boolean,
@@ -2521,7 +2518,6 @@ private fun CurrentlyWornHeaderSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveOutfitHeroCard(
     host: ViewerHost,
@@ -2727,7 +2723,10 @@ private fun ActiveOutfitHeroCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    modifier = Modifier.linkpointPoliteStatus(
+                        stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders),
+                        mergeDescendants = true,
+                    ),
                 ) {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                     Text(
@@ -2800,7 +2799,6 @@ private fun WornGroupPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WornAttachmentRowCard(
     entry: MergedWornAttachment,
@@ -3238,7 +3236,6 @@ private fun CurrentlyWornWearableRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedOutfitLookbookCard(
     host: ViewerHost,
@@ -3428,7 +3425,7 @@ internal fun SavedOutfitLookbookCard(
                             CrystalLoader(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointPoliteStatus("Updating ${folder.name}…")
+                                    .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
                                     .testTag("outfit_busy_loader_${folder.id}"),
                                 variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
@@ -4187,15 +4184,7 @@ internal fun AppearanceEditorTab(
                 }
             }
 
-            // 1c. Built-in Client-Side Pose Stand
-            item(key = "appearance_pose_stand") {
-                PoseStandControlCard(
-                    host = host,
-                    tagPrefix = "appearance",
-                    showAutoStandToggle = false,
-                )
-            }
-
+            poseStandControlItem(host, "appearance")
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
             item(key = "appearance_action_card") {
                 ThemedSurface(

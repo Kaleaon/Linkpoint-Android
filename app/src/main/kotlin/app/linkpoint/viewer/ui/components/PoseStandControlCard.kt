@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -22,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -72,8 +73,8 @@ fun PoseStandControlCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val poseStand by host.poseStandState.collectAsState()
-    val aoRuntime by host.aoRuntime.collectAsState()
+    val poseStand by host.poseStandState.collectAsStateWithLifecycle()
+    val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -215,5 +216,19 @@ fun PoseStandControlCard(
                 )
             }
         }
+    }
+}
+
+fun LazyListScope.poseStandControlItem(
+    host: ViewerHost,
+    tagPrefix: String,
+    showAutoStandToggle: Boolean = false,
+) {
+    item(key = "${tagPrefix}_pose_stand") {
+        PoseStandControlCard(
+            host = host,
+            tagPrefix = tagPrefix,
+            showAutoStandToggle = showAutoStandToggle,
+        )
     }
 }
