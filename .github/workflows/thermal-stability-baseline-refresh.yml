@@ -83,6 +83,15 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
+      - name: Set up and restore ccache (app-instrumentation)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+
       - name: Run canonical thermal stability instrumentation suite
         timeout-minutes: 55
         run: >-
@@ -90,11 +99,16 @@ jobs:
           :app:pixel6Api34AtdDebugAndroidTest
           -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.ThermalStabilityInstrumentationTest
           -Plinkpoint.debugAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           --dependency-verification=strict
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
 
       - name: Generate candidate thermal stability baseline JSON
         env:
@@ -143,3 +157,10 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+
+      - name: Save ccache (app-instrumentation)
+        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
