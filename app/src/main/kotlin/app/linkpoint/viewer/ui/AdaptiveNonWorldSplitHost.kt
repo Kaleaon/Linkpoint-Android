@@ -90,6 +90,14 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
 internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
 
 /**
+ * Resolves the active split mode for non-world destinations from the centralized
+ * [LinkpointWindowClass].
+ */
+internal fun resolveNonWorldSplitMode(
+    windowClass: LinkpointWindowClass,
+): SplitCockpitMode = if (windowClass.allowNonWorldSplit) windowClass.splitMode else SplitCockpitMode.NONE
+
+/**
  * Returns `true` when [PersistentRadarMapPane] in [PersistentSidePaneMode.BOTH] has enough
  * horizontal room (`availableWidthDp > availableHeightDp` and `availableWidthDp >= 520.dp`) to
  * place Radar and Map side by side in a `Row` rather than stacked vertically in a `Column`.
@@ -146,24 +154,22 @@ internal fun isSwitchableSecondaryPaneVisible(
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * activate a horizontal hinge-aligned split; flat unfolded foldables and tablets (`>= 600.dp`
- * wide and `>= 480.dp` tall) activate the horizontal split. Compact-height landscape phones
- * (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain single-pane.
+ * (including `600..839.dp`), portrait tablets (`>= 768.dp x >= 900.dp`), and wide landscape/square
+ * flat viewports (`>= 840.dp` wide and `>= 480.dp` tall) activate the horizontal split.
+ * Compact-height landscape phones (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain
+ * single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
     availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
-): SplitCockpitMode = when {
-    posture.isTabletop -> SplitCockpitMode.TABLETOP
-
-    posture.isBook -> SplitCockpitMode.BOOK
-
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
-        SplitCockpitMode.WIDE_HORIZONTAL
-
-    else -> SplitCockpitMode.NONE
-}
+): SplitCockpitMode = resolveNonWorldSplitMode(
+    classifyLinkpointWindowClass(
+        widthDp = availWidthDp,
+        heightDp = availHeightDp,
+        posture = posture,
+    ),
+)
 
 /**
  * Guards the `Ctrl+K` shortcut that cycles [PersistentSidePaneMode] so it never fires while
