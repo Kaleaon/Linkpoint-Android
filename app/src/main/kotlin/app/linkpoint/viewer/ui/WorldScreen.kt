@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -315,7 +314,6 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -6874,156 +6872,4 @@ internal suspend fun captureViewportSnapshotBitmap(
         }
     }
     return bmp
-}
-
-@Composable
-internal fun WorldScriptDebugHudChip(
-    host: ViewerHost,
-    active: Boolean,
-    onClick: () -> Unit,
-    minHeight: Dp = HUD_MIN_TOUCH_TARGET,
-) {
-    val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
-    if (!active && state.entries.isEmpty()) return
-    val lp = LocalLinkpoint.current
-    val badgeCount = if (state.unreadCount > 0) state.unreadCount else state.entries.size
-    val chipCd = stringResource(R.string.world_script_debug_hud_chip_cd, badgeCount)
-    ThemedHudChip(
-        label = badgeCount.toString(),
-        icon = Icons.Filled.BugReport,
-        checked = active,
-        active = state.unreadCount > 0,
-        accent = lp.warn,
-        playInteractionSound = false,
-        onClick = onClick,
-        modifier = Modifier
-            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
-            .semantics { contentDescription = chipCd }
-            .testTag("world_script_debug_chip"),
-    )
-}
-
-@Composable
-internal fun WorldScriptDebugSheetHost(
-    host: ViewerHost,
-    selectedObjectId: UUID?,
-    onSelectObjectTab: (UUID?) -> Unit,
-    onInspectSceneObject: (SimObject) -> Unit,
-    onClose: () -> Unit,
-    collapsedOverride: Boolean,
-    onToggleCollapsedOverride: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
-    val mirrorToLocalChat by host.scriptDebugMirrorToLocalChat.collectAsStateWithLifecycle()
-    val clearOnClose by host.scriptDebugClearOnClose.collectAsStateWithLifecycle()
-
-    LaunchedEffect(selectedObjectId, state.unreadCount) {
-        if (state.unreadCount > 0) {
-            host.session.markScriptDebugRead(selectedObjectId)
-        }
-    }
-
-    ScriptDebugConsoleSheet(
-        state = state,
-        selectedObjectId = selectedObjectId,
-        onSelectObjectTab = onSelectObjectTab,
-        canInspectObject = { objectId -> host.session.scene.findByFullId(objectId) != null },
-        onInspectObject = { objectId ->
-            host.session.scene.findByFullId(objectId)?.let { obj ->
-                onInspectSceneObject(obj)
-            }
-        },
-        onMuteObject = { objectId, objectName ->
-            val _ = runConnectedSessionAction(host.session) {
-                host.session.muteEntity(objectId, objectName, isObject = true)
-            }
-        },
-        onClearObject = { objectId ->
-            host.session.clearScriptDebugObject(objectId)
-        },
-        onClearAll = {
-            host.session.clearAllScriptDebug()
-        },
-        mirrorToLocalChat = mirrorToLocalChat,
-        onToggleMirrorToLocalChat = host::setScriptDebugMirrorToLocalChat,
-        clearOnClose = clearOnClose,
-        onToggleClearOnClose = host::setScriptDebugClearOnClose,
-        onClose = {
-            if (clearOnClose) {
-                host.session.clearAllScriptDebug()
-            }
-            onClose()
-        },
-        embeddedInSheet = true,
-        collapsedOverride = collapsedOverride,
-        onToggleCollapsedOverride = onToggleCollapsedOverride,
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun GyroViewfinderLifecycleEffect(
-    gyroViewfinder: HandheldGyroViewfinderController,
-    cameraRig: CameraRig,
-    isWorldResumed: Boolean,
-    activeTool: ActiveWorldTool,
-    gyroViewfinderState: GyroViewfinderState,
-    cameraPassthroughActive: Boolean = false,
-) {
-    DisposableEffect(gyroViewfinder, cameraRig) {
-        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
-            cameraRig.applyGyroViewfinderDelta(
-                deltaYawRad = delta.deltaYawRad,
-                deltaPitchRad = delta.deltaPitchRad,
-                deltaRollDeg = delta.deltaRollDeg,
-                applyRoll = applyRoll,
-            )
-        }
-        onDispose {
-            gyroViewfinder.stopTracking()
-            gyroViewfinder.onCameraDelta = null
-            cameraRig.endGyroViewfinder()
-        }
-    }
-    DisposableEffect(
-        gyroViewfinder,
-        cameraRig,
-        isWorldResumed,
-        activeTool,
-        gyroViewfinderState.enabled,
-        gyroViewfinderState.locked,
-        cameraPassthroughActive,
-    ) {
-        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val wantsGyro = (phototoolsOpen && gyroViewfinderState.enabled) || cameraPassthroughActive
-        val canTrack = isWorldResumed && wantsGyro
-        val locked = !cameraPassthroughActive && gyroViewfinderState.locked
-        if (wantsGyro) {
-            if (!cameraRig.gyroViewfinderActive) {
-                cameraRig.beginGyroViewfinder()
-            }
-            if (canTrack && !locked) {
-                gyroViewfinder.syncTracking(true)
-            } else {
-                gyroViewfinder.syncTracking(false)
-            }
-        } else {
-            gyroViewfinder.syncTracking(false)
-            cameraRig.endGyroViewfinder()
-        }
-        onDispose {}
-    }
-}
-
-internal fun syncCameraRigForCreatedEngine(
-    cameraRig: CameraRig,
-    previousCameraRig: CameraRig?,
-    sessionBodyYawRadians: Float,
-) {
-    if (previousCameraRig != null && previousCameraRig !== cameraRig) {
-        cameraRig.copyFrom(previousCameraRig)
-    } else if (previousCameraRig == null) {
-        cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
-    }
 }
