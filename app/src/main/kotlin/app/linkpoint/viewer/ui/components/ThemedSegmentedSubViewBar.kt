@@ -86,15 +86,20 @@ internal fun segmentedSubViewLetterSpacing(
     segStyle: SegStyle,
     uppercaseLabels: Boolean,
     headerLetterSpacing: Float,
-): TextUnit = when (segStyle) {
-    SegStyle.PIVOT -> (-0.25).sp
+    isCompactMetroPivot: Boolean = false,
+): TextUnit = if (isCompactMetroPivot) {
+    0.sp
+} else {
+    when (segStyle) {
+        SegStyle.PIVOT -> (-0.25).sp
 
-    SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
+        SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
-    SegStyle.TEXT -> when {
-        uppercaseLabels -> 0.8.sp
-        headerLetterSpacing != 0f -> headerLetterSpacing.sp
-        else -> 0.sp
+        SegStyle.TEXT -> when {
+            uppercaseLabels -> 0.8.sp
+            headerLetterSpacing != 0f -> headerLetterSpacing.sp
+            else -> 0.sp
+        }
     }
 }
 
@@ -137,6 +142,7 @@ fun ThemedSegmentedSubViewBar(
     val layout = LocalLinkpointLayout.current
 
     val segStyle = look.look.seg
+    val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
     val activeContainer = look.segActiveContainer
     val activeContent = look.segActiveContent
@@ -166,14 +172,11 @@ fun ThemedSegmentedSubViewBar(
             SegStyle.TEXT -> densityTokens.listSpacing
         }
     }
-    val outerVerticalPadding = if (compact) {
-        0.dp
-    } else {
-        when (segStyle) {
-            SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
-            SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
-            SegStyle.TEXT -> 0.dp
-        }
+    val outerVerticalPadding = when {
+        compact || isCompactMetroPivot -> 0.dp
+        segStyle == SegStyle.FILL -> densityTokens.controlVerticalPadding / 2
+        segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
+        else -> 0.dp
     }
     val containerModifier = modifier
         .fillMaxWidth()
@@ -296,7 +299,7 @@ fun ThemedSegmentedSubViewBar(
 
                         SegStyle.PIVOT -> if (selected) {
                             Modifier.drawBehind {
-                                val barPx = 3.dp.toPx()
+                                val barPx = if (isCompactMetroPivot) 2.dp.toPx() else 3.dp.toPx()
                                 drawRect(
                                     color = underlineColor,
                                     topLeft = Offset(0f, size.height - barPx),
@@ -321,32 +324,31 @@ fun ThemedSegmentedSubViewBar(
                         }
                     }
 
-                    val textStyle = when (segStyle) {
-                        SegStyle.PIVOT -> if (compact) {
-                            MaterialTheme.typography.titleMedium
-                        } else {
-                            MaterialTheme.typography.headlineSmall
-                        }
-
-                        SegStyle.FILL, SegStyle.TEXT -> MaterialTheme.typography.labelMedium
+                    val textStyle = when {
+                        isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+                        segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
+                        segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.labelMedium
                     }
-                    val textWeight = when (segStyle) {
-                        SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
-                        SegStyle.FILL, SegStyle.TEXT -> if (selected) FontWeight.Bold else FontWeight.Medium
+                    val textWeight = when {
+                        isCompactMetroPivot -> if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        segStyle == SegStyle.PIVOT -> if (selected) FontWeight.Normal else FontWeight.Light
+                        else -> if (selected) FontWeight.Bold else FontWeight.Medium
                     }
                     val textLetterSpacing = segmentedSubViewLetterSpacing(
                         segStyle = segStyle,
                         uppercaseLabels = look.uppercaseLabels,
                         headerLetterSpacing = look.headerLetterSpacing,
+                        isCompactMetroPivot = isCompactMetroPivot,
                     )
                     val horizontalItemPad = when (segStyle) {
                         SegStyle.PIVOT -> densityTokens.listSpacing / 2
                         SegStyle.FILL, SegStyle.TEXT -> densityTokens.menuItemHorizontalPadding
                     }
-                    val verticalItemPad = if (compact) {
-                        densityTokens.controlVerticalPadding / 2
-                    } else {
-                        densityTokens.controlVerticalPadding
+                    val verticalItemPad = when {
+                        isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+                        compact -> densityTokens.controlVerticalPadding / 2
+                        else -> densityTokens.controlVerticalPadding
                     }
 
                     val badgeCount = badgeCountProvider(entry)
@@ -378,7 +380,11 @@ fun ThemedSegmentedSubViewBar(
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
-                            contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
+                            contentAlignment = when {
+                                isCompactMetroPivot -> Alignment.CenterStart
+                                segStyle == SegStyle.PIVOT -> Alignment.BottomStart
+                                else -> Alignment.Center
+                            },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

@@ -2816,7 +2816,7 @@
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
     <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Ош %4$s (%5$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>

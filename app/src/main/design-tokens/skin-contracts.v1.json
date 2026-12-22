@@ -3,6 +3,7 @@
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
   "contentHash": "sha256:5d420d634fd29b36735c82cf5f6e56bbd29cb4584117174e553678a5946c057c",
+  "sourceContentHash": "sha256:5d420d634fd29b36735c82cf5f6e56bbd29cb4584117174e553678a5946c057c",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",

@@ -328,8 +328,6 @@ import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchNamespaces
-import app.linkpoint.viewer.search.FriendIndexEntry
-import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -939,6 +937,12 @@ class ViewerHost(
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
 
+        /** Debounce window coalescing rapid landmark/teleport emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_LANDMARKS_SYNC_DEBOUNCE_MS: Long = 300L
+
+        /** Debounce window coalescing rapid outfit/inventory emissions before AppSearch sync. */
+        const val DEFAULT_APPSEARCH_OUTFITS_SYNC_DEBOUNCE_MS: Long = 300L
+
         internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD: Int = 32
         internal const val ASSET_HTTP_MAX_REQUESTS_STANDARD: Int = 64
         internal const val ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED: Int = 16
@@ -959,6 +963,7 @@ class ViewerHost(
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
+    private val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
@@ -2486,15 +2491,21 @@ class ViewerHost(
         initialMaxFriends = prefs.deviceTierDefaults.appSearchMaxFriends,
     )
         internal set
-    private val appSearchFriendsSyncLock = Any()
-    private var appSearchFriendsSyncJob: Job? = null
-    private var appSearchFriendsSyncScope: String? = null
-    private var appSearchLandmarksSyncJob: Job? = null
-    private var appSearchLandmarksSyncScope: String? = null
-    private var appSearchOutfitsSyncJob: Job? = null
-    private var appSearchOutfitsSyncScope: String? = null
-    private var lastSyncedAppSearchFriends: Pair<String, List<FriendIndexEntry>>? = null
-    internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
+    internal var appSearchFriendsSyncDebounceMs: Long
+        get() = appSearchSyncController.friendsSyncDebounceMs
+        set(value) {
+            appSearchSyncController.friendsSyncDebounceMs = value
+        }
+    internal var appSearchLandmarksSyncDebounceMs: Long
+        get() = appSearchSyncController.landmarksSyncDebounceMs
+        set(value) {
+            appSearchSyncController.landmarksSyncDebounceMs = value
+        }
+    internal var appSearchOutfitsSyncDebounceMs: Long
+        get() = appSearchSyncController.outfitsSyncDebounceMs
+        set(value) {
+            appSearchSyncController.outfitsSyncDebounceMs = value
+        }
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
@@ -4083,10 +4094,14 @@ class ViewerHost(
     /** Backward-compatible boolean flow; prefer [mouselookSelfVisibility]. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
 
-    /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
-    val predictivePreloader = PredictiveTexturePreloader().apply {
-        enabled = prefs.predictiveTexturePreloading
-    }
+    /** Effective predictive preloading policy gated on tier, battery saver, thermal, and cellular data saver. */
+    val effectivePredictivePreloading: StateFlow<Boolean> = ReactivePreloadingPolicy.effectivePredictivePreloadingFlow(this)
+
+    /** Reactive per-pass avatar prefetch cap derived from live [deviceTierState]. */
+    val avatarPrefetchMaxAvatars: StateFlow<Int> = ReactivePreloadingPolicy.avatarPrefetchMaxAvatarsFlow(scope, deviceTierState)
+
+    /** Shared predictive frustum texture preloader synced by [effectivePredictivePreloading] and observed in Settings. */
+    val predictivePreloader = PredictiveTexturePreloader().apply { enabled = effectivePredictivePreloading.value }
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
@@ -4724,10 +4739,11 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
+        ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
             _worldTabActive,
-            predictiveTexturePreloading,
+            effectivePredictivePreloading,
         ) { profile, worldActive, predictivePreload ->
             profile.avatarPrefetchEnabled && worldActive && predictivePreload
         }.stateIn(
@@ -4735,13 +4751,8 @@ class ViewerHost(
             SharingStarted.Eagerly,
             session.powerProfile.value.avatarPrefetchEnabled &&
                 _worldTabActive.value &&
-                predictiveTexturePreloading.value,
+                effectivePredictivePreloading.value,
         )
-        val avatarPrefetchMaxAvatars = if (deviceTier == DeviceTier.CONSTRAINED) {
-            BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
-        } else {
-            BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS
-        }
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -9957,10 +9968,6 @@ class ViewerHost(
             preset = cellularDataSaverPreset.value,
         )
         applyRuntimeMaxTextureDimension(targetDimension)
-        predictivePreloader.enabled = CellularDataSaverPolicy.effectivePredictivePreloading(
-            savedEnabled = prefs.predictiveTexturePreloading,
-            saverActive = saverActive,
-        )
     }
 
     fun setMaxTextureDimension(dimension: Int) {
@@ -11794,9 +11801,7 @@ class ViewerHost(
         if (!nextDefaults.chatAiNativeMlKitEnabled) {
             chatIntelligenceController.onNativeMlKitDisabled()
         }
-        synchronized(appSearchFriendsSyncLock) {
-            lastSyncedAppSearchFriends = null
-        }
+        appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
@@ -13188,7 +13193,7 @@ class ViewerHost(
         null
     }
 
-    private fun activeGridAndResident(): Pair<String, String> {
+    internal fun activeGridAndResident(): Pair<String, String> {
         val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
         val grid = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
             activeSessionGridKey.trim()
@@ -13348,247 +13353,30 @@ class ViewerHost(
         scheduleAppSearchOutfitsSync(accountScope)
     }
 
-    private fun scheduleAppSearchFullAccountSync() {
-        val (gridKey, residentName) = activeGridAndResident()
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
-        scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
-        scheduleAppSearchOutfitsSync(accountScope)
-        if (session.state.value == ConnectionState.CONNECTED) {
-            scheduleAppSearchFriendsSync(accountScope, session.friends.value)
-        }
-    }
+    private fun scheduleAppSearchFullAccountSync() = appSearchSyncController.scheduleFullAccountSync()
 
-    private fun scheduleAppSearchLandmarksSync(
+    internal fun scheduleAppSearchLandmarksSync(
         accountScope: String = activeAccountKey(),
         gridKey: String = activeGridAndResident().first,
         residentName: String = activeGridAndResident().second,
-    ) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
-        val favoriteItems = session.favoriteLandmarks.value
-        val maxLandmarks = appSearchIndexManager.maxLandmarks
-        val generation = appSearchIndexManager.currentCloseGeneration
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchLandmarksSyncJob?.cancel()
-            appSearchLandmarksSyncScope = accountScope
-            appSearchLandmarksSyncJob = scope.launch(Dispatchers.IO) {
-                val cachedFavorites = prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
-                val recentTeleports = prefs.loadRecentTeleportLocations(gridKey)
-                val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
-                    favoriteItems = favoriteItems,
-                    cachedFavorites = cachedFavorites,
-                    recentTeleports = recentTeleports,
-                    maxEntries = maxLandmarks,
-                )
-                val _ = appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
-            }
-        }
-    }
+    ) = appSearchSyncController.scheduleLandmarksSync(accountScope, gridKey, residentName)
 
-    private fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank()) return
-        val generation = appSearchIndexManager.currentCloseGeneration
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchOutfitsSyncJob?.cancel()
-            appSearchOutfitsSyncScope = accountScope
-            appSearchOutfitsSyncJob = scope.launch(Dispatchers.IO) {
-                val cached = outfitLookbookStore.loadOutfitMetadata(accountScope)
-                val pinned = outfitLookbookStore.loadPinnedIds(accountScope)
-                val entries = cached.take(AppSearchIndexManager.MAX_INDEXED_OUTFITS).map { meta ->
-                    OutfitIndexEntry(
-                        folderId = meta.folderId,
-                        name = meta.name,
-                        itemCount = meta.itemCount,
-                        pinned = meta.folderId in pinned,
-                        tags = meta.tags.map { it.value },
-                    )
-                }
-                val _ = appSearchIndexManager.syncOutfits(accountScope, entries, generation)
-            }
-        }
-    }
+    internal fun scheduleAppSearchOutfitsSync(accountScope: String = activeAccountKey()) = appSearchSyncController.scheduleOutfitsSync(accountScope)
 
-    private fun cancelAppSearchFriendsSync(resetCache: Boolean) {
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.cancel()
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            appSearchLandmarksSyncJob?.cancel()
-            appSearchLandmarksSyncJob = null
-            appSearchLandmarksSyncScope = null
-            appSearchOutfitsSyncJob?.cancel()
-            appSearchOutfitsSyncJob = null
-            appSearchOutfitsSyncScope = null
-            if (resetCache) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-    }
+    private fun cancelAppSearchFriendsSync(resetCache: Boolean) = appSearchSyncController.cancelAll(resetCache)
 
-    private suspend fun cancelAllPendingAppSearchSyncsAndJoin() {
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            appSearchLandmarksSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchLandmarksSyncJob = null
-            appSearchLandmarksSyncScope = null
-            appSearchOutfitsSyncJob?.let {
-                it.cancel()
-                val _ = jobs.add(it)
-            }
-            appSearchOutfitsSyncJob = null
-            appSearchOutfitsSyncScope = null
-            lastSyncedAppSearchFriends = null
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelAllPendingAppSearchSyncsAndJoin() = appSearchSyncController.cancelAllAndJoin()
 
-    private suspend fun cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) {
-        if (gridCacheKey.isBlank()) return
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchFriendsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchFriendsSyncJob = null
-                appSearchFriendsSyncScope = null
-            }
-            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchLandmarksSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchLandmarksSyncJob = null
-                appSearchLandmarksSyncScope = null
-            }
-            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                appSearchOutfitsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchOutfitsSyncJob = null
-                appSearchOutfitsSyncScope = null
-            }
-            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.matchesGridCacheKey(it, gridCacheKey) } == true) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) = appSearchSyncController.cancelForGrid(gridCacheKey)
 
-    private suspend fun cancelPendingAppSearchSyncsForAccount(accountScope: String) {
-        if (accountScope.isBlank()) return
-        val targetScope = AppSearchNamespaces.sanitizeScope(accountScope)
-        val jobs = ArrayList<Job>(3)
-        synchronized(appSearchFriendsSyncLock) {
-            if (appSearchFriendsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchFriendsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchFriendsSyncJob = null
-                appSearchFriendsSyncScope = null
-            }
-            if (appSearchLandmarksSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchLandmarksSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchLandmarksSyncJob = null
-                appSearchLandmarksSyncScope = null
-            }
-            if (appSearchOutfitsSyncScope?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                appSearchOutfitsSyncJob?.let {
-                    it.cancel()
-                    val _ = jobs.add(it)
-                }
-                appSearchOutfitsSyncJob = null
-                appSearchOutfitsSyncScope = null
-            }
-            if (lastSyncedAppSearchFriends?.first?.let { AppSearchNamespaces.sanitizeScope(it) == targetScope } == true) {
-                lastSyncedAppSearchFriends = null
-            }
-        }
-        for (job in jobs) {
-            job.join()
-        }
-    }
+    private suspend fun cancelPendingAppSearchSyncsForAccount(accountScope: String) = appSearchSyncController.cancelForAccount(accountScope)
 
     internal fun scheduleAppSearchFriendsSync(
         accountScope: String = activeAccountKey(),
         friends: List<app.linkpoint.core.model.Friend> = session.friends.value,
-    ) {
-        if (!systemSearchIndexingEnabled.value) return
-        if (accountScope.isBlank()) return
-        val activeContactSets = contactSetState.value
-        val entries = friends.mapNotNull { friend ->
-            val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-            val displayName = alias
-                ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
-                ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            FriendIndexEntry(
-                agentId = friend.id,
-                displayName = displayName,
-                online = friend.online == true,
-                hasAlias = alias != null,
-            )
-        }
-        val projected = AppSearchIndexManager.selectFriendEntries(
-            entries = entries,
-            maxDocuments = appSearchIndexManager.maxFriends,
-        )
-        val snapshotKey = accountScope to projected
-        val generation = appSearchIndexManager.currentCloseGeneration
-        val debounceMs = appSearchFriendsSyncDebounceMs.coerceAtLeast(0L)
-        synchronized(appSearchFriendsSyncLock) {
-            appSearchFriendsSyncJob?.cancel()
-            appSearchFriendsSyncJob = null
-            appSearchFriendsSyncScope = null
-            if (lastSyncedAppSearchFriends == snapshotKey) return
-            appSearchFriendsSyncScope = accountScope
-            appSearchFriendsSyncJob = scope.launch(Dispatchers.IO) {
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                if (!systemSearchIndexingEnabled.value) return@launch
-                val alreadySynced = synchronized(appSearchFriendsSyncLock) {
-                    lastSyncedAppSearchFriends == snapshotKey
-                }
-                if (alreadySynced) return@launch
-                val synced = appSearchIndexManager.syncFriends(accountScope, projected, generation)
-                if (synced) {
-                    synchronized(appSearchFriendsSyncLock) {
-                        lastSyncedAppSearchFriends = snapshotKey
-                    }
-                }
-            }
-        }
-    }
+    ) = appSearchSyncController.scheduleFriendsSync(accountScope, friends)
 
-    private fun scheduleAppSearchClearAccount(accountScope: String) {
-        if (accountScope.isBlank()) return
-        cancelAppSearchFriendsSync(resetCache = true)
-        val generation = appSearchIndexManager.currentCloseGeneration
-        scope.launch(Dispatchers.IO) {
-            val _ = appSearchIndexManager.clearAccount(accountScope, generation)
-        }
-    }
+    private fun scheduleAppSearchClearAccount(accountScope: String) = appSearchSyncController.scheduleClearAccount(accountScope)
 
     fun reloadContactSets() {
         contactSetState.value = prefs.loadContactSets(activeAccountKey())
@@ -15520,11 +15308,6 @@ internal fun shouldClearSessionStateOnLogin(
     val nextName = targetResidentName?.trim().orEmpty()
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
 }
-
-internal fun shouldClearSessionAudioAndSnoozesOnLogin(
-    isAutoReconnect: Boolean,
-    sessionChanged: Boolean,
-): Boolean = !isAutoReconnect || sessionChanged
 
 /**
  * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
