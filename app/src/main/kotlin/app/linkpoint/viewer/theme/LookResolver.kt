@@ -701,8 +701,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(4.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
@@ -735,8 +736,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(3.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(1.dp)
 
@@ -767,8 +769,9 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(4.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 

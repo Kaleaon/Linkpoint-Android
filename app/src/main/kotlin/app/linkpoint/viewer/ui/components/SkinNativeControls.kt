@@ -86,9 +86,13 @@ fun SkinSwitchIndicator(
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.controlTrackShape)
                     .background(fill)
-                    .border(1.5.dp, if (checked) cs.primary else cs.primary.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+                    .border(
+                        resolved.controlBorderWidth,
+                        if (checked) cs.primary else cs.primary.copy(alpha = 0.55f),
+                        resolved.controlTrackShape,
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
@@ -627,9 +631,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(resolved.checkboxShape)
                     .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, RoundedCornerShape(2.dp))
+                    .border(resolved.controlBorderWidth, cs.primary, resolved.checkboxShape)
                     .testTag("skin_checkbox_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1008,7 +1012,11 @@ fun SkinRadioIndicator(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.primary.copy(alpha = 0.55f), CircleShape)
+                    .border(
+                        resolved.controlBorderWidth,
+                        if (selected) cs.primary else cs.primary.copy(alpha = 0.55f),
+                        CircleShape,
+                    )
                     .testTag("skin_radio_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1432,7 +1440,7 @@ fun SkinSlider(
                 Box(modifier = Modifier.themedEnabledState(enabled)) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
-                            val shape = RoundedCornerShape(1.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)

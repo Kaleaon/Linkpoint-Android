@@ -1071,6 +1071,46 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun terminalAndPipBoyResolveDistinctControlShapesAndBorderWidths() {
+        val palette = Palettes.ALL.first()
+        val terminal = LayoutPacks.TERMINAL
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedTerminal = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal),
+            buildLinkpointExtraColors(palette, terminal),
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy),
+            buildLinkpointExtraColors(palette, pipBoy),
+        )
+
+        // Terminal: canonical 1.dp borders, 4.dp track/checkbox corners, 2.dp slider thumb corners
+        assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.checkboxShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.checkboxShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
+        assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
+        assertEquals(
+            "1dp wireframes, 4dp corners, monospace telemetry, command bar",
+            terminal.subtitle,
+        )
+
+        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners
+        assertEquals(1.5.dp, resolvedPipBoy.controlBorderWidth)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.controlTrackShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.checkboxShape)
+        assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
+    }
+
+    @Test
     fun sharpZeroDpCanonicalPacksResolveStrictlyToRectangleShapeAndRuleQuietCardsAreTransparent() {
         val palette = Palettes.ALL.first()
         val sharpCanonicalPacks = listOf(

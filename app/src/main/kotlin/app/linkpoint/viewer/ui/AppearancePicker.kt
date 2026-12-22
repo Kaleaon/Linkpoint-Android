@@ -1065,7 +1065,8 @@ private fun LiveDesignPreviewCard(
 
         PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
-        PreviewCardChrome.CRT_TERMINAL -> previewLook.borderStroke(cs.primary.copy(alpha = 0.85f), width = 1.5.dp)
+        PreviewCardChrome.CRT_TERMINAL ->
+            previewLook.borderStroke(cs.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
 
         PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
@@ -1187,8 +1188,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1207,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),
