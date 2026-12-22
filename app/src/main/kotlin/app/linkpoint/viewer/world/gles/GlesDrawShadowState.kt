@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.world.LitMaterial
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Pure-Kotlin draw-loop shadow-state tracker allocated once on [GlesWorldRenderer] to skip
@@ -513,4 +515,99 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_OCCLUSION = 4
         const val KHR_SLOT_COUNT = 5
     }
+}
+
+/**
+ * Binds alpha-masked sun-shadow texture and UV/KHR/color/cutoff uniforms for [item], updating
+ * [shadowState] and returning the newly bound texture ID on `GL_TEXTURE0`.
+ */
+internal fun bindGlesShadowMaskedUniforms(
+    prog: GlesProgram,
+    item: GlesDrawItem<*>,
+    shadowState: GlesDrawShadowState,
+    boundTex: Int,
+    whiteTextureId: Int,
+    evaluateAnimatedUv: Boolean,
+    elapsedSeconds: Float,
+    nowNanos: Long,
+    uvScratch: FloatArray,
+): Int {
+    val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
+    var nextBoundTex = boundTex
+    if (texId != nextBoundTex) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        nextBoundTex = texId
+    }
+    val uvTransformLoc = prog.uUvTransformLoc
+    val uvRotLoc = prog.uUvRotLoc
+    if (evaluateAnimatedUv && item.textureAnim != null) {
+        evaluateDrawItemUv(item, elapsedSeconds, uvScratch, nowNanos = nowNanos)
+        val repU = uvScratch[DRAW_UV_REPEAT_U]
+        val repV = uvScratch[DRAW_UV_REPEAT_V]
+        val offU = uvScratch[DRAW_UV_OFFSET_U]
+        val offV = uvScratch[DRAW_UV_OFFSET_V]
+        if (shadowState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
+            GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
+        }
+        val cosR = uvScratch[DRAW_UV_COS_ROT]
+        val sinR = uvScratch[DRAW_UV_SIN_ROT]
+        if (shadowState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
+            GLES20.glUniform2f(uvRotLoc, cosR, sinR)
+        }
+    } else {
+        if (shadowState.shouldUploadUvTransform(
+                uvTransformLoc,
+                item.repeatU,
+                item.repeatV,
+                item.offsetU,
+                item.offsetV,
+            )
+        ) {
+            GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
+        }
+        if (shadowState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
+            GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
+        }
+    }
+    val khrXformLoc = prog.uKhrBaseXformLoc
+    val khrRotLoc = prog.uKhrBaseRotLoc
+    val baseKhr = item.baseKhr
+    val khrOffsetU = baseKhr?.offsetU ?: 0f
+    val khrOffsetV = baseKhr?.offsetV ?: 0f
+    val khrScaleU = baseKhr?.scaleU ?: 1f
+    val khrScaleV = baseKhr?.scaleV ?: 1f
+    if (shadowState.shouldUploadKhrXform(
+            GlesDrawShadowState.KHR_SLOT_BASE,
+            khrXformLoc,
+            khrOffsetU,
+            khrOffsetV,
+            khrScaleU,
+            khrScaleV,
+        )
+    ) {
+        GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
+    }
+    val khrRot = baseKhr?.rotation ?: 0f
+    if (shadowState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
+        if (khrRot != 0f) {
+            GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
+        } else {
+            GLES20.glUniform2f(khrRotLoc, 1f, 0f)
+        }
+    }
+    val texFlipLoc = prog.uTexFlipYLoc
+    val texFlip = item.textureGlId != 0 && item.textureFlipY
+    if (shadowState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
+        GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
+    }
+    val colorLoc = prog.uColorLoc
+    if (shadowState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
+        GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
+    }
+    val alphaCutoffLoc = prog.uAlphaCutoffLoc
+    if (shadowState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
+        GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
+    }
+    return nextBoundTex
 }
