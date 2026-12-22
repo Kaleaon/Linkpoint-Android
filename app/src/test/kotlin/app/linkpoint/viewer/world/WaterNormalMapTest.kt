@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 /**
  * Water normal maps (design §6, water normal maps bullet; session 201). The
@@ -114,5 +122,131 @@ class WaterNormalMapTest {
         assertTrue("analytic fresnel retained", src.contains("float f1 = clamp(materialParams.uFresnelOffset - materialParams.uFresnelScale * cosV, 0.0, 1.0);"))
         assertTrue("analytic branch sets radiance scale 1.0", src.contains("radianceScale = 1.0;"))
         assertTrue("samplers declared", src.contains("{ type : sampler2d, name : uNormalMap }") && src.contains("{ type : sampler2d, name : uNormalMap2 }"))
+    }
+
+    @Test fun guardsInactiveNormalBlendReusesBaseDepthAndFastPathsZeroDispersion() {
+        for (waterName in listOf("water.mat", "water_lit.mat")) {
+            val water = mat(waterName)
+            val waterBlendGuardIdx = water.indexOf("if (materialParams.uWaterBlend > 0.001)")
+            val normalMap2FetchIdx = water.indexOf("texture(materialParams_uNormalMap2,")
+            assertTrue(
+                "$waterName must guard uNormalMap2 fetches behind if (materialParams.uWaterBlend > 0.001)",
+                waterBlendGuardIdx in 0 until normalMap2FetchIdx,
+            )
+            val baseDepthFetchCount = Regex("""texture\(materialParams_uRefractionDepthMap,\s*baseRtUv\)""").findAll(water).count()
+            assertEquals(
+                "$waterName must sample uRefractionDepthMap at baseRtUv once and reuse baseDepth",
+                1,
+                baseDepthFetchCount,
+            )
+            assertTrue(
+                "$waterName must reuse hoisted baseDepth on foreground rejection",
+                water.contains("depthG = baseDepth;"),
+            )
+            assertTrue(
+                "$waterName must provide a zero-dispersion fast path with a single RGB refraction fetch",
+                water.contains("if (refractDisp <= 0.0001)") &&
+                    water.contains("sampled = texture(materialParams_uRefractionMap, uvG).rgb;"),
+            )
+        }
+    }
+
+    @Test fun waterNormalTextureResolutionDisablesRgb565CompactionForSingleMapAndCrossFade() {
+        val currentId = UUID.randomUUID()
+        val nextId = UUID.randomUUID()
+
+        // Single-map bind (region water without blend or water prims)
+        val singleGetCalls = mutableListOf<Pair<UUID, Boolean>>()
+        val singlePeekCalls = mutableListOf<Pair<UUID, Boolean>>()
+        val singleResolved = resolveWaterNormalTextures(
+            currentId = currentId,
+            nextId = currentId,
+            getTexture = { id, allowCompactRgb565 ->
+                singleGetCalls += id to allowCompactRgb565
+                "tex-$id"
+            },
+            peekResidentTexture = { id, allowCompactRgb565 ->
+                singlePeekCalls += id to allowCompactRgb565
+                "peek-$id"
+            },
+        )
+        assertEquals(listOf(currentId to false), singleGetCalls)
+        assertEquals(emptyList<Pair<UUID, Boolean>>(), singlePeekCalls)
+        assertTrue(singleResolved.bind.useNormalMap)
+        assertEquals(currentId, singleResolved.bind.currentId)
+        assertEquals(currentId, singleResolved.bind.nextId)
+        assertEquals("tex-$currentId", singleResolved.currentTexture)
+        assertEquals("tex-$currentId", singleResolved.nextTexture)
+
+        // Cross-fade bind: both get() calls and peekResident() must opt out of RGB565 compaction
+        val crossGetCalls = mutableListOf<Pair<UUID, Boolean>>()
+        val crossPeekCalls = mutableListOf<Pair<UUID, Boolean>>()
+        val crossResolved = resolveWaterNormalTextures(
+            currentId = currentId,
+            nextId = nextId,
+            getTexture = { id, allowCompactRgb565 ->
+                crossGetCalls += id to allowCompactRgb565
+                "tex-$id"
+            },
+            peekResidentTexture = { id, allowCompactRgb565 ->
+                crossPeekCalls += id to allowCompactRgb565
+                "resident-$id"
+            },
+        )
+        assertEquals(listOf(currentId to false, nextId to false), crossGetCalls)
+        assertEquals(listOf(currentId to false), crossPeekCalls)
+        assertTrue(crossResolved.bind.useNormalMap)
+        assertEquals(currentId, crossResolved.bind.currentId)
+        assertEquals(nextId, crossResolved.bind.nextId)
+        assertEquals("resident-$currentId", crossResolved.currentTexture)
+        assertEquals("tex-$nextId", crossResolved.nextTexture)
+
+        // Cross-fade where currentId was evicted by get(nextId): peekResident(currentId, false) returns null
+        val evictedResolved = resolveWaterNormalTextures(
+            currentId = currentId,
+            nextId = nextId,
+            getTexture = { id, allowCompactRgb565 ->
+                assertFalse("get($id) must disable RGB565 compaction", allowCompactRgb565)
+                "tex-$id"
+            },
+            peekResidentTexture = { id, allowCompactRgb565 ->
+                assertFalse("peekResident($id) must disable RGB565 compaction", allowCompactRgb565)
+                null
+            },
+        )
+        assertFalse(evictedResolved.bind.useNormalMap)
+        assertNull(evictedResolved.currentTexture)
+        assertEquals("tex-$nextId", evictedResolved.nextTexture)
+
+        // Verify opaque linear water normal maps stay 8-bit when allowCompactRgb565 = false under pressure
+        val opaqueWaterNormal = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            usage = TextureUsage.LINEAR_DATA,
+            isTopDown = true,
+        )
+        assertTrue(
+            "Without opting out, opaque LINEAR_DATA water normal maps compact to RGB565 under pressure",
+            GpuTextures.shouldUseCompactRgb565(
+                data = opaqueWaterNormal,
+                colorSpace = TextureColorSpace.LINEAR,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+            ),
+        )
+        assertFalse(
+            "With allowCompactRgb565 = false, opaque LINEAR_DATA water normal maps preserve 8-bit precision",
+            GpuTextures.shouldUseCompactRgb565(
+                data = opaqueWaterNormal,
+                colorSpace = TextureColorSpace.LINEAR,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = false,
+                supportsRgb565 = true,
+            ),
+        )
     }
 }

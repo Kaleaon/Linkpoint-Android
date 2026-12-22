@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -53,11 +54,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -88,6 +92,7 @@ class LinkpointColors(
     val reticleHalo: Color = Color.Black,
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
+    val metallic: MetallicEffect? = null,
 )
 
 val LocalLinkpoint = staticCompositionLocalOf {
@@ -105,6 +110,11 @@ val LocalLinkpoint = staticCompositionLocalOf {
 }
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
+
+/** Resolved [LpPackGeometry] for the active layout pack, memoized per layout key. */
+val LocalLinkpointPackGeometry = staticCompositionLocalOf<LpPackGeometry> {
+    LpLayoutModel.geometryFor(LayoutPacks.DEFAULT.key)
+}
 
 /** Active Material 3 [ColorScheme] mirrored for `CompositionLocalConsumerModifierNode` readers. */
 internal val LocalLinkpointColorScheme = staticCompositionLocalOf<ColorScheme> { darkColorScheme() }
@@ -130,8 +140,37 @@ val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
 
+/**
+ * Clamps a custom metadata font [size] against the active pack's
+ * [LpPackGeometry.minMetadataDp] floor when nonzero.
+ */
+@Composable
+fun metadataFontSize(size: TextUnit): TextUnit = clampMetadataFontSize(size, LocalLinkpointPackGeometry.current.minMetadataDp)
+
+/**
+ * Scales a custom metadata [lineHeight] proportionally when [fontSize] is raised to the
+ * active pack's [LpPackGeometry.minMetadataDp] floor.
+ */
+@Composable
+fun metadataLineHeight(fontSize: TextUnit, lineHeight: TextUnit): TextUnit = clampMetadataLineHeight(fontSize, lineHeight, LocalLinkpointPackGeometry.current.minMetadataDp)
+
 /** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
 const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
+
+/**
+ * Scene-safe backdrop alpha for translucent 3D World HUD overlays (`surfaceContainer` fill).
+ * Verified across all 128 canonical palette modes (64 palettes × standard/void) over worst-case
+ * `#000000` and `#FFFFFF` 3D scenes to maintain >= 4.5:1 WCAG 2.1 AA text contrast for
+ * [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant], and [ColorScheme.primary].
+ */
+const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
+
+/**
+ * Returns a scene-safe translucent HUD backdrop fill ([ColorScheme.surfaceContainer] at
+ * [HUD_OVERLAY_SURFACE_ALPHA]) that preserves >= 4.5:1 WCAG 2.1 AA text contrast over arbitrary
+ * 3D viewports across all 128 canonical palette modes without distorting theme foreground tokens.
+ */
+fun ColorScheme.hudOverlaySurface(): Color = surfaceContainer.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
@@ -743,6 +782,7 @@ fun buildLinkpointExtraColors(
         reticleHalo = reticleHalo,
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
+        metallic = palette.effects?.metallic?.takeIf { it.enabled },
     )
 }
 
@@ -839,7 +879,7 @@ fun LinkpointTheme(
     val scheme = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
         buildLinkpointColorScheme(effectivePalette, layout)
     }
-    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
+    val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
     val resolvedLook = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key) {
@@ -865,6 +905,7 @@ fun LinkpointTheme(
             expressiveAllowed = expressiveAllowed,
         )
     }
+    val packGeometry = remember(layout.key) { LpLayoutModel.geometryFor(layout.key) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
@@ -901,6 +942,7 @@ fun LinkpointTheme(
         LocalLinkpointColorScheme provides scheme,
         LocalLinkpointShapes provides shapes,
         LocalLinkpointLayout provides layout,
+        LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
@@ -1003,6 +1045,10 @@ private fun CornerRadius.shrinkBy(insetPx: Float): CornerRadius = CornerRadius(
  * ring backed by a [haloWidth] contrasting halo on both sides) inset by half the total stroke width
  * so the outer halo never clips when a container calls `clip()` before `clickable()`, `selectable()`,
  * or `toggleable()`.
+ *
+ * When [focusRingStyle] is [FocusRingStyle.DOTTED], adds [extraInset] to the inset distance (e.g.
+ * to clear Retro OS `2.dp` 3D bevel borders) and paints the primary ring with a dotted
+ * [PathEffect.dashPathEffect] while keeping the contrasting halo stroke solid.
  */
 fun DrawScope.drawInsetFocusRing(
     shape: Shape,
@@ -1010,11 +1056,27 @@ fun DrawScope.drawInsetFocusRing(
     haloColor: Color,
     ringWidth: Dp = DEFAULT_FOCUS_RING_WIDTH,
     haloWidth: Dp = DEFAULT_FOCUS_HALO_WIDTH,
+    focusRingStyle: FocusRingStyle = FocusRingStyle.SOLID,
+    extraInset: Dp = 0.dp,
 ) {
     val ringPx = ringWidth.toPx()
     val haloPx = haloWidth.toPx()
     val haloStrokePx = ringPx + haloPx * 2f
-    val insetPx = haloStrokePx / 2f
+    val extraInsetPx = if (focusRingStyle == FocusRingStyle.DOTTED) {
+        extraInset.toPx().coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val insetPx = haloStrokePx / 2f + extraInsetPx
+    val haloStroke = Stroke(width = haloStrokePx)
+    val ringStroke = Stroke(
+        width = ringPx,
+        pathEffect = if (focusRingStyle == FocusRingStyle.DOTTED && ringPx > 0f) {
+            PathEffect.dashPathEffect(floatArrayOf(ringPx, ringPx), phase = 0f)
+        } else {
+            null
+        },
+    )
 
     val computed = computeInsetFocusOutline(
         shape = shape,
@@ -1029,12 +1091,12 @@ fun DrawScope.drawInsetFocusRing(
         drawOutline(
             outline = fallbackOutline,
             color = haloColor,
-            style = Stroke(width = haloStrokePx),
+            style = haloStroke,
         )
         drawOutline(
             outline = fallbackOutline,
             color = ringColor,
-            style = Stroke(width = ringPx),
+            style = ringStroke,
         )
         return
     }
@@ -1045,24 +1107,24 @@ fun DrawScope.drawInsetFocusRing(
             drawOutline(
                 outline = outline,
                 color = haloColor,
-                style = Stroke(width = haloStrokePx),
+                style = haloStroke,
             )
             drawOutline(
                 outline = outline,
                 color = ringColor,
-                style = Stroke(width = ringPx),
+                style = ringStroke,
             )
         }
     } else {
         drawOutline(
             outline = outline,
             color = haloColor,
-            style = Stroke(width = haloStrokePx),
+            style = haloStroke,
         )
         drawOutline(
             outline = outline,
             color = ringColor,
-            style = Stroke(width = ringPx),
+            style = ringStroke,
         )
     }
 }
@@ -1255,6 +1317,8 @@ internal class LinkpointFocusRingNode(
                 haloColor = look.focusRingHaloColor,
                 ringWidth = ringWidth,
                 haloWidth = haloWidth,
+                focusRingStyle = look.focusRingStyle,
+                extraInset = look.focusRingExtraInset,
             )
         }
     }

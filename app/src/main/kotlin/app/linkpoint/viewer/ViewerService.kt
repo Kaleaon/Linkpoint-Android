@@ -33,6 +33,8 @@ import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.registerOnSharedPreferenceChangeListener
+import app.linkpoint.viewer.data.unregisterOnSharedPreferenceChangeListener
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 /**
@@ -347,6 +349,7 @@ open class ViewerService : Service() {
 
     override fun onDestroy() {
         val keepHostSessionState = isHostSessionActiveOrReconnecting()
+        cancelBackgroundKeepaliveAlarm()
         cancelDisconnectFallback()
         incomingCallRinging = false
         cancelIncomingCallNotification()
@@ -373,6 +376,15 @@ open class ViewerService : Service() {
         }
         fallbackLockManager = null
         super.onDestroy()
+    }
+
+    internal open fun cancelBackgroundKeepaliveAlarm() {
+        val host = resolveHost()
+        if (host != null) {
+            host.cancelBackgroundKeepalive()
+        } else {
+            BackgroundKeepaliveScheduler.cancelPendingAlarm(this)
+        }
     }
 
     internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&

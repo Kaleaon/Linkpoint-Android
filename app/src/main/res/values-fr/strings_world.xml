@@ -704,14 +704,21 @@
     <string name="world_action_status_detach_blocked_rlva">Détachement bloqué par RLVa</string>
     <string name="world_action_status_friend_request_sent">Demande d\'ami envoyée</string>
     <string name="world_action_status_move_to_trash_sent">Déplacement vers la corbeille demandé</string>
+    <string name="world_action_status_no_textures_to_refresh">Aucune texture à actualiser</string>
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">%1$d texture actualisée</item>
+        <item quantity="many">%1$d textures actualisées</item>
+        <item quantity="other">%1$d textures actualisées</item>
+    </plurals>
     <string name="world_action_status_touched_object">%1$s touché</string>
     <string name="world_action_status_tp_offer_sent">Offre de téléportation envoyée</string>
     <string name="world_action_status_updated_name_desc">Nom et description mis à jour</string>
     <string name="world_action_take_chip">Prendre</string>
     <string name="world_action_take_copy_chip">Prendre une copie</string>
+    <string name="world_action_texture_refresh">Actualiser les textures</string>
     <string name="world_action_touch_fallback">Toucher</string>
     <string name="world_action_touched_object">Objet touché</string>
     <string name="world_action_unpack_chip">Déballer</string>
@@ -990,6 +997,8 @@
     <string name="world_avatar_health_offline_hint">Hors ligne — la réinitialisation du squelette est locale ; connectez-vous pour révoquer les scripts ou recuire</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resynchronise le mesh porté et les attachements scriptés avec la région</string>
     <string name="world_avatar_health_refresh_attachments_title">Actualiser les attachements</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Recharger les textures de votre avatar et des attachements portés</string>
+    <string name="world_avatar_health_refresh_textures_title">Actualiser les textures</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Efface les décalages de pose et restaure les articulations de l\'avatar</string>
     <string name="world_avatar_health_reset_skeleton_title">Réinitialiser le squelette et annuler la déformation</string>
     <string name="world_avatar_health_scripts_empty">Aucun attachement scripté détecté.</string>
@@ -1105,6 +1114,80 @@
     <string name="world_build_redo_kind_cd">Rétablir %1$s</string>
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
     <string name="world_build_remove_item_cd">Supprimer l\'élément</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">Capacité de prims insuffisante : le plan demande %1$d, la parcelle dispose de %2$d.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">La création d\'objets est actuellement restreinte par RLVa.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">Annuler</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="one">Rez annulé. %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+        <item quantity="many">Rez annulé. %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+        <item quantity="other">Rez annulé. %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">Capacité de prims : %1$d requis / %2$d restants</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">Capacité de prims : %1$d requis / — restants</string>
+    <string name="world_build_rez_studio_plan_change_file">Changer de plan</string>
+    <string name="world_build_rez_studio_plan_close_button">Fermer</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="one">%1$d prim rezzé et lié.</item>
+        <item quantity="many">%1$d prims rezzés et liés.</item>
+        <item quantity="other">%1$d prims rezzés et liés.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="one">%1$d texture locale importée.</item>
+        <item quantity="many">%1$d textures locales importées.</item>
+        <item quantity="other">%1$d textures locales importées.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="one">%1$d prim rezzé.</item>
+        <item quantity="many">%1$d prims rezzés.</item>
+        <item quantity="other">%1$d prims rezzés.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
+        <item quantity="many">Échec du rez (%2$s). %1$d prims ont déjà été rezzés dans le monde.</item>
+        <item quantity="other">Échec du rez (%2$s). %1$d prims ont déjà été rezzés dans le monde.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">Rezzer le plan studio ici</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="one">Connexion perdue (%2$s). %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+        <item quantity="many">Connexion perdue (%2$s). %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+        <item quantity="other">Connexion perdue (%2$s). %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">Impossible de lire le plan .pfs : %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="one">%1$d texture locale référencée</item>
+        <item quantity="many">%1$d textures locales référencées</item>
+        <item quantity="other">%1$d textures locales référencées</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">Parcelle : %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">Création d\'objets : Autorisée</string>
+    <string name="world_build_rez_studio_plan_permission_denied">Création d\'objets : Refusée</string>
+    <string name="world_build_rez_studio_plan_phase_linking">Liaison du linkset : %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">Rez du prim %1$d sur %2$d : %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">Importation de la texture %1$d sur %2$d : %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">Choisir un plan .pfs</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prims</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">Étape %1$d sur %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">Estimer les frais d\'importation</string>
+    <string name="world_build_rez_studio_plan_quote_error">Impossible d\'estimer les frais d\'importation : %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">Frais d\'importation estimés : L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">Estimation des frais d\'importation des textures…</string>
+    <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
+    <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
+    <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
+    <string name="world_build_rez_studio_plan_section_textures">Textures locales</string>
+    <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
+    <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
     <string name="world_build_section_multiselect_linking">Sélection multiple et liaison</string>
     <string name="world_build_section_prim_flags">Options de primitive</string>
     <string name="world_build_section_prim_type_preset">Préréglage de type de primitive</string>
@@ -1815,8 +1898,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">Cette région ne prend pas en charge l\'envoi de gestes.</string>
     <string name="world_gesture_editor_error_create_timeout">Délai dépassé en attendant que le simulateur crée le geste \"%1$s\". Veuillez réessayer.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Les gestes sont désactivés. Activez les gestes pour diffuser l\'aperçu en direct.</string>
+    <string name="world_gesture_editor_error_in_trash">Restaurez ce geste depuis la Corbeille avant de le modifier.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">La région a renvoyé un identifiant de ressource de geste invalide.</string>
     <string name="world_gesture_editor_error_library_folder">Impossible de créer des gestes dans la Bibliothèque.</string>
     <string name="world_gesture_editor_error_library_readonly">Les gestes de la Bibliothèque sont en lecture seule. Copiez le geste dans votre inventaire avant de le modifier.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">L\'élément d\'origine de ce geste lié n\'est pas encore chargé.</string>
     <string name="world_gesture_editor_error_load_animations">Impossible de charger le dossier Animations.</string>
     <string name="world_gesture_editor_error_load_metadata">Impossible de charger les métadonnées d\'inventaire pour « %1$s ».</string>
     <string name="world_gesture_editor_error_load_sounds">Impossible de charger le dossier Sons.</string>
@@ -1825,6 +1911,7 @@
     <string name="world_gesture_editor_error_preview_failed">Impossible de prévisualiser le geste.</string>
     <string name="world_gesture_editor_error_save_failed">Échec de l\'enregistrement du geste.</string>
     <string name="world_gesture_editor_error_save_state">Échec de l\'enregistrement du geste (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Impossible de créer des gestes dans la Corbeille.</string>
     <string name="world_gesture_editor_error_update_request_http">Échec de la requête de mise à jour du geste (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Envoi du geste refusé par la région.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Envoi du geste refusé par la région : %1$s</string>

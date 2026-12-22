@@ -106,15 +106,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -129,13 +132,14 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -151,9 +155,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
-
-/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
-internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -175,13 +176,6 @@ enum class LocalChatRange(
     }
 }
 
-/** Parsed local chat payload supporting optional `/channel message` prefix (e.g. `/1 dance`). */
-data class ParsedLocalChatCommand(
-    val message: String,
-    val chatType: Int,
-    val channel: Int,
-)
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
@@ -197,46 +191,6 @@ fun parseLocalChatCommand(
         chatType = parsed.chatType,
         channel = parsed.channel,
     )
-}
-
-/** Client-side AO command modes accepted by `cao <on|off|toggle>`. */
-enum class AoCommandMode {
-    ON,
-    OFF,
-    TOGGLE,
-}
-
-/**
- * Structured Lumiya/Firestorm/Second Life local chat command action parsed from either the 3D
- * `WorldChatBar` or the full `ChatScreen` local chat composer.
- */
-sealed class SlashCommandAction {
-    data class TeleportLocalCoords(val x: Float, val y: Float, val z: Float?) : SlashCommandAction()
-    data class TeleportToAltitude(val z: Float) : SlashCommandAction()
-    data object TeleportToFloor : SlashCommandAction()
-    data object TeleportToCamera : SlashCommandAction()
-    data class TeleportToResident(val query: String) : SlashCommandAction()
-    data class TeleportDestination(
-        val regionName: String,
-        val x: Float = 128f,
-        val y: Float = 128f,
-        val z: Float = 25f,
-    ) : SlashCommandAction()
-    data object TeleportHome : SlashCommandAction()
-    data object SetHomeHere : SlashCommandAction()
-    data class CreateLandmarkHere(val name: String?) : SlashCommandAction()
-    data class FollowResident(val query: String) : SlashCommandAction()
-    data object StopAutoPilot : SlashCommandAction()
-    data class LookAtResident(val query: String) : SlashCommandAction()
-    data class SetDrawDistance(val meters: Float) : SlashCommandAction()
-    data class SetClientAo(val mode: AoCommandMode) : SlashCommandAction()
-    data object ClearChat : SlashCommandAction()
-    data class EvaluateMath(
-        val expression: String,
-        val result: Double,
-        val formattedResult: String,
-    ) : SlashCommandAction()
-    data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }
 
 private val FIRESTORM_COMMAND_TOKENS = setOf(
@@ -1436,20 +1390,6 @@ internal fun worldChatUnreadBadgeLabel(
     showFeed: Boolean,
 ): String? = if (showFeed) null else formatShellBadgeCount(localUnreadCount)
 
-/**
- * Pure visibility gate for the auto-fading nearby chat overlay strip.
- * Hides immediately when the mini-feed is open, a command error banner is visible, or no toasts remain.
- */
-internal fun shouldShowNearbyChatOverlay(
-    showFeed: Boolean,
-    commandError: String?,
-    activeToasts: List<NearbyChatToastItem>,
-): Boolean = !showFeed && commandError == null && activeToasts.isNotEmpty()
-
-internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(expandFrom = Alignment.Bottom)
-
-internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
-
 @Composable
 private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
     val context = LocalContext.current
@@ -1503,6 +1443,7 @@ fun WorldChatBar(
     val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
@@ -1683,7 +1624,6 @@ fun WorldChatBar(
         }
     }
 
-    val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke = if (
@@ -1695,6 +1635,12 @@ fun WorldChatBar(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
+    val chatBarSurfaceConfig = resolveWorldChatBarSurfaceConfig(
+        navChrome = pack.navChrome,
+        look = look,
+        inputFocused = inputFocused,
+        glassEnabled = glassEnabled,
+    )
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
@@ -1974,15 +1920,15 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
 
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            NavChrome.WINAMP_CLASSIC ->
                 Modifier
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
 
-            NavChrome.FRUTIGER_AERO ->
+            NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
-                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+                    .pipBoyCornerBrackets(color = cs.primary)
 
             else -> Modifier.fillMaxWidth()
         }
@@ -1992,10 +1938,10 @@ fun WorldChatBar(
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = shape,
-            containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else containerColor,
+            shape = chatBarSurfaceConfig.shape,
+            containerColor = chatBarSurfaceConfig.containerColor,
             contentColor = cs.onSurface,
-            border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
+            border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) {
                 LocalLinkpointLook.current.cardElevation
@@ -2199,14 +2145,20 @@ fun WorldChatBar(
                             )
                         }
                     }
+                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                        PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
+                    }
+                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (text.isEmpty()) {
                             Text(
                                 text = stringResource(range.placeholderRes),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
                                 color = lp.mutedOnSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2221,7 +2173,10 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = cs.onSurface,
+                                fontFamily = inputFontFamily,
+                            ),
                             cursorBrush = SolidColor(cs.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -2596,6 +2551,9 @@ private fun NearbyChatOverlayStrip(
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
+                NavChrome.PIP_BOY ->
+                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+
                 else -> Modifier
             }
 
@@ -2802,54 +2760,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-private fun WorldChatBarBanners(
-    commandError: String?,
-    autoReplace: ChatAutoReplaceController,
-    composerAssist: ChatComposerAssistController,
-    replyTranslateEnabled: Boolean,
-    effectiveReplyLanguage: String,
-    outgoingPreview: OutgoingTranslationPreviewState,
-    onPickLanguage: () -> Unit,
-    onCloseReplyTranslate: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    commandError?.let { err ->
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.errorContainer,
-            contentColor = cs.onErrorContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_chat_error")
-                .linkpointAssertiveAlert(),
-        ) {
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-
-    ChatAutoReplaceUndoBanner(
-        edit = autoReplace.pendingUndo,
-        onUndo = autoReplace.onUndo,
-    )
-
-    if (replyTranslateEnabled) {
-        OutgoingTranslationPreviewStrip(
-            replyLanguageCode = effectiveReplyLanguage,
-            previewState = outgoingPreview,
-            onPickLanguage = onPickLanguage,
-            onClose = onCloseReplyTranslate,
-        )
-    }
-
-    ChatComposerAssistStrip(
-        controller = composerAssist,
-    )
 }

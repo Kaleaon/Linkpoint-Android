@@ -14,6 +14,8 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.loadCinematicLook
+import app.linkpoint.viewer.data.loadSavedLookPresets
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -188,6 +190,10 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
+        host.playTypingAnimation.value = prefs.playTypingAnimation
+        host.sendLocalTypingIndicators.value = prefs.sendLocalTypingIndicators
+        host.sendImTypingIndicators.value = prefs.sendImTypingIndicators
+        host.syncTypingSettingsToSession()
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
         host.chatAllowMuPose.value = prefs.chatAllowMuPose
         host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc

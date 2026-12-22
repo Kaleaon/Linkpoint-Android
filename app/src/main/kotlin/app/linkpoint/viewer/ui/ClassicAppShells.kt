@@ -7,10 +7,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,18 +32,25 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -43,6 +59,20 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+
+private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
+
+/**
+ * Shows the decorative grooved Winamp titlebar only on wide, non-world viewports with sufficient
+ * vertical height (>= 480dp) where the bottom transport dock is absent.
+ */
+internal fun shouldShowWinampTitlebar(
+    isWide: Boolean,
+    windowHeightDp: Dp,
+    selectedDestination: NavDestination,
+): Boolean = isWide &&
+    windowHeightDp >= WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT &&
+    selectedDestination != NavDestination.WORLD
 
 /**
  * 13. Winamp Classic: brushed gunmetal 3D beveled chassis, miniature grooved titlebar,
@@ -64,6 +94,11 @@ internal fun WinampClassicShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val showTitlebar = shouldShowWinampTitlebar(
+        isWide = state.isWide,
+        windowHeightDp = rememberWindowHeightDp(),
+        selectedDestination = state.selectedDestination,
+    )
 
     Row(
         modifier = Modifier
@@ -91,6 +126,8 @@ internal fun WinampClassicShell(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
@@ -122,47 +159,55 @@ internal fun WinampClassicShell(
                     host = state.host,
                     modifier = Modifier
                         .background(cs.surfaceContainerHigh)
-                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                        .testTag("shell_winamp_top_bar"),
                 ) {
-                    // Miniature grooved Winamp titlebar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 22.dp)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        WinampGripLines(
-                            color = cs.primary.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f).height(8.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                        )
-                        WinampGripLines(
-                            color = cs.primary.copy(alpha = 0.55f),
-                            modifier = Modifier.weight(1f).height(8.dp),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            listOf("-", "^", "x").forEach { glyph ->
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
-                                        .background(cs.surface)
-                                        .bevel3DFrame(sunken = false, doubleBevel = false)
-                                        .padding(horizontal = 2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = glyph,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurface,
-                                    )
+                    if (showTitlebar) {
+                        // Miniature grooved Winamp titlebar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 22.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("shell_winamp_titlebar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            WinampGripLines(
+                                color = cs.primary.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f).height(8.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            WinampGripLines(
+                                color = cs.primary.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f).height(8.dp),
+                            )
+                            Row(
+                                modifier = Modifier.clearAndSetSemantics {},
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                listOf("-", "^", "x").forEach { glyph ->
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
+                                            .background(cs.surface)
+                                            .bevel3DFrame(sunken = false, doubleBevel = false)
+                                            .padding(horizontal = 2.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = glyph,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurface,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -187,10 +232,11 @@ internal fun WinampClassicShell(
                             )
                         },
                         modifier = Modifier
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("shell_winamp_led_strip")
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                             .background(cs.background)
                             .bevel3DFrame(sunken = true, doubleBevel = false)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp),
                     )
                 }
             },
@@ -208,7 +254,7 @@ internal fun WinampClassicShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = 2.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -235,7 +281,7 @@ private fun WinampGripLines(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.clearAndSetSemantics {}) {
         val y1 = size.height * 0.25f
         val y2 = size.height * 0.75f
         drawLine(color, Offset(0f, y1), Offset(size.width, y1), strokeWidth = 1.dp.toPx())
@@ -263,7 +309,7 @@ private fun WinampTransportTabButton(
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
-            .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 5.dp)
+            .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -271,11 +317,15 @@ private fun WinampTransportTabButton(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 3.dp, top = 2.dp)
+                .padding(start = 3.dp, top = 1.dp)
                 .size(width = 7.dp, height = 3.dp)
-                .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f)),
+                .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f))
+                .testTag("winamp_tab_pip_${destination.testTagKey}"),
         )
         Column(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .testTag("winamp_tab_content_${destination.testTagKey}"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -572,6 +622,60 @@ internal fun Win95ClassicShell(
  * 15. Frutiger Aero (Vista / 7 Glossy Glass): wet-glass 48% specular horizon reflection,
  * luminous aurora border aura, and glowing Aero Glass bottom taskbar.
  */
+internal data class FrutigerAeroShellContrastColors(
+    val activeTabForeground: Color,
+    val inactiveTabForeground: Color,
+    val headerTitleColor: Color,
+    val activeTabGlossSurface: Color,
+    val barGlossSurface: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA foreground colors for [FrutigerAeroShell] active tabs, inactive tabs,
+ * and top bar title against their worst-case peak-glossed containers.
+ */
+internal fun resolveFrutigerAeroShellContrastColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): FrutigerAeroShellContrastColors {
+    val activeTabGlossSurface = ColorContrast.aeroGlossCompositedSurface(
+        base = colorScheme.primaryContainer,
+        highlight = specularHighlight,
+    )
+    val barGlossSurface = ColorContrast.aeroGlossCompositedSurface(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+    )
+    val activeTabForeground = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.primaryContainer,
+        highlight = specularHighlight,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val inactiveTabForeground = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.onSurfaceVariant,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val headerTitleColor = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.onSurface,
+        alternate = colorScheme.onBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return FrutigerAeroShellContrastColors(
+        activeTabForeground = activeTabForeground,
+        inactiveTabForeground = inactiveTabForeground,
+        headerTitleColor = headerTitleColor,
+        activeTabGlossSurface = activeTabGlossSurface,
+        barGlossSurface = barGlossSurface,
+    )
+}
+
 @Composable
 internal fun FrutigerAeroShell(
     state: ShellChromeState,
@@ -582,6 +686,7 @@ internal fun FrutigerAeroShell(
     val layout = state.layout
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -598,6 +703,7 @@ internal fun FrutigerAeroShell(
     )
     val railContainerShape = RoundedCornerShape(layout.cornerLarge)
     val headerContainerShape = RoundedCornerShape(layout.cornerMedium)
+    val mergeHeaderIntoRail = state.isWide && state.isCompactHeight
 
     Row(
         modifier = Modifier
@@ -628,12 +734,24 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier.fillMaxSize(),
                     applySystemBarPadding = false,
                     contentPadding = PaddingValues(
-                        vertical = spacingUnit.coerceIn(8.dp, 12.dp),
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = spacingUnit.coerceIn(6.dp, 10.dp),
+                        horizontal = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                     ),
                     verticalArrangement = Arrangement.spacedBy((panelGap * 0.6f).coerceIn(4.dp, 8.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (mergeHeaderIntoRail) {
+                        FrutigerAeroRailHeaderSection(
+                            state = state,
+                            badgeShape = look.badgeShape,
+                            orbCornerRadius = layout.cornerSmall,
+                            chromeRuleWidth = chromeRuleWidth,
+                        )
+                        ThemedHorizontalDivider(
+                            thickness = chromeRuleWidth,
+                            color = lp.specularHighlight.copy(alpha = 0.35f),
+                        )
+                    }
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
                         Column(
@@ -667,7 +785,7 @@ internal fun FrutigerAeroShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 iconSize = 20.dp,
                                 active = active,
                             )
@@ -675,7 +793,7 @@ internal fun FrutigerAeroShell(
                                 text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
                                 maxLines = 2,
@@ -692,45 +810,39 @@ internal fun FrutigerAeroShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
-                ShellTopBarFrame(
-                    host = state.host,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    ShellHeaderRow(
-                        state = state,
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleFontWeight = FontWeight.SemiBold,
-                        titleColor = cs.onSurface,
-                        leadingContent = {
-                            // Iconic glossy Vista/7 orb jewel
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .size(26.dp)
-                                    .clip(look.badgeShape)
-                                    .macAquaGel(base = cs.primary, highlight = lp.specularHighlight, cornerRadius = layout.cornerSmall)
-                                    .border(chromeRuleWidth, lp.specularHighlight.copy(alpha = 0.55f), look.badgeShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = state.selectedDestination.icon,
-                                    contentDescription = null,
-                                    tint = cs.onPrimary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        },
+                if (!mergeHeaderIntoRail) {
+                    ShellTopBarFrame(
+                        host = state.host,
                         modifier = Modifier
-                            .clip(headerContainerShape)
-                            .frutigerAeroGloss(
-                                base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                                accent = cs.primary,
-                                highlight = lp.specularHighlight,
-                                cornerRadius = layout.cornerMedium,
-                                glassEnabled = glassEnabled,
-                            )
-                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("shell_frutiger_aero_topbar"),
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleFontWeight = FontWeight.SemiBold,
+                            titleColor = aeroColors.headerTitleColor,
+                            leadingContent = {
+                                FrutigerAeroOrbJewel(
+                                    destination = state.selectedDestination,
+                                    badgeShape = look.badgeShape,
+                                    cornerRadius = layout.cornerSmall,
+                                    chromeRuleWidth = chromeRuleWidth,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            },
+                            modifier = Modifier
+                                .clip(headerContainerShape)
+                                .frutigerAeroGloss(
+                                    base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                                    accent = cs.primary,
+                                    highlight = lp.specularHighlight,
+                                    cornerRadius = layout.cornerMedium,
+                                    glassEnabled = glassEnabled,
+                                )
+                                .padding(start = 12.dp, end = 6.dp, top = 1.dp, bottom = 1.dp),
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -738,7 +850,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp))
+                        .padding(horizontal = panelGap, vertical = 2.dp)
                         .heightIn(min = dockBarHeight)
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
@@ -757,7 +869,7 @@ internal fun FrutigerAeroShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = 2.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -765,7 +877,7 @@ internal fun FrutigerAeroShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         Column(
                             modifier = itemModifier
-                                .defaultMinSize(minHeight = 52.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(navShape)
                                 .then(
                                     if (active) {
@@ -785,7 +897,7 @@ internal fun FrutigerAeroShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                .padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -793,7 +905,7 @@ internal fun FrutigerAeroShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -801,7 +913,7 @@ internal fun FrutigerAeroShell(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                 maxLines = 1,
                                 softWrap = !isScrollable,
                                 overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -817,7 +929,133 @@ internal fun FrutigerAeroShell(
                     }
                 }
             },
-            content = content,
+            content = {
+                if (mergeHeaderIntoRail) {
+                    Column(Modifier.fillMaxSize()) {
+                        ShellTopBarFrame(
+                            host = state.host,
+                            applyStatusBarsPadding = false,
+                        ) {}
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            content()
+                        }
+                    }
+                } else {
+                    content()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FrutigerAeroOrbJewel(
+    destination: NavDestination,
+    badgeShape: Shape,
+    cornerRadius: Dp,
+    chromeRuleWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .clip(badgeShape)
+            .macAquaGel(base = cs.primary, highlight = lp.specularHighlight, cornerRadius = cornerRadius)
+            .border(chromeRuleWidth, lp.specularHighlight.copy(alpha = 0.55f), badgeShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = destination.icon,
+            contentDescription = null,
+            tint = cs.onPrimary,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+@Composable
+private fun FrutigerAeroRailHeaderSection(
+    state: ShellChromeState,
+    badgeShape: Shape,
+    orbCornerRadius: Dp,
+    chromeRuleWidth: Dp,
+) {
+    val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+
+    val notificationsLabel = if (unreadCount > 0) {
+        stringResource(R.string.shell_topbar_notifications_count, unreadCount)
+    } else {
+        stringResource(R.string.shell_notification_center_notifications)
+    }
+    val railHeaderActions = listOf(
+        OverflowMenuAction(
+            label = state.balance,
+            icon = Icons.Filled.AccountBalanceWallet,
+            onClick = state.onOpenBalance,
+            testTag = "topbar_balance_pill",
+        ),
+        OverflowMenuAction(
+            label = notificationsLabel,
+            icon = Icons.Filled.Notifications,
+            onClick = state.host::openNotificationDrawer,
+            testTag = "topbar_notifications_menu_item",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_theme_and_layout),
+            icon = Icons.Filled.Palette,
+            onClick = state.onOpenAppearance,
+            testTag = "topbar_appearance_button",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_my_profile),
+            icon = Icons.Filled.AccountCircle,
+            onClick = state.onOpenMyProfile,
+            testTag = "topbar_my_profile_button",
+        ),
+        OverflowMenuAction(
+            label = stringResource(R.string.shell_root_log_out),
+            icon = Icons.AutoMirrored.Filled.Logout,
+            onClick = { showLogoutConfirm = true },
+            destructive = true,
+            testTag = "topbar_logout_button",
+        ),
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("shell_frutiger_aero_rail_header"),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FrutigerAeroOrbJewel(
+            destination = state.selectedDestination,
+            badgeShape = badgeShape,
+            cornerRadius = orbCornerRadius,
+            chromeRuleWidth = chromeRuleWidth,
+        )
+        ThemedOverflowActionMenu(
+            actions = railHeaderActions,
+            contentDescription = stringResource(R.string.inventory_preview_more_actions),
+            triggerTestTag = "shell_frutiger_aero_rail_actions_button",
+            menuTestTag = "shell_frutiger_aero_rail_actions_menu",
+        )
+    }
+
+    if (showLogoutConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.shell_root_confirm_logout_title),
+            message = stringResource(R.string.shell_root_confirm_logout_message),
+            confirmLabel = stringResource(R.string.shell_root_log_out),
+            onConfirm = {
+                showLogoutConfirm = false
+                state.onLogout()
+            },
+            onDismiss = { showLogoutConfirm = false },
+            confirmTestTag = "topbar_logout_confirm",
         )
     }
 }
@@ -851,16 +1089,20 @@ internal fun PspXmbShell(
             .background(cs.background)
             .testTag("shell_psp_xmb_root"),
     ) {
-        // Serene PSP XMB undulating silk wave ribbon atmosphere
-        XmbSilkWaveBackdrop(animate = glassEnabled)
+        // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
+        XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (state.isWide) {
-                ScrollableShellRail(
+                DecoratedScrollableShellRail(
+                    color = cs.surfaceContainerLow,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .testTag("shell_psp_xmb_rail"),
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    applySurfaceTreatment = true,
+                    glassAlpha = 0.82f,
+                    modifier = Modifier.testTag("shell_psp_xmb_rail"),
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -904,7 +1146,7 @@ internal fun PspXmbShell(
                                     text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = cs.onBackground,
+                                    color = cs.onSurface,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -923,17 +1165,24 @@ internal fun PspXmbShell(
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
+                        applySurfaceTreatment = true,
+                        containerColor = cs.surfaceContainerLow,
+                        contentColor = cs.onSurface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        glassAlpha = 0.82f,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     ) {
                         ShellHeaderRow(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.Light,
-                            titleColor = cs.onBackground,
+                            titleColor = cs.onSurface,
                             subtitleColor = cs.primary,
                         )
                         Spacer(Modifier.height(4.dp))
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
                     }
                 },
                 bottomBar = {
@@ -992,7 +1241,7 @@ internal fun PspXmbShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                    color = if (active) cs.onBackground else cs.onSurfaceVariant,
+                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

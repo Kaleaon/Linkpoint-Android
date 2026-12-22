@@ -11,13 +11,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.components.activeAccentForeground
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -474,6 +477,21 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
+            it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
+        }
+        assertNotNull("Expected Art Deco (RULE_RAIL + deco) in FEATURED_COMBOS", artDecoCombo)
+        assertEquals("Art Deco", artDecoCombo?.label)
+
+        val decoExtra = buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
+        val decoMetallic = requireNotNull(decoExtra.metallic) {
+            "Expected paletteDeco metallic effect on LinkpointColors"
+        }
+        assertEquals(MetallicVariant.GOLD, decoMetallic.variant)
+        assertEquals(0xFFD4AF37, decoMetallic.gradient.base)
+        assertEquals(0xFFFFD700, decoMetallic.gradient.highlight)
+        assertEquals(0xFFB8860B, decoMetallic.gradient.shadow)
+        assertEquals(0xFFFFF8DC, decoMetallic.gradient.shimmer)
     }
 
     @Test
@@ -822,6 +840,17 @@ class ThemeAndLayoutTest {
             assertAllZeroCorners("${pack.key}.dragHandleShape", pack.dragHandleShape())
         }
 
+        // Winamp preserves micro-corner tokens (0/1/2dp) while reporting isSharpCorners = true
+        // so sheet/drawer helpers and drag handles render crisp 0dp bars.
+        val winamp = LayoutPacks.WINAMP
+        assertTrue("winamp must report isSharpCorners", winamp.isSharpCorners)
+        assertEquals(0.dp, winamp.cornerSmall)
+        assertEquals(1.dp, winamp.cornerMedium)
+        assertEquals(2.dp, winamp.cornerLarge)
+        assertAllZeroCorners("winamp.topSheetShape", winamp.topSheetShape())
+        assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
+        assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)
@@ -1024,6 +1053,29 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} resolved cornerProfile", pack.cornerProfile, resolved.cornerProfile)
             assertEquals("${pack.key} resolved densityProfile", pack.densityProfile, resolved.densityProfile)
             assertEquals("${pack.key} resolved motionProfile", pack.motionProfile, resolved.motionProfile)
+        }
+
+        // Chamfer packs (Cyberpunk, Stargate) resolve CutCornerShape while keeping navIndicatorRadius tokens unchanged
+        for (chamferPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val chamferNav = LookResolver.navIndicatorShapeFor(chamferPack)
+            assertTrue(
+                "${chamferPack.key} navIndicatorShapeFor must be CutCornerShape, got ${chamferNav::class.simpleName}",
+                chamferNav is CutCornerShape,
+            )
+            val cut = chamferNav as CutCornerShape
+            assertEquals("${chamferPack.key} topStart cut", 4f, cut.topStart.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} topEnd cut", 4f, cut.topEnd.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} bottomEnd cut", 4f, cut.bottomEnd.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} bottomStart cut", 4f, cut.bottomStart.toPx(box, density), 0.01f)
+        }
+
+        // Non-chamfer 0dp packs continue to collapse to RectangleShape
+        for (sharpPack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.SWISS, LayoutPacks.WIN95)) {
+            assertEquals(
+                "${sharpPack.key} navIndicatorShapeFor must remain RectangleShape",
+                RectangleShape,
+                LookResolver.navIndicatorShapeFor(sharpPack),
+            )
         }
 
         // LCARS resolves asymmetric four-corner {0, 999, 999, 0} pill nav indicators directly from tokens
@@ -1556,6 +1608,178 @@ class ThemeAndLayoutTest {
         assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
+    }
+
+    @Test
+    fun terminalEnforcesMinMetadataDpFloorWhilePreservingOtherPacksAndLargeType() {
+        val baseline = Typography()
+        val terminalDefault = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = false)
+        val terminalStyles = listOf(
+            "displayLarge" to terminalDefault.displayLarge,
+            "displayMedium" to terminalDefault.displayMedium,
+            "displaySmall" to terminalDefault.displaySmall,
+            "headlineLarge" to terminalDefault.headlineLarge,
+            "headlineMedium" to terminalDefault.headlineMedium,
+            "headlineSmall" to terminalDefault.headlineSmall,
+            "titleLarge" to terminalDefault.titleLarge,
+            "titleMedium" to terminalDefault.titleMedium,
+            "titleSmall" to terminalDefault.titleSmall,
+            "bodyLarge" to terminalDefault.bodyLarge,
+            "bodyMedium" to terminalDefault.bodyMedium,
+            "bodySmall" to terminalDefault.bodySmall,
+            "labelLarge" to terminalDefault.labelLarge,
+            "labelMedium" to terminalDefault.labelMedium,
+            "labelSmall" to terminalDefault.labelSmall,
+        )
+
+        for ((name, style) in terminalStyles) {
+            assertTrue(
+                "Terminal $name fontSize must be >= 12.sp, was ${style.fontSize}",
+                style.fontSize.value >= 12f,
+            )
+        }
+        assertEquals(12.sp, terminalDefault.labelSmall.fontSize)
+        val expectedRatio = baseline.labelSmall.lineHeight.value / baseline.labelSmall.fontSize.value
+        val actualRatio = terminalDefault.labelSmall.lineHeight.value / terminalDefault.labelSmall.fontSize.value
+        assertEquals(expectedRatio, actualRatio, 0.0001f)
+        assertTrue(
+            "Clamped labelSmall lineHeight must scale above baseline 16.sp",
+            terminalDefault.labelSmall.lineHeight.value > baseline.labelSmall.lineHeight.value,
+        )
+        // Styles already >= 12.sp keep their exact baseline sizes and line heights.
+        assertEquals(baseline.labelMedium.fontSize, terminalDefault.labelMedium.fontSize)
+        assertEquals(baseline.labelMedium.lineHeight, terminalDefault.labelMedium.lineHeight)
+        assertEquals(baseline.bodySmall.fontSize, terminalDefault.bodySmall.fontSize)
+        assertEquals(baseline.bodySmall.lineHeight, terminalDefault.bodySmall.lineHeight)
+
+        // Large Type on Terminal keeps its 14.sp floor and 22.sp lineHeight without lowering or altering styles.
+        val terminalLarge = LayoutPacks.typographyFor(LayoutPacks.TERMINAL, largeTypeEnabled = true)
+        assertEquals(14.sp, terminalLarge.labelSmall.fontSize)
+        assertEquals(22.sp, terminalLarge.labelSmall.lineHeight)
+        assertEquals(15.sp, terminalLarge.labelMedium.fontSize)
+        assertEquals(22.sp, terminalLarge.labelMedium.lineHeight)
+
+        // All 20 packs with minMetadataDp = 0 keep exact Material 3 defaults (11.sp / 16.sp labelSmall).
+        val zeroFloorPacks = LayoutPacks.ALL.filter { LpLayoutModel.geometryFor(it.key).minMetadataDp == 0 }
+        assertEquals(20, zeroFloorPacks.size)
+        for (pack in zeroFloorPacks) {
+            val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
+            assertEquals("${pack.key} labelSmall fontSize", baseline.labelSmall.fontSize, typo.labelSmall.fontSize)
+            assertEquals("${pack.key} labelSmall lineHeight", baseline.labelSmall.lineHeight, typo.labelSmall.lineHeight)
+            assertEquals("${pack.key} bodySmall fontSize", baseline.bodySmall.fontSize, typo.bodySmall.fontSize)
+            assertEquals("${pack.key} bodySmall lineHeight", baseline.bodySmall.lineHeight, typo.bodySmall.lineHeight)
+        }
+    }
+
+    @Test
+    fun clampMetadataHelpersRespectFloorAndProportionalLineHeight() {
+        assertEquals(11.sp, clampMetadataFontSize(11.sp, 0))
+        assertEquals(12.sp, clampMetadataFontSize(11.sp, 12))
+        assertEquals(12.sp, clampMetadataFontSize(12.sp, 12))
+        assertEquals(13.sp, clampMetadataFontSize(13.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataFontSize(TextUnit.Unspecified, 12))
+
+        assertEquals(15.sp, clampMetadataLineHeight(11.sp, 15.sp, 0))
+        assertEquals(18.sp, clampMetadataLineHeight(13.sp, 18.sp, 12))
+        assertEquals(TextUnit.Unspecified, clampMetadataLineHeight(11.sp, TextUnit.Unspecified, 12))
+        val scaledLineHeight = clampMetadataLineHeight(11.sp, 15.sp, 12)
+        assertEquals(15f * (12f / 11f), scaledLineHeight.value, 0.0001f)
+    }
+
+    @Test
+    fun artDecoWarmSurfaceRampAndWcagAaContrastGuardrail() {
+        val deco = Palettes.byKey("deco")
+        assertEquals("deco", deco.key)
+        assertEquals(0xFF0D0A06L, deco.c.getValue("bg"))
+        assertEquals(0xFF1A140CL, deco.c.getValue("surf"))
+        assertEquals(0xFF2B2114L, deco.c.getValue("surf2"))
+        assertEquals(0xFFD4AF37L, deco.effects?.metallic?.gradient?.base)
+
+        val surfaceRamp = listOf(
+            "surfaceDim" to deco.surfaceDim,
+            "surfaceContainerLowest" to deco.surfaceContainerLowest,
+            "surfaceContainerLow" to deco.surfaceContainerLow,
+            "surfaceContainer" to deco.surfaceContainer,
+            "surfaceContainerHigh" to deco.surfaceContainerHigh,
+            "surfaceContainerHighest" to deco.surfaceContainerHighest,
+            "surfaceBright" to deco.surfaceBright,
+        )
+
+        var previousLum = -1.0
+        for ((tokenName, argb) in surfaceRamp) {
+            assertNotNull("Art Deco $tokenName must be defined", argb)
+            val color = Color(argb!!)
+            assertTrue(
+                "Art Deco $tokenName (0x${argb.toString(16).uppercase()}) must be warm (R > G > B)",
+                color.red > color.green && color.green > color.blue,
+            )
+            val lum = ColorContrast.relativeLuminance(color)
+            assertTrue(
+                "Art Deco $tokenName luminance ($lum) must strictly exceed previous stop ($previousLum)",
+                lum > previousLum,
+            )
+            previousLum = lum
+        }
+
+        val scheme = buildLinkpointColorScheme(deco, LayoutPacks.DEFAULT)
+        val resolvedSurfaces = listOf(
+            "surfaceDim" to scheme.surfaceDim,
+            "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+            "surfaceContainerLow" to scheme.surfaceContainerLow,
+            "surfaceContainer" to scheme.surfaceContainer,
+            "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+            "surfaceBright" to scheme.surfaceBright,
+        )
+        for ((tokenName, color) in resolvedSurfaces) {
+            assertTrue(
+                "Resolved Art Deco ColorScheme.$tokenName must preserve warm hue (R > G > B)",
+                color.red > color.green && color.green > color.blue,
+            )
+        }
+
+        val keyForegroundSurfacePairs = listOf(
+            "ink" to "bg",
+            "ink" to "surf",
+            "ink" to "surf2",
+            "ink2" to "bg",
+            "ink2" to "surf",
+            "ink2" to "surf2",
+            "muted" to "bg",
+            "muted" to "surf",
+            "muted" to "surf2",
+            "pri" to "bg",
+            "pri" to "surf",
+            "pri" to "surf2",
+            "onpri" to "pri",
+            "onpriC" to "priC",
+            "onsec" to "sec",
+            "onok" to "ok",
+            "onerr" to "err",
+            "onwarn" to "warn",
+            "ok" to "surf",
+            "err" to "surf",
+            "warn" to "surf",
+            "info" to "surf",
+        )
+        for ((fgKey, bgKey) in keyForegroundSurfacePairs) {
+            assertContrast(
+                "Art Deco $fgKey on $bgKey",
+                Color(deco.c.getValue(fgKey)),
+                Color(deco.c.getValue(bgKey)),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        val muted = Color(deco.c.getValue("muted"))
+        for ((tokenName, argb) in surfaceRamp) {
+            assertContrast(
+                "Art Deco muted on $tokenName",
+                muted,
+                Color(argb!!),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
