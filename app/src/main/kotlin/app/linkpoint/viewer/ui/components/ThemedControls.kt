@@ -1,11 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -88,7 +85,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -318,6 +314,13 @@ fun ThemedButton(
             } else {
                 Modifier
             }
+
+            SurfaceTreatment.AQUA_PORCELAIN ->
+                Modifier
+                    .clip(resolvedShape)
+                    .macAquaPorcelainSurface(
+                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    )
 
             SurfaceTreatment.STANDARD -> Modifier
         }
@@ -864,18 +867,12 @@ fun ThemedChip(
             stateTokens = stateTokens,
         )
         ThemedHairlineChipTab(
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(
-                        if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
-                    )
-                }
-                onClick()
-            },
+            onClick = onClick,
             label = densityPaddedLabel,
             modifier = modifier,
             selected = selected,
             enabled = enabled,
+            playInteractionSound = playInteractionSound,
             leadingIcon = leadingIcon,
             interactionSource = interactionSource,
             tokens = hairlineTokens,
@@ -942,116 +939,6 @@ fun ThemedChip(
                     stateTokens = stateTokens,
                 ),
             )
-        }
-    }
-}
-
-internal data class HairlineChipTabTokens(
-    val containerColor: Color,
-    val contentColor: Color,
-    val underlineColor: Color?,
-    val shape: Shape,
-)
-
-internal fun resolveHairlineChipTabTokens(
-    selected: Boolean?,
-    enabled: Boolean,
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): HairlineChipTabTokens {
-    val contentColor = when {
-        !enabled -> stateTokens.buttonTextDisabledContentColor
-        selected == true -> look.segActiveContent
-        selected == false -> look.segInactiveContent
-        else -> look.chipInactiveContent
-    }
-    val underlineColor = when {
-        selected == true && enabled -> look.chipActiveContainer
-        selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
-        else -> null
-    }
-    return HairlineChipTabTokens(
-        containerColor = Color.Transparent,
-        contentColor = contentColor,
-        underlineColor = underlineColor,
-        shape = RectangleShape,
-    )
-}
-
-@Composable
-private fun ThemedHairlineChipTab(
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    modifier: Modifier,
-    selected: Boolean?,
-    enabled: Boolean,
-    leadingIcon: (@Composable () -> Unit)?,
-    interactionSource: MutableInteractionSource,
-    tokens: HairlineChipTabTokens,
-    minTouchTarget: Dp,
-    horizontalPadding: Dp,
-    verticalPadding: Dp,
-) {
-    val indication = LocalIndication.current
-    val interactionModifier = if (selected != null) {
-        Modifier.selectable(
-            selected = selected,
-            enabled = enabled,
-            role = Role.Tab,
-            interactionSource = interactionSource,
-            indication = indication,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.clickable(
-            enabled = enabled,
-            role = Role.Button,
-            interactionSource = interactionSource,
-            indication = indication,
-            onClick = onClick,
-        )
-    }
-    val underlineModifier = tokens.underlineColor?.let { ruleColor ->
-        Modifier.drawBehind {
-            val barPx = 2.dp.toPx()
-            drawRect(
-                color = ruleColor,
-                topLeft = Offset(0f, size.height - barPx),
-                size = Size(size.width, barPx),
-            )
-        }
-    } ?: Modifier
-    val baseStyle = MaterialTheme.typography.labelLarge
-    val labelStyle = baseStyle.copy(
-        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
-    )
-
-    CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
-        Box(
-            modifier = modifier
-                .minimumInteractiveComponentSize()
-                .defaultMinSize(minHeight = minTouchTarget)
-                .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
-                .clip(tokens.shape)
-                .background(tokens.containerColor)
-                .then(underlineModifier)
-                .then(interactionModifier)
-                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(
-                LocalContentColor provides tokens.contentColor,
-                LocalTextStyle provides labelStyle,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    leadingIcon?.invoke()
-                    label()
-                }
-            }
         }
     }
 }
@@ -1782,94 +1669,6 @@ internal fun resolveThemedSurfaceStyle(
         border = resolvedBorder,
         elevation = resolvedElevation,
     )
-}
-
-private fun Modifier.themedSurfaceTreatment(
-    surfaceTreatment: SurfaceTreatment,
-    resolvedContainer: Color,
-    isLight: Boolean,
-    colorScheme: ColorScheme,
-    cornerRadius: Dp,
-    bevelThickness: Dp,
-    glassEnabled: Boolean,
-    useShaderBackdrop: Boolean,
-    frostedRimBorderColor: Color = colorScheme.outlineVariant,
-): Modifier {
-    val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
-    val shadowColor = colorScheme.scrim
-    return when {
-        resolvedContainer == Color.Transparent -> this
-
-        surfaceTreatment == SurfaceTreatment.BEVEL ->
-            drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to highlightColor.copy(alpha = if (isLight) 0.16f else 0.08f),
-                            0.5f to Color.Transparent,
-                            1.0f to shadowColor.copy(alpha = 0.09f),
-                        ),
-                    ),
-                )
-            }
-                .bevel3DFrame(
-                    raised = true,
-                    thickness = bevelThickness,
-                )
-
-        surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> frutigerAeroGloss(
-            base = resolvedContainer,
-            accent = colorScheme.primary,
-            highlight = highlightColor,
-            cornerRadius = cornerRadius,
-            glassEnabled = true,
-        )
-
-        surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {
-            val sheenHeight = size.height * 0.48f
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to highlightColor.copy(alpha = if (isLight) 0.20f else 0.11f),
-                        0.85f to highlightColor.copy(alpha = if (isLight) 0.05f else 0.02f),
-                        1.0f to Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = sheenHeight,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(size.width, sheenHeight),
-            )
-            val edgePx = 1.dp.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = if (isLight) 0.42f else 0.22f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
-        }
-
-        surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> liquidGlassSurface(
-            tint = resolvedContainer.copy(alpha = 0.82f),
-            accent = colorScheme.primary,
-            highlight = highlightColor,
-            cornerRadius = cornerRadius,
-            isLight = isLight,
-            refractionStrength = 0.85f,
-            glassEnabled = true,
-            borderColor = frostedRimBorderColor,
-        )
-
-        surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
-            val edgePx = 1.dp.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = 0.16f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
-        }
-
-        else -> this
-    }
 }
 
 internal fun resolveThemedSurfaceTonalElevation(

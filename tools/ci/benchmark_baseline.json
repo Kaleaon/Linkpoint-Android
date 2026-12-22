@@ -65,7 +65,7 @@
       "metric": "dense_15k_prefetch_pass",
       "unit": "us/pass",
       "direction": "lower_is_better",
-      "sampleCount": 40,
+      "sampleCount": 100,
       "median": 36.6469,
       "p95": 65.0
     },
@@ -74,7 +74,7 @@
       "metric": "dense_to_sparse_ratio",
       "unit": "ratio",
       "direction": "lower_is_better",
-      "sampleCount": 8,
+      "sampleCount": 20,
       "median": 1.0,
       "p95": 1.15
     },
@@ -83,7 +83,7 @@
       "metric": "sparse_prefetch_pass",
       "unit": "us/pass",
       "direction": "lower_is_better",
-      "sampleCount": 40,
+      "sampleCount": 100,
       "median": 36.6469,
       "p95": 65.0
     },
@@ -281,7 +281,7 @@
       "metric": "probe_dimensions_500_calls",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 15,
+      "sampleCount": 25,
       "median": 0.525148,
       "p95": 1.031436
     },
