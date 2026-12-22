@@ -491,4 +491,55 @@ class SnapshotJournalStoreTest {
         assertEquals(360L, store.perGridThumbnailBytesOnDisk()["osgrid"])
         assertEquals(indices["agni"], store.perGridIndexBytesOnDisk()["agni"])
     }
+
+    @Test
+    fun clearGridIgnoresBlankScopesAndPreservesDefaultGrid() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_blank_grid"))
+        val defaultDirect = "default"
+        val defaultAccount = "default_${"a".repeat(64)}"
+        val agniAccount = "agni_${"b".repeat(64)}"
+        val meta = SnapshotMetadata(
+            regionName = "Ahern",
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            defaultDirect,
+            SavedMediaStoreSnapshot("d0.jpg", Uri.parse("content://media/20")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            byteArrayOf(1, 2, 3),
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            defaultAccount,
+            SavedMediaStoreSnapshot("d1.jpg", Uri.parse("content://media/21")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            byteArrayOf(4, 5, 6),
+        )
+        val _ = store.recordSnapshotWithThumbnailBytes(
+            agniAccount,
+            SavedMediaStoreSnapshot("a1.jpg", Uri.parse("content://media/22")),
+            SnapshotFormat.JPEG,
+            false,
+            meta,
+            byteArrayOf(7, 8, 9),
+        )
+
+        val revisionBeforeBlank = store.revision.value
+        assertEquals(0, store.clearGrid(""))
+        assertEquals(0, store.clearGrid("   "))
+        assertEquals(revisionBeforeBlank, store.revision.value)
+        assertEquals(1, store.loadEntries(defaultDirect).size)
+        assertEquals(1, store.loadEntries(defaultAccount).size)
+        assertEquals(1, store.loadEntries(agniAccount).size)
+
+        assertEquals(2, store.clearGrid("default"))
+        assertTrue(store.revision.value > revisionBeforeBlank)
+        assertTrue(store.loadEntries(defaultDirect).isEmpty())
+        assertTrue(store.loadEntries(defaultAccount).isEmpty())
+        assertEquals(1, store.loadEntries(agniAccount).size)
+    }
 }

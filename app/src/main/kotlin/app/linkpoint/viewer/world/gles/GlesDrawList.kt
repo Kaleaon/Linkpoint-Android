@@ -1,15 +1,27 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
+import app.linkpoint.viewer.world.resolveLegacyNormalUv
+import app.linkpoint.viewer.world.resolveLegacySpecularMode
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -19,6 +31,7 @@ enum class GlesTextureSlot {
     DIFFUSE,
     NORMAL,
     METALLIC_ROUGHNESS,
+    OCCLUSION,
     EMISSIVE,
 }
 
@@ -157,23 +170,32 @@ data class GlesDrawItem<T>(
     val emissiveB: Float = 0f,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
+    val ior: Float = GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
     val emissiveTexGlId: Int = 0,
+    val occlusionTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
+    val hasOcclusionMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
+    val occlusionTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    val occlusionKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -211,6 +233,8 @@ data class GlesDrawItem<T>(
     val mrTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR emissive map slot, if any. */
     val emissiveTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR ambient occlusion map slot, if any. */
+    val occlusionTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -607,7 +631,8 @@ fun <T> rebindOrClearDrawItemsTexture(
         val matchNormal = item.normalTexGlId == oldGlId
         val matchMr = item.mrTexGlId == oldGlId
         val matchEmissive = item.emissiveTexGlId == oldGlId
-        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive) continue
+        val matchOcclusion = item.occlusionTexGlId == oldGlId
+        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion) continue
         updated = true
         items[i] =
             if (replacement != null) {
@@ -616,10 +641,12 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) replacement else item.normalTexGlId,
                     mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
+                    occlusionTexGlId = if (matchOcclusion) replacement else item.occlusionTexGlId,
                     textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
+                    occlusionTexFlipY = if (matchOcclusion) replacementFlipY else item.occlusionTexFlipY,
                     textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                 )
@@ -629,13 +656,16 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) 0 else item.normalTexGlId,
                     mrTexGlId = if (matchMr) 0 else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) 0 else item.emissiveTexGlId,
+                    occlusionTexGlId = if (matchOcclusion) 0 else item.occlusionTexGlId,
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
+                    hasOcclusionMap = if (matchOcclusion) false else item.hasOcclusionMap,
                     textureFlipY = if (matchDiffuse) false else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
+                    occlusionTexFlipY = if (matchOcclusion) false else item.occlusionTexFlipY,
                     textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                 )
@@ -680,6 +710,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         val normId = item.normalTextureId
         val mrId = item.mrTextureId
         val emisId = item.emissiveTextureId
+        val occId = item.occlusionTextureId
 
         val checkDiffuse =
             diffId != null &&
@@ -709,8 +740,15 @@ fun <T> applyUploadedTexturesToDrawItems(
                 } else {
                     item.emissiveTexGlId == 0
                 }
+        val checkOcclusion =
+            occId != null &&
+                if (uploadedIds != null) {
+                    occId in uploadedIds
+                } else {
+                    item.occlusionTexGlId == 0
+                }
 
-        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive) continue
+        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive && !checkOcclusion) continue
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
@@ -731,6 +769,9 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newHasEmissiveMap = item.hasEmissiveMap
         var newEmissiveFlipY = item.emissiveTexFlipY
         var newEmissiveIsSrgb = item.emissiveTexIsSrgb
+        var newOcclusionGlId = item.occlusionTexGlId
+        var newHasOcclusionMap = item.hasOcclusionMap
+        var newOcclusionFlipY = item.occlusionTexFlipY
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -828,6 +869,19 @@ fun <T> applyUploadedTexturesToDrawItems(
             }
         }
 
+        if (checkOcclusion) {
+            val binding = resolveBinding(occId, GlesTextureSlot.OCCLUSION)
+            if (binding != null && binding.glId != 0) {
+                if (newOcclusionGlId != binding.glId || !newHasOcclusionMap || newOcclusionFlipY != binding.isTopDown) {
+                    newOcclusionGlId = binding.glId
+                    newHasOcclusionMap = true
+                    newOcclusionFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
         if (itemChanged) {
             updatedCount++
             items[i] =
@@ -841,13 +895,16 @@ fun <T> applyUploadedTexturesToDrawItems(
                     normalTexGlId = newNormalGlId,
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
+                    occlusionTexGlId = newOcclusionGlId,
                     hasNormalMap = newHasNormalMap,
                     hasMrMap = newHasMrMap,
                     hasEmissiveMap = newHasEmissiveMap,
+                    hasOcclusionMap = newHasOcclusionMap,
                     textureFlipY = newTexFlipY,
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
+                    occlusionTexFlipY = newOcclusionFlipY,
                     textureIsSrgb = newTexIsSrgb,
                     emissiveTexIsSrgb = newEmissiveIsSrgb,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
@@ -1493,10 +1550,12 @@ class RetainedGlesDrawCache<T>(
         if (item.normalTexGlId != 0) incrementTextureRef(item.normalTexGlId, 1)
         if (item.mrTexGlId != 0) incrementTextureRef(item.mrTexGlId, 1)
         if (item.emissiveTexGlId != 0) incrementTextureRef(item.emissiveTexGlId, 1)
+        if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
         item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
     }
 
     private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
@@ -1504,6 +1563,7 @@ class RetainedGlesDrawCache<T>(
         if (item.normalTexGlId != 0) decrementTextureRef(item.normalTexGlId)
         if (item.mrTexGlId != 0) decrementTextureRef(item.mrTexGlId)
         if (item.emissiveTexGlId != 0) decrementTextureRef(item.emissiveTexGlId)
+        if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
     }
 
     private fun incrementTextureRef(
@@ -1529,4 +1589,216 @@ class RetainedGlesDrawCache<T>(
         const val DEFAULT_OPAQUE_RESORT_METERS = 4.0f
         const val DEFAULT_FULL_REBUILD_METERS = 8.0f
     }
+}
+
+private val GLES_IDENTITY_TEXTURE_TRANSFORM = TextureTransform()
+
+/**
+ * Resolve the effective ambient-occlusion texture UUID for a GLES draw item on ES 3.0.
+ *
+ * Returns `null` on ES 2.0, for ARC JellyDolls, or when no explicit glTF 2.0 PBR material is
+ * present. Resolves Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels through
+ * [AvatarAppearanceResolver.resolveSecondaryTexture] when the face belongs to an avatar attachment.
+ */
+internal fun resolveGlesOcclusionTextureId(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    mediaTextureId: UUID? = null,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+): UUID? {
+    if (!isEs3 || isJelly || pbr == null) return null
+    val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaTextureId)
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawOcclusionId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
+}
+
+/**
+ * Resolve the 3-mode `uPbrMapFlags.w` occlusion selector for a GLES draw item, matching
+ * Filament's [LitMaterial.resolveOcclusionMode]:
+ * - [LitMaterial.OCCLUSION_MODE_NONE] (`0f`): no occlusion map, legacy specular, or zero strength.
+ * - [LitMaterial.OCCLUSION_MODE_PACKED_ORM] (`1f`): occlusion shares the bound MR texture and KHR transform.
+ * - [LitMaterial.OCCLUSION_MODE_SEPARATE] (`2f`): standalone or separately transformed occlusion map on unit 8.
+ */
+internal fun resolveGlesOcclusionMode(item: GlesDrawItem<*>): Float = LitMaterial.resolveOcclusionMode(
+    hasLegacySpecular = item.legacySpecularMode,
+    occlusionStrength = item.occlusionStrength,
+    mrNative = if (item.hasMrMap && item.mrTexGlId != 0) item.mrTexGlId.toLong() else 0L,
+    khrMr = item.mrKhr ?: GLES_IDENTITY_TEXTURE_TRANSFORM,
+    occlusionNative = if (item.hasOcclusionMap && item.occlusionTexGlId != 0) item.occlusionTexGlId.toLong() else 0L,
+    khrOcclusion = item.occlusionKhr ?: GLES_IDENTITY_TEXTURE_TRANSFORM,
+)
+
+/**
+ * Pure-Kotlin resolved PBR / legacy `RenderMaterials` parameters for one GLES world face.
+ */
+internal data class GlesResolvedFaceMaterial(
+    val effectivePbr: ResolvedPbr? = null,
+    val isPbr: Boolean = false,
+    val metallic: Float = 0f,
+    val roughness: Float = 0.85f,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f,
+    val normalScale: Float = 1f,
+    val occlusionStrength: Float = 0f,
+    val ior: Float = app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
+    val doubleSided: Boolean = false,
+    val baseKhr: TextureTransform? = null,
+    val normalKhr: TextureTransform? = null,
+    val mrKhr: TextureTransform? = null,
+    val emissiveKhr: TextureTransform? = null,
+    val occlusionKhr: TextureTransform? = null,
+    val legacySpecularMode: Boolean = false,
+    val legacyNormalUv: Boolean = false,
+    val emissiveMask: Boolean = false,
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specExp: Float = 0f,
+    val envIntensity: Float = 0f,
+)
+
+/**
+ * Resolve effective PBR and legacy Blinn-Phong `RenderMaterials` parameters for one GLES face.
+ *
+ * Strict precedence:
+ * 1. ARC JellyDolls (`isJelly == true`) suppress all PBR, legacy specular, and emissive-mask routing.
+ * 2. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]) ignores all legacy fields.
+ * 3. Non-jelly legacy `RenderMaterials` ([legacyMaterial]) converts via [LegacyMaterial.toDielectricPbr]
+ *    and routes `normTransform` into `normalKhr`, `specTransform` into `mrKhr`, and specular/emissive
+ *    mode flags via Filament's shared resolution helpers.
+ * 4. When [pbrMaterialsEnabled] is `true`, non-jelly legacy `FaceAppearance` [shininess] (`1..3`) or
+ *    [bumpiness] (`1..17`) routes through the existing dielectric PBR path (`metallic = 0.0f`,
+ *    bounded roughness from [LegacySurfaceMaterial]).
+ * 5. Plain non-material faces (and legacy shininess/bumpiness faces when [pbrMaterialsEnabled] is
+ *    `false`) remain on the non-PBR path.
+ */
+internal fun resolveGlesFaceMaterial(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    isJelly: Boolean,
+    shininess: Int = 0,
+    bumpiness: Int = 0,
+    pbrMaterialsEnabled: Boolean = true,
+): GlesResolvedFaceMaterial {
+    if (isJelly) return GlesResolvedFaceMaterial()
+    val maskedShininess = LegacySurfaceMaterial.normalizedShininess(shininess)
+    val hasLegacyBump = LegacySurfaceMaterial.isSupportedBump(bumpiness)
+    val legacySurfaceFallbackPbr =
+        if (pbrMaterialsEnabled && pbr == null && legacyMaterial == null && (maskedShininess != 0 || hasLegacyBump)) {
+            LegacySurfaceMaterial.toDielectricPbr(maskedShininess, includeNone = true)
+        } else {
+            null
+        }
+    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr() ?: legacySurfaceFallbackPbr
+    val legacySpecularMode = resolveLegacySpecularMode(pbr, legacyMaterial, hud = false)
+    val legacyNormalUv = resolveLegacyNormalUv(pbr, legacyMaterial, hud = false)
+    val emissiveMask = resolveDiffuseAlphaEmissiveMask(pbr, legacyMaterial, hud = false)
+    val legacySpec = if (legacySpecularMode) effectivePbr?.legacySpecular else null
+    val resolvedEmissive = effectivePbr?.let { LitMaterial.resolveLitEmissive(it) }
+    return GlesResolvedFaceMaterial(
+        effectivePbr = effectivePbr,
+        isPbr = effectivePbr != null,
+        metallic = effectivePbr?.metallic ?: 0f,
+        roughness = effectivePbr?.roughness ?: 0.85f,
+        emissiveR = resolvedEmissive?.get(0) ?: 0f,
+        emissiveG = resolvedEmissive?.get(1) ?: 0f,
+        emissiveB = resolvedEmissive?.get(2) ?: 0f,
+        normalScale = effectivePbr?.normalScale ?: 1f,
+        occlusionStrength = effectivePbr?.occlusionStrength ?: 0f,
+        ior = effectivePbr?.ior ?: app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR,
+        specularFactor = effectivePbr?.specularFactor ?: 1f,
+        specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
+        specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
+        specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
+        doubleSided = effectivePbr?.doubleSided == true,
+        baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
+        normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),
+        mrKhr = effectivePbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) ?: legacySpec?.specTransform,
+        emissiveKhr = effectivePbr?.transforms?.get(TextureSlot.EMISSIVE),
+        occlusionKhr = effectivePbr?.transforms?.get(TextureSlot.OCCLUSION),
+        legacySpecularMode = legacySpecularMode,
+        legacyNormalUv = legacyNormalUv,
+        emissiveMask = emissiveMask,
+        specColorR = legacySpec?.specColorR ?: 1f,
+        specColorG = legacySpec?.specColorG ?: 1f,
+        specColorB = legacySpec?.specColorB ?: 1f,
+        specExp = legacySpec?.normalizedSpecExp ?: 0f,
+        envIntensity = legacySpec?.normalizedEnvIntensity ?: 0f,
+    )
+}
+
+/**
+ * Prune expired media textures, drain queued [ObjectMediaPlayback.MediaFrameEvent]s, upload each
+ * dirty rect into [textures], mark successful creations on [session], and invalidate
+ * [retainedDrawCache] whenever a media texture is newly created or replaced.
+ *
+ * Must be called on the active EGL render thread after `makeCurrent` succeeds.
+ *
+ * @return `true` if at least one media texture was newly created or replaced.
+ */
+internal fun <T> drainAndUploadGlesMediaFrames(
+    session: ViewerSession,
+    textures: GlesTextureCache,
+    retainedDrawCache: RetainedGlesDrawCache<T>,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean = drainAndUploadGlesMediaFrames(
+    drainFrames = session::drainMediaFrames,
+    mediaImplFor = session::mediaImplFor,
+    markMediaTextureCreated = session::markMediaTextureCreated,
+    textures = textures,
+    retainedDrawCache = retainedDrawCache,
+    nowMs = nowMs,
+)
+
+/**
+ * Core per-frame GLES media drain-and-upload pump decoupled from [ViewerSession] for direct JVM
+ * behavioral testing.
+ *
+ * Must be called on the active EGL render thread after `makeCurrent` succeeds.
+ *
+ * @return `true` if at least one media texture was newly created or replaced.
+ */
+internal fun <T> drainAndUploadGlesMediaFrames(
+    drainFrames: () -> List<ObjectMediaPlayback.MediaFrameEvent>,
+    mediaImplFor: (UUID, Int) -> ObjectMediaPlayback.MediaImplState?,
+    markMediaTextureCreated: (UUID, Int) -> Unit,
+    textures: GlesTextureCache,
+    retainedDrawCache: RetainedGlesDrawCache<T>,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean {
+    textures.pruneMediaTextures(nowMs)
+    var mediaTextureCreatedOrReplaced = false
+    for (event in drainFrames()) {
+        val impl = mediaImplFor(event.objectId, event.faceIndex) ?: continue
+        val previousGlId = textures.peekResident(impl.mediaTextureId)?.glId
+        if (textures.updateMediaFrame(
+                id = impl.mediaTextureId,
+                frameData = event.frame,
+                backgroundColorArgb = impl.backgroundColorArgb,
+                clearFirst = impl.needsNewTexture,
+            )
+        ) {
+            markMediaTextureCreated(event.objectId, event.faceIndex)
+            val currentGlId = textures.peekResident(impl.mediaTextureId)?.glId
+            if (previousGlId != currentGlId) {
+                mediaTextureCreatedOrReplaced = true
+            }
+        }
+    }
+    if (mediaTextureCreatedOrReplaced) {
+        retainedDrawCache.invalidate()
+    }
+    return mediaTextureCreatedOrReplaced
 }

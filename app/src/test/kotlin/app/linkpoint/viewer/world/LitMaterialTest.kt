@@ -278,6 +278,74 @@ class LitMaterialTest {
         assertEquals(0f, clamped[2], 1e-6f)
         assertFalse(clamped[2].isNaN())
         assertEquals(1f, clamped[3], 1e-6f)
+
+        // When ResolvedPbr is provided, linear baseColorFactor multiplies the linearized face tint while alpha stays 1f.
+        val defaultPbr = ResolvedPbr.resolve(null, null)
+        val pbrTinted = LitMaterial.resolveMirrorColor(
+            app(color = floatArrayOf(0.5f, 1.0f, 0.5f, 0.3f)),
+            defaultPbr.copy(baseColor = floatArrayOf(0.5f, 0.25f, 0.8f, 0.4f)),
+        )
+        assertEquals(0.21404114f * 0.5f, pbrTinted[0], 1e-6f)
+        assertEquals(1.0f * 0.25f, pbrTinted[1], 1e-6f)
+        assertEquals(0.21404114f * 0.8f, pbrTinted[2], 1e-6f)
+        assertEquals(1f, pbrTinted[3], 1e-6f)
+    }
+
+    @Test
+    fun mirrorMaterialKeyDistinguishesDistinctFacesOnSameMirrorAndSharesIdenticalFaces() {
+        val face = app(color = floatArrayOf(1f, 1f, 1f, 1f))
+        val id = TextureTransform()
+        val defaultPbr = ResolvedPbr.resolve(null, null)
+        val marble = defaultPbr.copy(roughness = 0.08f, metallic = 0.0f, baseColor = floatArrayOf(0.9f, 0.85f, 0.8f, 1f))
+        val frostedChrome = defaultPbr.copy(roughness = 0.4f, metallic = 1.0f, baseColor = floatArrayOf(1f, 1f, 1f, 1f))
+
+        val k1 = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k1Copy = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k2DifferentMaterial = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = frostedChrome,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k3DifferentMirror = MirrorMaterialKey.of(
+            mirrorLocalId = 200L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        assertEquals(k1, k1Copy)
+        assertNotEquals(k1, k2DifferentMaterial)
+        assertNotEquals(k1, k3DifferentMirror)
     }
 
     @Test
@@ -925,7 +993,7 @@ class LitMaterialTest {
             val src = mat(name)
             val samplerCount = samplerRegex.findAll(src).count()
             assertTrue("$name must stay within <= 10 sampler2d FL1 budget (found $samplerCount)", samplerCount <= 10)
-            assertEquals("$name expected exactly 7 sampler2d parameters", 7, samplerCount)
+            assertEquals("$name expected exactly 8 sampler2d parameters (7 existing + packed uSpecularMap)", 8, samplerCount)
 
             assertTrue("$name: uLegacySpecularMode uniform", src.contains("{ type : float,  name : uLegacySpecularMode }"))
             assertTrue("$name: uSpecColor uniform", src.contains("{ type : float3, name : uSpecColor }"))
@@ -1092,7 +1160,7 @@ class LitMaterialTest {
             "prim_lit_blend.mat" to "add",
             "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
-            "prim_mirror.mat" to "add",
+            "prim_mirror.mat" to "transparent",
             "water_lit.mat" to null,
         )
 
@@ -1115,5 +1183,97 @@ class LitMaterialTest {
             assertNull("${file.name} (unlit) must not declare specularAmbientOcclusion", parsed.specularAmbientOcclusion)
             assertFalse("${file.name} (unlit) must not enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
         }
+    }
+
+    @Test
+    fun litMaterialKeysSeparateKhrIorSpecularScalarsTextureTransformAndSrgbDecodeAcrossVariants() {
+        val face = app()
+        val id = TextureTransform()
+        val altXf = TextureTransform(offsetU = 0.2f, offsetV = -0.1f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val basePbr = ResolvedPbr.resolve(null, null)
+        val diffIor = basePbr.copy(ior = 2.0f)
+        val diffSpecFactor = basePbr.copy(specularFactor = 0.45f)
+        val diffSpecColor = basePbr.copy(specularColorFactor = floatArrayOf(0.9f, 0.5f, 0.25f))
+
+        fun assertAllVariantsSeparated(
+            pbrA: ResolvedPbr = basePbr,
+            pbrB: ResolvedPbr = basePbr,
+            specNativeA: Long = 7L,
+            specNativeB: Long = 7L,
+            specXfA: TextureTransform = id,
+            specXfB: TextureTransform = id,
+            srgbA: Boolean = false,
+            srgbB: Boolean = false,
+        ) {
+            assertNotEquals(
+                LitMaterialKey.ofOpaque(
+                    face, 1L, pbrA, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeA, khrSpecular = specXfA, specularTextureRequiresShaderSrgbDecode = srgbA,
+                ),
+                LitMaterialKey.ofOpaque(
+                    face, 1L, pbrB, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeB, khrSpecular = specXfB, specularTextureRequiresShaderSrgbDecode = srgbB,
+                ),
+            )
+            assertNotEquals(
+                LitMaterialKey.ofMasked(
+                    face, 1L, pbrA, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeA, khrSpecular = specXfA, specularTextureRequiresShaderSrgbDecode = srgbA,
+                    cutoff = 0.5f,
+                ),
+                LitMaterialKey.ofMasked(
+                    face, 1L, pbrB, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeB, khrSpecular = specXfB, specularTextureRequiresShaderSrgbDecode = srgbB,
+                    cutoff = 0.5f,
+                ),
+            )
+            assertNotEquals(
+                LitMaterialKey.ofBlend(
+                    face, 1L, pbrA, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeA, khrSpecular = specXfA, specularTextureRequiresShaderSrgbDecode = srgbA,
+                ),
+                LitMaterialKey.ofBlend(
+                    face, 1L, pbrB, id, 2L, id, 3L, id, 4L, id,
+                    specularNative = specNativeB, khrSpecular = specXfB, specularTextureRequiresShaderSrgbDecode = srgbB,
+                ),
+            )
+        }
+
+        assertAllVariantsSeparated(pbrB = diffIor)
+        assertAllVariantsSeparated(pbrB = diffSpecFactor)
+        assertAllVariantsSeparated(pbrB = diffSpecColor)
+        assertAllVariantsSeparated(specNativeB = 8L)
+        assertAllVariantsSeparated(specXfB = altXf)
+        assertAllVariantsSeparated(srgbB = true)
+    }
+
+    @Test
+    fun glesResolvedFaceMaterialPropagatesKhrIorAndSpecularScalars() {
+        val pbr = ResolvedPbr.resolve(null, null).copy(
+            ior = 1.85f,
+            specularFactor = 0.6f,
+            specularColorFactor = floatArrayOf(0.9f, 0.7f, 0.4f),
+        )
+        val resolved = app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial(
+            pbr = pbr,
+            legacyMaterial = null,
+            isJelly = false,
+        )
+        assertEquals(1.85f, resolved.ior, 1e-6f)
+        assertEquals(0.6f, resolved.specularFactor, 1e-6f)
+        assertEquals(0.9f, resolved.specularColorR, 1e-6f)
+        assertEquals(0.7f, resolved.specularColorG, 1e-6f)
+        assertEquals(0.4f, resolved.specularColorB, 1e-6f)
+
+        val fallback = app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial(
+            pbr = null,
+            legacyMaterial = null,
+            isJelly = false,
+        )
+        assertEquals(app.linkpoint.core.scene.GltfMaterial.DEFAULT_IOR, fallback.ior, 1e-6f)
+        assertEquals(1f, fallback.specularFactor, 1e-6f)
+        assertEquals(1f, fallback.specularColorR, 1e-6f)
+        assertEquals(1f, fallback.specularColorG, 1e-6f)
+        assertEquals(1f, fallback.specularColorB, 1e-6f)
     }
 }

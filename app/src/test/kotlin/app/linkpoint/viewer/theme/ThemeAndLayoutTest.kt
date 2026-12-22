@@ -309,11 +309,11 @@ class ThemeAndLayoutTest {
             "compact" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "stargate" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
             "psp_xmb" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
+            "swiss" to (PackFontRegistry.INTER to PackFontRegistry.INTER),
         )
         val expectedSystemBindings = mapOf(
             "liquid_glass" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "m3_expressive" to (FontFamily.SansSerif to FontFamily.SansSerif),
-            "swiss" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "brutalist" to (FontFamily.Monospace to FontFamily.SansSerif),
             "skeuomorph" to (FontFamily.SansSerif to FontFamily.SansSerif),
             "win95" to (FontFamily.SansSerif to FontFamily.SansSerif),
@@ -477,6 +477,11 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        assertTrue(
+            "FEATURED_COMBOS must include a curated Terminal + ink combo",
+            LayoutPacks.FEATURED_COMBOS.any { it.layoutKey == LayoutPacks.TERMINAL.key && it.paletteKey == "ink" },
+        )
+
         val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
             it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
         }
@@ -695,7 +700,10 @@ class ThemeAndLayoutTest {
 
                 if (layout.navChrome == NavChrome.LIQUID_GLASS) {
                     val glassStyle = panelChromeStyle(layout, scheme.primary, scheme, Typography(), extra)
-                    assertTrue("$tag LIQUID_GLASS panel must carry a clamped border", glassStyle.border != null)
+                    assertTrue(
+                        "$tag LIQUID_GLASS panel must suppress outer Surface border so frosted rim owns border",
+                        glassStyle.border == null,
+                    )
                 }
 
                 // HUD pills and overlays on opaque hudScrim (>= 4.5:1 text, >= 3.0:1 borders)
@@ -1006,7 +1014,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.SKEUOMORPH, 10, 12, 18, NavIndicatorRadius(8.dp), 12, 1.0, 0.1f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LCARS, 999, 22, 28, NavIndicatorRadius(0.dp, 999.dp, 999.dp, 0.dp), 10, 0.0, 1.5f, 6, true, null, CornerProfile.PILLED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.METRO, 0, 0, 0, NavIndicatorRadius(0.dp), 14, 0.0, -0.25f, 2, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
+            ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.96f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
@@ -1211,7 +1219,7 @@ class ThemeAndLayoutTest {
                 LookResolver.densityTokensFor(pack),
                 tokens,
             )
-            if (pack.navChrome != NavChrome.SWISS_GRID) {
+            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",
                     LookResolver.densityTokensFor(pack.densityProfile),
