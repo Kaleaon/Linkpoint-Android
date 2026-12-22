@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -443,7 +444,8 @@ fun BuyLandModal(
     )
     val canConfirm = covenant != null && validation is ParcelPurchaseValidationResult.Valid
 
-    val parcelTitle = parcel.name.ifBlank { "Parcel" }
+    val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
+    val parcelTitle = parcel.name.ifBlank { parcelFallback }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
     val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
@@ -623,10 +625,8 @@ fun BuyLandModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.commerce_buy_land_estate_covenant),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.commerce_buy_land_estate_covenant),
                     )
                     val estateName = covenant?.estateName?.takeIf { it.isNotBlank() }
                     if (estateName != null) {

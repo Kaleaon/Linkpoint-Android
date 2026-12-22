@@ -523,6 +523,7 @@ sealed interface SessionNoticeReason {
     data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object RlvaRezRestricted : SessionNoticeReason
     data object RlvaShareRestricted : SessionNoticeReason
+    data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
@@ -584,6 +585,7 @@ sealed interface SessionNoticeReason {
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
+    data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
     data class LinkedItemLoadFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
     data object WearablesSyncingFromServer : SessionNoticeReason
     data class MaxWornWearablesExceeded(val maxWearables: Int) : SessionNoticeReason
@@ -655,8 +657,13 @@ data class InventoryFolder(
     val descendents: Int = -1,
     val thumbnailId: UUID? = null,
 ) {
-    /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
-    val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
+    /**
+     * System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`)
+     * and mutable Marketplace listing child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`)
+     * cannot be renamed, moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
+     */
+    val isProtectedDefault: Boolean
+        get() = typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55
 }
 
 /** Standard Second Life inventory permission bitmasks (`llpermissionsflags.h`). */
@@ -1215,6 +1222,7 @@ sealed interface SaveOutfitResult {
         val unconfirmedItemCount: Int = 0,
         val cofUpdated: Boolean = true,
         val skippedBrokenLinkCount: Int = 0,
+        val skippedLibraryItemCount: Int = 0,
     ) : SaveOutfitResult
 
     data class PartialFailure(
@@ -2197,6 +2205,9 @@ data class InventoryState(
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
     fun receivedItemsFolderId(): UUID? = personalSystemFolderId(50)
+
+    /** Returns the Marketplace Listings merchant root folder (`FT_MARKETPLACE_LISTINGS = 53`), if present. */
+    fun marketplaceListingsFolderId(): UUID? = personalSystemFolderId(53)
 
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
     fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
@@ -3703,11 +3714,21 @@ data class ScriptDialog(
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
     val isTextBox: Boolean get() = textBoxIndex >= 0
 
+    /**
+     * Effective button labels in wire order: falls back to a single [DEFAULT_OK_BUTTON] at wire
+     * index 0 when a non-textbox `llDialog` has an empty [buttons] list.
+     */
+    val effectiveButtons: List<String> get() =
+        if (buttons.isEmpty()) listOf(DEFAULT_OK_BUTTON) else buttons
+
     /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
     val visibleButtons: List<String> get() =
-        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
+        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else effectiveButtons
 
     companion object {
+        /** Fallback button label for an `llDialog` that arrives with an empty button list. */
+        const val DEFAULT_OK_BUTTON = "OK"
+
         /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
         const val TEXT_BOX_MARKER = "!!llTextBox!!"
 

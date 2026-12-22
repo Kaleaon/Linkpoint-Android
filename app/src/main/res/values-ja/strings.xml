@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">コピーリンク</string>
     <string name="chat_link_copy_message">メッセージのコピー</string>
     <string name="chat_link_copy_specific_link">コピーリンク: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">リンク操作</string>
     <string name="chat_link_open_copy_menu_a11y">コピーオプションを開く</string>
+    <string name="chat_link_open_link">リンクを開く</string>
+    <string name="chat_link_open_specific_link">リンクを開く: %1$s</string>
     <string name="chat_logs_channels_more_cd">その他のログチャンネル (%1$d)</string>
     <string name="contacts_open_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="core_appearance_bake_in_progress">アピアランスをベイク中…</string>
@@ -270,6 +273,9 @@
     <string name="core_notice_library_item_move_trash">ライブラリのアイテムはゴミ箱に移動できません。</string>
     <string name="core_notice_library_item_rename">ライブラリ内のアイテムの名前は変更できません。</string>
     <string name="core_notice_library_item_share">ライブラリからアイテムを直接共有できません。</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="other">アウトフィットにリンクできないライブラリアイテム %1$d 件をスキップしました。</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">リンク先のアイテム %1$s を読み込めませんでした。</string>
     <string name="core_notice_max_worn_wearables">着用アイテムの上限（%1$d）に達しました。</string>
     <string name="core_notice_no_copy_permission">%1$s はコピー不可のためコピーできません。</string>
@@ -347,6 +353,7 @@
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>
     <string name="core_notice_teleport_failed_detail">テレポートに失敗しました: %1$s</string>
     <string name="core_notice_teleport_timed_out">テレポートがタイムアウトしました</string>
+    <string name="core_notice_temp_attachment_cannot_drop">一時的な装着物は地面にドロップできません。</string>
     <string name="core_notice_trash_folder_cannot_remove">ゴミ箱内のアウトフィットは取り外せません。</string>
     <string name="core_notice_trash_folder_cannot_update">ゴミ箱内のアウトフィットは更新できません。</string>
     <string name="core_notice_trash_folder_cannot_wear">ゴミ箱内のアウトフィットは着用できません。</string>
@@ -824,6 +831,7 @@
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
+    <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_empty_recent">最近のアイテムはまだインデックス化されていません。</string>
     <string name="inventory_empty_worn">摩耗性や添付ファイルが見つかりません。</string>
     <string name="inventory_filter_animations">アニメーション</string>
@@ -849,6 +857,52 @@
     <string name="inventory_layout_switch_to_grid">グリッド表示に切り替え</string>
     <string name="inventory_layout_switch_to_list">リスト表示に切り替え</string>
     <string name="inventory_load_failed">このフォルダをロードできません</string>
+    <string name="inventory_marketplace_action_activate">公開する</string>
+    <string name="inventory_marketplace_action_associate">出品 ID を関連付け</string>
+    <string name="inventory_marketplace_action_sync_stock">在庫を同期</string>
+    <string name="inventory_marketplace_action_unlist">非公開にする</string>
+    <string name="inventory_marketplace_action_web">ウェブ</string>
+    <string name="inventory_marketplace_activate_confirm_body">Second Life Marketplace で \"%1$s\" (ID #%2$d) を公開しますか？購入者がすぐに購入できるようになります。</string>
+    <string name="inventory_marketplace_activate_confirm_title">出品を公開しますか？</string>
+    <string name="inventory_marketplace_activated_notice">Marketplace で \"%1$s\" を公開しました。</string>
+    <string name="inventory_marketplace_associate_confirm">関連付け</string>
+    <string name="inventory_marketplace_associate_dialog_body">\"%1$s\" にリンクする Second Life Marketplace の出品 ID（数字）を入力してください。</string>
+    <string name="inventory_marketplace_associate_dialog_title">出品 ID を関連付け</string>
+    <string name="inventory_marketplace_associate_id_label">Marketplace 出品 ID</string>
+    <string name="inventory_marketplace_associate_invalid_id">0 より大きい有効な数字の出品 ID を入力してください。</string>
+    <string name="inventory_marketplace_associated_notice">\"%1$s\" を出品 #%2$d に関連付けました。</string>
+    <string name="inventory_marketplace_error_http">Marketplace へのリクエストに失敗しました (HTTP %1$d)。</string>
+    <string name="inventory_marketplace_error_http_detail">Marketplace へのリクエストに失敗しました (HTTP %1$d): %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Marketplace から無効な応答を受信しました。</string>
+    <string name="inventory_marketplace_error_load_failed">Marketplace の出品を読み込めませんでした。</string>
+    <string name="inventory_marketplace_error_missing_capability">このリージョンでは Direct Delivery を利用できません。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">このグリッドでは Direct Delivery Marketplace に対応していません。</string>
+    <string name="inventory_marketplace_fallback_listing_title">出品 #%1$d</string>
+    <string name="inventory_marketplace_filter_active">公開中</string>
+    <string name="inventory_marketplace_filter_all">すべて</string>
+    <string name="inventory_marketplace_filter_inactive">非公開</string>
+    <string name="inventory_marketplace_filter_unassociated">未関連付け</string>
+    <string name="inventory_marketplace_id_stock_subtitle">ID #%1$d · 在庫 %2$d</string>
+    <string name="inventory_marketplace_id_unlimited_subtitle">ID #%1$d · 無制限</string>
+    <string name="inventory_marketplace_loading">Marketplace の出品を読み込み中…</string>
+    <string name="inventory_marketplace_no_matches">このフィルターまたは検索に一致する出品がありません。</string>
+    <string name="inventory_marketplace_not_merchant_action">Marketplace に登録</string>
+    <string name="inventory_marketplace_not_merchant_body">このアカウントはまだ Second Life Marketplace のマーチャントとして登録されていません。ここで Direct Delivery 出品を管理するには、Marketplace ウェブサイトでストアを登録してください。</string>
+    <string name="inventory_marketplace_not_merchant_title">Marketplace マーチャント未登録</string>
+    <string name="inventory_marketplace_search_placeholder">Marketplace の出品を検索</string>
+    <string name="inventory_marketplace_sort_stock">在庫</string>
+    <string name="inventory_marketplace_sort_stock_asc">在庫 ↑</string>
+    <string name="inventory_marketplace_sort_stock_desc">在庫 ↓</string>
+    <string name="inventory_marketplace_status_active">公開中</string>
+    <string name="inventory_marketplace_status_inactive">非公開</string>
+    <string name="inventory_marketplace_status_unassociated">未関連付け</string>
+    <string name="inventory_marketplace_stock_synced_notice">\"%1$s\" の在庫を同期しました（在庫 %2$d）。</string>
+    <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="other">出品 ID なし · バージョンフォルダー %1$d 件</item>
+    </plurals>
+    <string name="inventory_marketplace_unlist_confirm_body">Second Life Marketplace から \"%1$s\" (ID #%2$d) を非公開にしますか？再度公開するまで購入できなくなります。</string>
+    <string name="inventory_marketplace_unlist_confirm_title">Marketplace から非公開にしますか？</string>
+    <string name="inventory_marketplace_unlisted_notice">Marketplace から \"%1$s\" を非公開にしました。</string>
     <string name="inventory_multi_select_clear">クリア</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">%1$d を選択</item>
@@ -896,6 +950,7 @@
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
     <string name="inventory_section_library">ライブラリ</string>
+    <string name="inventory_section_marketplace">Marketplace 出品</string>
     <string name="inventory_section_received_items">受取物品</string>
     <string name="inventory_section_recent">最近の買収</string>
     <string name="inventory_section_worn">現在 ワーン</string>
@@ -966,6 +1021,7 @@
     <string name="inventory_tab_all">すべて</string>
     <string name="inventory_tab_inbox">インボックス</string>
     <string name="inventory_tab_library">ライブラリ</string>
+    <string name="inventory_tab_marketplace">マーケットプレイス</string>
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
@@ -1201,7 +1257,6 @@
     <string name="offline_grid_assets_refresh">シーンを更新</string>
     <string name="offline_grid_assets_search">シーンオブジェクトを絞り込む</string>
     <string name="offline_grid_cache_budget_announced">オフラインキャッシュ上限を %1$s に更新しました。</string>
-    <string name="offline_grid_cache_clear_all">すべてのグリッドキャッシュを消去</string>
     <string name="offline_grid_cache_clear_bucket">消去</string>
     <string name="offline_grid_cache_gauge_cd">オフラインキャッシュ容量の使用状況</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1231,7 +1286,9 @@
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>
     <string name="offline_grid_recovery_cancelled_notice">自動復旧をキャンセルしました。</string>
     <string name="offline_grid_recovery_exhausted_badge">上限到達</string>
-    <string name="offline_grid_recovery_exhausted_body">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">自動復旧バックオフの進捗</string>
     <string name="offline_grid_recovery_progress_state">復旧進捗 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">今すぐ再接続を再試行</string>
@@ -1926,7 +1983,9 @@
     <string name="world_eep_slider_cloud_coverage">雲量</string>
     <string name="world_eep_slider_cloud_scale">雲のスケール</string>
     <string name="world_eep_slider_day_length">一日の長さ</string>
-    <string name="world_eep_slider_day_length_hours">%1$d 時間</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d 時間</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">霧の密度</string>
     <string name="world_eep_slider_fresnel_offset">フレネルオフセット</string>
     <string name="world_eep_slider_fresnel_scale">フレネルスケール</string>

@@ -46,7 +46,9 @@ import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,6 +72,7 @@ class BubbleChatActivity : ComponentActivity() {
     private var isActivityStarted = false
     private var activeConversationKey: String? = null
     private var registeredHost: ViewerHost? = null
+    private var audioSurfaceHost: ViewerHost? = null
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var screenRecordingActive = false
     private var screenCaptureHost: ViewerHost? = null
@@ -79,6 +82,7 @@ class BubbleChatActivity : ComponentActivity() {
             val binder = service as? ViewerService.LocalBinder ?: return
             binder.resolveViewerHost()?.let {
                 hostState.value = it
+                syncBubbleAudioSurface()
                 syncOpenBubbleConversation()
                 syncScreenRecordingState()
             }
@@ -204,9 +208,15 @@ class BubbleChatActivity : ComponentActivity() {
                     )
                 }
                 val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+                val uiAudioFeedback = remember(host, activePack.navChrome) {
+                    { sound: UiInteractionSound ->
+                        host.uiSounds.playInteraction(sound, activePack.navChrome)
+                    }
+                }
 
                 CompositionLocalProvider(
                     LocalHapticsEnabled provides hapticsEnabled,
+                    LocalUiAudioFeedback provides uiAudioFeedback,
                     LocalReduceMotionPreference provides reduceMotionEnabled,
                     LocalLayoutDirection provides resolvedLayoutDirection,
                 ) {
@@ -272,6 +282,7 @@ class BubbleChatActivity : ComponentActivity() {
             hostState.value = resolveApplicationHost()
         }
         screenCaptureProtectionBridge?.register()
+        syncBubbleAudioSurface()
         syncOpenBubbleConversation()
         syncScreenRecordingState()
     }
@@ -281,6 +292,7 @@ class BubbleChatActivity : ComponentActivity() {
         screenCaptureProtectionBridge?.unregister()
         clearScreenRecordingState()
         unregisterOpenBubbleConversation()
+        unregisterBubbleAudioSurface()
         if (serviceBound) {
             val _ = runCatching { unbindService(viewerServiceConnection) }
             serviceBound = false
@@ -298,6 +310,7 @@ class BubbleChatActivity : ComponentActivity() {
         screenCaptureProtectionBridge?.unregister()
         screenCaptureProtectionBridge = null
         clearScreenRecordingState()
+        unregisterBubbleAudioSurface()
         super.onDestroy()
     }
 
@@ -330,6 +343,27 @@ class BubbleChatActivity : ComponentActivity() {
     private fun unregisterOpenBubbleConversation() {
         registeredHost?.backgroundNotifications?.unregisterOpenBubbleConversation(bubbleToken)
         registeredHost = null
+    }
+
+    private fun syncBubbleAudioSurface() {
+        val host = hostState.value
+        if (audioSurfaceHost != null && audioSurfaceHost !== host) {
+            audioSurfaceHost?.onBubbleWindowStopped(bubbleToken)
+            audioSurfaceHost = null
+        }
+        if (!isActivityStarted || host == null) {
+            unregisterBubbleAudioSurface()
+            return
+        }
+        if (audioSurfaceHost !== host) {
+            host.onBubbleWindowStarted(bubbleToken)
+            audioSurfaceHost = host
+        }
+    }
+
+    private fun unregisterBubbleAudioSurface() {
+        audioSurfaceHost?.onBubbleWindowStopped(bubbleToken)
+        audioSurfaceHost = null
     }
 
     private fun syncScreenRecordingState() {

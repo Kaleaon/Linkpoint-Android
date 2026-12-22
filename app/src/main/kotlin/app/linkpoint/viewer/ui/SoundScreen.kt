@@ -123,7 +123,6 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
-import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -154,26 +153,6 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
-
-@Composable
-internal fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(host.soundController, host.uiSounds, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                host.soundController.cancelStereoPanTest()
-                host.uiSounds.stop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            host.soundController.cancelStereoPanTest()
-            host.uiSounds.stop()
-        }
-    }
-}
 
 @Composable
 private fun SpatialAndRadarControlsSection(
@@ -214,6 +193,7 @@ private fun SpatialAndRadarControlsSection(
         onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
         modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
     )
+    SoundScreenBeatHapticsControls(host)
     SoundRadarModeSelector(
         selectedMode = cfg.soundRadarMode,
         onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },

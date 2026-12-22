@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Показать весь HUD</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -684,6 +683,7 @@
     <string name="world_action_creator_fallback">Создатель</string>
     <string name="world_action_derender_perm">Скрыть (пост.)</string>
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
+    <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
@@ -806,7 +806,12 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
     <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
-    <string name="world_ao_subtitle_off">Выкл. · %1$s (%2$d аним.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="few">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="many">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="other">Выкл. · %1$s (%2$d аним.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Уступлено скриптовой мебели</string>
@@ -964,8 +969,18 @@
     <string name="world_area_search_inspector_subtitle_empty">Выберите объект из списка «Рядом» для осмотра</string>
     <string name="world_area_search_land_impact_short">ЛИ %1$d</string>
     <string name="world_area_search_lights">Источники света</string>
-    <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
-    <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d совпадение в регионе</item>
+        <item quantity="few">%1$d совпадения в регионе</item>
+        <item quantity="many">%1$d совпадений в регионе</item>
+        <item quantity="other">%1$d совпадения в регионе</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d совпадение в пределах %2$d м</item>
+        <item quantity="few">%1$d совпадения в пределах %2$d м</item>
+        <item quantity="many">%1$d совпадений в пределах %2$d м</item>
+        <item quantity="other">%1$d совпадения в пределах %2$d м</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Поблизости нет подходящих объектов или жителей.</string>
     <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
@@ -1277,7 +1292,6 @@
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
     <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
-    <string name="world_build_studio_blue">Синий</string>
     <string name="world_build_studio_browse">Обзор</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
     <string name="world_build_studio_bumpiness_bark">Кора</string>
@@ -1299,6 +1313,18 @@
     <string name="world_build_studio_bumpiness_suction">Присоски</string>
     <string name="world_build_studio_bumpiness_weave">Плетение</string>
     <string name="world_build_studio_bumpiness_woodgrain">Текстура дерева</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Взять цвет с камеры телефона</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Зафиксировать кадр</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Разрешить камеру</string>
+    <string name="world_build_studio_camera_eyedropper_label">Камера</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">На этом устройстве нет камеры. Используйте пипетку сцены или ползунки RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Основные цвета</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Доступ к камере запрещён. Вы можете брать цвета из 3D-сцены или настраивать ползунки RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">Для захвата цвета в реальном времени требуется разрешение на камеру.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Сменить камеру</string>
+    <string name="world_build_studio_camera_eyedropper_title">Пипетка камеры</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Фонарик</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Возобновить</string>
     <string name="world_build_studio_clear_selection">Сбросить</string>
     <string name="world_build_studio_click_action_buy">Купить</string>
     <string name="world_build_studio_click_action_ignore">Игнорировать</string>
@@ -1339,6 +1365,9 @@
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
+    <string name="world_build_studio_eyedropper_apply_color">Применить цвет</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Выбранный цвет %1$s, красный %2$d, зелёный %3$d, синий %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Применить образец цвета %1$s</string>
     <string name="world_build_studio_f">Г%1$s</string>
     <string name="world_build_studio_face_copied_status">Параметры внешнего вида грани скопированы</string>
     <string name="world_build_studio_face_indexed">Грань F%1$d</string>
@@ -1400,8 +1429,8 @@
     <string name="world_build_studio_flag_temporary">Временный</string>
     <string name="world_build_studio_fullbright">Полная яркость</string>
     <string name="world_build_studio_glow">Свечение</string>
-    <string name="world_build_studio_green">Зелёный</string>
     <string name="world_build_studio_grid_decimal_precision_label">Знаков после запятой</string>
+    <string name="world_build_studio_grid_frame_cd">Система координат</string>
     <string name="world_build_studio_grid_frame_local">Локальная</string>
     <string name="world_build_studio_grid_frame_reference">Опорная</string>
     <string name="world_build_studio_grid_frame_title">Сетка и система</string>
@@ -1425,6 +1454,7 @@
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
+    <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
     <string name="world_build_studio_link">Связать</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Связано %1$d прим (корень #%2$d)</item>
@@ -1619,7 +1649,6 @@
     <string name="world_build_studio_profile_cut_end">Конец среза профиля</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
     <string name="world_build_studio_read">Читать</string>
-    <string name="world_build_studio_red">Красный</string>
     <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
     <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Безвозвратно удалить «%1$s» из содержимого этого объекта?</string>
@@ -1646,6 +1675,43 @@
     <string name="world_build_studio_script_status_unknown_cd">Состояние скрипта неизвестно</string>
     <string name="world_build_studio_script_stop">Остановить скрипт</string>
     <string name="world_build_studio_script_stopped_status">Остановлен скрипт %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">Перекомпилировать</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Отмена</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Отменено · скомпилировано %1$d из %2$d скрипта</item>
+        <item quantity="few">Отменено · скомпилировано %1$d из %2$d скриптов</item>
+        <item quantity="many">Отменено · скомпилировано %1$d из %2$d скриптов</item>
+        <item quantity="other">Отменено · скомпилировано %1$d из %2$d скриптов</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Закрыть окно перекомпиляции</string>
+    <string name="world_build_studio_scripts_recompile_done">Готово</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Компиляция %1$d из %2$d скрипта…</item>
+        <item quantity="few">Компиляция %1$d из %2$d скриптов…</item>
+        <item quantity="many">Компиляция %1$d из %2$d скриптов…</item>
+        <item quantity="other">Компиляция %1$d из %2$d скриптов…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Ход перекомпиляции скриптов</string>
+    <string name="world_build_studio_scripts_recompile_start">Начать перекомпиляцию</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Скомпилировано (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Компиляция…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Ошибка</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Ошибка компиляции</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">В очереди</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Пропущено · Несоответствие целевого языка</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Пропущено · Нет прав на изменение</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Пропущено · Недостаточно прав</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d скрипт</item>
+        <item quantity="few">%1$s · %2$d скрипта</item>
+        <item quantity="many">%1$s · %2$d скриптов</item>
+        <item quantity="other">%1$s · %2$d скриптов</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Скомпилировано %1$d · Пропущено %2$d · Ошибок %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Целевая среда</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">Устаревший LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Перекомпиляция скриптов</string>
     <string name="world_build_studio_scripts_reset_all">Сбросить все</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">Сбросить %1$d скрипт в %2$s?</item>
@@ -1761,6 +1827,12 @@
     <string name="world_build_studio_twist_begin">Начало скручивания</string>
     <string name="world_build_studio_unlocked_status">Объект разблокирован</string>
     <string name="world_build_studio_update_name_description">Обновить имя и описание</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Взять цвет из 3D-сцены</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Сцена</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Снимок сцены сейчас недоступен.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Проведите по снимку сцены, чтобы выбрать цвет, и отпустите для применения.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Холст выбора цвета из снимка 3D-сцены</string>
+    <string name="world_build_studio_viewport_loupe_title">Пипетка сцены</string>
     <string name="world_build_undo_kind_applied">Отменено изменение: %1$s</string>
     <string name="world_build_undo_kind_cd">Отменить: %1$s</string>
     <string name="world_cam_pitch_down_cd">Наклонить камеру вниз</string>
@@ -1909,8 +1981,19 @@
     <string name="world_eep_error_parcel_denied">Обновление EEP участка отклонено.</string>
     <string name="world_eep_error_region_estate_manager">Для обновления EEP региона требуются права управляющего владением.</string>
     <string name="world_eep_error_save_settings">Не удалось сохранить ресурс настроек.</string>
+    <string name="world_eep_match_analyzing">Анализ…</string>
+    <string name="world_eep_match_camera_capture">Снять свет</string>
+    <string name="world_eep_match_camera_dialog_title">Подобрать небо с камеры</string>
+    <string name="world_eep_match_camera_hint">Наведите камеру на небо и горизонт, затем нажмите «Снять свет», чтобы подобрать все 17 параметров неба EEP.</string>
+    <string name="world_eep_match_camera_permission_denied">Для подбора освещения требуется доступ к камере.</string>
+    <string name="world_eep_match_error_unreadable">Не удалось декодировать изображение для подбора света.</string>
+    <string name="world_eep_match_finetune_eep_studio">Настроить в студии EEP</string>
+    <string name="world_eep_match_from_camera">Подобрать с камеры</string>
+    <string name="world_eep_match_from_photo">Подобрать по фото</string>
+    <string name="world_eep_match_status_applied">Подобранное освещение неба EEP применено.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Атмосфера, облака и IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Режим смены дня и ползунок</string>
+    <string name="world_eep_section_match_lighting">Подбор света по фото или камере</string>
     <string name="world_eep_section_save_settings_asset">Сохранить настройки в инвентарь</string>
     <string name="world_eep_section_sun_moon_geometry">Геометрия солнца и луны</string>
     <string name="world_eep_section_sunlight_horizon">Цвета солнечного света и горизонта</string>
@@ -1940,6 +2023,8 @@
     <string name="world_fire_button_state_firing">Стрельба</string>
     <string name="world_fire_button_state_ready">Готово</string>
     <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
+    <string name="world_focus_mode_hint_hud">Режим HUD · Меню для движения</string>
+    <string name="world_focus_mode_hint_move">Режим движения · Меню/Назад для HUD</string>
     <string name="world_gesture_editor_action_create">Создать</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
     <string name="world_gesture_editor_action_reload">Обновить</string>
@@ -2176,12 +2261,16 @@
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
+    <string name="world_hud_action_drop">Бросить</string>
     <string name="world_hud_action_front">Наверх</string>
     <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
+    <string name="world_hud_drop_confirm_action">Бросить HUD</string>
+    <string name="world_hud_drop_confirm_body">Бросить «%1$s» на землю? Вы сможете подобрать или снова прикрепить его в мире, если на участке разрешено строительство.</string>
+    <string name="world_hud_drop_confirm_title">Бросить HUD на землю?</string>
     <string name="world_hud_empty_attached">Сейчас нет прикреплённых HUD</string>
     <string name="world_hud_exit_stereo_chip">Выйти из стерео</string>
     <string name="world_hud_front_badge">Сверху</string>
@@ -2215,8 +2304,14 @@
     <string name="world_hud_shown_badge">Показан</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d прикр.</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d упрощ.)</string>
-    <string name="world_hud_stats_particles">%1$d частиц</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d частица</item>
+        <item quantity="few">%1$d частицы</item>
+        <item quantity="many">%1$d частиц</item>
+        <item quantity="other">%1$d частицы</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
+    <string name="world_hud_status_drop_requested">Запрошен сброс для %1$s.</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
@@ -2473,6 +2568,7 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_title">Мини-карта · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
     <string name="world_map_offline_water_unavailable">Офлайн / вода (%1$d, %2$d) — телепорт недоступен</string>
@@ -2517,6 +2613,7 @@
         <item quantity="many">%1$d жителей</item>
         <item quantity="other">%1$d жителя</item>
     </plurals>
+    <string name="world_map_reticle_cd">Прицел выбора на карте</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
@@ -2742,7 +2839,7 @@
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
     <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Ош %4$s (%5$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>
@@ -3455,8 +3552,11 @@
     <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_world_map">Карта мира</string>
+    <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
     <string name="world_touch_cockpit_exit_cd">Выйти из режима театра и вернуть 3D-мир на этот экран</string>
+    <string name="world_touch_cockpit_exit_mouselook">Выйти из обзора от 1-го лица</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Выйти из режима обзора от первого лица и вернуться к камере от третьего лица</string>
     <string name="world_touch_cockpit_external_display_fallback">Внешний экран</string>
     <string name="world_touch_cockpit_hud_free_badge">Проекция без HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Проекция HUD вкл.</string>
@@ -3468,6 +3568,7 @@
     <string name="world_touch_cockpit_preset_front">Спереди</string>
     <string name="world_touch_cockpit_preset_overhead">Сверху</string>
     <string name="world_touch_cockpit_preset_reset">Сброс</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Управление перехвачено скриптом</string>
     <string name="world_touch_cockpit_show_hud">Внешний HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Показывать надетые HUD-панели Second Life на внешнем экране</string>
     <string name="world_touch_cockpit_tab_chat">Чат</string>

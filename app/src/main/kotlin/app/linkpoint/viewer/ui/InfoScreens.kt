@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.horizontalScroll
@@ -325,6 +324,7 @@ private class InventoryUiState(
     var attachPickerItem by mutableStateOf<InventoryItem?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
     var showAssetUpload by mutableStateOf(false)
+    var launchBulkPickerOnOpen by mutableStateOf(false)
 
     fun showOutfitNotice(message: String) {
         outfitNotice = message
@@ -391,15 +391,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     }
 }
 
-private fun resolveInventorySubViewTab(activeSubView: String): InventoryTab = when (activeSubView) {
-    "recent" -> InventoryTab.RECENT
-    "worn" -> InventoryTab.WORN
-    "inbox" -> InventoryTab.INBOX
-    "library" -> InventoryTab.LIBRARY
-    else -> InventoryTab.ALL
-}
-
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,
@@ -585,6 +577,7 @@ fun InventoryScreen(
             host.consumeInventoryReveal(req.requestId)
             if (showAssetUpload) {
                 showAssetUpload = false
+                launchBulkPickerOnOpen = false
                 uploadTargetFolderId = null
             }
             val isCrawlComplete = !crawlProgress.isCrawling &&
@@ -611,8 +604,10 @@ fun InventoryScreen(
             AssetUploadScreen(
                 host = host,
                 initialFolderId = uploadFolderId,
+                launchBulkPickerOnOpen = launchBulkPickerOnOpen,
                 onClose = {
                     showAssetUpload = false
+                    launchBulkPickerOnOpen = false
                     uploadTargetFolderId = null
                 },
             )
@@ -834,100 +829,104 @@ fun InventoryScreen(
                     contentModifier = Modifier.testTag("inventory_screen_content"),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        InventoryHeaderAndBreadcrumbs(
-                            uiState = uiState,
-                            inv = inv,
-                            crawlProgress = crawlProgress,
-                            path = path,
-                            libraryPath = libraryPath,
-                            onPathChange = { path = it },
-                            onLibraryPathChange = { libraryPath = it },
-                            filterQuery = filterQuery,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            hasActiveSearch = hasActiveSearch,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            activePath = activePath,
-                            libraryMissing = libraryMissing,
-                            current = current,
-                            currentFolder = currentFolder,
-                            visible = visible,
-                            tabContext = tabContext,
-                            folders = folders,
-                            items = items,
-                            totalCount = totalCount,
-                            indexedCount = indexedCount,
-                            isLoaded = isLoaded,
-                            triggerManualRefresh = ::triggerManualRefresh,
-                        )
-                        InventorySearchAndStatusSection(
-                            host = host,
-                            ctx = ctx,
-                            uiState = uiState,
-                            inv = inv,
-                            activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                            isOutfitSwapBusy = isOutfitSwapBusy,
-                            isConnected = isConnected,
-                            crawlProgress = crawlProgress,
-                            uiScope = uiScope,
-                            filterQuery = filterQuery,
-                            onFilterQueryChange = { filterQuery = it },
-                            filterState = filterState,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            current = current,
-                            visible = visible,
-                            tabContext = tabContext,
-                            items = items,
-                            inventoryClipboard = inventoryClipboard,
-                            onPasteClipboard = ::pasteClipboardIntoFolder,
-                            onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
-                            onClearClipboard = { host.inventoryClipboard.value = emptyList() },
-                            triggerManualRefresh = ::triggerManualRefresh,
-                        )
-                        InventoryQuickRecentsHost(
-                            host = host,
-                            inv = inv,
-                            knownNames = knownNames,
-                            tab = filterState.tab,
-                            isGlobalSearch = visible.isGlobalSearch,
-                            minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
-                            collapsed = uiState.recentsStripCollapsed,
-                            busy = uiState.mutationBusy,
-                            onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
-                            onItemTap = ::handlePrimaryItemTap,
-                        )
-                        InventoryContentListSection(
-                            host = host,
-                            uiState = uiState,
-                            enableCrossPaneDrag = enableCrossPaneDrag,
-                            inv = inv,
-                            wornWearables = wornWearables,
-                            wornAttachmentIds = wornAttachmentIds,
-                            isOutfitMutationBusy = isOutfitMutationBusy,
-                            listState = listState,
-                            gridState = gridState,
-                            path = path,
-                            libraryPath = libraryPath,
-                            onPathChange = { path = it },
-                            onLibraryPathChange = { libraryPath = it },
-                            filterQuery = filterQuery,
-                            onFilterQueryChange = { filterQuery = it },
-                            nowEpochSec = nowEpochSec,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            libraryRoot = libraryRoot,
-                            clearActiveSelection = ::clearActiveSelection,
-                            clearSearchAndFilters = ::clearSearchAndFilters,
-                            selectedTargets = selectedTargets,
-                            bulkCaps = bulkCaps,
-                            runBulkOperation = ::runBulkOperation,
-                            visible = visible,
-                            folders = folders,
-                            items = items,
-                            handlePrimaryItemTap = ::handlePrimaryItemTap,
-                        )
+                        if (filterState.tab == InventoryTab.MARKETPLACE) {
+                            MarketplaceListingsView(host, inv, isConnected, filterQuery, { filterQuery = it }, uiScope, snack)
+                        } else {
+                            InventoryHeaderAndBreadcrumbs(
+                                uiState = uiState,
+                                inv = inv,
+                                crawlProgress = crawlProgress,
+                                path = path,
+                                libraryPath = libraryPath,
+                                onPathChange = { path = it },
+                                onLibraryPathChange = { libraryPath = it },
+                                filterQuery = filterQuery,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                hasActiveSearch = hasActiveSearch,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                activePath = activePath,
+                                libraryMissing = libraryMissing,
+                                current = current,
+                                currentFolder = currentFolder,
+                                visible = visible,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                totalCount = totalCount,
+                                indexedCount = indexedCount,
+                                isLoaded = isLoaded,
+                                triggerManualRefresh = ::triggerManualRefresh,
+                            )
+                            InventorySearchAndStatusSection(
+                                host = host,
+                                ctx = ctx,
+                                uiState = uiState,
+                                inv = inv,
+                                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                                isOutfitSwapBusy = isOutfitSwapBusy,
+                                isConnected = isConnected,
+                                crawlProgress = crawlProgress,
+                                uiScope = uiScope,
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = { filterQuery = it },
+                                filterState = filterState,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                current = current,
+                                visible = visible,
+                                tabContext = tabContext,
+                                items = items,
+                                inventoryClipboard = inventoryClipboard,
+                                onPasteClipboard = ::pasteClipboardIntoFolder,
+                                onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
+                                onClearClipboard = { host.inventoryClipboard.value = emptyList() },
+                                triggerManualRefresh = ::triggerManualRefresh,
+                            )
+                            InventoryQuickRecentsHost(
+                                host = host,
+                                inv = inv,
+                                knownNames = knownNames,
+                                tab = filterState.tab,
+                                isGlobalSearch = visible.isGlobalSearch,
+                                minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
+                                collapsed = uiState.recentsStripCollapsed,
+                                busy = uiState.mutationBusy,
+                                onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                                onItemTap = ::handlePrimaryItemTap,
+                            )
+                            InventoryContentListSection(
+                                host = host,
+                                uiState = uiState,
+                                enableCrossPaneDrag = enableCrossPaneDrag,
+                                inv = inv,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                isOutfitMutationBusy = isOutfitMutationBusy,
+                                listState = listState,
+                                gridState = gridState,
+                                path = path,
+                                libraryPath = libraryPath,
+                                onPathChange = { path = it },
+                                onLibraryPathChange = { libraryPath = it },
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = { filterQuery = it },
+                                nowEpochSec = nowEpochSec,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                libraryRoot = libraryRoot,
+                                clearActiveSelection = ::clearActiveSelection,
+                                clearSearchAndFilters = ::clearSearchAndFilters,
+                                selectedTargets = selectedTargets,
+                                bulkCaps = bulkCaps,
+                                runBulkOperation = ::runBulkOperation,
+                                visible = visible,
+                                folders = folders,
+                                items = items,
+                                handlePrimaryItemTap = ::handlePrimaryItemTap,
+                            )
+                        }
                     }
                 }
                 if (hostSnack == null) {
@@ -1440,6 +1439,13 @@ private fun InventoryScreenModalsHost(
             onUploadLocalAsset = { folderId ->
                 createMenuStateHolder.value = null
                 uploadTargetFolderId = folderId
+                launchBulkPickerOnOpen = false
+                showAssetUpload = true
+            },
+            onBulkUploadAssets = { folderId ->
+                createMenuStateHolder.value = null
+                uploadTargetFolderId = folderId
+                launchBulkPickerOnOpen = true
                 showAssetUpload = true
             },
         )
@@ -1538,7 +1544,7 @@ private fun InventoryScreenModalsHost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -2073,7 +2079,7 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventorySearchAndStatusSection(
     host: ViewerHost,
@@ -2334,6 +2340,7 @@ private fun InventorySearchAndStatusSection(
             InventoryTab.INBOX -> R.string.inventory_section_received_items
             InventoryTab.RECENT -> R.string.inventory_section_recent
             InventoryTab.WORN -> R.string.inventory_section_worn
+            InventoryTab.MARKETPLACE -> R.string.inventory_section_marketplace
             InventoryTab.LIBRARY -> R.string.inventory_section_library
             InventoryTab.ALL -> null
         }
@@ -2674,7 +2681,7 @@ private fun InventorySearchAndStatusSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -4630,7 +4637,6 @@ private fun InventoryBulkActionBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderRow(
     folder: InventoryFolder,
@@ -4709,7 +4715,6 @@ internal fun FolderRow(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ItemRow(
     item: InventoryItem,
@@ -4916,6 +4921,7 @@ private fun InventoryCreateMenuHost(
     onNewScript: (UUID) -> Unit,
     onCreateWearable: (UUID, WearableType) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
+    onBulkUploadAssets: (UUID) -> Unit = {},
 ) {
     if (menuState == null) return
     val defaultInventoryName = stringResource(R.string.social_info_inventory_fallback)
@@ -4930,169 +4936,8 @@ private fun InventoryCreateMenuHost(
         onNewScript = onNewScript,
         onCreateWearable = onCreateWearable,
         onUploadLocalAsset = onUploadLocalAsset,
+        onBulkUploadAssets = onBulkUploadAssets,
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun InventoryCreateMenuBottomSheet(
-    folderId: UUID,
-    folderName: String,
-    initialPage: InventoryCreateMenuPage,
-    onDismiss: () -> Unit,
-    onNewFolder: (UUID) -> Unit,
-    onNewNotecard: (UUID) -> Unit,
-    onNewScript: (UUID) -> Unit,
-    onCreateWearable: (UUID, WearableType) -> Unit,
-    onUploadLocalAsset: (UUID) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var currentPage by remember(folderId, initialPage) { mutableStateOf(initialPage) }
-    val clothingTypes = remember { WearableType.entries.filterNot { it.isBodyPart }.sortedBy { it.code } }
-    val bodyPartTypes = remember { WearableType.entries.filter { it.isBodyPart }.sortedBy { it.code } }
-
-    val sheetTitle = when (currentPage) {
-        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, LocaleFormatters.isolateBidi(folderName))
-        InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
-        InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
-    }
-
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
-        sheetState = sheetState,
-        modifier = Modifier.testTag("inventory_create_menu_sheet"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
-                    ThemedIconButton(
-                        onClick = { currentPage = InventoryCreateMenuPage.ROOT },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_create_menu_back"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.chat_action_back_cd),
-                        )
-                    }
-                }
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            ThemedHorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                when (currentPage) {
-                    InventoryCreateMenuPage.ROOT -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewFolder(folderId) }
-                                .testTag("inventory_new_folder"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_notecard)) },
-                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
-                                .testTag("inventory_new_notecard"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
-                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onNewScript(folderId) }
-                                .testTag("inventory_new_script"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.CLOTHES }
-                                .testTag("inventory_new_clothes"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.BODY_PARTS }
-                                .testTag("inventory_new_body_parts"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.inventory_create_upload_local_asset)) },
-                            leadingContent = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onUploadLocalAsset(folderId) }
-                                .testTag("inventory_upload_asset"),
-                        )
-                    }
-
-                    InventoryCreateMenuPage.CLOTHES -> {
-                        clothingTypes.forEach { wearableType ->
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
-                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
-                            )
-                        }
-                    }
-
-                    InventoryCreateMenuPage.BODY_PARTS -> {
-                        bodyPartTypes.forEach { wearableType ->
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
-                                    .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -6195,6 +6040,7 @@ internal fun InventoryActionBottomSheet(
     }
 
     val sheetCtx = LocalContext.current
+    var pendingDropHudConfirm by remember(target) { mutableStateOf(false) }
     fun routeOutfitOutcome(
         result: OutfitActionResult,
         fallbackErrorMessage: String? = null,
@@ -6599,6 +6445,90 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_detach_item"),
                                 )
+                            }
+                            if (isAttachedItem) {
+                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
+                                    host.session.scene.findByAttachItemId(targetId)
+                                        ?: if (item.id != targetId) {
+                                            host.session.scene.findByAttachItemId(item.id)
+                                        } else {
+                                            null
+                                        }
+                                }
+                                val isTempAttached = liveAttachedObj?.isTemporaryOnRez == true
+                                if (!isTempAttached) {
+                                    val canDropAttached = isConnected && !isOutfitSwapBusy && liveAttachedObj != null && rlvaAllowsRez
+                                    val isHudAttached = liveAttachedObj?.let {
+                                        app.linkpoint.core.scene.BeaconClassifier.isHudAttachment(host.session.scene, it)
+                                    } ?: (host.session.resolveAttachmentPointId(targetId)?.let(app.linkpoint.core.scene.AttachmentPoint::isHud) == true)
+                                    val dropLabel = stringResource(R.string.world_hud_action_drop)
+                                    val sceneUnavailableText = stringResource(R.string.outfits_worn_attachment_scene_unavailable)
+                                    val executeDrop = {
+                                        onDismiss()
+                                        val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                        val res = if (liveAttachedObj != null) {
+                                            host.session.dropWornObjectResult(liveAttachedObj.localId, pointName)
+                                        } else {
+                                            host.session.dropInventoryItemResult(targetId, pointName)
+                                        }
+                                        routeOutfitOutcome(res) {
+                                            sheetCtx.getString(
+                                                R.string.world_hud_status_drop_requested,
+                                                LocaleFormatters.isolateBidi(item.name),
+                                            )
+                                        }
+                                    }
+                                    SafeListItem(
+                                        headlineContent = { Text(dropLabel) },
+                                        supportingContent = {
+                                            Text(
+                                                when {
+                                                    !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
+                                                    liveAttachedObj == null -> sceneUnavailableText
+                                                    else -> stringResource(R.string.world_action_drop_desc)
+                                                },
+                                            )
+                                        },
+                                        leadingContent = {
+                                            Icon(
+                                                Icons.Filled.ArrowDownward,
+                                                contentDescription = null,
+                                                tint = if (canDropAttached) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .alpha(if (canDropAttached) 1f else 0.5f)
+                                            .semantics(mergeDescendants = true) {
+                                                contentDescription =
+                                                    AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, item.name)
+                                            }
+                                            .audioClickable(enabled = canDropAttached, role = Role.Button) {
+                                                if (isHudAttached) {
+                                                    pendingDropHudConfirm = true
+                                                } else {
+                                                    executeDrop()
+                                                }
+                                            }
+                                            .testTag("inventory_sheet_drop_item"),
+                                    )
+                                    if (pendingDropHudConfirm) {
+                                        DropHudConfirmDialog(
+                                            hudName = item.name,
+                                            confirmTestTag = "inventory_sheet_drop_hud_confirm",
+                                            cancelTestTag = "inventory_sheet_drop_hud_cancel",
+                                            onConfirm = {
+                                                pendingDropHudConfirm = false
+                                                executeDrop()
+                                            },
+                                            onDismiss = { pendingDropHudConfirm = false },
+                                        )
+                                    }
+                                }
                             }
                             if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 val workingUnpack = unpackProgress as? UnpackProgressState.Working
@@ -7516,15 +7446,6 @@ private fun InventoryDestinationFolderPickerDialog(
     }
 }
 
-private enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
@@ -7553,6 +7474,7 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -7688,6 +7610,7 @@ fun GroupsScreen(host: ViewerHost) {
             uiScope = uiScope,
             ctx = ctx,
             modals = modals,
+            initialTab = initialGroupTab,
             onBack = { selectedGroup = null },
         )
     } else {
@@ -8038,6 +7961,7 @@ private fun GroupDetailView(
     uiScope: CoroutineScope,
     ctx: android.content.Context,
     modals: GroupsModalState,
+    initialTab: GroupDetailTab = GroupDetailTab.OVERVIEW,
     onBack: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -8133,7 +8057,7 @@ private fun GroupDetailView(
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
 
-    var activeTab by remember(current.id) { mutableStateOf(GroupDetailTab.OVERVIEW) }
+    var activeTab by remember(current.id, initialTab) { mutableStateOf(initialTab) }
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
     var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
