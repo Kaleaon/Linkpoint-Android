@@ -96,6 +96,7 @@ class UiSemanticTokenGuardrailTest {
         "ChatScreen.kt",
         "ConnectedSessionActions.kt",
         "CustomThemeStudioSection.kt",
+        "MeshAssetIntegrityScannerPanel.kt",
         "MeshUploadDialog.kt",
         "ParcelAdminScreen.kt",
         "WorldMinimapOverlay.kt",

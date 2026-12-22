@@ -629,6 +629,8 @@ class CrashCaptureAndLoginPopupTest {
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
         val bugUiSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt").readText()
+        val meshUiSrc =
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt").readText()
         val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val errorRecoverySrc =
@@ -691,7 +693,7 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "MeshAssetIntegrityScannerPanel must expose mesh_diag_send_endpoint_button",
-            bugUiSrc.contains("mesh_diag_send_endpoint_button"),
+            meshUiSrc.contains("mesh_diag_send_endpoint_button"),
         )
         assertTrue(
             "ErrorRecoveryModal must expose error_recovery_send_endpoint_button",
@@ -709,7 +711,7 @@ class CrashCaptureAndLoginPopupTest {
             bugUiSrc
                 .substringAfter(
                     "bug_card_send_github_",
-                ).substringBefore("private enum class MeshScanFilter")
+                ).substringBefore("internal fun resolveLivePacketLoss(")
         assertTrue(
             "Bug report card footer must reflow via ThemedFlowActionRow at flip width",
             footerRegion.contains("ThemedFlowActionRow("),
@@ -722,10 +724,9 @@ class CrashCaptureAndLoginPopupTest {
             "BugReportCard must not hide endpoint upload when already sent to GitHub",
             footerRegion.contains("report.status != BugReportStatus.SENT"),
         )
-        assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))
         assertTrue(
-            "BugReportUi must provide TalkBack contentDescription semantics",
-            bugUiSrc.contains("contentDescription"),
+            "BugReportUi must enforce 48.dp touch targets and provide TalkBack contentDescription semantics",
+            Regex("""(?s)(?=.*48\.dp)(?=.*contentDescription)""").containsMatchIn(bugUiSrc),
         )
         assertTrue(
             "ErrorRecoveryComponents must enforce 48.dp touch targets and contentDescription",
