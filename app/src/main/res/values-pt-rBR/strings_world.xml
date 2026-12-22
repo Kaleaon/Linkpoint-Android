@@ -1114,6 +1114,80 @@
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
     <string name="world_build_remove_item_cd">Remover item</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">Capacidade de prims insuficiente: o plano precisa de %1$d, o terreno tem %2$d restantes.</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">A criação de objetos está restrita pelo RLVa no momento.</string>
+    <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="one">Materialização cancelada. %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="many">Materialização cancelada. %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="other">Materialização cancelada. %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">Capacidade de prims: %1$d necessários / %2$d restantes</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">Capacidade de prims: %1$d necessários / — restantes</string>
+    <string name="world_build_rez_studio_plan_change_file">Alterar plano</string>
+    <string name="world_build_rez_studio_plan_close_button">Fechar</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="one">%1$d prim materializado e vinculado.</item>
+        <item quantity="many">%1$d prims materializados e vinculados.</item>
+        <item quantity="other">%1$d prims materializados e vinculados.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="one">%1$d textura local enviada.</item>
+        <item quantity="many">%1$d texturas locais enviadas.</item>
+        <item quantity="other">%1$d texturas locais enviadas.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="one">%1$d prim materializado.</item>
+        <item quantity="many">%1$d prims materializados.</item>
+        <item quantity="other">%1$d prims materializados.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">Selecione um arquivo PrimForge Studio (.pfs) salvo para verificar as permissões do terreno e taxas de envio.</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="one">Falha ao materializar (%2$s). %1$d prim já foi materializado no mundo.</item>
+        <item quantity="many">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
+        <item quantity="other">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">Materializar plano de estúdio aqui</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="one">Conexão perdida (%2$s). %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="many">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+        <item quantity="other">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">Não foi possível ler o plano .pfs: %1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="one">%1$d textura local referenciada</item>
+        <item quantity="many">%1$d texturas locais referenciadas</item>
+        <item quantity="other">%1$d texturas locais referenciadas</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">Criação de objetos: Permitida</string>
+    <string name="world_build_rez_studio_plan_permission_denied">Criação de objetos: Negada</string>
+    <string name="world_build_rez_studio_plan_phase_linking">Vinculando conjunto: %1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">Materializando prim %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">Enviando textura %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">Escolher plano .pfs</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prims</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">Etapa %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">Cotar taxas de envio</string>
+    <string name="world_build_rez_studio_plan_quote_error">Não foi possível cotar as taxas de envio: %1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">Taxa estimada de envio: L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">Cotando taxas de envio de texturas…</string>
+    <string name="world_build_rez_studio_plan_rez_button">Materializar plano</string>
+    <string name="world_build_rez_studio_plan_section_plan">Plano selecionado</string>
+    <string name="world_build_rez_studio_plan_section_preflight">Verificação do terreno</string>
+    <string name="world_build_rez_studio_plan_section_textures">Texturas locais</string>
+    <string name="world_build_rez_studio_plan_subtitle">Transmita um plano .pfs local diretamente para este terreno</string>
+    <string name="world_build_rez_studio_plan_title">Materializar plano de estúdio aqui</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">Enviar texturas locais referenciadas</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Promove texturas locais a ativos da grade antes de materializar; caso contrário, UUIDs locais sintéticos são removidos.</string>
     <string name="world_build_section_multiselect_linking">Seleção múltipla e vínculo</string>
     <string name="world_build_section_prim_flags">Sinalizadores da primitiva</string>
     <string name="world_build_section_prim_type_preset">Predefinição de tipo de primitiva</string>
@@ -1146,7 +1220,6 @@
     <string name="world_build_studio_base_material_load_failed">Falha ao carregar o recurso de material base.</string>
     <string name="world_build_studio_blank">Em branco.</string>
     <string name="world_build_studio_blank_texture_name">Textura em branco</string>
-    <string name="world_build_studio_blue">Azul</string>
     <string name="world_build_studio_browse">Navegar</string>
     <string name="world_build_studio_bumpiness">Relevo</string>
     <string name="world_build_studio_bumpiness_bark">Casca</string>
@@ -1168,6 +1241,18 @@
     <string name="world_build_studio_bumpiness_suction">Sucção</string>
     <string name="world_build_studio_bumpiness_weave">Trama</string>
     <string name="world_build_studio_bumpiness_woodgrain">Veio de madeira</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Capturar cor pela câmera do telefone</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Congelar quadro</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Permitir câmera</string>
+    <string name="world_build_studio_camera_eyedropper_label">Câmera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">Nenhuma câmera disponível neste dispositivo. Use o conta-gotas da visualização ou os controles RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Paleta dominante</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Permissão de câmera negada. Você ainda pode capturar cores da visualização 3D ou ajustar os controles RGB.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">A permissão de câmera é necessária para capturar cores ao vivo do ambiente.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Alternar câmera</string>
+    <string name="world_build_studio_camera_eyedropper_title">Conta-gotas da câmera</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Lanterna</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Retomar ao vivo</string>
     <string name="world_build_studio_clear_selection">Afastem-se.</string>
     <string name="world_build_studio_click_action_buy">Comprar</string>
     <string name="world_build_studio_click_action_ignore">Ignorar</string>
@@ -1206,6 +1291,9 @@
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes vinculadas</string>
     <string name="world_build_studio_edit_permissions">Editar Permissões</string>
+    <string name="world_build_studio_eyedropper_apply_color">Aplicar cor</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Cor capturada %1$s, vermelho %2$d, verde %3$d, azul %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Aplicar amostra de cor %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Parâmetros de aparência da face copiados</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
@@ -1267,7 +1355,6 @@
     <string name="world_build_studio_flag_temporary">Temporário</string>
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glow">Brilho</string>
-    <string name="world_build_studio_green">Verde</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisão decimal</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referência</string>
@@ -1292,6 +1379,7 @@
     <string name="world_build_studio_inspect">Inspecionar</string>
     <string name="world_build_studio_invalid_number_error">Número inválido</string>
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
+    <string name="world_build_studio_legacy_tint_color">Cor de tonalidade</string>
     <string name="world_build_studio_link">Vincular</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d prim vinculado (raiz #%2$d)</item>
@@ -1485,7 +1573,6 @@
     <string name="world_build_studio_profile_cut_end">Fim do corte de perfil</string>
     <string name="world_build_studio_quick_permissions">Permissões rápidas.</string>
     <string name="world_build_studio_read">Leia.</string>
-    <string name="world_build_studio_red">Vermelho</string>
     <string name="world_build_studio_region_pos_section">Posição na região (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posição na região %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Remover permanentemente \"%1$s\" do conteúdo deste objeto?</string>
@@ -1512,6 +1599,40 @@
     <string name="world_build_studio_script_status_unknown_cd">Status do script desconhecido</string>
     <string name="world_build_studio_script_stop">Parar script</string>
     <string name="world_build_studio_script_stopped_status">%1$s parado</string>
+    <string name="world_build_studio_scripts_recompile_all">Recompilar</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Cancelar</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Cancelado · %1$d de %2$d script compilado</item>
+        <item quantity="many">Cancelado · %1$d de %2$d scripts compilados</item>
+        <item quantity="other">Cancelado · %1$d de %2$d scripts compilados</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Fechar painel de recompilação</string>
+    <string name="world_build_studio_scripts_recompile_done">Concluir</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Compilando %1$d de %2$d script…</item>
+        <item quantity="many">Compilando %1$d de %2$d scripts…</item>
+        <item quantity="other">Compilando %1$d de %2$d scripts…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Progresso da recompilação de scripts</string>
+    <string name="world_build_studio_scripts_recompile_start">Iniciar recompilação</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Compilado (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Compilando…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Falhou</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Falha na compilação</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">Na fila</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Ignorado · Linguagem de destino incompatível</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Ignorado · Sem permissão de modificação</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Ignorado · Permissões insuficientes</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d script</item>
+        <item quantity="many">%1$s · %2$d scripts</item>
+        <item quantity="other">%1$s · %2$d scripts</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Compilados %1$d · Ignorados %2$d · Falhas %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Runtime de destino</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">LSL legado (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Recompilar scripts</string>
     <string name="world_build_studio_scripts_reset_all">Reiniciar todos</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">Reiniciar %1$d script em %2$s?</item>
@@ -1621,6 +1742,12 @@
     <string name="world_build_studio_twist_begin">Início da torção</string>
     <string name="world_build_studio_unlocked_status">Objeto desbloqueado</string>
     <string name="world_build_studio_update_name_description">Atualizar Nome e Descrição</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Capturar cor da visualização 3D</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Visualização</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">A captura da visualização não está disponível no momento.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Arraste sobre o quadro congelado da visualização para capturar uma cor e solte para aplicar.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Tela congelada de captura de cor da visualização 3D</string>
+    <string name="world_build_studio_viewport_loupe_title">Conta-gotas da visualização</string>
     <string name="world_build_undo_kind_applied">Edição de %1$s desfeita</string>
     <string name="world_build_undo_kind_cd">Desfazer %1$s</string>
     <string name="world_cam_pitch_down_cd">Atire a câmera para baixo</string>
@@ -1768,8 +1895,19 @@
     <string name="world_eep_error_parcel_denied">Atualização EEP do terreno negada.</string>
     <string name="world_eep_error_region_estate_manager">A atualização EEP da região requer gerente do estado.</string>
     <string name="world_eep_error_save_settings">Não foi possível salvar o recurso de configurações.</string>
+    <string name="world_eep_match_analyzing">Analisando…</string>
+    <string name="world_eep_match_camera_capture">Capturar luz</string>
+    <string name="world_eep_match_camera_dialog_title">Combinar céu pela câmera</string>
+    <string name="world_eep_match_camera_hint">Enquadre o céu e o horizonte e toque em Capturar luz para combinar todos os 17 parâmetros do céu EEP.</string>
+    <string name="world_eep_match_camera_permission_denied">É necessária permissão da câmera para capturar a luz.</string>
+    <string name="world_eep_match_error_unreadable">Não foi possível decodificar a imagem para combinar a iluminação.</string>
+    <string name="world_eep_match_finetune_eep_studio">Ajustar no Estúdio EEP</string>
+    <string name="world_eep_match_from_camera">Combinar da câmera</string>
+    <string name="world_eep_match_from_photo">Combinar de foto</string>
+    <string name="world_eep_match_status_applied">Iluminação de céu EEP aplicada.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosfera, nuvens e IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Modo de ciclo diário e controle</string>
+    <string name="world_eep_section_match_lighting">Combinar luz de foto ou câmera</string>
     <string name="world_eep_section_save_settings_asset">Salvar ativo de configurações no inventário</string>
     <string name="world_eep_section_sun_moon_geometry">Geometria do sol e da lua</string>
     <string name="world_eep_section_sunlight_horizon">Cores da luz solar e do horizonte</string>
@@ -3278,8 +3416,11 @@
     <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_world_map">Mapa do mundo</string>
+    <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Sair do Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Sair do modo Teatro e retornar o mundo 3D para esta tela</string>
+    <string name="world_touch_cockpit_exit_mouselook">Sair do Mouselook</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Sair do Mouselook e voltar para a câmera em terceira pessoa</string>
     <string name="world_touch_cockpit_external_display_fallback">Tela externa</string>
     <string name="world_touch_cockpit_hud_free_badge">Projeção sem HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Projeção HUD ativa</string>
@@ -3291,6 +3432,7 @@
     <string name="world_touch_cockpit_preset_front">Frente</string>
     <string name="world_touch_cockpit_preset_overhead">Acima</string>
     <string name="world_touch_cockpit_preset_reset">Redefinir</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Controles capturados por script</string>
     <string name="world_touch_cockpit_show_hud">HUD externo</string>
     <string name="world_touch_cockpit_show_hud_cd">Mostrar HUDs vestidos do Second Life na tela externa</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>

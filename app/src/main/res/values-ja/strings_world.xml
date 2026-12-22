@@ -1020,6 +1020,64 @@
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">プリム容量が不足しています：プランには %1$d 個必要ですが、区画の残りは %2$d 個です。</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
+    <string name="world_build_rez_studio_plan_cancel_button">キャンセル</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="other">Rezをキャンセルしました。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">プリム容量：%1$d 必要 / %2$d 残り</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">プリム容量：%1$d 必要 / — 残り</string>
+    <string name="world_build_rez_studio_plan_change_file">プランを変更</string>
+    <string name="world_build_rez_studio_plan_close_button">閉じる</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">%1$d 個のプリムをRezしてリンクしました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="other">%1$d 個のローカルテクスチャをアップロードしました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">%1$d 個のプリムをRezしました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">スタジオプランをここにRez</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="other">接続が切断されました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">.pfsプランを読み込めませんでした：%1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="other">ローカルテクスチャ %1$d 件を参照</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">オブジェクト作成：許可</string>
+    <string name="world_build_rez_studio_plan_permission_denied">オブジェクト作成：不可</string>
+    <string name="world_build_rez_studio_plan_phase_linking">リンクセットを結合中：%1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">プリム %1$d / %2$d をRez中：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">テクスチャ %1$d / %2$d をアップロード中：%3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">.pfsプランを選択</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="other">%1$d プリム</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">ステップ %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_quote_button">アップロード料金を見積もる</string>
+    <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">推定アップロード料金：L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">テクスチャのアップロード料金を見積もり中…</string>
+    <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
+    <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>
+    <string name="world_build_rez_studio_plan_section_preflight">区画の事前確認</string>
+    <string name="world_build_rez_studio_plan_section_textures">ローカルテクスチャ</string>
+    <string name="world_build_rez_studio_plan_subtitle">ローカルの.pfsプランをこの区画へ直接ストリーミング</string>
+    <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
     <string name="world_build_section_prim_flags">プリムフラグ</string>
     <string name="world_build_section_prim_type_preset">プリム形状プリセット</string>
@@ -1048,7 +1106,6 @@
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
-    <string name="world_build_studio_blue">青</string>
     <string name="world_build_studio_browse">ブラウザ</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_bark">樹皮</string>
@@ -1070,6 +1127,18 @@
     <string name="world_build_studio_bumpiness_suction">吸盤</string>
     <string name="world_build_studio_bumpiness_weave">織り目</string>
     <string name="world_build_studio_bumpiness_woodgrain">木目</string>
+    <string name="world_build_studio_camera_eyedropper_cd">カメラから色をサンプリング</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">フレーム固定</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">カメラを許可</string>
+    <string name="world_build_studio_camera_eyedropper_label">カメラ</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">このデバイスではカメラを利用できません。ビューポートスポイトまたはRGBスライダーを使用してください。</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">主要パレット</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">カメラ権限が拒否されました。3Dビューポートからの色取得またはRGBスライダーを使用できます。</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">カメラからリアルタイムで色をサンプリングするにはカメラ権限が必要です。</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">カメラ切替</string>
+    <string name="world_build_studio_camera_eyedropper_title">カメラカラースポイト</string>
+    <string name="world_build_studio_camera_eyedropper_torch">ライト</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">ライブ再開</string>
     <string name="world_build_studio_clear_selection">クリア</string>
     <string name="world_build_studio_click_action_buy">購入</string>
     <string name="world_build_studio_click_action_ignore">無視</string>
@@ -1104,6 +1173,9 @@
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
+    <string name="world_build_studio_eyedropper_apply_color">色を適用</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">取得色 %1$s、赤 %2$d、緑 %3$d、青 %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">カラースウォッチ %1$s を適用</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">面の外観パラメータをコピーしました</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
@@ -1165,7 +1237,6 @@
     <string name="world_build_studio_flag_temporary">一時的</string>
     <string name="world_build_studio_fullbright">明るさ最大</string>
     <string name="world_build_studio_glow">グロー</string>
-    <string name="world_build_studio_green">緑</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数点以下の桁数</string>
     <string name="world_build_studio_grid_frame_local">ローカル</string>
     <string name="world_build_studio_grid_frame_reference">参照</string>
@@ -1190,6 +1261,7 @@
     <string name="world_build_studio_inspect">調査</string>
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
+    <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
     <string name="world_build_studio_link">リンク集</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
@@ -1381,7 +1453,6 @@
     <string name="world_build_studio_profile_cut_end">プロファイルカット終了</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
     <string name="world_build_studio_read">フィードバック</string>
-    <string name="world_build_studio_red">赤</string>
     <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">このオブジェクトのコンテンツから「%1$s」を永久に削除しますか?</string>
@@ -1408,6 +1479,34 @@
     <string name="world_build_studio_script_status_unknown_cd">スクリプトの状態は不明です</string>
     <string name="world_build_studio_script_stop">スクリプトを停止</string>
     <string name="world_build_studio_script_stopped_status">%1$s を停止しました</string>
+    <string name="world_build_studio_scripts_recompile_all">再コンパイル</string>
+    <string name="world_build_studio_scripts_recompile_cancel">キャンセル</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">キャンセル済み · %2$d 件中 %1$d 件のスクリプトをコンパイル完了</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">再コンパイルシートを閉じる</string>
+    <string name="world_build_studio_scripts_recompile_done">完了</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">%2$d 件中 %1$d 件目のスクリプトをコンパイル中…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">スクリプト再コンパイルの進行状況</string>
+    <string name="world_build_studio_scripts_recompile_start">再コンパイルを開始</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">コンパイル完了 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">コンパイル中…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">失敗</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">コンパイルに失敗しました</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">待機中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">スキップ · 対象言語が一致しません</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">スキップ · 変更権限がありません</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">スキップ · 権限が不足しています</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · スクリプト %2$d 件</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">完了 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">対象ランタイム</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">レガシー LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">スクリプトを再コンパイル</string>
     <string name="world_build_studio_scripts_reset_all">すべてリセット</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトをリセットしますか？</item>
@@ -1505,6 +1604,12 @@
     <string name="world_build_studio_twist_begin">ねじり開始</string>
     <string name="world_build_studio_unlocked_status">オブジェクトのロックを解除しました</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">3Dビューポートから色をサンプリング</string>
+    <string name="world_build_studio_viewport_eyedropper_label">ビューポート</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">現在ビューポートのスナップショットを取得できません。</string>
+    <string name="world_build_studio_viewport_loupe_hint">静止したビューポート上をドラッグして色を選び、指を離して適用します。</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">3Dビューポート色サンプリングキャンバス</string>
+    <string name="world_build_studio_viewport_loupe_title">ビューポートカラースポイト</string>
     <string name="world_build_undo_kind_applied">%1$s の編集を元に戻しました</string>
     <string name="world_build_undo_kind_cd">%1$s を元に戻す</string>
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
@@ -1650,8 +1755,19 @@
     <string name="world_eep_error_parcel_denied">土地のEEP更新が拒否されました。</string>
     <string name="world_eep_error_region_estate_manager">リージョンEEPの更新にはエステート管理者権限が必要です。</string>
     <string name="world_eep_error_save_settings">設定アセットを保存できませんでした。</string>
+    <string name="world_eep_match_analyzing">解析中…</string>
+    <string name="world_eep_match_camera_capture">光をサンプル</string>
+    <string name="world_eep_match_camera_dialog_title">カメラから空を一致</string>
+    <string name="world_eep_match_camera_hint">空と地平線を写し、「光をサンプル」をタップして17個の EEP スカイ設定を一致させます。</string>
+    <string name="world_eep_match_camera_permission_denied">照明をサンプルするにはカメラ権限が必要です。</string>
+    <string name="world_eep_match_error_unreadable">照明一致用の画像をデコードできませんでした。</string>
+    <string name="world_eep_match_finetune_eep_studio">EEP スタジオで微調整</string>
+    <string name="world_eep_match_from_camera">カメラから一致</string>
+    <string name="world_eep_match_from_photo">写真から一致</string>
+    <string name="world_eep_match_status_applied">一致した EEP スカイ照明を適用しました。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大気・雲・IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">デイサイクルモードと時間スライダー</string>
+    <string name="world_eep_section_match_lighting">写真またはカメラから照明を一致</string>
     <string name="world_eep_section_save_settings_asset">環境設定アセットをインベントリに保存</string>
     <string name="world_eep_section_sun_moon_geometry">太陽と月の配置</string>
     <string name="world_eep_section_sunlight_horizon">太陽光と地平線の色</string>
@@ -2411,7 +2527,7 @@
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
     <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 実行中)</string>
     <string name="world_perf_overlay_asset_decode">デコード: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s</string>
     <string name="world_perf_overlay_asset_streamer">ストリーム: %1$s 待機 · %2$s 実行 · %3$s GPU (%4$sMB) · %5$s 失敗</string>
     <string name="world_perf_overlay_hide_cd">パフォーマンスモニターオーバーレイを非表示</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (平均 %3$s, 最大 %4$s)</string>
@@ -3088,8 +3204,11 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_world_map">ワールドマップ</string>
+    <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>
+    <string name="world_touch_cockpit_exit_mouselook">マウスルック終了</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">マウスルックを終了して三人称カメラに戻る</string>
     <string name="world_touch_cockpit_external_display_fallback">外部ディスプレイ</string>
     <string name="world_touch_cockpit_hud_free_badge">HUDなし投影</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD投影オン</string>
@@ -3101,6 +3220,7 @@
     <string name="world_touch_cockpit_preset_front">正面</string>
     <string name="world_touch_cockpit_preset_overhead">俯瞰</string>
     <string name="world_touch_cockpit_preset_reset">リセット</string>
+    <string name="world_touch_cockpit_release_keys_active_state">スクリプトが操作を取得中</string>
     <string name="world_touch_cockpit_show_hud">外部HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">装着中のSecond LifeのHUDを外部ディスプレイに表示</string>
     <string name="world_touch_cockpit_tab_chat">チャット</string>

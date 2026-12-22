@@ -68,6 +68,11 @@ internal class GlesWaterPrimRenderer(
 
     private val prims = HashMap<UUID, GlesPrimWater>()
 
+    /** Total GPU VBO/IBO bytes resident for cached water prim surfaces and walls. */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
+
     /** Number of active cached water prims. */
     val activeCount: Int get() = prims.size
 
@@ -99,12 +104,15 @@ internal class GlesWaterPrimRenderer(
                     surfacePositions = entry.geometry.positions,
                 )
                 prims[id] = pw
+                estimatedGeometryBytes += buf.estimatedGpuBytes()
             } else if (!entry.geometry.positions.contentEquals(pw.surfacePositions)) {
                 val newBuf = uploadFace(surfaceToMeshFace(entry.geometry), isEs3, scratchPool)
                 if (newBuf != null) {
                     val oldBuf = pw.surfaceBuffer
                     pw.surfaceBuffer = newBuf
                     pw.surfacePositions = entry.geometry.positions
+                    estimatedGeometryBytes =
+                        (estimatedGeometryBytes - oldBuf.estimatedGpuBytes() + newBuf.estimatedGpuBytes()).coerceAtLeast(0L)
                     destroyBuffer(oldBuf)
                 }
             }
@@ -161,6 +169,7 @@ internal class GlesWaterPrimRenderer(
         val wallCount = walls.indexCount
         if (wallCount <= 0 || (!isEs3 && wallCount > MAX_ES2_VERTICES)) {
             pw.wall?.let {
+                estimatedGeometryBytes = (estimatedGeometryBytes - it.buffer.estimatedGpuBytes()).coerceAtLeast(0L)
                 destroyBuffer(it.buffer)
                 pw.wall = null
             }
@@ -170,12 +179,15 @@ internal class GlesWaterPrimRenderer(
         if (existing == null) {
             val buf = uploadFace(wallsToMeshFace(walls), isEs3, scratchPool) ?: return
             pw.wall = GlesWallWater(buf, walls.positions)
+            estimatedGeometryBytes += buf.estimatedGpuBytes()
         } else if (!walls.positions.contentEquals(existing.positions)) {
             val newBuf = uploadFace(wallsToMeshFace(walls), isEs3, scratchPool)
             if (newBuf != null) {
                 val oldBuf = existing.buffer
                 existing.buffer = newBuf
                 existing.positions = walls.positions
+                estimatedGeometryBytes =
+                    (estimatedGeometryBytes - oldBuf.estimatedGpuBytes() + newBuf.estimatedGpuBytes()).coerceAtLeast(0L)
                 destroyBuffer(oldBuf)
             }
         }
@@ -253,6 +265,7 @@ internal class GlesWaterPrimRenderer(
      */
     fun resetAfterContextLoss() {
         prims.clear()
+        estimatedGeometryBytes = 0L
     }
 
     /** Destroy all live surface and wall GPU buffers on an active GL context. */
@@ -261,13 +274,16 @@ internal class GlesWaterPrimRenderer(
             destroyPrim(pw)
         }
         prims.clear()
+        estimatedGeometryBytes = 0L
     }
 
     private fun destroyPrim(pw: GlesPrimWater) {
         pw.wall?.let {
+            estimatedGeometryBytes = (estimatedGeometryBytes - it.buffer.estimatedGpuBytes()).coerceAtLeast(0L)
             destroyBuffer(it.buffer)
             pw.wall = null
         }
+        estimatedGeometryBytes = (estimatedGeometryBytes - pw.surfaceBuffer.estimatedGpuBytes()).coerceAtLeast(0L)
         destroyBuffer(pw.surfaceBuffer)
     }
 
