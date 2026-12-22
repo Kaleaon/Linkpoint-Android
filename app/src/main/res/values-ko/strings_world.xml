@@ -2497,7 +2497,7 @@
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
     <string name="world_perf_overlay_asset_cache">캐시: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 활성)</string>
     <string name="world_perf_overlay_asset_decode">디코드: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: 텍스처 %1$s · 메시 %2$s · 머티리얼 %3$s</string>
     <string name="world_perf_overlay_asset_streamer">스트림: %1$s 대기 · %2$s 활성 · %3$s GPU (%4$sMB) · %5$s 실패</string>
     <string name="world_perf_overlay_hide_cd">성능 모니터 오버레이 숨기기</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (평균 %3$s, 최대 %4$s)</string>
