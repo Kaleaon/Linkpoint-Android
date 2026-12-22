@@ -1722,6 +1722,8 @@ internal class MaterialVariantWarmupCoordinator {
                 "beacon",
                 "particle",
                 "particle_add",
+                "particle_multiply",
+                "particle_screen",
                 "flat",
                 -> UNLIT_FOG_VARIANT_MASK
 
@@ -1837,6 +1839,8 @@ class Materials(
         get() = !destroyed && primLitBlend2Pass != null
     val particle = load("particle")
     val particleAdd = load("particle_add")
+    val particleMultiply = load("particle_multiply")
+    val particleScreen = load("particle_screen")
     val flat = load("flat")
 
     /** Compiled from materials/terrain.mat (shared with the web renderer, same matc version and flags). */
@@ -4543,7 +4547,7 @@ class Materials(
         silhouetteParamCapsCache.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
-        for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, particleMultiply, particleScreen, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
         val optionalAndRetired: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
         primBlend2Pass?.let { optionalAndRetired.add(it) }
         primLitBlend?.let { optionalAndRetired.add(it) }
@@ -4589,6 +4593,8 @@ class Materials(
             "prim_lit_blend_2pass",
             "particle",
             "particle_add",
+            "particle_multiply",
+            "particle_screen",
             "flat",
             "terrain",
             "sky",
