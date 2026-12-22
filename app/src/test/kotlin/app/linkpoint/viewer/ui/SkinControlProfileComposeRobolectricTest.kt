@@ -29,6 +29,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -274,6 +275,43 @@ class SkinControlProfileComposeRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun macAquaSliderThumbRendersWithGlassEnabledAndDisabled() {
+        val palette = Palettes.ALL.first()
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        assertEquals(SliderThumbStyle.AQUA_ORB, LookResolver.controlProfileFor(macAquaPack).sliderThumbStyle)
+
+        var glassEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = macAquaPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                    )
+                }
+            }
+        }
+
+        for (enabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = enabled
+            }
+            composeRule.waitForIdle()
+            val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
+            val _ = thumbNode.assertExists()
+            val bounds = thumbNode.getBoundsInRoot()
+            assertTrue(
+                "Expected non-zero width for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.right - bounds.left})",
+                (bounds.right - bounds.left) > 0.dp,
+            )
+            assertTrue(
+                "Expected non-zero height for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.bottom - bounds.top})",
+                (bounds.bottom - bounds.top) > 0.dp,
+            )
         }
     }
 
