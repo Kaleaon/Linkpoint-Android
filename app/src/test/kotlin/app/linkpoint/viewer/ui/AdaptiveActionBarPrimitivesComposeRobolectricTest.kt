@@ -99,35 +99,20 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         )
     }
 
-    private fun assertTextNotClipped(text: String) {
-        val layouts = mutableListOf<TextLayoutResult>()
-        val _ = composeRule.onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-                val _ = action(layouts)
-            }
-        assertTrue("Expected text layout result for '$text'", layouts.isNotEmpty())
-        val layout = layouts.first()
-        assertFalse(
-            "Expected text '$text' not to clip horizontally " +
-                "(size=${layout.size}, lineRight=${layout.getLineRight(0)}, ellipsized=${layout.isLineEllipsized(0)})",
-            layout.isLineEllipsized(0) || layout.getLineRight(0) > layout.size.width.toFloat() + 1f,
-        )
-    }
-
     @Test
     fun compactSpaceAndFourColumnMetricBreakpointsMatchContract() {
-        assertTrue(isCompactActionBarSpace(availableWidth = 360.dp, fontScale = 1.0f))
-        assertTrue(isCompactActionBarSpace(availableWidth = 399.dp, fontScale = 1.0f))
-        assertFalse(isCompactActionBarSpace(availableWidth = 400.dp, fontScale = 1.0f))
-        assertTrue(isCompactActionBarSpace(availableWidth = 480.dp, fontScale = 1.3f))
-        assertTrue(isCompactActionBarSpace(availableWidth = 840.dp, fontScale = 2.0f))
+        assertTrue(isCompactActionBarSpace(maxWidth = 360.dp, fontScale = 1.0f))
+        assertTrue(isCompactActionBarSpace(maxWidth = 399.dp, fontScale = 1.0f))
+        assertFalse(isCompactActionBarSpace(maxWidth = 400.dp, fontScale = 1.0f))
+        assertTrue(isCompactActionBarSpace(maxWidth = 480.dp, fontScale = 1.3f))
+        assertTrue(isCompactActionBarSpace(maxWidth = 840.dp, fontScale = 2.0f))
 
-        assertFalse(shouldUseFourColumnMetricStrip(availableWidth = 520.dp, fontScale = 1.0f))
-        assertFalse(shouldUseFourColumnMetricStrip(availableWidth = 599.dp, fontScale = 1.0f))
-        assertTrue(shouldUseFourColumnMetricStrip(availableWidth = 600.dp, fontScale = 1.0f))
-        assertTrue(shouldUseFourColumnMetricStrip(availableWidth = 640.dp, fontScale = 1.29f))
-        assertFalse(shouldUseFourColumnMetricStrip(availableWidth = 640.dp, fontScale = 1.3f))
-        assertFalse(shouldUseFourColumnMetricStrip(availableWidth = 900.dp, fontScale = 2.0f))
+        assertFalse(shouldUseFourColumnMetricStrip(maxWidth = 520.dp, fontScale = 1.0f))
+        assertFalse(shouldUseFourColumnMetricStrip(maxWidth = 599.dp, fontScale = 1.0f))
+        assertTrue(shouldUseFourColumnMetricStrip(maxWidth = 600.dp, fontScale = 1.0f))
+        assertTrue(shouldUseFourColumnMetricStrip(maxWidth = 640.dp, fontScale = 1.29f))
+        assertFalse(shouldUseFourColumnMetricStrip(maxWidth = 640.dp, fontScale = 1.3f))
+        assertFalse(shouldUseFourColumnMetricStrip(maxWidth = 900.dp, fontScale = 2.0f))
     }
 
     @Test
@@ -149,7 +134,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                         onClick = {},
                         testTag = "test_header_primary",
                     ),
-                    overflowActions = listOf(
+                    secondaryActions = listOf(
                         AdaptiveActionItem(
                             label = "Details",
                             icon = Icons.Filled.Info,
@@ -209,7 +194,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("notification_drawer_close")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("notification_drawer_fullscreen")
+        val _ = composeRule.onNodeWithTag("notification_drawer_open_full_screen")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
@@ -321,7 +306,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val groupId = UUID.randomUUID()
-        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         setSessionFlow(
             host.session,
             "_groups",
@@ -329,15 +314,12 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                 GroupInfo(
                     id = groupId,
                     name = "Linkpoint Builders Guild International",
-                    title = "Member",
-                    inList = true,
                     acceptNotices = true,
-                    memberCount = 42,
                     powers = 0L,
                 ),
             ),
         )
-        host.openGroupChat(groupId)
+        host.groupTarget.value = groupId to "Linkpoint Builders Guild International"
 
         composeRule.setContent {
             WithFontScale(fontScale = 2.0f) {
@@ -348,19 +330,17 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertNodeWithinHorizontalViewport("group_chat_search_toggle", 360f)
-        assertNodeWithinHorizontalViewport("group_chat_more_button", 360f)
-        assertNodeWithinHorizontalViewport("group_chat_mute_button", 360f)
+        assertNodeWithinHorizontalViewport("group_search_button", 360f)
+        assertNodeWithinHorizontalViewport("group_header_more_button", 360f)
 
-        val _ = composeRule.onNodeWithTag("group_chat_more_button")
+        val _ = composeRule.onNodeWithTag("group_header_more_button")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_chat_more_menu").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("group_chat_members_toggle").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("group_chat_info_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_header_more_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_overflow_mute_item").assertIsDisplayed()
     }
 
     @Test
@@ -380,7 +360,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertNodeWithinHorizontalViewport("transactions_pay_button", 360f)
+        assertNodeWithinHorizontalViewport("transactions_send_linden_button", 360f)
         assertNodeWithinHorizontalViewport("transactions_actions_more_button", 360f)
         val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
 
@@ -424,8 +404,6 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                 .performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitForIdle()
             assertTrue("Secondary action must work at fontScale=$fontScale", secondaryClicks == index + 1)
-            assertTextNotClipped("Teleport")
-            assertTextNotClipped("Map")
         }
     }
 

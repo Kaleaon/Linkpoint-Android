@@ -285,7 +285,7 @@ class ReflowAndOverflowUiTest {
             "ChatScreen.kt" to 2,
             "LoginScreen.kt" to 3,
             "PhototoolsDrawer.kt" to 1,
-            "PlacesDrawer.kt" to 9,
+            "PlacesDrawer.kt" to 8,
             "PlanetScreen.kt" to 1,
             "WorldTouchCockpit.kt" to 13,
             "components/TranscriptAutoScroll.kt" to 1,
