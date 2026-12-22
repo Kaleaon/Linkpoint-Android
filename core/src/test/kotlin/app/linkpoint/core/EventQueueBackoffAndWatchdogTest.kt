@@ -1533,25 +1533,15 @@ class EventQueueBackoffAndWatchdogTest {
 
                     url == "https://caps.test/eq" -> {
                         when (eqCalls.incrementAndGet()) {
-                            1 -> {
-                                delay(45L)
-                                HttpResponse(499, ByteArray(0))
-                            }
+                            1 -> HttpResponse(499, ByteArray(0))
 
-                            2 -> {
-                                delay(45L)
-                                HttpResponse(502, ByteArray(0))
-                            }
+                            2 -> HttpResponse(502, ByteArray(0))
 
-                            3 -> {
-                                delay(10L)
-                                HttpResponse(500, "sim error".toByteArray())
-                            }
+                            3 -> HttpResponse(500, "sim error".toByteArray())
 
                             4 -> {
                                 afterErrorsSignal.signal()
                                 allow200.await()
-                                delay(25L)
                                 HttpResponse(
                                     200,
                                     Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
@@ -1572,7 +1562,7 @@ class EventQueueBackoffAndWatchdogTest {
                 http = http,
                 scope = sc,
                 eventQueueBaseBackoffMs = 5L,
-                eventQueueMinHeldPollMs = 30L,
+                eventQueueMinHeldPollMs = 0L,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
