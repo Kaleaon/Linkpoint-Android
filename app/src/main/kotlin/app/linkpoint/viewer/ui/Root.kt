@@ -812,10 +812,10 @@ private fun Main(
     val performHaptic = rememberHapticPerformer()
     val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-        val currentWidthDp = windowWidthDp.value
         val activeSplitMode = resolveSplitCockpitMode(
-            availWidthDp = currentWidthDp,
+            availWidthDp = windowLayoutClass.widthDp,
             posture = windowPosture,
+            availHeightDp = windowLayoutClass.heightDp,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
         val floaterPanelId = tapped.toDesktopFloaterPanelId()
