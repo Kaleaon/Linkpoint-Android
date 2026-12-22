@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -202,7 +203,9 @@ data class RenderDebugFilter(
         if (isAvatar) {
             if (isSelfAvatar) {
                 if (!showSelfAvatar) return false
-                if (isMouselook && mouselookSelfVisibility == MouselookSelfVisibility.HIDE_ALL) return false
+                if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
+                    return false
+                }
             } else if (!showOtherAvatars) {
                 return false
             }
@@ -211,15 +214,14 @@ data class RenderDebugFilter(
         if (isAttachment) {
             if (isSelfAttachment) {
                 if (!showSelfAttachments) return false
-                if (isMouselook) {
-                    when (mouselookSelfVisibility) {
-                        MouselookSelfVisibility.HIDE_ALL -> return false
-
-                        MouselookSelfVisibility.HIDE_HEAD_ONLY ->
-                            if (AttachmentPoint.isHeadRegion(attachmentPoint) || isRiggedHeadAttachment) return false
-
-                        MouselookSelfVisibility.SHOW_ALL -> Unit
-                    }
+                if (MouselookSelfVisibilitySnapshot.shouldHideSelfAttachment(
+                        isMouselook = isMouselook,
+                        visibility = mouselookSelfVisibility,
+                        attachmentPoint = attachmentPoint,
+                        isRiggedHeadAttachment = isRiggedHeadAttachment,
+                    )
+                ) {
+                    return false
                 }
             } else if (!showOtherAttachments) {
                 return false
@@ -469,6 +471,8 @@ data class TextureDecodeTelemetry(
     val j2kP95DecodeMs: Float? = null,
     val j2kLastDecodeMs: Float? = null,
     val j2kNativeDecodeCount: Long = 0L,
+    val j2kDecodeMegapixelsPerSec: Float? = null,
+    val j2kDecodeMegabytesPerSec: Float? = null,
     val textureCacheHits: Long = 0L,
     val textureCacheMisses: Long = 0L,
     val textureCacheHitRate: Float? = null,
@@ -506,7 +510,11 @@ data class AssetFetcherTelemetry(
     val ramHits: Long = 0L,
     val diskHits: Long = 0L,
     val misses: Long = 0L,
+    val coalescedJoins: Long = 0L,
     val httpErrors: Long = 0L,
+    val windowHttpErrorRate: Float = 0f,
+    val windowHttpRequests: Long = 0L,
+    val windowHttpErrors: Long = 0L,
     val activeHttpRequests: Int = 0,
     val pending: Int = 0,
     val decodeCount: Long = 0L,
@@ -530,6 +538,13 @@ data class AssetFetcherTelemetry(
         get() {
             val total = diskHits + misses
             return if (total > 0L) (diskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
+    val overallCacheHitRate: Float?
+        get() {
+            val total = ramHits + diskHits + misses
+            return if (total > 0L) ((ramHits + diskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 }
 
@@ -574,6 +589,21 @@ data class AssetPipelineTelemetry(
     val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses + sculpts.misses
     val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors + sculpts.httpErrors
     val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests + sculpts.activeHttpRequests
+
+    /** Aggregate sliding-window HTTP error rate across all asset fetchers in `[0f, 1f]`. */
+    val windowHttpErrorRate: Float
+        get() {
+            val reqs = textures.windowHttpRequests + meshes.windowHttpRequests + materials.windowHttpRequests + sculpts.windowHttpRequests
+            val errs = textures.windowHttpErrors + meshes.windowHttpErrors + materials.windowHttpErrors + sculpts.windowHttpErrors
+            if (reqs > 0L) return (errs.toFloat() / reqs.toFloat()).coerceIn(0f, 1f)
+            if (errs > 0L) return 1f
+            return maxOf(
+                textures.windowHttpErrorRate,
+                meshes.windowHttpErrorRate,
+                materials.windowHttpErrorRate,
+                sculpts.windowHttpErrorRate,
+            ).coerceIn(0f, 1f)
+        }
 
     /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
     val ramHitRate: Float?
@@ -645,6 +675,7 @@ data class NetworkTelemetry(
     val packetsLost: Long = 0L,
     val packetLossRatio: Float = 0f,
     val windowPacketLossRatio: Float = 0f,
+    val windowResendRate: Float = 0f,
     val windowSeconds: Float = 0f,
     val pingRttMs: Long? = null,
     val eventQueuePollCount: Long = 0L,
@@ -1260,6 +1291,8 @@ object SceneDiagnosticsFormatter {
                     j2kP95DecodeMs = cleanNullableFloat(td.j2kP95DecodeMs),
                     j2kLastDecodeMs = cleanNullableFloat(td.j2kLastDecodeMs),
                     j2kNativeDecodeCount = td.j2kNativeDecodeCount.coerceAtLeast(0L),
+                    j2kDecodeMegapixelsPerSec = cleanNullableFloat(td.j2kDecodeMegapixelsPerSec)?.coerceAtLeast(0f),
+                    j2kDecodeMegabytesPerSec = cleanNullableFloat(td.j2kDecodeMegabytesPerSec)?.coerceAtLeast(0f),
                     textureCacheHits = td.textureCacheHits.coerceAtLeast(0L),
                     textureCacheMisses = td.textureCacheMisses.coerceAtLeast(0L),
                     textureCacheHitRate = cleanNullableFloat(td.textureCacheHitRate),
@@ -1270,7 +1303,9 @@ object SceneDiagnosticsFormatter {
                     ramHits = f.ramHits,
                     diskHits = f.diskHits,
                     misses = f.misses,
+                    coalescedJoins = f.coalescedJoins,
                     httpErrors = f.httpErrors,
+                    windowHttpErrorRate = cleanFloat(f.windowHttpErrorRate).coerceIn(0f, 1f),
                     activeHttpRequests = f.activeHttpRequests,
                     pending = f.pending,
                     decodeCount = f.decodeCount,
@@ -1293,6 +1328,7 @@ object SceneDiagnosticsFormatter {
                     ramHitRate = at.ramHitRate?.let(::cleanFloat),
                     diskHitRate = at.diskHitRate?.let(::cleanFloat),
                     overallCacheHitRate = at.overallCacheHitRate?.let(::cleanFloat),
+                    windowHttpErrorRate = cleanFloat(at.windowHttpErrorRate).coerceIn(0f, 1f),
                 )
             },
             networkTelemetry = snapshot.networkTelemetry?.let { nt ->
@@ -1307,6 +1343,7 @@ object SceneDiagnosticsFormatter {
                     packetsLost = nt.packetsLost,
                     packetLossRatio = cleanFloat(nt.packetLossRatio),
                     windowPacketLossRatio = cleanFloat(nt.windowPacketLossRatio),
+                    windowResendRate = cleanFloat(nt.windowResendRate).coerceIn(0f, 1f),
                     windowSeconds = cleanFloat(nt.windowSeconds),
                     pingRttMs = nt.pingRttMs,
                     eventQueuePollCount = nt.eventQueuePollCount,
@@ -1520,10 +1557,12 @@ object SceneDiagnosticsFormatter {
                 appendLine("## JPEG 2000 Decode & Texture Cache Telemetry")
                 val j2kMean = td.j2kMeanDecodeMs?.let { "${f2(it)} ms" } ?: "—"
                 val j2kP95 = td.j2kP95DecodeMs?.let { "${f2(it)} ms" } ?: "—"
+                val j2kMpx = td.j2kDecodeMegapixelsPerSec?.let { "${f2(it)} MP/s" } ?: "—"
+                val j2kMb = td.j2kDecodeMegabytesPerSec?.let { "${f2(it)} MB/s" } ?: "—"
                 val hitRate = td.textureCacheHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
                 appendLine(
                     "- **J2K Decode:** count=`${td.j2kDecodeCount}` (native=`${td.j2kNativeDecodeCount}`), " +
-                        "mean=`$j2kMean`, p95=`$j2kP95` · **Texture Cache:** hits=`${td.textureCacheHits}`, " +
+                        "mean=`$j2kMean`, p95=`$j2kP95`, throughput=`$j2kMpx / $j2kMb` · **Texture Cache:** hits=`${td.textureCacheHits}`, " +
                         "misses=`${td.textureCacheMisses}`, hitRate=`$hitRate`",
                 )
             }
@@ -1535,7 +1574,7 @@ object SceneDiagnosticsFormatter {
                     val diskPct = at.diskHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
                     appendLine(
                         "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
-                            "misses=`${at.totalMisses}`, httpErrors=`${at.totalHttpErrors}`, activeHttp=`${at.totalActiveHttp}`",
+                            "misses=`${at.totalMisses}`, httpErrors=`${at.totalHttpErrors}` (windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
                     )
                     appendLine(
                         "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}), " +
@@ -1573,7 +1612,7 @@ object SceneDiagnosticsFormatter {
                     val eqMax = nt.eventQueueMaxPollMs?.let { "$it ms" } ?: "—"
                     appendLine(
                         "- **UDP Circuit:** in=`${f2(nt.udpInKbps)} kbps`, out=`${f2(nt.udpOutKbps)} kbps`, " +
-                            "lossWindow=`${f2(nt.windowPacketLossRatio * 100f)}%`, lossLifetime=`${f2(nt.packetLossRatio * 100f)}%`, " +
+                            "lossWindow=`${f2(nt.windowPacketLossRatio * 100f)}%`, resendRateWindow=`${f2(nt.windowResendRate * 100f)}%`, lossLifetime=`${f2(nt.packetLossRatio * 100f)}%`, " +
                             "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
                     )
                     appendLine(
@@ -1926,6 +1965,8 @@ object SceneDiagnosticsFormatter {
         val j2kP95DecodeMs: Float?,
         val j2kLastDecodeMs: Float?,
         val j2kNativeDecodeCount: Long,
+        val j2kDecodeMegapixelsPerSec: Float? = null,
+        val j2kDecodeMegabytesPerSec: Float? = null,
         val textureCacheHits: Long,
         val textureCacheMisses: Long,
         val textureCacheHitRate: Float?,
@@ -2002,7 +2043,9 @@ object SceneDiagnosticsFormatter {
         val ramHits: Long,
         val diskHits: Long,
         val misses: Long,
+        val coalescedJoins: Long = 0L,
         val httpErrors: Long,
+        val windowHttpErrorRate: Float = 0f,
         val activeHttpRequests: Int,
         val pending: Int,
         val decodeCount: Long,
@@ -2026,7 +2069,9 @@ object SceneDiagnosticsFormatter {
             ramHits = 0L,
             diskHits = 0L,
             misses = 0L,
+            coalescedJoins = 0L,
             httpErrors = 0L,
+            windowHttpErrorRate = 0f,
             activeHttpRequests = 0,
             pending = 0,
             decodeCount = 0L,
@@ -2044,6 +2089,7 @@ object SceneDiagnosticsFormatter {
         val ramHitRate: Float?,
         val diskHitRate: Float?,
         val overallCacheHitRate: Float?,
+        val windowHttpErrorRate: Float = 0f,
     )
 
     @Serializable
@@ -2069,6 +2115,7 @@ object SceneDiagnosticsFormatter {
         val packetsLost: Long,
         val packetLossRatio: Float,
         val windowPacketLossRatio: Float,
+        val windowResendRate: Float = 0f,
         val windowSeconds: Float,
         val pingRttMs: Long?,
         val eventQueuePollCount: Long,
