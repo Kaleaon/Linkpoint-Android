@@ -610,7 +610,7 @@ internal fun InventoryMediaPreviewSheetContent(
                             val pillContainer = if (isWarning) {
                                 MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR)
                             } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                             }
                             val pillBorder = if (isWarning) {
                                 MaterialTheme.colorScheme.error.copy(alpha = 0.35f)

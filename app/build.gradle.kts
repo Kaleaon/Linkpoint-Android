@@ -1035,6 +1035,15 @@ androidComponents {
             )
         }
     }
+    if (isImportBuild) {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            // Compress native .so libraries inside import-build debug APKs (~103 MiB
+            // smaller) so cloud streaming emulators can download and install
+            // app-debug.apk reliably, while keeping release jniLibs uncompressed
+            // for 16 KB ELF page alignment.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        }
+    }
     onVariants(selector().withBuildType("debug")) { variant ->
         val keyTaskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestBugReportKey"
         val keyTask =
@@ -1121,6 +1130,7 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)

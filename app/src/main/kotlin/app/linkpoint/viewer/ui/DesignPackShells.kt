@@ -567,7 +567,8 @@ internal fun StargateCommandShell(
                             activeChevron = activeChevronIndex,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(10.dp),
+                                .height(10.dp)
+                                .testTag("stargate_chevron_strip"),
                         )
                         Text(
                             text = stringResource(R.string.shell_design_pack_chv_0_locked, activeChevronIndex + 1),

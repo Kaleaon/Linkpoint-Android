@@ -1354,6 +1354,7 @@ class ThemeAndLayoutTest {
             for (layout in LayoutPacks.ALL) {
                 val tag = "${palette.key} × ${layout.key}"
                 val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme)
 
                 for (tone in ContainerTone.entries) {
                     val opaquePair = scheme.opaqueContainerColors(tone)
@@ -1403,6 +1404,12 @@ class ThemeAndLayoutTest {
                             assertContrast(
                                 "$tag $tone accent on subtleContainerTint($tone, $variantName) over $bgName",
                                 toneAccent,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag mutedOnSurface on subtleContainerTint($tone, $variantName) over $bgName",
+                                extra.mutedOnSurface,
                                 compositedBg,
                                 ColorContrast.WCAG_AA_TEXT,
                             )
