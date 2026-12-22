@@ -25,14 +25,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +73,8 @@ import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -569,7 +577,7 @@ fun ThemedBottomSheet(
     onDismissRequest: () -> Unit,
     title: String,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState? = null,
     subtitle: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = onDismissRequest,
@@ -630,7 +638,7 @@ fun ThemedBottomSheet(
     onDismissRequest: () -> Unit,
     paneTitleText: String,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
@@ -675,7 +683,7 @@ fun ThemedBottomSheet(
 private fun ThemedBottomSheetImpl(
     onDismissRequest: () -> Unit,
     modifier: Modifier,
-    sheetState: SheetState,
+    sheetState: SheetState?,
     title: String?,
     subtitle: String?,
     accentColor: Color,
@@ -836,9 +844,57 @@ private fun ThemedBottomSheetImpl(
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
             RegisterBackdropBlurOverlay()
+            val coroutineScope = rememberCoroutineScope()
+            val blockedByConfirmGuard = remember { booleanArrayOf(false) }
+            val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { targetValue ->
+                    if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
+                        blockedByConfirmGuard[0] = true
+                        currentOnDismissBlocked?.invoke()
+                        val _ = coroutineScope.launch {
+                            yield()
+                            blockedByConfirmGuard[0] = false
+                        }
+                        false
+                    } else {
+                        true
+                    }
+                },
+            )
+            var hasBeenVisible by remember(effectiveSheetState) {
+                mutableStateOf(effectiveSheetState.isVisible)
+            }
+            LaunchedEffect(effectiveSheetState, canDismiss) {
+                snapshotFlow { effectiveSheetState.currentValue to effectiveSheetState.targetValue }
+                    .collect { (currentValue, targetValue) ->
+                        if (currentValue != SheetValue.Hidden) {
+                            hasBeenVisible = true
+                        } else if (hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
+                            effectiveSheetState.show()
+                        }
+                    }
+            }
             ModalBottomSheet(
-                onDismissRequest = handleDismissRequest,
-                sheetState = sheetState,
+                onDismissRequest = {
+                    val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
+                    blockedByConfirmGuard[0] = false
+                    if (!alreadyReportedBlocked) {
+                        handleDismissRequest()
+                    }
+                    if (
+                        !currentCanDismiss &&
+                        (
+                            effectiveSheetState.currentValue == SheetValue.Hidden ||
+                                effectiveSheetState.targetValue == SheetValue.Hidden
+                            )
+                    ) {
+                        val _ = coroutineScope.launch {
+                            effectiveSheetState.show()
+                        }
+                    }
+                },
+                sheetState = effectiveSheetState,
                 shape = RectangleShape,
                 containerColor = Color.Transparent,
                 contentColor = tokens.contentColor,
