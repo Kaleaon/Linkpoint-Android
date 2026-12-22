@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
-import android.graphics.PixelFormat
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -15,39 +14,28 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
@@ -81,11 +69,9 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -96,11 +82,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -114,16 +95,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
-import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -131,7 +109,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -149,8 +126,6 @@ import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -160,9 +135,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
-import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
-import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -174,7 +147,6 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -194,8 +166,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -217,7 +187,6 @@ import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
-import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -2593,750 +2562,6 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             delay(stepMs)
         }
     }
-}
-
-@Composable
-private fun WorldScreenState.WorldViewportAndOverlayHost(
-    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
-    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
-) {
-    val shellOverlayInsets = LocalShellOverlayInsets.current
-    val hudInsetModifier = Modifier
-        .windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(shellOverlayInsets)
-
-    LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
-        if (!isActive || isInPip || anyOverlayOpen) {
-            dragAndStylusState.clearStylusHover()
-        }
-    }
-
-    val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
-        dragAndStylusState.createDropTarget(
-            context = ctx,
-            renderer = renderer,
-            host = host,
-            scope = scope,
-            onFeedback = { message, isError ->
-                performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
-                val snackbarHost = worldSnackbarHost
-                if (snackbarHost != null) {
-                    scope.launch {
-                        val _ = snackbarHost.showSnackbar(message)
-                    }
-                }
-            },
-        )
-    }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { dragAndStylusState.viewportOriginInRoot = it.positionInRoot() }
-            .dragAndDropTarget(
-                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
-                target = worldDropTarget,
-            ),
-    ) {
-        HudSharedMediaOffscreenHost(
-            onHostChanged = onHudSharedMediaHostChanged,
-            onHostReleased = onHudSharedMediaHostReleased,
-        )
-        WorldViewportSurface(boxScope = this)
-        val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
-        if (showStandardWorldHud) {
-            WorldViewportLabelsAndReticle(boxScope = this)
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxSize()
-                    .then(hudInsetModifier)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-                            waitForUpOrCancellation(pass = PointerEventPass.Final)
-                            if (shouldRestoreViewportFocusAfterHudTouch(
-                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                    anyOverlayOpen = currentAnyOverlayOpen,
-                                    textInputFocused = host.worldInput.textInputFocused,
-                                )
-                            ) {
-                                hudTouchRestoreNonce++
-                            }
-                        }
-                    }
-                    .worldHudFocusAndEscape(
-                        onFocusChanged = { hasFocus ->
-                            composeHudFocused = hasFocus
-                            if (!hasFocus) {
-                                val wf = hostWindowView.findFocus()
-                                surfaceHasViewFocus = wf == null || wf === surfaceViewRef
-                            }
-                        },
-                        canClearFocusOnEscape = {
-                            shouldClearStandardHudFocusOnEscape(
-                                isActive = isActive,
-                                isInPip = isInPip,
-                                theaterCockpitActive = theaterCockpitActive,
-                                composeHudFocused = composeHudFocused,
-                                anyOverlayOpen = anyOverlayOpen,
-                                textInputFocused = textInputFocused,
-                                imeVisible = imeVisible,
-                            )
-                        },
-                        onClearFocusOnEscape = {
-                            requestViewportFocus(clearComposeFocus = true)
-                        },
-                    ),
-            ) {
-                val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
-                val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-                val isTabletViewport = isTabletHudViewport(viewportWidthDp = maxWidth, viewportHeightDp = maxHeight)
-                val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
-                val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
-                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
-                val viewportMaxHeight = maxHeight
-                val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
-                val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
-                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
-                val joystickDiameter = computeJoystickDiameter(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    scale = hudOverlayLayout.movementPadScale,
-                    extraHorizontalInsetDp = extraHudPadH,
-                    extraBottomInsetDp = extraHudPadBottom,
-                )
-                val dpadButtonSize = computeDpadButtonSizeDp(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    scale = hudOverlayLayout.movementPadScale,
-                    extraHorizontalInsetDp = extraHudPadH,
-                    extraBottomInsetDp = extraHudPadBottom,
-                )
-                val movementButtonSize = computeScaledTouchTargetDp(scale = hudOverlayLayout.movementPadScale)
-                val movementSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.movementPadScale)
-                val topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.topEssentialsScale)
-                val topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.topEssentialsScale)
-                val actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale)
-                val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
-                val chatBarMaxWidth = computeChatBarMaxWidthDp(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    scale = hudOverlayLayout.chatBarScale,
-                    extraHorizontalInsetDp = extraHudPadH,
-                )
-                val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
-                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
-                val pick = selectedPick
-                val banner = quickTouchBanner
-                val dockedViewportHostActive = !zenMode &&
-                    pick == null &&
-                    !showSnapshotPreview &&
-                    (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
-                val dockedHostLayout = computeDockedToolHostLayout(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    hudTopClearance = hudTopClearance,
-                    extraTopPadding = extraHudPadTop,
-                    extraHorizontalPadding = extraHudPadH,
-                    extraBottomPadding = extraHudPadBottom,
-                    expandedFullWidth = activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded,
-                )
-                val dockedTrailingDrawerActive = dockedViewportHostActive &&
-                    dockedHostLayout.placement == DockedToolHostPlacement.TRAILING_SIDE_DRAWER
-                val trailingDrawerClearance = if (dockedTrailingDrawerActive) {
-                    dockedHostLayout.trailingReservedWidthDp
-                } else {
-                    0.dp
-                }
-                val topStartAvailableWidth = computeTopStartAvailableWidth(
-                    viewportWidthDp = maxWidth,
-                    topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
-                    perfOverlayScale = hudOverlayLayout.perfOverlayScale,
-                )
-                val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
-                val (hudBottomClearance, stackedHudBottomClearance) = resolveWorldHudBottomClearances(
-                    maxWidth = maxWidth,
-                    maxHeight = maxHeight,
-                    isNarrowActionStack = isNarrowActionStack,
-                    isTabletViewport = isTabletViewport,
-                    joystickDiameter = joystickDiameter,
-                    bottomSlots = bottomSlots,
-                    chatBarVisible = chatBarVisible,
-                    chatBarMaxWidth = chatBarMaxWidth,
-                    chatBarMinHeight = chatBarMinHeight,
-                    extraHudPadH = extraHudPadH,
-                    extraHudPadBottom = extraHudPadBottom,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                )
-                val anyBottomSheetExpanded = camControlsExpanded ||
-                    activeTool != ActiveWorldTool.NONE ||
-                    pick != null ||
-                    sharedMediaTarget != null ||
-                    visualLensTarget != null ||
-                    quickBuyTarget != null ||
-                    chatMiniFeedExpanded
-
-                val protectedTopEndBounds = computeProtectedTopEndBounds(
-                    viewportWidthDp = maxWidth,
-                    measuredTopEndWidthDp = with(density) { topEndHudWidthPx.toDp() },
-                    measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
-                    extraHorizontalPadding = extraHudPadH,
-                    extraTopPadding = extraHudPadTop,
-                )
-
-                val resolved2dClusterPlacements = solveActive2dClusterPlacements(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    anyBottomSheetExpanded = anyBottomSheetExpanded,
-                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
-                    chatBarVisible = chatBarVisible,
-                    liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
-                    protectedTopEndBounds = protectedTopEndBounds,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                )
-
-                val metrics = WorldHudLayoutMetrics(
-                    maxWidth = maxWidth,
-                    maxHeight = maxHeight,
-                    isCompactPhone = isCompactPhone,
-                    isCompactHeight = isCompactHeight,
-                    isTabletViewport = isTabletViewport,
-                    isNarrowActionStack = isNarrowActionStack,
-                    isCompactMinimap = isCompactMinimap,
-                    isCompactChatBar = isCompactChatBar,
-                    viewportMaxHeight = viewportMaxHeight,
-                    joystickDiameter = joystickDiameter,
-                    dpadButtonSize = dpadButtonSize,
-                    movementButtonSize = movementButtonSize,
-                    movementSpacing = movementSpacing,
-                    topEssentialsChipMinHeight = topEssentialsChipMinHeight,
-                    topEssentialsSpacing = topEssentialsSpacing,
-                    actionChipMinHeight = actionChipMinHeight,
-                    actionSpacing = actionSpacing,
-                    chatBarMaxWidth = chatBarMaxWidth,
-                    chatBarMinHeight = chatBarMinHeight,
-                    minimapScale = hudOverlayLayout.minimapScale,
-                    bottomSlots = bottomSlots,
-                    pick = pick,
-                    banner = banner,
-                    extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
-                    dockedViewportHostActive = dockedViewportHostActive,
-                    dockedHostLayout = dockedHostLayout,
-                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                    topStartAvailableWidth = topStartAvailableWidth,
-                    chatBarVisible = chatBarVisible,
-                    hudBottomClearance = hudBottomClearance,
-                    bottomCenterClearance = stackedHudBottomClearance,
-                    anyBottomSheetExpanded = anyBottomSheetExpanded,
-                    protectedTopEndBounds = protectedTopEndBounds,
-                    imeBottomInsetDp = imeBottomInsetDp,
-                    resolved2dClusterPlacements = resolved2dClusterPlacements,
-                )
-                if (!zenMode && hud2dEditLayoutMode) {
-                    Hud2dSnapGridOverlay(
-                        layoutSettings = hudOverlayLayout,
-                        activeDragGuide = active2dDragGuide,
-                        trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
-                    )
-                }
-                val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
-                LaunchedEffect(host.soundController, radarSuppressed) {
-                    host.soundController.setRadarOverlaySuppressed(radarSuppressed)
-                }
-                SoundRadarOverlay(
-                    blipsFlow = host.soundController.radarBlips,
-                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
-                    hudTopClearance = hudTopClearance,
-                    hudBottomClearance = stackedHudBottomClearance,
-                    extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
-                    )
-                }
-                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
-                WorldDockedOverlayBand(boxScope = this, metrics = metrics)
-                WorldModalToolSheetHost(boxScope = this, metrics = metrics)
-                val isDesktopViewport = isDesktopHudViewport(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                )
-                if (isDesktopViewport && !zenMode) {
-                    val endOffset = 12.dp + extraHudPadH + trailingDrawerClearance
-                    val taskbarBottomOffset = 6.dp + extraHudPadBottom
-                    if (desktopCameraHudVisible) {
-                        DesktopCameraHud(
-                            camMode = camMode,
-                            onAction = { action ->
-                                applyDesktopCameraHudAction(
-                                    cameraRig = renderer.cameraRig,
-                                    action = action,
-                                    avatarYawRadians = host.session.bodyYawRadians,
-                                )
-                            },
-                            onClose = { onDismissDesktopCameraHud() },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(
-                                    end = endOffset,
-                                    bottom = taskbarBottomOffset + DESKTOP_TASKBAR_HEIGHT + 8.dp,
-                                ),
-                        )
-                    }
-                    DesktopCameraHudTaskbarToggle(
-                        visible = desktopCameraHudVisible,
-                        onToggle = { onToggleDesktopCameraHud() },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = endOffset,
-                                bottom = taskbarBottomOffset,
-                            ),
-                    )
-                }
-            }
-            WorldRadialAndCaptureOverlays(boxScope = this)
-        }
-        WorldTheaterAndSnapshotOverlays()
-    }
-}
-
-@Composable
-private fun WorldScreenState.WorldViewportSurface(
-    boxScope: BoxScope,
-) {
-    with(boxScope) {
-        val transparentSurfaceActive = cameraPassthroughState.active
-        if (transparentSurfaceActive && showPrimarySurface) {
-            CameraPassthroughPreviewLayer(
-                lens = passthroughLens,
-                lifecycleOwner = owner,
-                onPreviewViewChanged = { passthroughPreviewViewRef = it },
-                onCameraError = { err -> passthroughCameraError = err },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_camera_passthrough_preview"),
-            )
-        }
-        key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {
-            key(selection.first) {
-                if (selection.second.requestedBackend == renderEngineBackend &&
-                    selection.second.requestedFilamentApi == filamentGraphicsApi
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .semantics(mergeDescendants = false) {}
-                            .testTag("world_surface_view"),
-                    ) {
-                        AndroidView(
-                            factory = { c ->
-                                WorldSurfaceView(c).also { sv ->
-                                    if (transparentSurfaceActive) {
-                                        sv.setZOrderMediaOverlay(true)
-                                        sv.holder.setFormat(PixelFormat.TRANSLUCENT)
-                                    } else {
-                                        sv.setZOrderMediaOverlay(false)
-                                        sv.holder.setFormat(PixelFormat.OPAQUE)
-                                    }
-                                    val baseVisibility = if (isActive) View.VISIBLE else View.GONE
-                                    sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
-                                    surfaceViewRef = sv
-                                    sv.onViewportFocusChanged = { gained ->
-                                        surfaceHasViewFocus = gained
-                                    }
-                                    sv.onWindowFocusStateChanged = { newFocus ->
-                                        surfaceHasViewFocus = newFocus == null || newFocus === sv
-                                    }
-                                    sv.onViewportTouchDown = {
-                                        requestViewportFocus(clearComposeFocus = true)
-                                        val shouldCapture = evaluatePointerCapturePolicy()
-                                        if (pointerCaptureTracker.shouldRecaptureOnViewportClick(
-                                                shouldCapture = shouldCapture,
-                                                pointerCaptured = host.worldInput.pointerCaptured.value,
-                                            )
-                                        ) {
-                                            surfaceViewRef?.syncPointerCapture(true)
-                                        }
-                                    }
-                                    sv.shouldConsumePrimaryMouseClickForRecapture = {
-                                        pointerCaptureTracker.shouldRecaptureOnViewportClick(
-                                            shouldCapture = evaluatePointerCapturePolicy(),
-                                            pointerCaptured = host.worldInput.pointerCaptured.value,
-                                        )
-                                    }
-                                    sv.onStylusHover = { action, x, y ->
-                                        dragAndStylusState.onStylusHover(
-                                            action = action,
-                                            x = x,
-                                            y = y,
-                                            enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
-                                            renderer = renderer,
-                                            host = host,
-                                            scope = scope,
-                                        )
-                                    }
-                                    sv.onStylusHoverPrimaryButton = { x, y ->
-                                        if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
-                                            val _ = renderer.requestStylusContextPick(x, y)
-                                        }
-                                    }
-                                    sv.onCapturedPointerDelta = { dx, dy ->
-                                        renderer.cameraRig.handleTouchDrag(dx, dy)
-                                    }
-                                    sv.onCapturedPointerPrimaryAction = { pressed ->
-                                        if (pressed) {
-                                            val scriptControls = host.session.scriptControls.value
-                                            if (scriptControls.hasButtonCapture) {
-                                                touchFirePressed = true
-                                            } else if (diagnosticPickMode) {
-                                                val _ = renderer.pickDiagnosticCenter()
-                                            } else if (!renderer.activateFocusedHudPrim()) {
-                                                val hit = renderer.pickCenter()
-                                                if (hit != null) {
-                                                    val targetId = hit.fullId ?: hit.obj.fullId
-                                                    if (!hit.isAvatar) {
-                                                        host.session.requestObjectProperties(hit.obj.localId, targetId)
-                                                    }
-                                                    openPick(hit)
-                                                } else {
-                                                    touchFirePressed = true
-                                                }
-                                            }
-                                        } else {
-                                            touchFirePressed = false
-                                        }
-                                    }
-                                    sv.onCapturedPointerScroll = { vscroll ->
-                                        val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
-                                    }
-                                    sv.onMouseScroll = { vscroll ->
-                                        host.worldInput.dispatchMouseScrollDirect(vscroll)
-                                    }
-                                    sv.onPointerCaptureStateChanged = { hasCapture ->
-                                        host.worldInput.setPointerCaptured(hasCapture)
-                                    }
-                                    renderer.attach(sv)
-                                    if (isActive && !anyOverlayOpen) {
-                                        sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                                sv.requestFocus()
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            update = { sv ->
-                                val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
-                                if (sv.visibility != desiredVisibility) {
-                                    sv.visibility = desiredVisibility
-                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                        sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                                sv.requestFocus()
-                                            }
-                                        }
-                                    }
-                                }
-                                if (showPrimarySurface) {
-                                    val currentFocus = hostWindowView.findFocus()
-                                    if (currentFocus == null || currentFocus === sv) {
-                                        surfaceHasViewFocus = true
-                                    }
-                                }
-                            },
-                            onRelease = { sv ->
-                                sv.onStylusHover = null
-                                sv.onStylusHoverPrimaryButton = null
-                                sv.onMouseScroll = null
-                                sv.shouldConsumePrimaryMouseClickForRecapture = null
-                                pointerCaptureTracker.onPolicyUpdated(false)
-                                mouselookRecapturePromptVisible = false
-                                sv.syncPointerCapture(false)
-                                if (surfaceViewRef === sv) {
-                                    surfaceViewRef = null
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorldScreenState.WorldRadialAndCaptureOverlays(
-    boxScope: BoxScope,
-) {
-    val cs = MaterialTheme.colorScheme
-    with(boxScope) {
-        val radialPick = selectedPick
-        if (radialPick != null && !isInPip && selectedPickPresentation == WorldPickPresentation.RADIAL_PIE) {
-            WorldRadialPieMenu(
-                host = host,
-                hit = radialPick,
-                onOpenMoreActions = { selectedPickPresentation = WorldPickPresentation.ACTION_SHEET },
-                onOpenProfile = { profileId, profileName ->
-                    selectedPick = null
-                    host.openProfile(profileId, profileName)
-                },
-                onDismiss = { selectedPick = null },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
-        if (capturing360) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                shape = RectangleShape,
-                containerColor = cs.background,
-                contentColor = cs.onBackground,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_panorama_capture_scrim"),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PanoramaPhotosphere,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_capturing_360_panorama),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_holding_steady_display_while_6),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BoxScope.WorldTopCenterBannerSlot(
-    activeTopBanner: TopCenterBannerKind,
-    zenMode: Boolean,
-    hudTopClearance: Dp,
-    topBannerMaxWidth: Dp,
-    topBannerEndPadding: Dp = 12.dp,
-    onHeightChanged: (Int) -> Unit,
-    host: ViewerHost,
-    renderer: WorldRenderEngine,
-    wornHuds: List<HudOption>,
-    displayedHud: Long?,
-    hudScalePercent: Int,
-    onHudScalePercentChange: (Int) -> Unit,
-    onExitHudEditLayoutMode: () -> Unit,
-    hasCustom2dHudPositions: Boolean,
-    onReset2dHudLayout: () -> Unit,
-    onExitHud2dEditLayoutMode: () -> Unit,
-    onCancelDiagnosticPick: () -> Unit,
-    mcpStatus: McpRuntimeStatus,
-    mcpKillSwitchEngaged: Boolean,
-    mcpPendingApprovals: List<McpPendingApproval>,
-    mcpKillChipFocusRequester: FocusRequester,
-    renderBackendStatus: RenderBackendStatus,
-    onOpenGraphicsSettings: () -> Unit,
-    miniMapState: MiniMapState,
-    autoPilotState: AutoPilotState,
-    captureStatus: String?,
-    captureInProgress: Boolean,
-    onDismissCaptureStatus: () -> Unit,
-    onResumeFreezeFrame: () -> Unit,
-    camMode: CameraMode,
-    camFocusTarget: CameraFocusTarget?,
-    griefPanicShield: GriefPanicShieldState,
-    griefGuardState: GriefGuardState,
-    activeQuotaAlert: LandQuotaAlert? = null,
-    onOpenGriefGuardTray: () -> Unit,
-) {
-    val performHaptic = rememberHapticPerformer()
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .padding(
-                top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                start = 12.dp,
-                end = topBannerEndPadding,
-            ),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = topBannerMaxWidth)
-                .onSizeChanged { onHeightChanged(it.height) }
-                .testTag("world_top_center_banner_slot"),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            when (activeTopBanner) {
-                TopCenterBannerKind.HUD_ADJUST -> {
-                    val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
-                    HudAdjustModeBanner(
-                        activeHudLabel = activeHudLabel,
-                        hudScalePercent = hudScalePercent,
-                        onReset = {
-                            renderer.resetHudLayout()
-                            onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
-                        },
-                        onDone = {
-                            performHaptic(HapticEffect.CONFIRM)
-                            onExitHudEditLayoutMode()
-                        },
-                    )
-                }
-
-                TopCenterBannerKind.HUD_2D_LAYOUT_EDIT -> {
-                    Hud2dLayoutEditBanner(
-                        hasCustomPositions = hasCustom2dHudPositions,
-                        onResetLayout = onReset2dHudLayout,
-                        onDone = onExitHud2dEditLayoutMode,
-                    )
-                }
-
-                TopCenterBannerKind.DIAGNOSTIC_PICK -> {
-                    DiagnosticPickModeBanner(
-                        onInspectReticle = { renderer.pickDiagnosticCenter() },
-                        onCancel = onCancelDiagnosticPick,
-                    )
-                }
-
-                TopCenterBannerKind.MCP_APPROVAL -> {
-                    val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
-                    mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
-                        McpApprovalOverlayCard(
-                            pending = pendingApproval,
-                            queueCount = mcpPendingApprovals.size,
-                            onDecision = host::resolveMcpApproval,
-                            onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
-                            onExtend = host::extendMcpApproval,
-                            restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
-                        )
-                    }
-                }
-
-                TopCenterBannerKind.LOVENSE_CONSENT -> {
-                    LovenseConsentBanner(host = host)
-                }
-
-                TopCenterBannerKind.GRIEF_GUARD -> {
-                    GriefGuardHudBanner(
-                        panicShield = griefPanicShield,
-                        griefGuardState = griefGuardState,
-                        onOpenQuarantineTray = onOpenGriefGuardTray,
-                        onTurnOffPanicShield = { host.setGriefPanicShieldActive(false) },
-                        onUndoIncident = { targetId ->
-                            val _ = host.restoreGriefGuardIncident(targetId)
-                        },
-                        onDismissBanner = host::dismissGriefGuardBanner,
-                    )
-                }
-
-                TopCenterBannerKind.RENDER_FALLBACK -> {
-                    RenderFallbackModeBanner(
-                        fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
-                            ?: stringResource(
-                                R.string.render_fallback_running_gles,
-                                renderBackendStatus.detectedGlesLabel,
-                            ),
-                        onOpenSettings = {
-                            host.dismissRenderFallbackNotice()
-                            onOpenGraphicsSettings()
-                        },
-                        onDismiss = { host.dismissRenderFallbackNotice() },
-                    )
-                }
-
-                TopCenterBannerKind.LAND_WATCHDOG -> {
-                    LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
-                }
-
-                TopCenterBannerKind.AUTOPILOT -> {
-                    WorldAutopilotTopBanner(
-                        host = host,
-                        waypoint = miniMapState.activeWaypoint,
-                        autoPilotState = autoPilotState,
-                    )
-                }
-
-                TopCenterBannerKind.CAPTURE_STATUS -> {
-                    if (!captureStatus.isNullOrBlank()) {
-                        WorldCaptureStatusBanner(
-                            status = captureStatus,
-                            captureInProgress = captureInProgress,
-                            onDismiss = onDismissCaptureStatus,
-                        )
-                    }
-                }
-
-                TopCenterBannerKind.WORLD_FROZEN -> {
-                    WorldFrozenBanner(
-                        onResume = onResumeFreezeFrame,
-                    )
-                }
-
-                TopCenterBannerKind.CAMERA_RESET -> {
-                    DecoupledCameraResetPill(
-                        camMode = camMode,
-                        focusTarget = camFocusTarget,
-                        onReset = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun WorldAutopilotTopBanner(
-    host: ViewerHost,
-    waypoint: WaypointTarget?,
-    autoPilotState: AutoPilotState,
-) {
-    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
-    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    WaypointAutopilotStrip(
-        selfPos = selfPosVec,
-        waypoint = waypoint,
-        autoPilotState = autoPilotState,
-        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
-    )
 }
 
 internal fun resolveWorldToolsGridColumns(

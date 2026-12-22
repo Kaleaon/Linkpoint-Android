@@ -686,12 +686,14 @@ class ShellErgonomicsAndA11yContractTest {
         val skeuoBody = sliceFunction(canonicalPackSrc, "internal fun SkeuomorphShell(")
         assertTrue(
             "SkeuomorphShell must use DecoratedScrollableShellRail with inner safeStartRailPadding(), " +
-                "applySurfaceTreatment = true, and bevel3DFrame polarity on ShellTabSurface items",
+                "applySurfaceTreatment = true, and roundedTactileBevel polarity on ShellTabSurface items",
             "DecoratedScrollableShellRail(" in skeuoBody &&
                 "applySystemBarPadding = true" in skeuoBody &&
                 ".safeStartRailPadding()" !in skeuoBody &&
                 "applySystemBarPadding = false" !in skeuoBody &&
-                "bevel3DFrame(raised = !active" in skeuoBody &&
+                "roundedTactileBevel(" in skeuoBody &&
+                "raised = !active" in skeuoBody &&
+                "bevel3DFrame(" !in skeuoBody &&
                 "applySurfaceTreatment = true" in skeuoBody,
         )
         val orbitalBody = sliceFunction(rootSrc, "private fun OrbitalHudShell(")
