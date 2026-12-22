@@ -546,7 +546,9 @@
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
-    <string name="social_chat_mention_chip_distance_cd">%1$s をメンション（%2$dメートル先）</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$dメートル</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
     <string name="social_chat_messages">メッセージ</string>

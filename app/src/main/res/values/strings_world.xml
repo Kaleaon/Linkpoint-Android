@@ -774,7 +774,10 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
-    <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Off · %1$s (%2$d anim)</item>
+        <item quantity="other">Off · %1$s (%2$d anims)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
@@ -900,8 +903,14 @@
     <string name="world_area_search_inspector_subtitle_empty">Select an object from Nearby to inspect</string>
     <string name="world_area_search_land_impact_short">LI %1$d</string>
     <string name="world_area_search_lights">Lights</string>
-    <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
-    <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d match in region</item>
+        <item quantity="other">%1$d matches in region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d match within %2$d m</item>
+        <item quantity="other">%1$d matches within %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
     <string name="world_area_search_object_inspector_title">Object Inspector</string>
     <string name="world_area_search_objects">Objects</string>
@@ -2099,7 +2108,10 @@
     <string name="world_hud_stats_attachments_suffix" tools:ignore="PluralsCandidate"> · %1$d att</string>
     <string name="world_hud_stats_gpu_skin_suffix" translatable="false"> · %1$d GPU</string>
     <string name="world_hud_stats_jelly_dolls_suffix" tools:ignore="PluralsCandidate"> (%1$d simplified)</string>
-    <string name="world_hud_stats_particles" tools:ignore="PluralsCandidate">%1$d particles</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d particle</item>
+        <item quantity="other">%1$d particles</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inspector_action_derender">Derender</string>

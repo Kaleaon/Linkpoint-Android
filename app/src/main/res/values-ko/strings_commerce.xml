@@ -259,7 +259,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory 항목 이름</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner 권한</string>
     <string name="commerce_mesh_upload_photo_picker">사진 선택기</string>
-    <string name="commerce_notecard_body_too_large">노트카드가 %1$d바이트 제한을 %2$d바이트 초과했습니다.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">노트카드가 %1$d바이트 제한을 %2$d바이트 초과했습니다.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">만들기</string>
     <string name="commerce_notecard_discard_body">\"%1$s\"에 대한 편집 내용이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_notecard_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
@@ -514,6 +516,12 @@
     <string name="upload_mic_use_clip">녹음 사용</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), 이미지, 애니메이션, 사운드, 재료 및 스크립트</string>
     <string name="upload_panel_title">지역 자산 업로드 Studio</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">PBR 팩 견적(%1$d개 에셋): %3$s 총 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">PBR 머티리얼 팩 %1$s을(를) 업로드하여 %2$d개 면에 적용했습니다</item>
+    </plurals>
     <string name="upload_perm_copy">복사</string>
     <string name="upload_perm_modify">수정하기</string>
     <string name="upload_perm_transfer">전송</string>

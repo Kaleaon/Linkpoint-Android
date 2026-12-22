@@ -269,7 +269,14 @@
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
     <string name="commerce_mesh_upload_next_owner_permissions">الرخصة التالية:</string>
     <string name="commerce_mesh_upload_photo_picker">منتقي الصور</string>
-    <string name="commerce_notecard_body_too_large">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="zero">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</item>
+        <item quantity="one">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار بايت واحد (%2$d).</item>
+        <item quantity="two">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار بايتين (%2$d).</item>
+        <item quantity="few">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايتات.</item>
+        <item quantity="many">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايتًا.</item>
+        <item quantity="other">تتجاوز بطاقة الملاحظات الحد الأقصى (%1$d بايت) بمقدار %2$d بايت.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">إنشاء</string>
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
@@ -544,6 +551,22 @@
     <string name="upload_mic_use_clip">استخدام التسجيل</string>
     <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>
     <string name="upload_panel_title">مجموعة الأصول المحلية</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="zero">تم تسعير حزمة PBR (%1$d أصول): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="one">تم تسعير حزمة PBR (أصل واحد، %1$d): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="two">تم تسعير حزمة PBR (أصلان، %1$d): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="few">تم تسعير حزمة PBR (%1$d أصول): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="many">تم تسعير حزمة PBR (%1$d أصلًا): الإجمالي %2$s لـ %3$s</item>
+        <item quantity="other">تم تسعير حزمة PBR (%1$d أصل): الإجمالي %2$s لـ %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="zero">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d أوجه</item>
+        <item quantity="one">تم رفع حزمة مواد PBR %1$s وتطبيقها على وجه واحد (%2$d)</item>
+        <item quantity="two">تم رفع حزمة مواد PBR %1$s وتطبيقها على وجهين (%2$d)</item>
+        <item quantity="few">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d أوجه</item>
+        <item quantity="many">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d وجهًا</item>
+        <item quantity="other">تم رفع حزمة مواد PBR %1$s وتطبيقها على %2$d وجه</item>
+    </plurals>
     <string name="upload_perm_copy">نسخ</string>
     <string name="upload_perm_modify">تعديل</string>
     <string name="upload_perm_transfer">التحويل</string>

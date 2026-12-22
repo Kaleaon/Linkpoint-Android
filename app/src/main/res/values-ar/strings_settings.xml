@@ -1100,7 +1100,14 @@
     <string name="settings_estate_admin_terrain_status_download_failed">فشل تنزيل ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">تم حفظ تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">جارٍ تنزيل تضاريس RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="zero">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">حجم ملف RAW غير صالح (بايت واحد، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="two">حجم ملف RAW غير صالح (بايتان، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="few">حجم ملف RAW غير صالح (%1$d بايتات). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="many">حجم ملف RAW غير صالح (%1$d بايتًا). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
@@ -1938,7 +1945,14 @@
     <string name="settings_outfits_group_clothing_layers">الملابس والطبقات</string>
     <string name="settings_outfits_hero_active_badge">نشط</string>
     <string name="settings_outfits_hero_custom_look">مظهر مخصص</string>
-    <string name="settings_outfits_hero_hud_count">%1$d واجهة HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="zero">%1$d واجهات HUD</item>
+        <item quantity="one">واجهة HUD واحدة (%1$d)</item>
+        <item quantity="two">واجهتا HUD (%1$d)</item>
+        <item quantity="few">%1$d واجهات HUD</item>
+        <item quantity="many">%1$d واجهة HUD</item>
+        <item quantity="other">%1$d واجهة HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>

@@ -990,7 +990,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 지형 다운로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 지형 저장됨 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 지형 다운로드 중 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">잘못된 RAW 파일 크기입니다 (%1$d바이트). 256×256 리전에는 %2$d바이트가 필요합니다.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion을 통한 PBR 지형 머티리얼 업데이트에 실패했습니다.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 지형 업로드 실패: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 지형 업로드됨 (%1$s)</string>
@@ -1733,7 +1735,9 @@
     <string name="settings_outfits_group_clothing_layers">의상 및 레이어</string>
     <string name="settings_outfits_hero_active_badge">활성</string>
     <string name="settings_outfits_hero_custom_look">사용자 지정 스타일</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d개</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d개</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>

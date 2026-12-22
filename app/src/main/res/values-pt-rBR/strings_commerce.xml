@@ -263,7 +263,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventário Nome do Item</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Permissões do próximo dom</string>
     <string name="commerce_mesh_upload_photo_picker">Foto-seletor</string>
-    <string name="commerce_notecard_body_too_large">A nota excede o limite de %1$d bytes em %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">A nota excede o limite de %1$d bytes em %2$d byte.</item>
+        <item quantity="many">A nota excede o limite de %1$d bytes em %2$d bytes.</item>
+        <item quantity="other">A nota excede o limite de %1$d bytes em %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Criar</string>
     <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_notecard_discard_title">Descartar alterações não salvas?</string>
@@ -526,6 +530,16 @@
     <string name="upload_mic_use_clip">Usar gravação</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Imagens, Animações, Sons, Materiais e Scripts</string>
     <string name="upload_panel_title">Estúdio de envio de ativos locais</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Pacote PBR cotado (%1$d recurso): %2$s no total para %3$s</item>
+        <item quantity="many">Pacote PBR cotado (%1$d recursos): %2$s no total para %3$s</item>
+        <item quantity="other">Pacote PBR cotado (%1$d recursos): %2$s no total para %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Pacote de material PBR %1$s enviado e aplicado a %2$d face</item>
+        <item quantity="many">Pacote de material PBR %1$s enviado e aplicado a %2$d faces</item>
+        <item quantity="other">Pacote de material PBR %1$s enviado e aplicado a %2$d faces</item>
+    </plurals>
     <string name="upload_perm_copy">Entendido.</string>
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferência</string>

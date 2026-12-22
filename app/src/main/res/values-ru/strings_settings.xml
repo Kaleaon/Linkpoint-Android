@@ -1056,7 +1056,12 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Ошибка загрузки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW-рельеф сохранён (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Загрузка RAW-рельефа (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="few">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="many">Недопустимый размер RAW-файла (%1$d байт). Ожидается %2$d байт для региона 256×256.</item>
+        <item quantity="other">Недопустимый размер RAW-файла (%1$d байта). Ожидается %2$d байт для региона 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Не удалось обновить PBR-материалы рельефа через ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Ошибка отправки RAW-рельефа: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-рельеф отправлен (%1$s)</string>
@@ -1856,7 +1861,12 @@
     <string name="settings_outfits_group_clothing_layers">Одежда и слои</string>
     <string name="settings_outfits_hero_active_badge">АКТИВЕН</string>
     <string name="settings_outfits_hero_custom_look">Свой образ</string>
-    <string name="settings_outfits_hero_hud_count">Панелей HUD: %1$d</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d панель HUD</item>
+        <item quantity="few">%1$d панели HUD</item>
+        <item quantity="many">%1$d панелей HUD</item>
+        <item quantity="other">Панелей HUD: %1$d</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Сбросить скелет</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Сбросить скелет и позу аватара</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Скелет и поза аватара сброшены.</string>

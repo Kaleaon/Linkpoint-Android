@@ -1379,7 +1379,11 @@
     <string name="offline_grid_recovery_cancel_btn">ANNULLA</string>
     <string name="offline_grid_recovery_cancelled_notice">Ripristino automatico annullato.</string>
     <string name="offline_grid_recovery_exhausted_badge">Esaurito</string>
-    <string name="offline_grid_recovery_exhausted_body">La riconnessione automatica si è fermata dopo %1$d tentativi. Riprova manualmente o riavvia il server locale.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">La riconnessione automatica si è fermata dopo %1$d tentativo. Riprova manualmente o riavvia il server locale.</item>
+        <item quantity="many">La riconnessione automatica si è fermata dopo %1$d tentativi. Riprova manualmente o riavvia il server locale.</item>
+        <item quantity="other">La riconnessione automatica si è fermata dopo %1$d tentativi. Riprova manualmente o riavvia il server locale.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Avanzamento attesa ripristino automatico</string>
     <string name="offline_grid_recovery_progress_state">%1$d%% avanzamento ripristino</string>
     <string name="offline_grid_recovery_retry_btn">RIPROVA RICONNESSIONE ORA</string>
@@ -2088,7 +2092,11 @@
     <string name="world_eep_slider_cloud_coverage">Copertura nuvolosa</string>
     <string name="world_eep_slider_cloud_scale">Scala delle nuvole</string>
     <string name="world_eep_slider_day_length">Durata del giorno</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ore</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d ora</item>
+        <item quantity="many">%1$d ore</item>
+        <item quantity="other">%1$d ore</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Densità della nebbia</string>
     <string name="world_eep_slider_fresnel_offset">Offset Fresnel</string>
     <string name="world_eep_slider_fresnel_scale">Scala Fresnel</string>

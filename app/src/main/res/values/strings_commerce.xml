@@ -263,7 +263,10 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>
-    <string name="commerce_notecard_body_too_large" tools:ignore="PluralsCandidate">Notecard exceeds the %1$d-byte limit by %2$d bytes.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">Notecard exceeds the %1$d-byte limit by %2$d byte.</item>
+        <item quantity="other">Notecard exceeds the %1$d-byte limit by %2$d bytes.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Create</string>
     <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
@@ -537,8 +540,14 @@
     <string name="upload_pbr_pack_banner">Local PBR Pack: %1$s</string>
     <string name="upload_pbr_pack_card_title">Synthesized PBR Material Pack (3 textures + glTF material)</string>
     <string name="upload_pbr_pack_partial_retry">Upload paused on %1$s (%2$s). Confirmed textures are preserved — retry to upload only remaining assets.</string>
-    <string name="upload_pbr_pack_quoted_notice">Quoted PBR pack (%1$d assets): %2$s total for %3$s</string>
-    <string name="upload_pbr_pack_uploaded_applied_notice">Uploaded PBR material pack %1$s and applied to %2$d face(s)</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Quoted PBR pack (%1$d asset): %2$s total for %3$s</item>
+        <item quantity="other">Quoted PBR pack (%1$d assets): %2$s total for %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Uploaded PBR material pack %1$s and applied to %2$d face</item>
+        <item quantity="other">Uploaded PBR material pack %1$s and applied to %2$d faces</item>
+    </plurals>
     <string name="upload_pbr_pack_uploaded_notice">Uploaded PBR material pack %1$s to %2$s</string>
     <string name="upload_pbr_roughness_bias">Roughness</string>
     <string name="upload_pbr_scan_button">Scan PBR Material</string>

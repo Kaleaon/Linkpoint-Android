@@ -1532,7 +1532,14 @@
     <string name="offline_grid_recovery_cancel_btn">إلغاء</string>
     <string name="offline_grid_recovery_cancelled_notice">تم إلغاء الاسترداد التلقائي.</string>
     <string name="offline_grid_recovery_exhausted_badge">مستنفد</string>
-    <string name="offline_grid_recovery_exhausted_body">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="zero">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="one">توقفت إعادة الاتصال التلقائية بعد محاولة واحدة (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="two">توقفت إعادة الاتصال التلقائية بعد محاولتين (%1$d). أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="few">توقفت إعادة الاتصال التلقائية بعد %1$d محاولات. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="many">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+        <item quantity="other">توقفت إعادة الاتصال التلقائية بعد %1$d محاولة. أعد المحاولة يدويًا أو أعد تشغيل الخادم المحلي.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">تقدم مهلة الاسترداد التلقائي</string>
     <string name="offline_grid_recovery_progress_state">تقدم الاسترداد %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">إعادة الاتصال الآن</string>
@@ -2262,7 +2269,14 @@
     <string name="world_eep_slider_cloud_coverage">تغطية السحب</string>
     <string name="world_eep_slider_cloud_scale">مقياس السحب</string>
     <string name="world_eep_slider_day_length">طول اليوم</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ساعة</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="zero">%1$d ساعات</item>
+        <item quantity="one">ساعة واحدة (%1$d)</item>
+        <item quantity="two">ساعتان (%1$d)</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">كثافة الضباب</string>
     <string name="world_eep_slider_fresnel_offset">إزاحة فرينل</string>
     <string name="world_eep_slider_fresnel_scale">مقياس فرينل</string>

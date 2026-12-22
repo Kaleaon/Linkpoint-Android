@@ -1431,7 +1431,12 @@
     <string name="offline_grid_recovery_cancel_btn">ОТМЕНА</string>
     <string name="offline_grid_recovery_cancelled_notice">Автоматическое восстановление отменено.</string>
     <string name="offline_grid_recovery_exhausted_badge">Исчерпано</string>
-    <string name="offline_grid_recovery_exhausted_body">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="one">Автоматическое переподключение остановлено после %1$d попытки. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="few">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="many">Автоматическое переподключение остановлено после %1$d попыток. Повторите вручную или перезапустите локальный сервер.</item>
+        <item quantity="other">Автоматическое переподключение остановлено после %1$d попытки. Повторите вручную или перезапустите локальный сервер.</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">Прогресс ожидания автоматического восстановления</string>
     <string name="offline_grid_recovery_progress_state">Прогресс восстановления: %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ СЕЙЧАС</string>
@@ -2147,7 +2152,12 @@
     <string name="world_eep_slider_cloud_coverage">Облачность</string>
     <string name="world_eep_slider_cloud_scale">Масштаб облаков</string>
     <string name="world_eep_slider_day_length">Длина дня</string>
-    <string name="world_eep_slider_day_length_hours">%1$d ч</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="one">%1$d ч</item>
+        <item quantity="few">%1$d ч</item>
+        <item quantity="many">%1$d ч</item>
+        <item quantity="other">%1$d ч</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">Плотность тумана</string>
     <string name="world_eep_slider_fresnel_offset">Смещение Френеля</string>
     <string name="world_eep_slider_fresnel_scale">Масштаб Френеля</string>

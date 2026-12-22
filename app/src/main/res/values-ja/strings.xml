@@ -1276,7 +1276,9 @@
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>
     <string name="offline_grid_recovery_cancelled_notice">自動復旧をキャンセルしました。</string>
     <string name="offline_grid_recovery_exhausted_badge">上限到達</string>
-    <string name="offline_grid_recovery_exhausted_body">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">自動復旧バックオフの進捗</string>
     <string name="offline_grid_recovery_progress_state">復旧進捗 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">今すぐ再接続を再試行</string>
@@ -1971,7 +1973,9 @@
     <string name="world_eep_slider_cloud_coverage">雲量</string>
     <string name="world_eep_slider_cloud_scale">雲のスケール</string>
     <string name="world_eep_slider_day_length">一日の長さ</string>
-    <string name="world_eep_slider_day_length_hours">%1$d 時間</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d 時間</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">霧の密度</string>
     <string name="world_eep_slider_fresnel_offset">フレネルオフセット</string>
     <string name="world_eep_slider_fresnel_scale">フレネルスケール</string>

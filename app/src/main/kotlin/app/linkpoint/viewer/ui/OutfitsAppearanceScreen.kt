@@ -2605,7 +2605,7 @@ private fun ActiveOutfitHeroCard(
                             modifier = Modifier.testTag("outfits_hero_worn_count"),
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_hero_hud_count, wornHudCount),
+                            text = pluralStringResource(R.plurals.settings_outfits_hero_hud_count, wornHudCount, wornHudCount),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = if (wornHudCount > 0) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_hud_count"),

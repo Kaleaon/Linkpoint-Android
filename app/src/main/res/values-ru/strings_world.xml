@@ -806,7 +806,12 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
     <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
-    <string name="world_ao_subtitle_off">Выкл. · %1$s (%2$d аним.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="few">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="many">Выкл. · %1$s (%2$d аним.)</item>
+        <item quantity="other">Выкл. · %1$s (%2$d аним.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Уступлено скриптовой мебели</string>
@@ -964,8 +969,18 @@
     <string name="world_area_search_inspector_subtitle_empty">Выберите объект из списка «Рядом» для осмотра</string>
     <string name="world_area_search_land_impact_short">ЛИ %1$d</string>
     <string name="world_area_search_lights">Источники света</string>
-    <string name="world_area_search_matches_in_region">%1$d совпадений в регионе</string>
-    <string name="world_area_search_matches_within">%1$d совпадений в пределах %2$d м</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d совпадение в регионе</item>
+        <item quantity="few">%1$d совпадения в регионе</item>
+        <item quantity="many">%1$d совпадений в регионе</item>
+        <item quantity="other">%1$d совпадения в регионе</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d совпадение в пределах %2$d м</item>
+        <item quantity="few">%1$d совпадения в пределах %2$d м</item>
+        <item quantity="many">%1$d совпадений в пределах %2$d м</item>
+        <item quantity="other">%1$d совпадения в пределах %2$d м</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Поблизости нет подходящих объектов или жителей.</string>
     <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
@@ -2252,7 +2267,12 @@
     <string name="world_hud_shown_badge">Показан</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d прикр.</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d упрощ.)</string>
-    <string name="world_hud_stats_particles">%1$d частиц</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d частица</item>
+        <item quantity="few">%1$d частицы</item>
+        <item quantity="many">%1$d частиц</item>
+        <item quantity="other">%1$d частицы</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inspector_action_derender">Скрыть</string>

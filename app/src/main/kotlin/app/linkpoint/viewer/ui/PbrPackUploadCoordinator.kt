@@ -608,8 +608,9 @@ object PbrPackUploadCoordinator {
             name = quotedPack.packName,
             uploadPrice = quotedPack.totalRemainingFeeLinden,
         )
-        val notice = ctx.getString(
-            R.string.upload_pbr_pack_quoted_notice,
+        val notice = ctx.resources.getQuantityString(
+            R.plurals.upload_pbr_pack_quoted_notice,
+            quotedPack.remainingUploadCount,
             quotedPack.remainingUploadCount,
             AssetUploadLogic.formatLindenOrPlaceholder(quotedPack.totalRemainingFeeLinden),
             quotedPack.packName,
@@ -654,7 +655,12 @@ object PbrPackUploadCoordinator {
             }
             val folderLabel = host.session.inventory.value.folders[outcome.materialResult.folderId]?.name ?: targetFolderName
             val notice = if (outcome.appliedFaceCount > 0) {
-                ctx.getString(R.string.upload_pbr_pack_uploaded_applied_notice, outcome.session.packName, outcome.appliedFaceCount)
+                ctx.resources.getQuantityString(
+                    R.plurals.upload_pbr_pack_uploaded_applied_notice,
+                    outcome.appliedFaceCount,
+                    outcome.session.packName,
+                    outcome.appliedFaceCount,
+                )
             } else {
                 ctx.getString(R.string.upload_pbr_pack_uploaded_notice, outcome.session.packName, folderLabel)
             }

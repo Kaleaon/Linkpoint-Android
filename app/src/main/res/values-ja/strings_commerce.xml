@@ -259,7 +259,9 @@
     <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
     <string name="commerce_mesh_upload_next_owner_permissions">次-所有者の許可</string>
     <string name="commerce_mesh_upload_photo_picker">フォトピッカー</string>
-    <string name="commerce_notecard_body_too_large">ノートカードが上限 %1$d バイトを %2$d バイト超えています。</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="other">ノートカードが上限 %1$d バイトを %2$d バイト超えています。</item>
+    </plurals>
     <string name="commerce_notecard_create_action">作成</string>
     <string name="commerce_notecard_discard_body">「%1$s」への編集はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_notecard_discard_title">未保存の変更を破棄しますか？</string>
@@ -514,6 +516,12 @@
     <string name="upload_mic_use_clip">録音を使用</string>
     <string name="upload_panel_subtitle">メッシュ(.dae → glTF 2.0)、画像、アニメーション、音、材料、スクリプト</string>
     <string name="upload_panel_title">ローカルアセットのアップロードスタジオ</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="other">PBR パックの見積もり（%1$d 件のアセット）：%3$s の合計 %2$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="other">PBR マテリアルパック %1$s をアップロードし、%2$d 個の面に適用しました</item>
+    </plurals>
     <string name="upload_perm_copy">コピー</string>
     <string name="upload_perm_modify">変更する</string>
     <string name="upload_perm_transfer">トランスファー</string>
