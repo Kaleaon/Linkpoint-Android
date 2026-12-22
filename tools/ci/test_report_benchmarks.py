@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/report_benchmarks.py."""
 
+import contextlib
 import io
 import json
 import os
@@ -681,14 +682,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["softThresholdPct"], 30.0)
@@ -753,14 +762,22 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ),
             )
 
-            rc = report_benchmarks.main([
-                "--results-dir", report_dir,
-                "--baseline", old_baseline,
-                "--write-baseline", new_baseline,
-                "--no-fail-on-regression",
-                "--summary-file", summary_path,
-            ])
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = report_benchmarks.main([
+                    "--results-dir", report_dir,
+                    "--baseline", old_baseline,
+                    "--write-baseline", new_baseline,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            if report_benchmarks._is_ci_environment():
+                self.assertIn("::warning title=benchmark_baseline::", stdout_buf.getvalue())
+            else:
+                self.assertEqual(stdout_buf.getvalue(), "")
             with open(new_baseline, encoding="utf-8") as fh:
                 refreshed = json.load(fh)
             self.assertEqual(refreshed["defaults"]["p95SoftThresholdPct"], 40.0)
@@ -2521,6 +2538,142 @@ jobs:
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 15)
+
+    def test_fail_on_new_blocks_unbaselined_metrics_and_skips_p95_rerun(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "commit": {"sha": "d3ba3f165de8c285d478855f0c44e4a6cd09665f", "ref": "main"},
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+            },
+            "benchmarks": {
+                "J2kDecoderBenchmarkTest::decode_128x128_rgba_full": {
+                    "suite": "J2kDecoderBenchmarkTest",
+                    "metric": "decode_128x128_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 30.0,
+                    "p95": 36.0,
+                }
+            },
+        }
+        report = _suite_envelope(
+            "J2kDecoderBenchmarkTest",
+            [
+                {
+                    "metric": "decode_128x128_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 30.5,
+                    "p95": 36.5,
+                },
+                {
+                    "metric": "decode_1024x1024_rgba_full",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 512.0,
+                    "p95": 540.0,
+                },
+            ],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            report_path = os.path.join(results_dir, "J2kDecoderBenchmarkTest.json")
+            rerun_path = os.path.join(tmp, "p95_rerun.txt")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, baseline)
+            _write_json(report_path, report)
+
+            # Default behavior (without --fail-on-new) keeps STATUS_NEW non-failing.
+            stdout_default = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_default):
+                rc_default = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_default, 0)
+
+            # With --fail-on-new, the unbaselined metric fails hard and does not trigger a p95 rerun.
+            stdout_strict = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_strict):
+                rc_strict = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--write-p95-rerun-suites", rerun_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_strict, 1)
+            self.assertIn(
+                "::error title=J2kDecoderBenchmarkTest%3A%3Adecode_1024x1024_rgba_full::",
+                stdout_strict.getvalue(),
+            )
+            self.assertIn(
+                "Unbaselined benchmark metric J2kDecoderBenchmarkTest::decode_1024x1024_rgba_full",
+                stdout_strict.getvalue(),
+            )
+            with open(rerun_path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "")
+
+            # Once the metric is added to the baseline, --fail-on-new exits 0.
+            baseline["benchmarks"]["J2kDecoderBenchmarkTest::decode_1024x1024_rgba_full"] = {
+                "suite": "J2kDecoderBenchmarkTest",
+                "metric": "decode_1024x1024_rgba_full",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 15,
+                "median": 510.0,
+                "p95": 545.0,
+            }
+            _write_json(baseline_path, baseline)
+            stdout_ok = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_ok):
+                rc_ok = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_ok, 0)
+
+    def test_fail_on_new_keeps_fail_status_when_samples_are_also_insufficient(self) -> None:
+        records = {
+            "SuiteX::new_metric": {
+                "suite": "SuiteX",
+                "metric": "new_metric",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 3,
+                "median": 12.0,
+                "p95": 15.0,
+            }
+        }
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {"minSamples": 15},
+            "benchmarks": {},
+        }
+        comparison = report_benchmarks.compare_against_baseline(
+            records,
+            baseline,
+            in_ci=False,
+            fail_on_new=True,
+        )
+        self.assertEqual(len(comparison["rows"]), 1)
+        self.assertEqual(comparison["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+        self.assertEqual([f["kind"] for f in comparison["failures"]], ["unbaselined"])
+        self.assertEqual([w["kind"] for w in comparison["warnings"]], ["insufficient_samples"])
 
 
 if __name__ == "__main__":

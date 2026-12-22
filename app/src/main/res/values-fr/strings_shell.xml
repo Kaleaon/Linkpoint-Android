@@ -565,6 +565,9 @@
     <string name="parcel_audio_bar_badge_live">EN DIRECT</string>
     <string name="parcel_audio_bar_badge_paused">EN PAUSE</string>
     <string name="parcel_audio_bar_badge_stopped">ARRÊTÉ</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Activer ou désactiver le retour haptique musical</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Haptique musicale désactivée</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Haptique musicale activée</string>
     <string name="parcel_audio_bar_collapse_cd">Réduire les commandes de musique de parcelle</string>
     <string name="parcel_audio_bar_collapsed_state">Réduit</string>
     <string name="parcel_audio_bar_error_fallback">Erreur de flux. Touchez Réessayer pour reconnecter.</string>
@@ -684,6 +687,8 @@
     <string name="service_live_update_chip_voice_connecting">Voix…</string>
     <string name="service_live_update_chip_voice_listen_only">Écoute</string>
     <string name="service_live_update_chip_voice_muted">Muet</string>
+    <string name="service_live_update_rally_content">Rassemblement · %1$s · %2$d/%3$d arrivés</string>
+    <string name="service_live_update_rally_content_short">Rassemblement · %1$d/%2$d arrivés</string>
     <string name="service_region_restart_content">Redémarrage de la région</string>
     <string name="service_status_audio_muted">Audio du monde coupé</string>
     <string name="service_status_connected">Connecté</string>
@@ -997,6 +1002,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
+    <string name="shell_classic_winamp_status_online">Second Life · En ligne</string>
     <string name="shell_crystal_loader_content_description">Chargement</string>
     <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
