@@ -240,7 +240,7 @@ class TaskInventoryUnpackTest {
         assertTrue(shoppingUiSrc.contains("hasNoCopyContents"))
         assertTrue(shoppingUiSrc.contains("host.deleteUnpackedBox("))
 
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt")
         // Unpack row is disabled while an unpack is running AND when rez is not
         // permitted; pin the exact combined guard, not just the running half.
         val missingInfoMarkers = listOf(
