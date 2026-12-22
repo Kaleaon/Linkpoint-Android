@@ -365,6 +365,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1165,7 +1166,7 @@ class ViewerHost(
     private var parcelAudioRef: ParcelAudioPlayer? = null
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
-    private var chatTranslationControllerRef: ChatTranslationController? = null
+    internal var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
     private var notecardDraftStoreRef: NotecardDraftStore? = null
@@ -1452,7 +1453,7 @@ class ViewerHost(
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
+    internal fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -1847,13 +1848,7 @@ class ViewerHost(
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
-    val voiceLiveCaptions = VoiceLiveCaptionController(
-        context = app,
-        voiceEngine = voiceEngine,
-        resolveSpeakerName = { session.knownName(it) },
-        localAgentIdProvider = { session.selfId },
-        initialEnabled = prefs.voiceLiveCaptionsEnabled,
-    )
+    val voiceLiveCaptions: VoiceLiveCaptionController = createVoiceLiveCaptionController()
 
     /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
     val voiceActionCoordinator = VoiceActionCoordinator()
@@ -6619,11 +6614,6 @@ class ViewerHost(
     fun setVoicePttToggleMode(toggle: Boolean) {
         prefs.voicePttToggleMode = toggle
         session.voice.setPttToggleMode(toggle)
-    }
-
-    fun setVoiceLiveCaptionsEnabled(enabled: Boolean) {
-        prefs.voiceLiveCaptionsEnabled = enabled
-        voiceLiveCaptions.setEnabled(enabled)
     }
 
     fun login(
