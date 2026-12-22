@@ -7775,6 +7775,11 @@ class WorldRenderer(
         val boneCount = boneCountOverride ?: decoded.skin?.jointNames?.size ?: 0
         val allFacesRigged = decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
+        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
+            session.localTextures::resolveBomOverride
+        } else {
+            null
+        }
         var anyFaceRequiresCpu = false
         for (face in decoded.faces) {
             val app = o.textures?.face(face.faceIndex) ?: WHITE_APPEARANCE
@@ -7788,6 +7793,7 @@ class WorldRenderer(
                 hasOwnerAvatar = ownerAvatar != null,
                 state = ownerAppearance,
                 avatarObjectTextures = ownerAvatar?.textures,
+                localBomOverride = ownerBomOverride,
             )
             val resident = resolved.textureId?.let { gpuTextures.peekAnyResident(it) }
             val effectiveAlpha = if (pbr != null) {
@@ -11324,6 +11330,11 @@ class WorldRenderer(
         }
         val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) session.scene.get(d.ownerAvatarLocalId) else null
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
+        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
+            session.localTextures::resolveBomOverride
+        } else {
+            null
+        }
         val isRiggedDisplayGated = !hud &&
             d.isRiggedAttachment &&
             ownerAvatar != null &&
@@ -11352,6 +11363,7 @@ class WorldRenderer(
                 hasOwnerAvatar = ownerAvatar != null,
                 state = ownerAppearance,
                 avatarObjectTextures = ownerAvatar?.textures,
+                localBomOverride = ownerBomOverride,
             )
             val isBom = resolvedBase.isBom
             val rawFaceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
@@ -11389,6 +11401,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val mrId = if (!allowSecondaryMaps) {
@@ -11399,6 +11412,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val occlusionId = if (!allowSecondaryMaps) {
@@ -11409,6 +11423,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val allowEmissiveMap = shouldAllowEmissiveMap(hud = hud, allowSecondaryMaps = allowSecondaryMaps)
@@ -11420,6 +11435,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val specularId = if (!allowSecondaryMaps) {
@@ -12282,6 +12298,7 @@ class WorldRenderer(
         val resolvedInvisible = BooleanArray(faceCount)
         var anyPendingBodyTex = false
 
+        val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
         for (i in d.faces.indices) {
             val f = d.faces[i]
             val slot = AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(f.faceIndex) { AvatarTextureSlots.UPPER_BAKED }
@@ -12291,8 +12308,8 @@ class WorldRenderer(
                 isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             )
             val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) || mouselookHeadHidden
-            val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures)
-            val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures)
+            val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures, selfBomOverride)
+            val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures, selfBomOverride)
             val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
             val tex = effectiveId?.let { id ->
                 val res = gpuTextures.get(

@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -391,7 +392,7 @@ internal fun panelChromeStyle(
 
         HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
 
-        HeadStyle.EDITORIAL -> typography.titleLarge
+        HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
         HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
 
@@ -511,9 +512,11 @@ internal fun panelChromeStyle(
         titleColor = headerFg,
         formatTitle = formatTitle,
         subtitlePlacement = subtitlePlacement,
-        subtitleStyle = typography.labelSmall.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.2.sp else typography.labelSmall.letterSpacing,
-        ),
+        subtitleStyle = when {
+            look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            else -> typography.labelSmall
+        },
         subtitleColor = subtitleColor,
         formatSubtitle = formatSubtitle,
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
@@ -1130,11 +1133,12 @@ internal fun PanelLeadingDecoration(
         PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights()
 
         PanelLeadingBadge.M3_PILL -> {
+            val badgeShape = LocalLinkpointLook.current.badgeShape
             Box(
                 Modifier
                     .width(4.dp)
                     .height(22.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(badgeShape)
                     .background(accentColor),
             )
             Spacer(Modifier.width(10.dp))
@@ -1284,7 +1288,7 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
@@ -1572,6 +1576,11 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
+        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = resolvedLook.panelSurface,
+            glassEnabled = glassEnabled,
+        )
         val effectiveBorder = resolveChromeSurfaceBorder(
             pack = pack,
             border = style.border,
@@ -1581,14 +1590,14 @@ fun ThemedToolPanel(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
-            isTransparentSurface = style.containerColor == Color.Transparent,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
             cardStyle = pack.look.card,
             resolvedCardElevation = resolvedLook.cardElevation,
         )
         Surface(
             modifier = surfaceModifier,
             shape = style.shape,
-            color = style.containerColor,
+            color = effectiveContainerColor,
             border = effectiveBorder,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
@@ -1978,6 +1987,31 @@ internal fun hudChipBackgroundColor(
     return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
 }
 
+internal fun hudChipBorder(
+    showStatefulActiveCue: Boolean,
+    navChrome: NavChrome,
+    resolvedLook: ResolvedLook,
+    chipBorderColor: Color,
+    activeCueColor: Color,
+): BorderStroke? = if (showStatefulActiveCue) {
+    if (navChrome == NavChrome.TOP_PIVOT) {
+        BorderStroke(1.dp, chipBorderColor)
+    } else {
+        BorderStroke(hudChipActiveCueThickness(navChrome), activeCueColor)
+    }
+} else {
+    when {
+        navChrome == NavChrome.WINAMP_CLASSIC ||
+            navChrome == NavChrome.WIN95_CLASSIC -> null
+
+        resolvedLook.look.card == CardStyle.TONAL -> null
+
+        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+
+        else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
+    }
+}
+
 @Composable
 fun ThemedHudChip(
     label: String,
@@ -2031,22 +2065,13 @@ fun ThemedHudChip(
         navChrome = pack.navChrome,
         colorScheme = cs,
     )
-    val border = if (showStatefulActiveCue) {
-        if (pack.navChrome == NavChrome.TOP_PIVOT) {
-            BorderStroke(1.dp, chipBorderColor)
-        } else {
-            BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
-        }
-    } else {
-        when {
-            pack.navChrome == NavChrome.WINAMP_CLASSIC ||
-                pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-
-            resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
-
-            else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
-        }
-    }
+    val border = hudChipBorder(
+        showStatefulActiveCue = showStatefulActiveCue,
+        navChrome = pack.navChrome,
+        resolvedLook = resolvedLook,
+        chipBorderColor = chipBorderColor,
+        activeCueColor = activeCueColor,
+    )
     val densityTokens = resolvedLook.densityTokens
     val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
         activeCueColor
@@ -2137,6 +2162,15 @@ fun ThemedHudChip(
         Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
+        if (isActive) {
+            (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
+        } else {
+            resolvedLook.cardElevation
+        }
+    } else {
+        0.dp
+    }
     val chipBorderPolicy = resolveHudChipBorderPolicy(
         pack = pack,
         isActive = isActive,
@@ -2153,6 +2187,26 @@ fun ThemedHudChip(
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
+
+        pack.navChrome == NavChrome.SKEUOMORPH ->
+            Modifier
+                .then(
+                    if (skeuomorphChipElevation > 0.dp) {
+                        Modifier.shadow(
+                            elevation = skeuomorphChipElevation,
+                            shape = shape,
+                            clip = false,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .skeuomorphRoundedBevel(
+                    cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
+                    raised = !isActive,
+                    thickness = 1.5.dp,
+                    enabled = enabled,
+                )
 
         pack.navChrome == NavChrome.FRUTIGER_AERO -> {
             val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
@@ -2360,6 +2414,14 @@ fun ThemedSectionTitle(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(cs.primary),
+                )
+
+                NavChrome.M3_EXPRESSIVE -> Box(
+                    Modifier
+                        .size(width = 4.dp, height = 16.dp)
+                        .clip(LocalLinkpointLook.current.badgeShape)
+                        .background(cs.primary)
+                        .testTag("section_title_m3_expressive_pill"),
                 )
 
                 NavChrome.CYBERPUNK -> Box(

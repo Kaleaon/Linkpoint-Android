@@ -9,9 +9,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -656,6 +658,134 @@ class ThemedToolPanelStyleTest {
                     ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun themedHudChipIsBorderlessForTonalInactiveWhilePreservingStatefulActiveAndNonM3Borders() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val chipBorderColor = hudChipBorderColor(
+                active = false,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+            )
+            val activeCueColor = hudChipActiveBorderColor(
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = extra,
+            )
+
+            val inactiveBorder = hudChipBorder(
+                showStatefulActiveCue = false,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            when {
+                pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+                    pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                    pack.look.card == CardStyle.TONAL -> assertNull(
+                    "${pack.key} inactive HUD chip must be borderless",
+                    inactiveBorder,
+                )
+
+                pack.look.card == CardStyle.CAP -> assertEquals(
+                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
+                    BorderStroke(1.5.dp, chipBorderColor),
+                    inactiveBorder,
+                )
+
+                else -> assertEquals(
+                    "${pack.key} non-M3 inactive HUD chip must keep resolved control border",
+                    BorderStroke(resolved.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor),
+                    inactiveBorder,
+                )
+            }
+
+            val activeBorder = hudChipBorder(
+                showStatefulActiveCue = true,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            val expectedActiveBorder = if (pack.navChrome == NavChrome.TOP_PIVOT) {
+                BorderStroke(1.dp, chipBorderColor)
+            } else {
+                BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            }
+            assertEquals(
+                "${pack.key} stateful active HUD chip must preserve its active cue border",
+                expectedActiveBorder,
+                activeBorder,
+            )
+        }
+
+        // WCAG 2.2 SC 1.4.11 contrast for floating HUD buttons on M3 Expressive remains >= 3.0:1
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+        for (active in listOf(false, true)) {
+            val floatingBorder = resolveHudFloatingButtonBorderColor(
+                active = active,
+                accent = m3Cs.primary,
+                navChrome = m3Pack.navChrome,
+                colorScheme = m3Cs,
+            )
+            val ratio = ColorContrast.contrastRatio(floatingBorder, m3Cs.surface)
+            assertTrue(
+                "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
+                ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun pressEditorialPanelChromeStyleUsesSerifMastheadWithNegativeTracking() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        assertEquals(HeadStyle.EDITORIAL, press.look.head)
+        val cs = buildLinkpointColorScheme(palette, press)
+        val extra = buildLinkpointExtraColors(palette, press)
+
+        for (largeType in listOf(false, true)) {
+            val typo = LayoutPacks.typographyFor(press, largeTypeEnabled = largeType)
+            val style = panelChromeStyle(
+                pack = press,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+
+            assertEquals(
+                "Press panel title must use Source Serif 4 (largeType=$largeType)",
+                PackFontRegistry.SOURCE_SERIF_4,
+                style.titleStyle.fontFamily,
+            )
+            assertEquals(FontWeight.SemiBold, style.titleStyle.fontWeight)
+            assertEquals((-0.25f).sp, style.titleStyle.letterSpacing)
+            assertTrue("Press panel title tracking must be negative", style.titleStyle.letterSpacing.value < 0f)
+            assertEquals(
+                typo.titleLarge.fontSize.value * 1.12f,
+                style.titleStyle.lineHeight.value,
+                0.01f,
+            )
+            assertEquals(
+                LayoutPacks.editorialMastheadTitleStyle(press, typo),
+                style.titleStyle,
+            )
+            assertEquals(PackFontRegistry.SOURCE_SERIF_4, style.subtitleStyle.fontFamily)
+            assertTrue(
+                "Press panel subtitle lineHeight must be >= 1.5x (largeType=$largeType)",
+                style.subtitleStyle.lineHeight.value / style.subtitleStyle.fontSize.value >= 1.5f,
+            )
         }
     }
 

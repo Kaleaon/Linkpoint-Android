@@ -2028,14 +2028,13 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.M3_EXPRESSIVE_BAR -> {
-                            val shape = RoundedCornerShape(999.dp)
                             Box(
                                 modifier = Modifier
                                     .size(width = 8.dp, height = 26.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                    .clip(shape)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, cs.surface, shape)
+                                    .border(1.5.dp, cs.surface, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_m3_expressive"),
                             )
                         }

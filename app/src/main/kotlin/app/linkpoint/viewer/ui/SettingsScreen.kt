@@ -172,7 +172,6 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -2524,6 +2523,9 @@ private fun SettingsHudOverlayLayoutPanel(
 ) {
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
     ThemedToolPanel(
         title = stringResource(R.string.hud_layout_section_title),
         subtitle = stringResource(
@@ -2553,7 +2555,9 @@ private fun SettingsHudOverlayLayoutPanel(
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
             onSelectPreset = host::applyHudPaddingPreset,
-            onReset = host::resetHudOverlayLayoutSettings,
+            onReset = {
+                resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
+            },
             onEdit2dLayout = onEdit2dHudLayout,
             tagPrefix = "settings_hud_layout",
             showSummary = true,
