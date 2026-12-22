@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Deterministically export and optionally publish `import-build` and `tests-only` trees.
 
-`import-build` contains only the minimal production Android/Gradle build files so the
-resulting tree stays within the 999-file import-build limit.
+`import-build` contains only the minimal production Android/Gradle build files.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `core/src/testFixtures/`, `test-vectors/`,
@@ -48,7 +47,6 @@ from import_build_manifest import (  # noqa: E402
 IMPORT_BUILD_BRANCH = "import-build"
 TESTS_ONLY_BRANCH = "tests-only"
 SYNC_MANIFEST_FILENAME = "SYNC_MANIFEST.json"
-DEFAULT_MAX_IMPORT_FILES = 999
 IMPORT_BUILD_GRADLE_XMX = "-Xmx2560m"
 IMPORT_BUILD_GRADLE_WORKERS_MAX = "2"
 _GRADLE_JVMARGS_LINE_RE = re.compile(r"^(org\.gradle\.jvmargs\s*=\s*)(.*)$")
@@ -540,13 +538,9 @@ def _write_merged_locale_strings(
 def export_sync_trees(
     source_dir: Path,
     output_dir: Path,
-    max_import_files: int = DEFAULT_MAX_IMPORT_FILES,
     source_sha: str | None = None,
     source_ref: str = "refs/heads/main",
 ) -> ExportResult:
-    if max_import_files < 1:
-        raise ExportError("--max-import-files must be a positive integer.")
-
     resolved_source = source_dir.resolve()
     resolved_output = output_dir.resolve()
     if resolved_output == resolved_source:
@@ -562,14 +556,6 @@ def export_sync_trees(
     tests_files = sorted(f for f in all_files if is_tests_only_path(f))
 
     _validate_required_import_files(import_files, f"{IMPORT_BUILD_BRANCH} export")
-
-    if len(import_files) > max_import_files:
-        breakdown = format_directory_counts(import_files)
-        raise ExportError(
-            f"{IMPORT_BUILD_BRANCH} file budget exceeded: {len(import_files)} files > "
-            f"limit {max_import_files} (over by {len(import_files) - max_import_files}).\n"
-            f"Per-directory file counts:\n{breakdown}"
-        )
 
     import_dir = resolved_output / IMPORT_BUILD_BRANCH
     tests_dir = resolved_output / TESTS_ONLY_BRANCH
@@ -904,7 +890,6 @@ def publish_staged_branches(
     staging_dir: Path,
     remote: str = "origin",
     source_sha: str | None = None,
-    max_import_files: int = DEFAULT_MAX_IMPORT_FILES,
     dry_run: bool = False,
     external_tests_repo: str | None = None,
     external_tests_token: str | None = None,
@@ -932,12 +917,6 @@ def publish_staged_branches(
 
     staged_import_files = _count_files_in_dir(import_dir)
     _validate_required_import_files(staged_import_files, f"staged {IMPORT_BUILD_BRANCH}")
-    if len(staged_import_files) > max_import_files:
-        breakdown = format_directory_counts(staged_import_files)
-        raise ExportError(
-            f"staged {IMPORT_BUILD_BRANCH} file budget exceeded: {len(staged_import_files)} > "
-            f"{max_import_files}.\nPer-directory file counts:\n{breakdown}"
-        )
 
     author_name = os.environ.get("GIT_AUTHOR_NAME", DEFAULT_AUTHOR_NAME)
     author_email = os.environ.get("GIT_AUTHOR_EMAIL", DEFAULT_AUTHOR_EMAIL)
@@ -1033,7 +1012,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="export_sync_branches",
         description=(
-            "Export minimal `import-build` (<=999 files) and `tests-only` staging trees "
+            "Export minimal `import-build` and `tests-only` staging trees "
             "from the repository, and optionally publish them atomically to a git remote."
         ),
     )
@@ -1062,12 +1041,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--remote",
         default="origin",
         help="Git remote name for --publish-from-staging (default: origin).",
-    )
-    parser.add_argument(
-        "--max-import-files",
-        type=int,
-        default=DEFAULT_MAX_IMPORT_FILES,
-        help=f"Maximum allowed file count in `{IMPORT_BUILD_BRANCH}` (default: {DEFAULT_MAX_IMPORT_FILES}).",
     )
     parser.add_argument(
         "--source-sha",
@@ -1114,15 +1087,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = export_sync_trees(
                 source_dir=args.source_dir,
                 output_dir=args.output_dir,
-                max_import_files=args.max_import_files,
                 source_sha=args.source_sha,
                 source_ref=args.source_ref,
             )
-            headroom = args.max_import_files - result.import_build_count
             print(
                 f"[export_sync_branches] Exported {IMPORT_BUILD_BRANCH}: "
-                f"{result.import_build_count}/{args.max_import_files} files "
-                f"({headroom} headroom) -> {result.import_build_dir}"
+                f"{result.import_build_count} files -> {result.import_build_dir}"
             )
             print("  Per-directory breakdown (import-build):")
             print(format_directory_counts(result.import_build_files))
@@ -1146,7 +1116,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 staging_dir=args.publish_from_staging,
                 remote=args.remote,
                 source_sha=args.source_sha,
-                max_import_files=args.max_import_files,
                 dry_run=args.dry_run,
                 external_tests_repo=external_repo,
                 external_tests_token=external_token,

@@ -995,7 +995,6 @@ fun FriendsScreen(host: ViewerHost) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
-    var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
     val activeSet = remember(contactSetState.sets, selectedSetId) {
         selectedSetId?.let { id -> contactSetState.sets.firstOrNull { it.id == id } }
@@ -1066,7 +1065,6 @@ fun FriendsScreen(host: ViewerHost) {
             onDismiss = { confirmBatchTeleport = null },
         )
     }
-    profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
         RemoveFriendConfirmationDialog(
             friendName = friend.name,
@@ -1096,7 +1094,7 @@ fun FriendsScreen(host: ViewerHost) {
             contactSetState = contactSetState,
             mutedIds = mutedIds,
             onClose = onClose,
-            onOpenProfile = { id, name -> profileOf = id to name },
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
             onRequestRemoveFriend = { confirmRemoveFriend = it },
             onOpenSetsManager = { showSetsManager = true },
             modifier = panelModifier,
@@ -2262,7 +2260,6 @@ private class RadarUiState {
     var showAlertsSheet by mutableStateOf(false)
     var sortMenuExpanded by mutableStateOf(false)
     var listHasFocus by mutableStateOf(false)
-    var profileOf by mutableStateOf<Pair<UUID, String>?>(null)
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
@@ -2407,7 +2404,6 @@ internal fun RadarScreenContent(
         val objectListState = rememberLazyListState()
         val uiScope = rememberCoroutineScope()
 
-        profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
         pendingParcelBanTarget?.let { target ->
             ParcelBanDurationDialog(
                 residentName = target.displayName,
@@ -3167,7 +3163,7 @@ private fun RadarPlotCanvas(
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
-    val primaryContainer = cs.primaryContainer
+    val subtlePrimaryTint = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok
@@ -3468,7 +3464,7 @@ private fun RadarPlotCanvas(
 
                 NavChrome.M3_EXPRESSIVE -> {
                     drawCircle(
-                        color = primaryContainer.copy(alpha = 0.10f),
+                        color = subtlePrimaryTint,
                         radius = shoutRadius,
                         center = scopeCenter,
                     )
@@ -4954,7 +4950,7 @@ private fun RadarAvatarCard(
                                     residentDisplayName,
                                     stringResource(R.string.social_people_resident_fallback),
                                 ),
-                                onClick = { profileOf = a.id to (a.name ?: "—") },
+                                onClick = { host.openProfile(a.id, a.name ?: "—") },
                                 modifier = Modifier.testTag("radar_action_profile"),
                             )
                             val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
@@ -5816,7 +5812,7 @@ private fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.errorContainer.copy(alpha = 0.22f)
+    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,

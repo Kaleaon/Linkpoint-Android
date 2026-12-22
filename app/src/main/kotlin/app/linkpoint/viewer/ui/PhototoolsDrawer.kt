@@ -750,7 +750,7 @@ private fun PhototoolsCaptureTabContent(
             shape = LocalLinkpointLook.current.badgeShape,
             containerColor =
             if (offscreenPostEnabled) {
-                cs.primaryContainer.copy(alpha = 0.18f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
             } else {
                 cs.surfaceVariant.copy(alpha = 0.7f)
             },
@@ -2627,32 +2627,32 @@ private fun PhototoolsCaptureModeSection(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
     ) {
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.PHOTO,
             enabled = !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
             label = { Text(stringResource(R.string.phototools_mode_photo)) },
-            modifier = Modifier.testTag("phototools_mode_photo"),
+            modifier = chipModifier.testTag("phototools_mode_photo"),
         )
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.VIDEO,
             enabled = !capturing,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
             label = { Text(stringResource(R.string.phototools_mode_video)) },
-            modifier = Modifier.testTag("phototools_mode_video"),
+            modifier = chipModifier.testTag("phototools_mode_video"),
         )
         ThemedChip(
             selected = captureMode == PhototoolsCaptureMode.LENS,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
-            modifier = Modifier.testTag("phototools_mode_lens"),
+            modifier = chipModifier.testTag("phototools_mode_lens"),
         )
     }
     when (captureMode) {
@@ -3297,7 +3297,7 @@ internal fun CustomSnapshotDimensionsRow(
             role = ThemedSurfaceRole.TILE,
             shape = look.chipShape,
             containerColor = if (clamped.lockAspectRatio) {
-                cs.primaryContainer.copy(alpha = 0.20f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
             } else {
                 cs.surfaceContainerLow
             },

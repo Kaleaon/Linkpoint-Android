@@ -689,14 +689,20 @@
     <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
+    <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="one">Refreshed %1$d texture</item>
+        <item quantity="other">Refreshed %1$d textures</item>
+    </plurals>
     <string name="world_action_status_touched_object">Touched %1$s</string>
     <string name="world_action_status_tp_offer_sent">Teleport offer sent</string>
     <string name="world_action_status_updated_name_desc">Updated name &amp; description</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
+    <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
     <string name="world_action_unpack_chip">Unpack</string>
@@ -954,6 +960,8 @@
     <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
     <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">Reload your avatar and worn attachment textures</string>
+    <string name="world_avatar_health_refresh_textures_title">Refresh Textures</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
     <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
     <string name="world_avatar_health_scripts_empty">No scripted attachments detected.</string>
@@ -1359,6 +1367,15 @@
     <string name="world_build_studio_pbr_emissive_color">Emissive Color</string>
     <string name="world_build_studio_pbr_green">Green</string>
     <string name="world_build_studio_pbr_loading_base">Loading base material asset…</string>
+    <string name="world_build_studio_pbr_local_applied_status">Local PBR preview applied: %1$s (L$0)</string>
+    <string name="world_build_studio_pbr_local_apply_failed">Could not apply local PBR preview to this face.</string>
+    <string name="world_build_studio_pbr_local_badge">Local PBR Preview (L$0 — visible only to you)</string>
+    <string name="world_build_studio_pbr_local_preview_btn">Preview</string>
+    <string name="world_build_studio_pbr_local_revert_btn">Revert</string>
+    <string name="world_build_studio_pbr_local_reverted_status">Local PBR preview reverted.</string>
+    <string name="world_build_studio_pbr_local_scan_btn">Scan PBR Material</string>
+    <string name="world_build_studio_pbr_local_section_title">On-Device PBR Scanner</string>
+    <string name="world_build_studio_pbr_local_upload_pack_btn">Upload Pack</string>
     <string name="world_build_studio_pbr_metallic">Metallic</string>
     <string name="world_build_studio_pbr_red">Red</string>
     <string name="world_build_studio_pbr_roughness">Roughness</string>
@@ -1757,8 +1774,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">This region does not support uploading gestures.</string>
     <string name="world_gesture_editor_error_create_timeout">Timed out waiting for simulator to create gesture \"%1$s\". Please try again.</string>
     <string name="world_gesture_editor_error_gestures_disabled">Gestures are disabled. Enable gestures to broadcast live preview.</string>
+    <string name="world_gesture_editor_error_in_trash">Restore this gesture from Trash before editing.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">The region returned an invalid gesture asset ID.</string>
     <string name="world_gesture_editor_error_library_folder">Cannot create gestures inside the Library.</string>
     <string name="world_gesture_editor_error_library_readonly">Library gestures are read-only. Copy the gesture to your inventory before editing.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">This linked gesture\'s original item is not loaded yet.</string>
     <string name="world_gesture_editor_error_load_animations">Could not load Animations folder.</string>
     <string name="world_gesture_editor_error_load_metadata">Could not load inventory metadata for \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">Could not load Sounds folder.</string>
@@ -1767,6 +1787,7 @@
     <string name="world_gesture_editor_error_preview_failed">Could not preview gesture.</string>
     <string name="world_gesture_editor_error_save_failed">Failed to save gesture.</string>
     <string name="world_gesture_editor_error_save_state">Gesture save failed (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">Cannot create gestures inside Trash.</string>
     <string name="world_gesture_editor_error_update_request_http">Gesture update request failed (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">Gesture upload denied by region.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">Gesture upload denied by region: %1$s</string>
@@ -2784,6 +2805,8 @@
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>
+    <string name="world_quick_buy_sale_details_failed">Unable to load sale details for %1$s</string>
     <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
