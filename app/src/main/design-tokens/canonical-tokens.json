@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
   "sourceCommit": "6598a98e4fcc81e7f85c7d396c5c8ca027af1f38",
-  "contentHash": "sha256:db8d61b938ae4ca50cddcc21e3d9eeba1b67118e1380790517a1922e4954ac4e",
+  "contentHash": "sha256:9f8284ef869c3409592d88e6831cf93805621a8d0a3e14cccf624a4038fa1f7e",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -777,7 +777,7 @@
       "name": "Winamp Classic",
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
-      "navChrome": "WINAMP",
+      "navChrome": "WINAMP_CLASSIC",
       "cornerSmallDp": 0,
       "cornerMediumDp": 1,
       "cornerLargeDp": 2,
@@ -806,7 +806,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "BEVEL"
     },
     {
       "canonicalId": "psp_xmb",
@@ -4602,7 +4602,7 @@
         "bdg": "#6EC6FF",
         "onbdg": "#07121C",
         "info": "#6EC6FF",
-        "outv": "#53637D",
+        "outv": "#6B7E9C",
         "ok": "#42FF68",
         "onok": "#000000",
         "err": "#FF6B72",

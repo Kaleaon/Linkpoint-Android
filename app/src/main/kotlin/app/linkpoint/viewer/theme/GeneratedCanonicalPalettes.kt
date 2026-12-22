@@ -3783,7 +3783,7 @@ private fun paletteWinampClassic(): PaletteDef =
                 "bdg" to 0xFF6EC6FF,
                 "onbdg" to 0xFF07121C,
                 "info" to 0xFF6EC6FF,
-                "outv" to 0xFF53637D,
+                "outv" to 0xFF6B7E9C,
                 "ok" to 0xFF42FF68,
                 "onok" to 0xFF000000,
                 "err" to 0xFFFF6B72,
