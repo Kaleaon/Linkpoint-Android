@@ -49,9 +49,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -191,6 +193,7 @@ import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
+private enum class LoginCredentialFocusField { NAME, PASSWORD }
 
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 private val LOGIN_COMPACT_MAX_WIDTH = 520.dp
@@ -1004,6 +1007,14 @@ private fun LoginFormCardContainer(
     )
 }
 
+internal fun loginHeaderDotShape(
+    headerStyle: LoginHeaderStyle,
+    badgeShape: Shape,
+): Shape = when (headerStyle) {
+    LoginHeaderStyle.PSP_XMB_DOT -> CircleShape
+    else -> badgeShape
+}
+
 @Composable
 private fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
@@ -1252,7 +1263,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(look.badgeShape)
+                        .clip(loginHeaderDotShape(LoginHeaderStyle.PSP_XMB_DOT, look.badgeShape))
                         .background(cs.primary),
                 )
                 Text(
@@ -1971,6 +1982,29 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val postureKind = LocalWindowPosture.current.kind
+    val nameFocusRequester = remember { FocusRequester() }
+    var activeFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
+    var lastSettledPostureKind by remember { mutableStateOf(postureKind) }
+    val isPostureTransitioning = remember { mutableStateOf(false) }
+    if (lastSettledPostureKind != postureKind) {
+        isPostureTransitioning.value = true
+    }
+    LaunchedEffect(postureKind) {
+        if (lastSettledPostureKind != postureKind) {
+            when (activeFocusedField) {
+                LoginCredentialFocusField.NAME -> {
+                    val _ = runCatching { nameFocusRequester.requestFocus() }
+                }
+
+                LoginCredentialFocusField.PASSWORD -> requestPasswordFocusSafely(passwordFocusRequester)
+
+                null -> Unit
+            }
+            lastSettledPostureKind = postureKind
+            isPostureTransitioning.value = false
+        }
+    }
     ThemedTextField(
         value = name,
         onValueChange = onNameChange,
@@ -1982,6 +2016,14 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(nameFocusRequester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    activeFocusedField = LoginCredentialFocusField.NAME
+                } else if (activeFocusedField == LoginCredentialFocusField.NAME && !isPostureTransitioning.value) {
+                    activeFocusedField = null
+                }
+            }
             .linkpointAutofill(ContentType.Username)
             .testTag("login_name_input"),
         enabled = !working,
@@ -2026,6 +2068,13 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(passwordFocusRequester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    activeFocusedField = LoginCredentialFocusField.PASSWORD
+                } else if (activeFocusedField == LoginCredentialFocusField.PASSWORD && !isPostureTransitioning.value) {
+                    activeFocusedField = null
+                }
+            }
             .linkpointAutofill(ContentType.Password)
             .testTag("login_password_input"),
     )
@@ -3479,12 +3528,46 @@ private fun LoginResponsiveLayout(
             }
         }
 
-        val renderFlatOrSinglePane: @Composable () -> Unit = {
+        val primaryScrollState = rememberScrollState()
+        val secondaryScrollState = rememberScrollState()
+        val isBookTwoPane = splitMode == SplitCockpitMode.BOOK && supportsGridSplash
+        val isTabletopTwoPane = splitMode == SplitCockpitMode.TABLETOP && supportsGridSplash
+        val isTabletopFormOnly = splitMode == SplitCockpitMode.TABLETOP && !supportsGridSplash
+        val isCompactSplashSelection = !wideLayout && !isBookTwoPane && !isTabletopTwoPane
+
+        val currentLoginFormCard = rememberUpdatedState(loginFormCard)
+        val currentHost = rememberUpdatedState(host)
+        val currentGrid = rememberUpdatedState(grid)
+        val currentSelectedDest = rememberUpdatedState(selectedDest)
+        val currentOnSelectSplashDestination = rememberUpdatedState(onSelectSplashDestination)
+        val currentOnClearSplashDestination = rememberUpdatedState(onClearSplashDestination)
+        val currentIsCompactSplashSelection = rememberUpdatedState(isCompactSplashSelection)
+
+        val movableLoginFormCard = remember {
+            movableContentOf<Modifier> { cardModifier ->
+                currentLoginFormCard.value(cardModifier)
+            }
+        }
+        val movableGridSplashPanel = remember {
+            movableContentOf<Modifier> { panelModifier ->
+                GridSplashPanel(
+                    host = currentHost.value,
+                    grid = currentGrid.value,
+                    selectedDestination = currentSelectedDest.value,
+                    onSelectDestination = { dest ->
+                        currentOnSelectSplashDestination.value(dest, currentIsCompactSplashSelection.value)
+                    },
+                    onClearDestination = { currentOnClearSplashDestination.value() },
+                    modifier = panelModifier,
+                )
+            }
+        }
+
+        val renderFlatOrSinglePane: @Composable (Modifier) -> Unit = { paneModifier ->
             val activeMaxWidth = if (wideLayout && supportsGridSplash) wideContentMaxWidth else compactContentMaxWidth
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                modifier = paneModifier
+                    .verticalScroll(primaryScrollState)
                     .padding(horizontal = 20.dp, vertical = 14.dp)
                     .testTag("login_scroll_container"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3525,21 +3608,14 @@ private fun LoginResponsiveLayout(
                             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            loginFormCard(Modifier.weight(0.95f))
-                            GridSplashPanel(
-                                host = host,
-                                grid = grid,
-                                selectedDestination = selectedDest,
-                                onSelectDestination = { dest -> onSelectSplashDestination(dest, false) },
-                                onClearDestination = onClearSplashDestination,
-                                modifier = Modifier.weight(1.05f),
-                            )
+                            movableLoginFormCard(Modifier.weight(0.95f))
+                            movableGridSplashPanel(Modifier.weight(1.05f))
                         }
                     } else {
-                        loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                        movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     }
                 } else if (!supportsGridSplash) {
-                    loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                    movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                 } else {
                     // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                     Row(
@@ -3570,16 +3646,9 @@ private fun LoginResponsiveLayout(
                     Spacer(Modifier.height(10.dp))
 
                     if (compactPane == CompactLoginPane.SIGN_IN) {
-                        loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                        movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
-                        GridSplashPanel(
-                            host = host,
-                            grid = grid,
-                            selectedDestination = selectedDest,
-                            onSelectDestination = { dest -> onSelectSplashDestination(dest, true) },
-                            onClearDestination = onClearSplashDestination,
-                            modifier = Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth(),
-                        )
+                        movableGridSplashPanel(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     }
                 }
 
@@ -3587,149 +3656,43 @@ private fun LoginResponsiveLayout(
             }
         }
 
-        when {
-            splitMode == SplitCockpitMode.BOOK && supportsGridSplash -> {
-                val hingeBounds = posture.hingeBoundsPx
-                val geometry = hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.x,
-                            containerSizePx = constraints.maxWidth.toFloat(),
-                            hingeStartPx = bounds.left.toFloat(),
-                            hingeEndPx = bounds.right.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
-                    }
-                }
-                val hingeGapDp = with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-                val leadingPaneWidthDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } } ?: (maxWidth * 0.5f)
-                val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
-                Row(modifier = Modifier.fillMaxSize()) {
-                    val leadingModifier = if (geometry != null) {
-                        Modifier
-                            .width(with(density) { geometry.leadingSizePx.toDp() })
-                            .fillMaxHeight()
-                    } else {
-                        Modifier
-                            .weight(0.95f)
-                            .fillMaxHeight()
-                    }
-                    Column(
-                        modifier = leadingModifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .testTag("login_scroll_container"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        LoginTopBar(
-                            host = host,
-                            maxWidth = compactContentMaxWidth,
-                            wrapTopBar = bookWrapTopBar,
-                            paletteKey = paletteKey,
-                            layoutKey = layoutKey,
-                            appLanguageTag = appLanguageTag,
-                            onOpenLanguagePicker = onOpenLanguagePicker,
-                            onOpenSound = onOpenSound,
-                            onOpenAppearance = onOpenAppearance,
-                            onOpenSettings = onOpenSettings,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        PostCrashLoginBanner(
-                            host = host,
-                            modifier = Modifier
-                                .widthIn(max = compactContentMaxWidth)
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                        )
-                        loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
-                        savedCrashButton(compactContentMaxWidth)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(hingeGapDp)
-                            .fillMaxHeight()
-                            .background(cs.background)
-                            .testTag("posture_hinge_spacer"),
-                    ) {
-                        ThemedVerticalDivider(
-                            color = cs.outlineVariant,
-                            modifier = Modifier.align(Alignment.CenterStart),
-                        )
-                        ThemedVerticalDivider(
-                            color = cs.outlineVariant,
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                        )
-                    }
-                    val trailingModifier = if (geometry != null) {
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    } else {
-                        Modifier
-                            .weight(1.05f)
-                            .fillMaxHeight()
-                    }
-                    Column(
-                        modifier = trailingModifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        GridSplashPanel(
-                            host = host,
-                            grid = grid,
-                            selectedDestination = selectedDest,
-                            onSelectDestination = { dest -> onSelectSplashDestination(dest, false) },
-                            onClearDestination = onClearSplashDestination,
-                            modifier = Modifier
-                                .widthIn(max = compactContentMaxWidth)
-                                .fillMaxWidth(),
-                        )
-                    }
-                }
-            }
+        val scaffoldSplitMode = when {
+            isBookTwoPane -> SplitCockpitMode.BOOK
+            isTabletopTwoPane || isTabletopFormOnly -> SplitCockpitMode.TABLETOP
+            else -> SplitCockpitMode.NONE
+        }
+        val scaffoldShowSecondary = isBookTwoPane || isTabletopTwoPane || isTabletopFormOnly
 
-            splitMode == SplitCockpitMode.TABLETOP -> {
-                val hingeBounds = posture.hingeBoundsPx
-                val geometry = hingeBounds?.let { bounds ->
-                    with(density) {
-                        computeHingeSplitGeometry(
-                            containerOriginPx = containerOriginInWindow.y,
-                            containerSizePx = constraints.maxHeight.toFloat(),
-                            hingeStartPx = bounds.top.toFloat(),
-                            hingeEndPx = bounds.bottom.toFloat(),
-                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                        )
-                    }
-                }
-                val hingeGapDp = with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-                }
-                if (supportsGridSplash) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        val topModifier = if (geometry != null) {
-                            Modifier
-                                .fillMaxWidth()
-                                .height(with(density) { geometry.leadingSizePx.toDp() })
-                        } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(0.45f)
-                        }
+        FoldableTwoPaneScaffold(
+            splitMode = scaffoldSplitMode,
+            posture = posture,
+            containerOriginInWindow = containerOriginInWindow,
+            containerWidthPx = constraints.maxWidth.toFloat(),
+            containerHeightPx = constraints.maxHeight.toFloat(),
+            showSecondary = scaffoldShowSecondary,
+            tabletopFallbackPrimaryWeight = 0.45f,
+            tabletopFallbackSecondaryWeight = 0.55f,
+            bookFallbackPrimaryWeight = 0.95f,
+            bookFallbackSecondaryWeight = 1.05f,
+            swapPanesInTabletop = isTabletopTwoPane,
+            fallbackToSinglePaneInTabletopWithoutHinge = isTabletopFormOnly,
+            verticalHingeDividerColor = cs.outlineVariant,
+            primaryContent = { paneModifier ->
+                when {
+                    isBookTwoPane -> {
+                        val leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current ?: (maxWidth * 0.5f)
+                        val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
                         Column(
-                            modifier = topModifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = paneModifier
+                                .verticalScroll(primaryScrollState)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("login_scroll_container"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             LoginTopBar(
                                 host = host,
                                 maxWidth = compactContentMaxWidth,
-                                wrapTopBar = wrapTopBar,
+                                wrapTopBar = bookWrapTopBar,
                                 paletteKey = paletteKey,
                                 layoutKey = layoutKey,
                                 appLanguageTag = appLanguageTag,
@@ -3738,44 +3701,23 @@ private fun LoginResponsiveLayout(
                                 onOpenAppearance = onOpenAppearance,
                                 onOpenSettings = onOpenSettings,
                             )
-                            Spacer(Modifier.height(10.dp))
-                            GridSplashPanel(
+                            Spacer(Modifier.height(12.dp))
+                            PostCrashLoginBanner(
                                 host = host,
-                                grid = grid,
-                                selectedDestination = selectedDest,
-                                onSelectDestination = { dest -> onSelectSplashDestination(dest, false) },
-                                onClearDestination = onClearSplashDestination,
                                 modifier = Modifier
                                     .widthIn(max = compactContentMaxWidth)
-                                    .fillMaxWidth(),
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
                             )
+                            movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                            savedCrashButton(compactContentMaxWidth)
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(hingeGapDp)
-                                .background(cs.background)
-                                .testTag("posture_hinge_spacer"),
-                        ) {
-                            ThemedHorizontalDivider(
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                            ThemedHorizontalDivider(
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                            )
-                        }
-                        val bottomModifier = if (geometry != null) {
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        } else {
-                            Modifier
-                                .weight(0.55f)
-                                .fillMaxWidth()
-                        }
+                    }
+
+                    isTabletopTwoPane -> {
                         Column(
-                            modifier = bottomModifier
-                                .verticalScroll(rememberScrollState())
+                            modifier = paneModifier
+                                .verticalScroll(primaryScrollState)
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
                                 .testTag("login_scroll_container"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3787,17 +3729,15 @@ private fun LoginResponsiveLayout(
                                     .fillMaxWidth()
                                     .padding(bottom = 12.dp),
                             )
-                            loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                            movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                             savedCrashButton(compactContentMaxWidth)
                         }
                     }
-                } else if (geometry != null) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+
+                    isTabletopFormOnly -> {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(with(density) { geometry.leadingSizePx.toDp() })
-                                .verticalScroll(rememberScrollState())
+                            modifier = paneModifier
+                                .verticalScroll(primaryScrollState)
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
                                 .testTag("login_scroll_container"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3822,36 +3762,63 @@ private fun LoginResponsiveLayout(
                                     .fillMaxWidth()
                                     .padding(bottom = 12.dp),
                             )
-                            loginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                            movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                             savedCrashButton(compactContentMaxWidth)
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(hingeGapDp)
-                                .background(cs.background)
-                                .testTag("posture_hinge_spacer"),
+                    }
+
+                    else -> renderFlatOrSinglePane(paneModifier)
+                }
+            },
+            secondaryContent = { paneModifier ->
+                when {
+                    isBookTwoPane -> {
+                        Column(
+                            modifier = paneModifier
+                                .verticalScroll(secondaryScrollState)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ThemedHorizontalDivider(
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                            ThemedHorizontalDivider(
-                                modifier = Modifier.align(Alignment.BottomCenter),
+                            movableGridSplashPanel(
+                                Modifier
+                                    .widthIn(max = compactContentMaxWidth)
+                                    .fillMaxWidth(),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        )
                     }
-                } else {
-                    renderFlatOrSinglePane()
-                }
-            }
 
-            else -> renderFlatOrSinglePane()
-        }
+                    isTabletopTwoPane -> {
+                        Column(
+                            modifier = paneModifier
+                                .verticalScroll(secondaryScrollState)
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            LoginTopBar(
+                                host = host,
+                                maxWidth = compactContentMaxWidth,
+                                wrapTopBar = wrapTopBar,
+                                paletteKey = paletteKey,
+                                layoutKey = layoutKey,
+                                appLanguageTag = appLanguageTag,
+                                onOpenLanguagePicker = onOpenLanguagePicker,
+                                onOpenSound = onOpenSound,
+                                onOpenAppearance = onOpenAppearance,
+                                onOpenSettings = onOpenSettings,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            movableGridSplashPanel(
+                                Modifier
+                                    .widthIn(max = compactContentMaxWidth)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    else -> Box(modifier = paneModifier)
+                }
+            },
+        )
         if (layout.navChrome == NavChrome.PIP_BOY) {
             CrtScanlineOverlay(enabled = crtEnabled)
         }
