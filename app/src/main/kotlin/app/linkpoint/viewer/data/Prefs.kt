@@ -54,8 +54,7 @@ class Prefs(
     internal val secrets: SecretStore = SecretStore(sp),
     internal val localeSp: SharedPreferences = sp,
     private val defaultContext: Context? = null,
-) : PrefsLookPresets,
-    PrefsBuildGridSettings {
+) : PrefsLookPresets {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
         private set
