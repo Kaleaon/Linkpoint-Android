@@ -416,6 +416,56 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
     }
 
     @Test
+    fun m3ExpressiveAccentedTonalCardRendersWithoutAddingStartPadding() {
+        val m3 = LayoutPacks.M3_EXPRESSIVE
+        val palette = Palettes.byKey("material_design_dark")
+        val scheme = buildLinkpointColorScheme(palette, m3)
+        val extra = buildLinkpointExtraColors(palette, m3)
+        val look = LookResolver.resolve(m3, scheme, extra)
+        assertEquals(0.dp, look.cardAccentBarWidth)
+        assertEquals(2.dp, look.cardAccentOutlineWidth)
+        assertEquals(null, look.panelBorder)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = m3,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedCard(
+                        modifier = Modifier.testTag("m3_plain_card"),
+                    ) {
+                        Text(
+                            text = "Plain tonal card",
+                            modifier = Modifier.testTag("m3_plain_card_text"),
+                        )
+                    }
+                    ThemedCard(
+                        accentBarColor = scheme.primary,
+                        modifier = Modifier.testTag("m3_accented_card"),
+                    ) {
+                        Text(
+                            text = "Accented tonal card",
+                            modifier = Modifier.testTag("m3_accented_card_text"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("m3_plain_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("m3_accented_card").assertIsDisplayed()
+        val plainLeft = composeRule.onNodeWithTag("m3_plain_card_text").getUnclippedBoundsInRoot().left
+        val accentedLeft = composeRule.onNodeWithTag("m3_accented_card_text").getUnclippedBoundsInRoot().left
+        assertEquals(
+            "Accented M3 tonal card must not add start padding like FLAT or CAP",
+            plainLeft,
+            accentedLeft,
+        )
+    }
+
+    @Test
     fun retroBevelChromeHelperGatesWinampAndWin95OnlyAndResolvesPolarity() {
         val palette = Palettes.ALL.first()
         val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
