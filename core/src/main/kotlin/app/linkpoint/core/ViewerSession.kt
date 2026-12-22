@@ -37073,7 +37073,7 @@ class ViewerSession(
             controlFlags = if (enabled) {
                 controlFlags or AgentControl.FLY
             } else {
-                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+                controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             }
             _locomotion.update { cur ->
                 cur.copy(
@@ -37347,13 +37347,13 @@ class ViewerSession(
                 pendingFlyState = null
                 pendingFlyUntilMs = 0L
             }
-            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags = controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             val seated = _isSeated.value
             _locomotion.update { cur ->
-                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.up == 0 && cur.isSeated == seated) {
                     cur
                 } else {
-                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                    cur.copy(isFlying = false, up = 0, isFlyingSlow = false, isSeated = seated)
                 }
             }
             // Publish isFlying last (see applyReconciledFlightStateLocked).
@@ -37367,11 +37367,12 @@ class ViewerSession(
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
         }
         _locomotion.update { cur ->
             cur.copy(
                 isFlying = flying,
+                up = if (flying) cur.up else 0,
                 isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isFalling = if (flying) false else cur.isFalling,
                 isPreJumping = if (flying) false else cur.isPreJumping,
@@ -38138,6 +38139,8 @@ class ViewerSession(
         private const val DEFAULT_PING_INTERVAL_MS = 5_000L
         private const val PASSIVE_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
+        private const val FLIGHT_EXIT_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.FAST_UP or AgentControl.UP_POS or AgentControl.UP_NEG
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
