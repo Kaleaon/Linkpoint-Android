@@ -49,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -311,8 +310,8 @@ fun PhototoolsDrawer(
     onToggleCameraPassthroughLens: () -> Unit = {},
     onRecenterCameraPassthrough: () -> Unit = {},
 ) {
-    val renderBackendStatus by host.renderBackendStatus.collectAsState()
-    val deviceTier by host.deviceTierState.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
     }
@@ -325,7 +324,7 @@ fun PhototoolsDrawer(
     val effectiveVideoResolution = remember(selectedVideoResolution, deviceTier) {
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
-    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
         batterySaverEnabled = batterySaverEnabled,
@@ -367,23 +366,10 @@ fun PhototoolsDrawer(
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
-    val stereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
-    val liveSplitAvailability = remember(
-        effectiveBatterySaver,
-        thermalProtectionActive,
-        stereoPreviewEnabled,
-        renderBackendStatus,
-    ) {
-        CinematicLook.resolveLiveSplitWipeAvailability(
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalThrottling = thermalProtectionActive,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
-            capturingPanorama = false,
-        )
-    }
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val liveSplitAvailability =
+        rememberPhototoolsLiveSplitAvailability(host, effectiveBatterySaver, thermalProtectionActive, renderBackendStatus)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva =
         remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -394,7 +380,7 @@ fun PhototoolsDrawer(
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     val camMode by remember(cameraRig) {
         cameraRig?.modeFlow
-    }?.collectAsState() ?: remember { mutableStateOf(CameraMode.ORBIT) }
+    }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraMode.ORBIT) }
     LaunchedEffect(cameraRig, gyroViewfinderState.enabled, gyroViewfinderState.dutchRollEnabled, gyroViewfinderState.deltaRollDeg) {
         if (cameraRig != null && gyroViewfinderState.enabled && gyroViewfinderState.dutchRollEnabled) {
             rollDeg = cameraRig.rollDegrees
@@ -768,7 +754,7 @@ private fun PhototoolsCaptureTabContent(
             shape = LocalLinkpointLook.current.badgeShape,
             containerColor =
             if (offscreenPostEnabled) {
-                cs.primaryContainer.copy(alpha = 0.18f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
             } else {
                 cs.surfaceVariant.copy(alpha = 0.7f)
             },
@@ -841,11 +827,11 @@ private fun PhototoolsEnvironmentTabContent(
     onShowMyEnvironmentsChange: (Boolean) -> Unit,
     onOpenEepEditor: () -> Unit,
 ) {
-    val auroraSettings by host.auroraSettings.collectAsState()
-    val weatherSettings by host.weatherSettings.collectAsState()
-    val skyState by host.phototoolsSkyState.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val cinematicLook by host.cinematicLook.collectAsState()
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
+    val weatherSettings by host.weatherSettings.collectAsStateWithLifecycle()
+    val skyState by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
 
@@ -1274,13 +1260,12 @@ private fun PhototoolsLookTabContent(
     onToggleCameraPassthroughLens: () -> Unit,
     onRecenterCameraPassthrough: () -> Unit,
 ) {
-    val cinematicLook by host.cinematicLook.collectAsState()
-    val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
-    val savedLookPresets by host.savedLookPresets.collectAsState()
-    val dynamicSkyIbl by host.dynamicSkyIbl.collectAsState()
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
-    val ssaoQuality by host.ssaoQuality.collectAsState()
-    val ssrEnabled by host.ssrEnabled.collectAsState()
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
+    val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
+    val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
     val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
@@ -1299,23 +1284,11 @@ private fun PhototoolsLookTabContent(
             )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
-        PhototoolsLookCompareBar(
-            comparison = comparison,
-            compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
+        PhototoolsLookCompareBarHost(
+            host = host,
+            backendCapability = backendCapability,
             liveSplitAvailability = liveSplitAvailability,
-            onBypassChange = { host.setCinematicLookBypass(it) },
-            onSplitWipeToggle = { host.setCinematicLookSplitWipeEnabled(it) },
-            onTogglePinReference = {
-                if (comparison.referenceLook != null) {
-                    host.clearPinnedReferenceLook()
-                } else {
-                    host.pinCurrentLookAsReference(label = currentFilterLabel)
-                }
-            },
-            onResetLook = {
-                host.setCinematicLookBypass(false)
-                host.resetCinematicLook()
-            },
+            currentFilterLabel = currentFilterLabel,
         )
     }
     if (!offscreenPostEnabled) {
@@ -1831,11 +1804,11 @@ private fun PhototoolsCameraTabContent(
     onRecordCameraRail: (CameraRail) -> Unit,
     onStopCameraRail: () -> Unit,
 ) {
-    val bookmarks by host.cameraBookmarks.collectAsState()
-    val savedRails by host.cameraRails.collectAsState()
+    val bookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
+    val savedRails by host.cameraRails.collectAsStateWithLifecycle()
     val railPlaybackState by remember(cameraRig) {
         cameraRig?.railPlaybackFlow
-    }?.collectAsState() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
+    }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
     val cs = MaterialTheme.colorScheme
     if (cameraRig != null) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_section_camera_lens))
@@ -2114,7 +2087,7 @@ private fun rememberVideoRecordingBusyState(
             .map { it.isBusy || it.isRecording || (includeReplayArmed && it.isReplayArmed) }
             .distinctUntilChanged()
     }
-    val busy by busyFlow.collectAsState(initial = initial)
+    val busy by busyFlow.collectAsStateWithLifecycle(initialValue = initial)
     return busy
 }
 
@@ -2178,7 +2151,7 @@ private fun PhototoolsVideoCaptureBarRow(
     onSaveReplayClip: () -> Unit,
     onHideHud: () -> Unit,
 ) {
-    val activeVideoState = videoRecordingStateFlow?.collectAsState()?.value ?: videoRecordingState
+    val activeVideoState = videoRecordingStateFlow?.collectAsStateWithLifecycle()?.value ?: videoRecordingState
     val cs = MaterialTheme.colorScheme
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
@@ -2299,7 +2272,7 @@ private fun PhototoolsVideoSettingsSection(
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
 ) {
-    val activeVideoState = videoRecordingStateFlow?.collectAsState()?.value ?: videoRecordingState
+    val activeVideoState = videoRecordingStateFlow?.collectAsStateWithLifecycle()?.value ?: videoRecordingState
     val cs = MaterialTheme.colorScheme
     val videoControlsEditable = videoRecordingSupported &&
         !activeVideoState.isRecording &&
@@ -2914,7 +2887,7 @@ private fun PhototoolsDofControls(
         cinematicLook.dofFocusMode == DofFocusMode.AUTO &&
         liveDofFocusDistanceMetersFlow != null
     ) {
-        liveDofFocusDistanceMetersFlow.collectAsState().value
+        liveDofFocusDistanceMetersFlow.collectAsStateWithLifecycle().value
     } else {
         liveDofFocusDistanceMeters
     }
@@ -3325,7 +3298,7 @@ internal fun CustomSnapshotDimensionsRow(
             role = ThemedSurfaceRole.TILE,
             shape = look.chipShape,
             containerColor = if (clamped.lockAspectRatio) {
-                cs.primaryContainer.copy(alpha = 0.20f)
+                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
             } else {
                 cs.surfaceContainerLow
             },

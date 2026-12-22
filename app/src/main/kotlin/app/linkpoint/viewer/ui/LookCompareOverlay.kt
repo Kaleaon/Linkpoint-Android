@@ -29,8 +29,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -58,15 +63,20 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFramingMode
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
@@ -531,5 +541,165 @@ private fun SplitBadgePill(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+internal fun rememberPhototoolsLiveSplitAvailability(
+    host: ViewerHost,
+    effectiveBatterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+    renderBackendStatus: RenderBackendStatus,
+): LiveSplitWipeAvailability {
+    val stereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
+    return remember(effectiveBatterySaver, thermalProtectionActive, stereoPreviewEnabled, renderBackendStatus) {
+        CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = thermalProtectionActive,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+            capturingPanorama = false,
+        )
+    }
+}
+
+@Composable
+internal fun PhototoolsLookCompareBarHost(
+    host: ViewerHost,
+    backendCapability: PhototoolsBackendCapability,
+    liveSplitAvailability: LiveSplitWipeAvailability,
+    currentFilterLabel: String,
+) {
+    val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    PhototoolsLookCompareBar(
+        comparison = comparison,
+        compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
+        liveSplitAvailability = liveSplitAvailability,
+        onBypassChange = { host.setCinematicLookBypass(it) },
+        onSplitWipeToggle = { host.setCinematicLookSplitWipeEnabled(it) },
+        onTogglePinReference = {
+            if (comparison.referenceLook != null) {
+                host.clearPinnedReferenceLook()
+            } else {
+                host.pinCurrentLookAsReference(label = currentFilterLabel)
+            }
+        },
+        onResetLook = {
+            host.setCinematicLookBypass(false)
+            host.resetCinematicLook()
+        },
+    )
+}
+
+@Composable
+internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
+    val liveComparison by state.host.cinematicLookComparison.collectAsStateWithLifecycle()
+    val liveTelemetry by state.host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val liveBackendStatus by state.host.renderBackendStatus.collectAsStateWithLifecycle()
+    val liveSplitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
+        batterySaverEnabled = state.batterySaver || liveTelemetry.powerState.osPowerSaveMode,
+        thermalThrottling = liveTelemetry.powerState.isThermalProtectionActive,
+        stereoPreviewEnabled = state.stereoEnabled,
+        isFilamentBackend = liveBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
+        capturingPanorama = state.capturing360,
+    )
+    ViewportLookCompareOverlay(
+        visible = liveSplitAvailability.available &&
+            liveComparison.splitWipeEnabled &&
+            !liveComparison.bypassActive &&
+            !state.capturingPhoto &&
+            !state.capturing360 &&
+            !state.showSnapshotPreview &&
+            !state.isInPip,
+        splitRatio = liveComparison.splitRatio,
+        beforeLabel = liveComparison.referenceLabel,
+        onSplitRatioChange = { state.host.setCinematicLookSplitRatio(it) },
+    )
+}
+
+@Composable
+internal fun RecycleBitmapOnDispose(bitmap: Bitmap?) {
+    DisposableEffect(bitmap) {
+        onDispose {
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberFramedSnapshotBeforeBitmap(
+    beforeBitmap: Bitmap?,
+    vararg keys: Any?,
+    buildFramed: suspend (Bitmap) -> Bitmap?,
+): Bitmap? {
+    var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(beforeBitmap, *keys) {
+        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+            buildFramed(beforeBitmap)
+        } else {
+            null
+        }
+    }
+    DisposableEffect(framedBeforeBitmap, beforeBitmap) {
+        val current = framedBeforeBitmap
+        onDispose {
+            if (current != null && current !== beforeBitmap && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    return framedBeforeBitmap
+}
+
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAfterImage(
+    displayBmp: Bitmap,
+    beforeBmp: Bitmap?,
+    beforeLabel: String?,
+    retaking: Boolean,
+    framingMode: SnapshotFramingMode,
+) {
+    val validBeforeBmp = beforeBmp?.takeUnless { it.isRecycled }
+    var splitCurtainEnabled by remember(beforeBmp) { mutableStateOf(validBeforeBmp != null) }
+    var splitRatio by remember(beforeBmp) {
+        mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+    }
+    val imageScale = if (framingMode == SnapshotFramingMode.CROP) {
+        ContentScale.Crop
+    } else {
+        ContentScale.Fit
+    }
+    if (validBeforeBmp != null && splitCurtainEnabled) {
+        SnapshotPreviewSplitCurtain(
+            beforeBitmap = validBeforeBmp,
+            afterBitmap = displayBmp,
+            contentScale = imageScale,
+            splitRatio = splitRatio,
+            beforeLabel = beforeLabel,
+            onSplitRatioChange = { splitRatio = it },
+        )
+    } else {
+        Image(
+            bitmap = displayBmp.asImageBitmap(),
+            contentDescription = stringResource(R.string.snapshot_preview_image_cd),
+            contentScale = imageScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("snapshot_preview_image"),
+        )
+    }
+    if (validBeforeBmp != null && !retaking) {
+        ThemedHudChip(
+            label = stringResource(R.string.snapshot_preview_split_compare_toggle),
+            checked = splitCurtainEnabled,
+            contentDescription = stringResource(R.string.snapshot_preview_split_compare_cd),
+            onClick = { splitCurtainEnabled = !splitCurtainEnabled },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+                .testTag("snapshot_preview_split_compare_toggle"),
+        )
     }
 }
