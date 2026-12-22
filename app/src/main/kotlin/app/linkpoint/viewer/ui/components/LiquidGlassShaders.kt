@@ -155,7 +155,8 @@ object LiquidGlassShaderSources {
 /**
  * Renders a Liquid Glass refractive frosted panel surface using:
  * - Real AGSL [RuntimeShader] (`REFRACTIVE_GLASS_AGSL`) on Android 13+ (API 33+) when [glassEnabled] is true
- * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or when [glassEnabled] is false
+ * - Multi-stop translucent frosted sheen + specular bevel rim on API 26–32 or software canvases when [glassEnabled] is true
+ * - Clean opaque (`alpha = 1f`) solid fill + crisp 1dp [borderColor] outline when [glassEnabled] is false
  */
 fun Modifier.liquidGlassSurface(
     tint: Color,
@@ -182,7 +183,19 @@ fun Modifier.liquidGlassSurface(
         null
     }
 
-    val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (!glassEnabled) {
+        val opaqueFill = tint.copy(alpha = 1f)
+        return@drawWithCache onDrawBehind {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueFill,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = borderColor,
+            )
+        }
+    }
+
+    val agslShader: RuntimeShader? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
     } else {
         null
@@ -251,6 +264,30 @@ private fun liquidGlassSpecularCapBrush(
         1.0f to Color.Transparent,
     ),
 )
+
+private fun DrawScope.drawOpaqueGlassFallback(
+    fillColor: Color,
+    topCorner: CornerRadius,
+    asymmetricPath: Path?,
+    borderColor: Color,
+) {
+    val opaqueFill = fillColor.copy(alpha = 1f)
+    val rimStroke = Stroke(width = 1.dp.toPx())
+    if (asymmetricPath != null) {
+        drawPath(path = asymmetricPath, color = opaqueFill)
+        drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+    } else {
+        drawRoundRect(
+            color = opaqueFill,
+            cornerRadius = topCorner,
+        )
+        drawRoundRect(
+            color = borderColor,
+            cornerRadius = topCorner,
+            style = rimStroke,
+        )
+    }
+}
 
 private fun DrawScope.drawLiquidGlassSurface(
     agslShader: RuntimeShader?,
@@ -1293,14 +1330,11 @@ private class ThemedLiquidGlassNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val lp = currentValueOf(LocalLinkpoint)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
-        val highlight = lp.specularHighlight
-        val isLight = lp.isLight
+        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
         val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
             fg = cs.outlineVariant,
-            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            bg = opaqueSurfaceColor,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val topRadiusPx = cornerRadius.toPx()
@@ -1326,7 +1360,23 @@ private class ThemedLiquidGlassNode(
             null
         }
 
-        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!glassEnabled) {
+            drawOpaqueGlassFallback(
+                fillColor = opaqueSurfaceColor,
+                topCorner = topCorner,
+                asymmetricPath = asymmetricPath,
+                borderColor = resolvedBorderColor,
+            )
+            drawContent()
+            return
+        }
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+
+        val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
                 shaderInitialized = true
