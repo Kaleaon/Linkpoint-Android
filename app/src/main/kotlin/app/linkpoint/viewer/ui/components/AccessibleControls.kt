@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -210,6 +210,17 @@ data class MilestoneAccessibleColors(
     val iconTint: Color,
     val textTint: Color,
 )
+
+/**
+ * TalkBack state of one teleport milestone stage, localized at the call site via [labelRes]
+ * so screen-reader users hear the state in their own language instead of hardcoded English.
+ */
+enum class TeleportMilestoneState(@StringRes val labelRes: Int) {
+    COMPLETED(R.string.teleport_milestone_state_completed),
+    FAILED(R.string.teleport_milestone_state_failed),
+    IN_PROGRESS(R.string.teleport_milestone_state_in_progress),
+    PENDING(R.string.teleport_milestone_state_pending),
+}
 
 /**
  * Semantic tone for non-color status badges ([ThemedStatusBadge]).
@@ -653,23 +664,24 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Resolves `"Completed"`, `"In progress"`, `"Pending"`, or `"Failed"` for each teleport stage.
+     * Resolves the [TeleportMilestoneState] for each teleport stage; callers localize it
+     * through [TeleportMilestoneState.labelRes] for the milestone's state description.
      */
     fun resolveTeleportMilestoneState(
         milestoneIndex: Int,
         milestoneThresholds: List<Int>,
         percent: Int,
         isFailed: Boolean,
-    ): String {
+    ): TeleportMilestoneState {
         if (milestoneThresholds.isEmpty() || milestoneIndex !in milestoneThresholds.indices) {
-            return if (isFailed) "Failed" else "Pending"
+            return if (isFailed) TeleportMilestoneState.FAILED else TeleportMilestoneState.PENDING
         }
         val clamped = percent.coerceIn(0, 100)
         val threshold = milestoneThresholds[milestoneIndex]
         val nextThreshold = milestoneThresholds.getOrNull(milestoneIndex + 1)
 
         if (!isFailed && clamped >= 100) {
-            return "Completed"
+            return TeleportMilestoneState.COMPLETED
         }
 
         // Determine which milestone is currently active: the highest threshold reached, or 0 while initiating (< first threshold).
@@ -677,16 +689,16 @@ object AccessibleControlsDefaults {
         val activeIndex = if (highestReachedIndex >= 0) highestReachedIndex else 0
 
         return when {
-            milestoneIndex < activeIndex -> "Completed"
+            milestoneIndex < activeIndex -> TeleportMilestoneState.COMPLETED
 
             milestoneIndex == activeIndex -> when {
-                isFailed -> "Failed"
-                nextThreshold != null && clamped >= nextThreshold -> "Completed"
-                clamped >= threshold || milestoneIndex == 0 -> "In progress"
-                else -> "Pending"
+                isFailed -> TeleportMilestoneState.FAILED
+                nextThreshold != null && clamped >= nextThreshold -> TeleportMilestoneState.COMPLETED
+                clamped >= threshold || milestoneIndex == 0 -> TeleportMilestoneState.IN_PROGRESS
+                else -> TeleportMilestoneState.PENDING
             }
 
-            else -> "Pending"
+            else -> TeleportMilestoneState.PENDING
         }
     }
 
@@ -2438,7 +2450,6 @@ fun ThemedOverflowActionMenu(
  * Shared wrapping action/chip container built on [FlowRow] so button bars and filter strips
  * reflow cleanly onto multiple lines at `320.dp` width and `200%` text scale (Technique C31).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemedFlowActionRow(
     modifier: Modifier = Modifier,
@@ -2468,7 +2479,6 @@ fun ThemedFlowActionRow(
  * - A stacked two-tier layout on compact viewports or high font scales (`>= 1.5x`) with full-width
  *   [summary] above a wrapping [ThemedFlowActionRow] so controls never collapse to zero width.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemedSelectionActionBar(
     summary: @Composable () -> Unit,

@@ -1309,6 +1309,163 @@ class NotificationCenterAndLoadUrlTest {
     }
 
     @Test
+    fun typingSettingsGateLocalAnimationLocalChatAndImIndicators() = runBlocking {
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val pal = UUID.randomUUID()
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // 1. Disabling playTypingAnimation suppresses AgentAnimation while preserving ChatFromViewer typing packets.
+            s.updateTypingSettings(
+                playTypingAnimation = false,
+                sendLocalTypingIndicators = true,
+                sendImTypingIndicators = true,
+            )
+            s.setLocalChatTyping(true)
+            val _ = sim.awaitState(what = "START_TYPING without animation") {
+                decodeChatFromViewerPackets(sim).takeIf { it.size == 1 }
+            }
+            delay(100)
+            assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
+            assertEquals(emptyList<List<Pair<UUID, Boolean>>>(), decodeAgentAnimationPackets(sim))
+
+            s.setLocalChatTyping(false)
+            val _ = sim.awaitState(what = "STOP_TYPING without animation") {
+                decodeChatFromViewerPackets(sim).takeIf { it.size == 2 }
+            }
+            delay(100)
+            assertEquals(
+                listOf(
+                    Triple("", ChatType.START_TYPING, 0),
+                    Triple("", ChatType.STOP_TYPING, 0),
+                ),
+                decodeChatFromViewerPackets(sim),
+            )
+            assertEquals(emptyList<List<Pair<UUID, Boolean>>>(), decodeAgentAnimationPackets(sim))
+
+            // 2. Disabling sendLocalTypingIndicators suppresses ChatFromViewer while preserving AgentAnimation.
+            s.updateTypingSettings(
+                playTypingAnimation = true,
+                sendLocalTypingIndicators = false,
+                sendImTypingIndicators = true,
+            )
+            s.setLocalChatTyping(true)
+            val _ = sim.awaitState(what = "AgentAnimation start without START_TYPING") {
+                decodeAgentAnimationPackets(sim).takeIf { it.size == 1 }
+            }
+            delay(100)
+            assertEquals(2, decodeChatFromViewerPackets(sim).size)
+            assertEquals(
+                listOf(listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to true)),
+                decodeAgentAnimationPackets(sim),
+            )
+
+            s.setLocalChatTyping(false)
+            val _ = sim.awaitState(what = "AgentAnimation stop without STOP_TYPING") {
+                decodeAgentAnimationPackets(sim).takeIf { it.size == 2 }
+            }
+            delay(100)
+            assertEquals(2, decodeChatFromViewerPackets(sim).size)
+            assertEquals(
+                listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to false),
+                decodeAgentAnimationPackets(sim)[1],
+            )
+
+            // 3. Disabling sendImTypingIndicators suppresses ImDialog.TYPING_START.
+            s.updateTypingSettings(
+                playTypingAnimation = true,
+                sendLocalTypingIndicators = true,
+                sendImTypingIndicators = false,
+            )
+            s.setImTyping(pal, true)
+            s.setImTyping(pal, false)
+            delay(100)
+            assertEquals(emptyList<Triple<Int, UUID, String>>(), sim.imsSent.toList())
+
+            s.logout()
+        }
+        sc.cancel()
+    }
+
+    @Test
+    fun disablingTypingSettingsMidTypingImmediatelyEmitsMatchingStopPackets() = runBlocking {
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val pal1 = UUID.randomUUID()
+        val pal2 = UUID.randomUUID()
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // Start local chat typing (both animation + ChatFromViewer) and two IM typing peers.
+            s.setLocalChatTyping(true)
+            s.setImTyping(pal1, true)
+            s.setImTyping(pal2, true)
+            val _ = sim.awaitState(what = "initial typing start packets") {
+                if (
+                    decodeChatFromViewerPackets(sim).size == 1 &&
+                    decodeAgentAnimationPackets(sim).size == 1 &&
+                    sim.imsSent.size == 2
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            // Disable playTypingAnimation mid-typing -> immediately emits AgentAnimation(false), keeps local chat active.
+            s.updateTypingSettings(playTypingAnimation = false)
+            val _ = sim.awaitState(what = "mid-typing animation stop") {
+                decodeAgentAnimationPackets(sim).takeIf { it.size == 2 }
+            }
+            delay(100)
+            assertEquals(
+                listOf(app.linkpoint.core.scene.AvatarAnimations.TYPE_ANIM_ID to false),
+                decodeAgentAnimationPackets(sim)[1],
+            )
+            assertEquals(1, decodeChatFromViewerPackets(sim).size)
+
+            // Disable sendLocalTypingIndicators mid-typing -> immediately emits STOP_TYPING without duplicate animation stop.
+            s.updateTypingSettings(sendLocalTypingIndicators = false)
+            val _ = sim.awaitState(what = "mid-typing STOP_TYPING") {
+                decodeChatFromViewerPackets(sim).takeIf { it.size == 2 }
+            }
+            delay(100)
+            assertEquals(Triple("", ChatType.STOP_TYPING, 0), decodeChatFromViewerPackets(sim)[1])
+            assertEquals(2, decodeAgentAnimationPackets(sim).size)
+
+            // Subsequent setLocalChatTyping(false) is now a no-op (no duplicate stop packets).
+            s.setLocalChatTyping(false)
+            delay(100)
+            assertEquals(2, decodeChatFromViewerPackets(sim).size)
+            assertEquals(2, decodeAgentAnimationPackets(sim).size)
+
+            // Disable sendImTypingIndicators mid-typing -> immediately emits TYPING_STOP for all active peers.
+            s.updateTypingSettings(sendImTypingIndicators = false)
+            val _ = sim.awaitState(what = "mid-typing IM TYPING_STOP") {
+                sim.imsSent.takeIf { it.size == 4 }
+            }
+            val stopPeers = sim.imsSent.toList().drop(2)
+            assertEquals(
+                setOf(
+                    Triple(ImDialog.TYPING_STOP, pal1, ""),
+                    Triple(ImDialog.TYPING_STOP, pal2, ""),
+                ),
+                stopPeers.toSet(),
+            )
+
+            // Subsequent setImTyping(false) is now a no-op (no duplicate TYPING_STOP).
+            s.setImTyping(pal1, false)
+            s.setImTyping(pal2, false)
+            delay(100)
+            assertEquals(4, sim.imsSent.size)
+
+            s.logout()
+        }
+        sc.cancel()
+    }
+
+    @Test
     fun busyPresenceActivatesDoNotDisturbAndRestoresManualStateOnExit() = runBlocking {
         val store = InMemoryNotificationStore()
         val sc = scope()

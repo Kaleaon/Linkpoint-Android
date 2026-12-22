@@ -81,6 +81,9 @@
     <string name="dest_offline_grid_oar_runtime_status">Simulatorstatus: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Integriertes Einzelregion-Sandbox-Layout</string>
     <string name="dest_offline_grid_oar_title">OAR-Weltzustand</string>
+    <string name="dest_offline_grid_pfs_body">Öffne oder speichere vollständige .pfs-Studiopakete mit Prim-Geometrie, PBR-Materialien, Funktionen und eingebetteten Assets.</string>
+    <string name="dest_offline_grid_pfs_subtitle">Versioniertes natives Baupaket mit automatischer Speicherung</string>
+    <string name="dest_offline_grid_pfs_title">PrimForge-Projekt (.pfs)</string>
     <string name="dest_teleport_go">Teleport</string>
     <string name="dest_teleport_slurl_label">Region, SLurl oder Region/x/y/z</string>
     <string name="dest_transactions_subtitle">Live-Balance und Session Transfer Log</string>
@@ -348,6 +351,10 @@
     <string name="offline_dressing_room_queue_next_login">Für nächsten Login vormerken</string>
     <string name="offline_dressing_room_reset_camera_cd">Kameraansicht zurücksetzen</string>
     <string name="offline_dressing_room_save_portrait">Porträt speichern</string>
+    <string name="offline_grid_pfs_open_btn">.pfs öffnen</string>
+    <string name="offline_grid_pfs_recover_btn">Autosave wiederherstellen</string>
+    <string name="offline_grid_pfs_recovery_available">Nicht gespeicherte Sicherung oder Rückgängig-Protokoll erkannt.</string>
+    <string name="offline_grid_pfs_save_btn">.pfs speichern</string>
     <string name="offline_hub_accounts_label">Konto</string>
     <string name="offline_hub_chat_all_channel">Alle (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Alle Kanäle</string>
@@ -976,6 +983,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_open_failed">Ziel-OAR-Datei konnte nicht geöffnet werden</string>
     <string name="shell_dest_password_reset_failed">Passwort-Zurücksetzung fehlgeschlagen: %1$s</string>
     <string name="shell_dest_password_updated">Passwort für %1$s aktualisiert.</string>
+    <string name="shell_dest_pfs_failed">Projektvorgang fehlgeschlagen: %1$s</string>
+    <string name="shell_dest_pfs_opened">%1$s geöffnet (Prims: %2$d, Assets: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">Projekt wiederhergestellt (Prims: %1$d, Protokoll: %2$d)</string>
+    <string name="shell_dest_pfs_saved">.pfs-Paket gespeichert (Prims: %1$d, Größe: %2$s)</string>
     <string name="shell_dest_unknown_error">unbekannter Fehler</string>
     <string name="shell_dev_3d_hud_active_subtitle">Schwebendes 3D-Inspektor-Overlay in der Weltansicht aktiv</string>
     <string name="shell_dev_3d_hud_disabled_summary">Deaktiviert — blendet 3D-Objektinspektor, Ebenenfilter und Selbstdiagnose-HUD in der Weltansicht aus.</string>
@@ -1069,6 +1080,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-stelliger Code von Authenticator App</string>
     <string name="shell_login_add_custom_grid">Custom Grid hinzufügen</string>
     <string name="shell_login_add_custom_grid_2">Hinzufügen von Custom Grid</string>
+    <string name="shell_login_add_custom_tile">+ Benutzerdefiniert</string>
     <string name="shell_login_add_grid">Netz hinzufügen</string>
     <string name="shell_login_add_grid_failed_error">Benutzerdefiniertes Grid konnte nicht hinzugefügt werden</string>
     <string name="shell_login_aero_glass_grid_access">Aeroglas · Netzzugang</string>
@@ -1113,6 +1125,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_create_account">Erstellen Sie ein Konto</string>
     <string name="shell_login_crt_off">CRT:AUS</string>
     <string name="shell_login_crt_on">CRT:EIN</string>
+    <string name="shell_login_custom_profile">— Benutzerdefiniertes Profil —</string>
     <string name="shell_login_custom_region_or_slurl">Benutzerdefinierte Region oder SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID-AUTH</string>
     <string name="shell_login_delete_grid_cd">%1$s löschen</string>
@@ -1147,6 +1160,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mfa_optional_label">Authentifizierungscode (optional)</string>
     <string name="shell_login_mfa_required_label">Authentifizierungscode (erforderlich)</string>
     <string name="shell_login_mfa_wait_next_code">Warte auf den nächsten 6-stelligen Code in deiner Authentifizierungs-App und versuche es erneut.</string>
+    <string name="shell_login_mode_grid">Grid-Anmeldung</string>
+    <string name="shell_login_mode_offline">Offline-Modus</string>
     <string name="shell_login_need_help_logging_in">Benötigen Sie Hilfe beim Einloggen?</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL-COCKPIT-VERBINDUNG</string>
     <string name="shell_login_overlay_controls">Steuerung &amp; Tastenbelegung</string>
@@ -1167,6 +1182,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z oder SLurl</string>
     <string name="shell_login_remember_name">Meinen Namen auf diesem Gerät merken</string>
     <string name="shell_login_remove_account_cd">Gespeichertes Konto %1$s entfernen</string>
+    <string name="shell_login_remove_profile">Entfernen</string>
     <string name="shell_login_reset_password">Passwort zurücksetzen</string>
     <string name="shell_login_save_password_encrypted">Passwort speichern (verschlüsselt)</string>
     <string name="shell_login_saved_accounts">Gespeicherte Konten</string>
