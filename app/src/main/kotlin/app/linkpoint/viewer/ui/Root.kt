@@ -211,7 +211,6 @@ import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalTime
 import java.util.Locale
 
 @Composable
@@ -1321,12 +1320,12 @@ private fun Main(
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
-                        mutableStateOf(LocalTime.now().format(DESKTOP_CLOCK_FORMATTER))
+                        mutableStateOf(formatDesktopClockTime())
                     }
                     LaunchedEffect(isWide) {
                         if (!isWide) return@LaunchedEffect
                         while (true) {
-                            desktopClockText = LocalTime.now().format(DESKTOP_CLOCK_FORMATTER)
+                            desktopClockText = formatDesktopClockTime()
                             delay(30_000L)
                         }
                     }

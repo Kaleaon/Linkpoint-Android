@@ -65,9 +65,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
-import java.time.format.DateTimeFormatter
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 
-internal val DESKTOP_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
 internal val DESKTOP_MENU_BAR_HEIGHT = 32.dp
 internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 40.dp
