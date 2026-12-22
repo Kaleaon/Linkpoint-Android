@@ -821,10 +821,16 @@ internal fun Modifier.shellTabSelectable(
 }
 
 /**
- * Height threshold below which wide viewports (such as landscape phones) are treated as
- * compact-height shells so chrome can dock secondary bars into the side rail.
+ * Height threshold below which viewports (such as landscape phones and 320x533dp flip phones)
+ * are treated as compact-height shells so chrome can compact or dock secondary bars.
  */
-internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 500.dp
+internal val SHELL_COMPACT_HEIGHT_BREAKPOINT = 560.dp
+
+/**
+ * Width threshold below which narrow viewports (such as 320dp flip phones) enter the
+ * ultra-compact shell tier, omitting decorative header chrome and folding the balance pill.
+ */
+internal val SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT = 360.dp
 
 /**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
@@ -977,6 +983,7 @@ internal data class ShellChromeState(
     val balance: String,
     val isWide: Boolean,
     val isCompactHeight: Boolean = false,
+    val isUltraCompactWidth: Boolean = false,
     val snack: SnackbarHostState,
     val host: ViewerHost,
     val destinationBadges: Map<NavDestination, Int> = emptyMap(),
@@ -994,6 +1001,9 @@ internal data class ShellChromeState(
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
+    val isUltraCompact: Boolean
+        get() = isUltraCompactWidth || isCompactHeight
+
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
 }
@@ -1642,7 +1652,6 @@ internal fun ShellTabSurface(
         }
     }
 }
-
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
 
 /**

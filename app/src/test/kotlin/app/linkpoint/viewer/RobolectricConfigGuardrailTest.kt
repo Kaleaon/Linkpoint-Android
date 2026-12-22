@@ -213,6 +213,7 @@ class RobolectricConfigGuardrailTest {
 
         /**
          * Documented canonical `@Config(qualifiers = ...)` profiles:
+         * - Ultra-compact flip phone (Schok SC3218): `w320dp-h533dp`
          * - Compact phone: `w360dp-h800dp`
          * - Compact phone landscape: `w640dp-h360dp-land`
          * - Standard phone (visual snapshot goldens): `w412dp-h915dp-port`
@@ -227,6 +228,7 @@ class RobolectricConfigGuardrailTest {
          * - Locale overlays: `+de`, `+es`, `+fr`, `+ja`
          */
         val CANONICAL_QUALIFIERS: Set<String> = setOf(
+            "w320dp-h533dp",
             "w360dp-h800dp",
             "w640dp-h360dp-land",
             "w412dp-h915dp-port",
