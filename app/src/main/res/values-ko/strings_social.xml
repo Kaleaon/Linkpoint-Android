@@ -1468,6 +1468,12 @@
     <string name="social_voice_chat_bar_mode_muted">음소거됨</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 준비됨</string>
     <string name="social_voice_chat_bar_mode_speaking">말하는 중</string>
+    <string name="social_voice_hardware_ptt_headset_hook">헤드셋 버튼</string>
+    <string name="social_voice_hardware_ptt_hint">푸시-투-토크가 활성화된 공간 음성 중에 작동합니다. 다른 볼륨 버튼은 일반 시스템 볼륨을 유지합니다.</string>
+    <string name="social_voice_hardware_ptt_off">끄기</string>
+    <string name="social_voice_hardware_ptt_title">하드웨어 PTT 버튼</string>
+    <string name="social_voice_hardware_ptt_volume_down">볼륨 낮추기</string>
+    <string name="social_voice_hardware_ptt_volume_up">볼륨 높이기</string>
     <string name="social_voice_head_tracking_active">공간 음향 이어버드에서 활성</string>
     <string name="social_voice_head_tracking_disabled">사운드 설정에서 비활성화됨</string>
     <string name="social_voice_head_tracking_no_sensor">헤드 트래킹 이어버드 연결</string>
