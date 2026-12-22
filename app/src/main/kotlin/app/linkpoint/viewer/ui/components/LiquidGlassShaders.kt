@@ -168,8 +168,9 @@ fun Modifier.liquidGlassSurface(
     borderColor: Color = highlight,
     bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
     val asymmetricPath = if (hasAsymmetricCorners) {
@@ -329,8 +330,9 @@ fun Modifier.frutigerAeroGloss(
     glassEnabled: Boolean = true,
     bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
-    val topRadiusPx = cornerRadius.toPx()
-    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+    val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+    val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
     val insetPx = 1.dp.toPx()
     val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -535,8 +537,9 @@ private class ThemedFrutigerAeroGlossNode(
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val accent = cs.primary
         val highlight = lp.specularHighlight
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val insetPx = 1.dp.toPx()
         val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
@@ -1303,8 +1306,9 @@ private class ThemedLiquidGlassNode(
             bg = cs.surfaceContainerHigh.copy(alpha = 1f),
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
-        val topRadiusPx = cornerRadius.toPx()
-        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+        val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
         val asymmetricPath = if (bottomRadiusPx != topRadiusPx) {
             if (cachedAsymmetricPath == null ||

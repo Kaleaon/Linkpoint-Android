@@ -608,4 +608,72 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun polishedGlassShell_compactDockHas12dpFloatingMarginsAndPillTouchTargets() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 640.dp
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = false,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Polished body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Polished dock start margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                dockBounds.left.value,
+                1.0f,
+            )
+            assertEquals(
+                "Polished dock end margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                (viewportWidth - dockBounds.right).value,
+                1.0f,
+            )
+            assertEquals(
+                "Polished dock bottom margin must be 12.dp (glass=$effectsEnabled)",
+                12f,
+                (viewportHeight - dockBounds.bottom).value,
+                1.0f,
+            )
+
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Tab ${dest.testTagKey} width ${tabBounds.width} must be >= 48.dp (glass=$effectsEnabled)",
+                    tabBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp (glass=$effectsEnabled)",
+                    tabBounds.height >= 47.5.dp,
+                )
+            }
+        }
+    }
 }

@@ -837,6 +837,7 @@ private fun DecoratedChromeSurface(
     applySurfaceTreatment: Boolean,
     glassAlpha: Float,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -847,6 +848,7 @@ private fun DecoratedChromeSurface(
     } else {
         color
     }
+    val effectiveBorder = if (usesShaderBackdrop) null else border
     val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
     val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
     val decoratedModifier = modifier.then(
@@ -858,6 +860,7 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
+                    cornerRadius = cornerRadius,
                 )
         } else {
             Modifier
@@ -867,7 +870,7 @@ private fun DecoratedChromeSurface(
         color = effectiveColor,
         contentColor = contentColor,
         shape = shape,
-        border = border,
+        border = effectiveBorder,
         tonalElevation = effectiveTonalElevation,
         shadowElevation = effectiveShadowElevation,
         modifier = decoratedModifier,
@@ -895,6 +898,7 @@ internal fun ShellBottomBarContainer(
     applySystemBarPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     glassAlpha: Float = 0.82f,
+    cornerRadius: Dp? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
@@ -908,6 +912,7 @@ internal fun ShellBottomBarContainer(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassAlpha = glassAlpha,
+        cornerRadius = cornerRadius,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
