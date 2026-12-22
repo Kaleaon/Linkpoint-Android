@@ -354,7 +354,7 @@ internal fun panelChromeStyle(
         look.head == HeadStyle.EDITORIAL || look.head == HeadStyle.RULE -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
-        look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
+        look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
@@ -387,11 +387,7 @@ internal fun panelChromeStyle(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        HeadStyle.PIVOT -> if (look.card == CardStyle.FLAT) {
-            typography.headlineSmall.copy(fontWeight = FontWeight.Light)
-        } else {
-            typography.titleMedium
-        }
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
 
         HeadStyle.EDITORIAL -> typography.titleLarge
 
@@ -467,7 +463,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(6.dp, 14.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(6.dp, 16.dp)
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {

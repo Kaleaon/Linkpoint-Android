@@ -376,9 +376,27 @@
     <string name="outfits_remove_folder_failed_fallback">Impossible de retirer %1$s</string>
     <string name="outfits_remove_folder_success_fallback">%1$s retiré</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$d s)</string>
+    <string name="phototools_clear_reference_a">Effacer A</string>
+    <string name="phototools_clear_reference_a_cd">Effacer la référence A épinglée</string>
+    <string name="phototools_compare_after_badge">Après</string>
+    <string name="phototools_compare_before_badge">Avant</string>
+    <string name="phototools_compare_divider_cd">Séparateur de comparaison divisée</string>
+    <string name="phototools_compare_divider_state">%1$d%% avant</string>
+    <string name="phototools_compare_hold">Comparer</string>
+    <string name="phototools_compare_hold_active_state">Affichage du rendu précédent</string>
+    <string name="phototools_compare_hold_cd">Maintenir appuyé pour comparer avec la scène d\'origine</string>
+    <string name="phototools_compare_hold_inactive_state">Affichage du rendu actif</string>
     <string name="phototools_lens_caption">Cadrez un panneau, une affiche ou un QR code dans la vue pour extraire le texte, ouvrir les liens en sécurité ou traduire hors ligne.</string>
     <string name="phototools_lens_capture">Cadrer et scanner la vue</string>
     <string name="phototools_mode_lens">Objectif</string>
+    <string name="phototools_pin_reference_a">Épingler A</string>
+    <string name="phototools_pin_reference_a_cd">Épingler le rendu actuel comme référence A pour la comparaison A/B</string>
+    <string name="phototools_split_compare">Diviser</string>
+    <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
+    <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_gles">La comparaison divisée requiert Filament ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_stereo">Comparaison divisée indisponible en aperçu stéréo ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_thermal">Comparaison divisée en pause pendant le refroidissement ; maintenez Comparer pour prévisualiser.</string>
     <string name="planet_action_backward_cd">Reculer</string>
     <string name="planet_action_fly">Voler</string>
     <string name="planet_action_fly_active">Voler ✓</string>
@@ -457,6 +475,8 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan n\'a pas pu initialiser sur ce GPU (%1$s). Filament a automatiquement changé en OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">La prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil. Filament passe automatiquement à OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
+    <string name="snapshot_preview_split_compare_cd">Basculer le rideau de comparaison avant/après</string>
+    <string name="snapshot_preview_split_compare_toggle">Division A/B</string>
     <string name="sound_audio_profile_glass_aqua">Verre et eau</string>
     <string name="sound_audio_profile_minimal_editorial">Éditorial minimal</string>
     <string name="sound_audio_profile_neutral">Neutre</string>
@@ -660,6 +680,11 @@
         <item quantity="many">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d pièces jointes (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Proche du seuil</string>
+    <string name="world_action_arc_triage_over_limit">Au-dessus du seuil</string>
+    <string name="world_action_arc_triage_title">Complexité de rendu (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Sous le budget</string>
     <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_build_chip">Construire</string>
@@ -2179,6 +2204,8 @@
     <string name="world_hud_action_front_cd">Mettre %1$s au premier plan</string>
     <string name="world_hud_action_reattach">Réattacher</string>
     <string name="world_hud_attached_section">Attachés</string>
+    <string name="world_hud_complexity_xray_cd">Basculer les badges de complexité ARC en direct</string>
+    <string name="world_hud_complexity_xray_chip">Rayons X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Détachés</string>
     <string name="world_hud_drop_confirm_action">Déposer le HUD</string>
@@ -2195,6 +2222,7 @@
     <string name="world_hud_live_face_inactive_cd">Démarrer la capture faciale en direct par caméra</string>
     <string name="world_hud_live_face_on">Visage direct · CAM</string>
     <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
+    <string name="world_hud_mouselook_hidden_notice">Les HUD portés sont masqués en vue subjective. Quittez la vue subjective ou activez Afficher les HUD en vue subjective dans les paramètres de commandes.</string>
     <string name="world_hud_pan_down_cd">Déplacer HUD vers le bas</string>
     <string name="world_hud_pan_left_cd">Déplacer HUD à gauche</string>
     <string name="world_hud_pan_right_cd">Déplacer HUD à droite</string>
@@ -3618,6 +3646,12 @@
     <string name="world_world_up">En haut</string>
     <string name="world_xr_head_track_off">Piste de tête: Hors route</string>
     <string name="world_xr_head_track_on">Piste de tête : En marche</string>
+    <string name="world_xray_badge_arc_anon_cd">Résident proche, ARC %1$s, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Résident proche, ARC %1$s, JellyDoll actif, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, appuyer pour trier</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll actif, appuyer pour trier</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Activer le mode Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Quitter le mode Zen 3D</string>
 </resources>

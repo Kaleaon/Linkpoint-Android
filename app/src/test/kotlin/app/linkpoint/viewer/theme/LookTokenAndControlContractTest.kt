@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.previewCardBorder
 import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
+import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -1480,11 +1481,27 @@ class LookTokenAndControlContractTest {
         )
         assertEquals("polished panelChromeStyle bodySpacing must preserve positive gap", 12.dp, polishedPanelStyle.bodySpacing)
 
-        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile
+        // List spacing must unify with ResolvedDensityTokens.listSpacing and scale monotonically with DensityProfile,
+        // while Swiss Grid preserves its canonical 16dp / 24dp modular rhythm.
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
-        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
+        assertEquals(11.dp, LookResolver.listSpacingFor(LayoutPacks.FRUTIGER_AERO))
+        assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.POLISHED))
+        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+
+        val swissDensity = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(16.dp, swissDensity.listSpacing)
+        assertEquals(24.dp, swissDensity.sectionSpacing)
+        assertEquals(16.dp, swissDensity.screenPadding)
+        assertEquals(16.dp, swissDensity.cardPadding)
+        assertEquals(16.dp, swissDensity.rowVerticalPadding)
+        assertTrue("Swiss Grid minTouchTarget must stay >= 48.dp", swissDensity.minTouchTarget >= 48.dp)
+
+        val m3Density = LookResolver.densityTokensFor(LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(14.dp, m3Density.listSpacing)
+        assertEquals(20.dp, m3Density.sectionSpacing)
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
@@ -1676,8 +1693,9 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL, glassEnabled = false))
+        assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.AQUA_PORCELAIN, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
@@ -1687,6 +1705,27 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP, glassEnabled = false))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.PIP_BOY))
+    }
+
+    @Test
+    fun orbitalCanopySubtitleColorMeetsWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val expectedRegressions = setOf("metro_magenta", "bauhaus")
+        var checkedRegressions = 0
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val subtitleColor = resolveOrbitalCanopySubtitleColor(scheme)
+            assertMinContrast(
+                "${palette.key} orbital canopy subtitle vs surfaceContainerHigh",
+                subtitleColor,
+                scheme.surfaceContainerHigh,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            if (palette.key in expectedRegressions) {
+                checkedRegressions++
+            }
+        }
+        assertEquals(expectedRegressions.size, checkedRegressions)
     }
 
     @Test
@@ -2798,7 +2837,12 @@ class LookTokenAndControlContractTest {
             val tokens = LookResolver.densityTokensFor(otherComfortable)
             assertEquals("${otherComfortable.key} cardPadding must remain COMFORTABLE default", 16.dp, tokens.cardPadding)
             assertEquals("${otherComfortable.key} screenPadding must remain COMFORTABLE default", 16.dp, tokens.screenPadding)
-            assertEquals("${otherComfortable.key} listSpacing must remain COMFORTABLE default", 14.dp, tokens.listSpacing)
+            val expectedListSpacing = if (otherComfortable == LayoutPacks.SWISS) 16.dp else 14.dp
+            assertEquals(
+                "${otherComfortable.key} listSpacing must preserve expected spacing",
+                expectedListSpacing,
+                tokens.listSpacing,
+            )
         }
 
         // 2. Button shape and segmented control shape use layout.cornerSmall (12dp)

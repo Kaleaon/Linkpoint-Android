@@ -183,6 +183,7 @@ internal fun modalChromeTokens(
     val border: BorderStroke? = when {
         isFrosted && glassEnabled -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+        pack.look.card == CardStyle.TONAL -> null
         else -> BorderStroke(borderWidth, borderColor)
     }
 

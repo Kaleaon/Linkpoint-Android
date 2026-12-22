@@ -84,6 +84,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -100,6 +101,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -364,6 +366,8 @@ fun PhototoolsDrawer(
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
+    val liveSplitAvailability =
+        rememberPhototoolsLiveSplitAvailability(host, effectiveBatterySaver, thermalProtectionActive, renderBackendStatus)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva =
@@ -523,6 +527,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
                         studioLightThermalCapActive = studioLightThermalCapActive,
@@ -734,6 +739,7 @@ private fun PhototoolsCaptureTabContent(
                 )
             }
         }
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1222,6 +1228,7 @@ private fun PhototoolsLookTabContent(
     controlCap: GraphicsControlCapabilities,
     backendCapability: PhototoolsBackendCapability,
     offscreenPostEnabled: Boolean,
+    liveSplitAvailability: LiveSplitWipeAvailability,
     lookPresetName: String,
     onLookPresetNameChange: (String) -> Unit,
     studioLightThermalCapActive: Boolean,
@@ -1241,6 +1248,7 @@ private fun PhototoolsLookTabContent(
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
+    val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1256,17 +1264,12 @@ private fun PhototoolsLookTabContent(
             )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
-                onClick = { host.resetCinematicLook() },
-                modifier = Modifier.testTag("phototools_reset_cinematic"),
-            )
-        }
+        PhototoolsLookCompareBarHost(
+            host = host,
+            backendCapability = backendCapability,
+            liveSplitAvailability = liveSplitAvailability,
+            currentFilterLabel = currentFilterLabel,
+        )
     }
     if (!offscreenPostEnabled) {
         val disabledReason =
