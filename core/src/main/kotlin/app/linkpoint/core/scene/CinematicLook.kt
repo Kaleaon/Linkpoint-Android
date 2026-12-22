@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.env.Sky
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -265,6 +266,7 @@ object CinematicLook {
     const val MIN_SPLIT_WIPE_RATIO: Float = 0.05f
     const val MAX_SPLIT_WIPE_RATIO: Float = 0.95f
     const val DEFAULT_SPLIT_WIPE_RATIO: Float = 0.5f
+    const val EEP_TONEMAPPER_AMOUNT_THRESHOLD: Double = 0.5
 
     /** Clamp a split-wipe divider ratio to [MIN_SPLIT_WIPE_RATIO]..[MAX_SPLIT_WIPE_RATIO], replacing non-finite values with [DEFAULT_SPLIT_WIPE_RATIO]. */
     fun clampSplitRatio(ratio: Float): Float = if (ratio.isFinite()) {
@@ -358,9 +360,52 @@ object CinematicLook {
         else -> LiveSplitWipeAvailability(available = true, fallbackReason = null)
     }
 
-    fun resolve(settings: CinematicLookSettings): ResolvedCinematicGrade {
+    /**
+     * Returns `true` when the user has activated a non-neutral Phototools exposure control
+     * (manual exposure slider or non-neutral look filter preset) that must override EEP v2 defaults.
+     */
+    fun hasPhototoolsExposureOverride(settings: CinematicLookSettings): Boolean {
+        val safe = settings.sanitized()
+        return safe.lookFilter != PhotoLookFilter.NEUTRAL || abs(safe.exposureEv) > 0.02f
+    }
+
+    /**
+     * Map discrete SLVP EEP v2 `hdr_tonemapper` + `hdr_tonemapper_amount` to a Filament
+     * [ToneMapperCurve]. Preserves [ToneMapperCurve.NEUTRAL] for v1 skies (`skyVersion < 2`)
+     * or when `hdrTonemapperAmount` is below [EEP_TONEMAPPER_AMOUNT_THRESHOLD].
+     */
+    fun resolveEepToneMapper(
+        skyVersion: Int,
+        hdrTonemapper: Int,
+        hdrTonemapperAmount: Double,
+    ): ToneMapperCurve {
+        if (skyVersion < 2) return ToneMapperCurve.NEUTRAL
+        if (!hdrTonemapperAmount.isFinite() || hdrTonemapperAmount < EEP_TONEMAPPER_AMOUNT_THRESHOLD) {
+            return ToneMapperCurve.NEUTRAL
+        }
+        return when (hdrTonemapper) {
+            1 -> ToneMapperCurve.ACES
+            2 -> ToneMapperCurve.PBR_NEUTRAL
+            3 -> ToneMapperCurve.AGX
+            4 -> ToneMapperCurve.FILMIC
+            else -> ToneMapperCurve.NEUTRAL
+        }
+    }
+
+    /** Resolve [settings] using the discrete EEP v2 tone mapper from [sky] when Phototools is neutral. */
+    fun resolveForSky(settings: CinematicLookSettings, sky: Sky): ResolvedCinematicGrade = resolve(settings, resolveEepToneMapper(sky.skyVersion, sky.hdrTonemapper, sky.hdrTonemapperAmount))
+
+    fun resolve(
+        settings: CinematicLookSettings,
+        eepToneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
+    ): ResolvedCinematicGrade {
         val safe = settings.sanitized()
         val flt = safe.lookFilter
+        val effectiveToneMapper = if (safe.toneMapper != ToneMapperCurve.NEUTRAL) {
+            safe.toneMapper
+        } else {
+            eepToneMapper
+        }
         val exposure = (safe.exposureEv + flt.exposureOffsetEv).coerceIn(-2.5f, 2.5f)
         val contrast = (safe.contrast * flt.contrastMult).coerceIn(0.4f, 2.0f)
         val saturation = (safe.saturation * flt.saturationMult).coerceIn(0f, 2.0f)
@@ -393,7 +438,7 @@ object CinematicLook {
 
         return ResolvedCinematicGrade(
             active = needsPost,
-            toneMapper = safe.toneMapper,
+            toneMapper = effectiveToneMapper,
             exposureEv = exposure,
             contrast = contrast,
             saturation = saturation,

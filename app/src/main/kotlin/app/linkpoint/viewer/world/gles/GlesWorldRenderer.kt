@@ -877,7 +877,11 @@ class GlesWorldRenderer(
     private var lastSecondaryMapsAllowed = true
     private var lastPbrMaterialsEnabled = true
     private var sunShadowSceneMotionDirty = false
-    private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
+    private var projectorShadowSceneMotionDirty = false
+    private val markSunShadowSceneMotionDirty: () -> Unit = {
+        sunShadowSceneMotionDirty = true
+        projectorShadowSceneMotionDirty = true
+    }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
@@ -1653,6 +1657,7 @@ class GlesWorldRenderer(
         readyAttachmentsVersion++
         retainedDrawCache.clear()
         sunShadowSceneMotionDirty = false
+        projectorShadowSceneMotionDirty = false
         particleBatches.clear()
         clearGlesActiveProjectors(activeProjectors, projectorUniformBuffers)
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -2018,6 +2023,10 @@ class GlesWorldRenderer(
             val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
             bytes += scaled * scaled * 4L
         }
+        if (envPasses?.projectorShadowActiveThisFrame == true) {
+            val projSize = GLES_PROJECTOR_SHADOW_MAP_SIZE.toLong()
+            bytes += projSize * projSize * 4L
+        }
         val post = postBloomPass
         if (post != null && !post.isFboBroken && post.hasAllocatedTargets && viewportWidth > 0 && viewportHeight > 0 && (glowOn || appliedDynamicResolutionActive)) {
             bytes += viewportWidth.toLong() * viewportHeight.toLong() * 8L
@@ -2269,6 +2278,7 @@ class GlesWorldRenderer(
         if (motionBatch.overflowed) {
             forceSync = true
             sunShadowSceneMotionDirty = true
+            projectorShadowSceneMotionDirty = true
         }
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
@@ -2294,6 +2304,7 @@ class GlesWorldRenderer(
                 syncSceneObjects(selfAv?.localId, nowNanos)
                 if (!frozen && patchActiveMovingTransforms(nowNanos)) {
                     sunShadowSceneMotionDirty = true
+                    projectorShadowSceneMotionDirty = true
                 }
                 val hudSyncStartNs = System.nanoTime()
                 glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
@@ -2305,10 +2316,12 @@ class GlesWorldRenderer(
                     if (motionBatch.localIds.isNotEmpty()) {
                         if (patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)) {
                             sunShadowSceneMotionDirty = true
+                            projectorShadowSceneMotionDirty = true
                         }
                     }
                     if (patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)) {
                         sunShadowSceneMotionDirty = true
+                        projectorShadowSceneMotionDirty = true
                     }
                 }
                 scheduleBackgroundCullingIfStale(selfAv?.localId)
@@ -2796,6 +2809,7 @@ class GlesWorldRenderer(
         if (drawSetMutated) {
             retainedDrawCache.invalidate()
             sunShadowSceneMotionDirty = true
+            projectorShadowSceneMotionDirty = true
         }
 
         if (
@@ -4112,7 +4126,8 @@ class GlesWorldRenderer(
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
 
         val es3Pipeline = useEs3Pipeline
-        val shadowPrograms = resolveGlesSunShadowPrograms(
+        val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val sunShadowPrograms = resolveGlesSunShadowPrograms(
             lib = lib,
             isEs3 = es3Pipeline,
             shadowDetail = activeShadowDetail,
@@ -4121,11 +4136,12 @@ class GlesWorldRenderer(
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
         )
+        val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
         env.renderSunShadowMap(
-            depthProgram = shadowPrograms.depth,
-            riggedDepthProgram = shadowPrograms.riggedDepth,
-            maskedDepthProgram = shadowPrograms.maskedDepth,
-            maskedRiggedDepthProgram = shadowPrograms.maskedRiggedDepth,
+            depthProgram = sunShadowPrograms.depth,
+            riggedDepthProgram = sunShadowPrograms.riggedDepth,
+            maskedDepthProgram = sunShadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = sunShadowPrograms.maskedRiggedDepth,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = animNowNanos,
@@ -4139,7 +4155,7 @@ class GlesWorldRenderer(
             shadowDetail = activeShadowDetail,
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
-            renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
+            renderTerrain = shadowRenderTerrain,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
@@ -4149,6 +4165,49 @@ class GlesWorldRenderer(
         if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
             sunShadowSceneMotionDirty = false
         }
+        val projectorShadowPrograms =
+            if (sunShadowPrograms.depth != null) {
+                sunShadowPrograms
+            } else {
+                resolveGlesProjectorShadowPrograms(
+                    lib = lib,
+                    isEs3 = es3Pipeline,
+                    hasActiveProjector = primaryProjector != null,
+                    shadowDetail = activeShadowDetail,
+                    batterySaverEnabled = effectiveBatterySaver,
+                    gpuOverloaded = framePacing.isGpuOverloaded,
+                )
+            }
+        env.renderProjectorShadowMap(
+            depthProgram = projectorShadowPrograms.depth,
+            riggedDepthProgram = projectorShadowPrograms.riggedDepth,
+            maskedDepthProgram = projectorShadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
+            whiteTextureId = tex.whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = animNowNanos,
+            uniformBuffers = uniformBuffers,
+            uboReady = es3Pipeline && uniformBuffers.isReady,
+            opaqueItems = buckets.opaque,
+            primaryProjector = primaryProjector,
+            shadowDetail = activeShadowDetail,
+            batterySaverEnabled = effectiveBatterySaver,
+            renderTerrain = shadowRenderTerrain,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
+            structuralVersion = session.scene.structuralVersion,
+            hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
+        )
+        if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
+            projectorShadowSceneMotionDirty = false
+        }
+        projectorUniformBuffers.packShadow(
+            enabled = es3Pipeline && env.projectorShadowActiveThisFrame && env.projectorShadowMapTexId != 0,
+            viewProj = env.projectorShadowViewProjMatrix,
+            shadowMapTexId = env.projectorShadowMapTexId,
+            shadowMapSize = env.projectorShadowMapSize,
+        )
 
         val cubemap = activeFrameCubemapToken.pose
         val frameEffectsBudget = resolveEffectsBudget()
@@ -4395,7 +4454,7 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
-                directToneMap = !usePostComposite,
+                directToneMap = sceneColorSpace.directToneMap,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = true,
             )
