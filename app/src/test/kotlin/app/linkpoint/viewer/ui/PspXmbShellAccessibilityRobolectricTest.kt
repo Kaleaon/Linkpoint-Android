@@ -5,26 +5,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -252,5 +259,132 @@ class PspXmbShellAccessibilityRobolectricTest {
         val dockedDescriptions = dockedChatNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         assertTrue(dockedDescriptions.contains(expectedUnreadSemantics))
         assertFalse(dockedDescriptions.contains(chatLabel))
+    }
+
+    @Test
+    fun frostedWideRailAndTopBarRenderAcrossGlassEnabledAndOpaqueFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lightPalette = Palettes.ALL.first { it.light }
+
+        composeRule.setContent {
+            var glassEnabled by remember { mutableStateOf(true) }
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(palette = lightPalette, layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(960.dp).height(720.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 0",
+                                isWide = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = { glassEnabled = false },
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_root").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_rail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+
+        // Switch to opaque fallback (LocalGlassEffectsEnabled = false) and verify chrome remains mounted.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_rail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactCrossbarRendersWithPspXmbLayoutPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lightPalette = Palettes.ALL.first { it.light }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette, layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern",
+                            balance = "L$ 0",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_root").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_crossbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+    }
+
+    @Test
+    fun allCanonicalPalettesPassWcagContrastOverFrostedWaveScrim() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val glassAlpha = 0.82f
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val backdropBases = listOf(
+                cs.background,
+                cs.surfaceContainerLow.copy(alpha = 0.82f).compositeOver(cs.background),
+            )
+            val ribbons = listOf(
+                cs.primary to 0.16f,
+                cs.secondary to 0.13f,
+                cs.tertiary to 0.10f,
+            )
+
+            for (base in backdropBases) {
+                for ((ribbonColor, ribbonAlpha) in ribbons) {
+                    val crestAlpha = (ribbonAlpha * 2.4f).coerceAtMost(0.45f)
+                    val waveRibbon = ribbonColor.copy(alpha = ribbonAlpha).compositeOver(base)
+                    val waveCrest = ribbonColor.copy(alpha = crestAlpha).compositeOver(waveRibbon)
+                    val frostedSurface = cs.surfaceContainerLow.copy(alpha = glassAlpha).compositeOver(waveCrest)
+
+                    val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, frostedSurface)
+                    assertTrue(
+                        "Palette ${palette.key}: onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                        onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+
+                    val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, frostedSurface)
+                    assertTrue(
+                        "Palette ${palette.key}: onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                        onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+
+                    val primaryRatio = ColorContrast.contrastRatio(cs.primary, frostedSurface)
+                    assertTrue(
+                        "Palette ${palette.key}: primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                        primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
     }
 }
