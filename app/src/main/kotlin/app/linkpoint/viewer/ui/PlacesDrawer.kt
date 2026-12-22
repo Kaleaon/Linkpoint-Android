@@ -117,6 +117,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -126,6 +127,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -137,6 +139,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -146,6 +149,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -2269,13 +2273,10 @@ private fun ColumnScope.PlacesHistoryTabContent(
                         HistoryDateBucket.YESTERDAY -> stringResource(R.string.world_places_history_section_yesterday)
                         HistoryDateBucket.EARLIER -> stringResource(R.string.world_places_history_section_earlier)
                     }
-                    Text(
-                        text = headerLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
+                    ThemedSectionTitle(
+                        title = headerLabel,
+                        fillMaxWidth = true,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
                             .testTag("places_history_section_${section.bucket.name.lowercase()}"),
                     )
@@ -2368,6 +2369,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
@@ -3304,40 +3306,27 @@ private fun PlacesPanelHeaderActions(
     onToggleCollapsed: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (LocalLinkpointLayout.current.navChrome == NavChrome.STARGATE_COMMAND) {
+        StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = LocalLinkpointLook.current.panelSurface, compact = true, modifier = Modifier.padding(end = 4.dp))
+    }
     val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
     if (regionName != null) {
         ThemedIconButton(
             enabled = canSaveHere,
             onClick = onCreateLandmarkHere,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("places_create_landmark_here"),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_create_landmark_here"),
         ) {
-            Icon(
-                imageVector = Icons.Filled.AddLocationAlt,
-                contentDescription = stringResource(R.string.world_places_create_landmark_cd),
-                tint = if (isConnected) cs.primary else cs.onSurfaceVariant,
-            )
+            Icon(Icons.Filled.AddLocationAlt, stringResource(R.string.world_places_create_landmark_cd), tint = if (isConnected) cs.primary else cs.onSurfaceVariant)
         }
         ThemedIconButton(
             onClick = { onShareCurrentQr(regionName) },
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("places_share_current_qr"),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_share_current_qr"),
         ) {
-            Icon(
-                imageVector = Icons.Filled.QrCode2,
-                contentDescription = stringResource(R.string.qr_places_share_current_cd),
-                tint = cs.primary,
-            )
+            Icon(Icons.Filled.QrCode2, stringResource(R.string.qr_places_share_current_cd), tint = cs.primary)
         }
     }
     if (showCollapseToggle) {
-        ThemedToolPanelCollapseButton(
-            collapsed = collapsed,
-            onToggle = onToggleCollapsed,
-            testTag = "places_collapse_toggle",
-        )
+        ThemedToolPanelCollapseButton(collapsed = collapsed, onToggle = onToggleCollapsed, testTag = "places_collapse_toggle")
     }
 }
 

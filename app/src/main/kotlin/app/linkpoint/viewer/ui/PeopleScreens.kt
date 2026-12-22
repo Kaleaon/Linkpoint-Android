@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -1095,8 +1094,9 @@ fun FriendsScreen(host: ViewerHost) {
         )
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val isExpanded = maxWidth >= 600.dp
+        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
         val cs = MaterialTheme.colorScheme
         val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
             Column(listMod) {
@@ -2285,7 +2285,6 @@ fun RadarScreen(host: ViewerHost) {
     RadarScreenContent(host = host)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private class RadarUiState {
     var selectedObjectLocalId by mutableStateOf<Long?>(null)
     var moderationAvatarId by mutableStateOf<UUID?>(null)

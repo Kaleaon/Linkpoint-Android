@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Enchère</string>
     <string name="commerce_grid_search_badge_for_sale">À vendre</string>
     <string name="commerce_grid_search_badge_member">Membre</string>
+    <string name="commerce_grid_search_badge_offered">Proposé</string>
     <string name="commerce_grid_search_cancel">Annuler</string>
     <string name="commerce_grid_search_category_any">Toutes</string>
     <string name="commerce_grid_search_category_chip">Catégorie : %1$s</string>
@@ -263,7 +264,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Nom de l\'élément d\'inventaire</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Autorisations de la prochaine propriétaire</string>
     <string name="commerce_mesh_upload_photo_picker">Piceuse de photos</string>
-    <string name="commerce_notecard_body_too_large">La note dépasse la limite de %1$d octets de %2$d octets.</string>
+    <plurals name="commerce_notecard_body_too_large">
+        <item quantity="one">La note dépasse la limite de %1$d octets de %2$d octet.</item>
+        <item quantity="many">La note dépasse la limite de %1$d octets de %2$d octets.</item>
+        <item quantity="other">La note dépasse la limite de %1$d octets de %2$d octets.</item>
+    </plurals>
     <string name="commerce_notecard_create_action">Créer</string>
     <string name="commerce_notecard_discard_body">Vos modifications apportées à \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
     <string name="commerce_notecard_discard_title">Ignorer les modifications non enregistrées ?</string>
@@ -526,6 +531,16 @@
     <string name="upload_mic_use_clip">Utiliser l’enregistrement</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Images, Animations, Sons, Matériaux et Scripts</string>
     <string name="upload_panel_title">Studio d\'importation d\'actifs locaux</string>
+    <plurals name="upload_pbr_pack_quoted_notice">
+        <item quantity="one">Pack PBR estimé (%1$d ressource) : %2$s au total pour %3$s</item>
+        <item quantity="many">Pack PBR estimé (%1$d ressources) : %2$s au total pour %3$s</item>
+        <item quantity="other">Pack PBR estimé (%1$d ressources) : %2$s au total pour %3$s</item>
+    </plurals>
+    <plurals name="upload_pbr_pack_uploaded_applied_notice">
+        <item quantity="one">Pack de matériau PBR %1$s téléversé et appliqué à %2$d face</item>
+        <item quantity="many">Pack de matériau PBR %1$s téléversé et appliqué à %2$d faces</item>
+        <item quantity="other">Pack de matériau PBR %1$s téléversé et appliqué à %2$d faces</item>
+    </plurals>
     <string name="upload_perm_copy">Copier</string>
     <string name="upload_perm_modify">Modifier</string>
     <string name="upload_perm_transfer">Transfert</string>

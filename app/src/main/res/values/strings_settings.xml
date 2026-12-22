@@ -608,6 +608,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -1015,7 +1016,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Invalid RAW file size (%1$d byte). Expected %2$d bytes for a 256×256 region.</item>
+        <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
@@ -1607,6 +1611,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Renders your full avatar body and all body attachments during Mouselook.</string>
     <string name="settings_mouselook_self_visibility_title">Mouselook Self Visibility</string>
+    <string name="settings_music_beat_haptics_intensity_label">Beat Haptics Intensity</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Scales the strength of rhythmic bass pulses on your phone or Bluetooth gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
+    <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
+    <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
@@ -1739,13 +1748,13 @@
     <string name="settings_outfits_appearance_xml_export_failed">Could not export shape XML: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Exported Firestorm-compatible shape XML</string>
     <string name="settings_outfits_appearance_xml_import">Import XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">Applied %1$d imported shape sliders to draft</string>
+    <string name="settings_outfits_appearance_xml_import_applied" tools:ignore="PluralsCandidate">Applied %1$d imported shape sliders to draft</string>
     <string name="settings_outfits_appearance_xml_import_apply_button">Apply to Draft (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancel</string>
-    <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d changed)</string>
+    <string name="settings_outfits_appearance_xml_import_category_header" tools:ignore="PluralsCandidate">%1$s (%2$d changed)</string>
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d changed · %2$d unchanged sliders</string>
+    <string name="settings_outfits_appearance_xml_import_counts" tools:ignore="PluralsCandidate">%1$d changed · %2$d unchanged sliders</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -1779,7 +1788,10 @@
     <string name="settings_outfits_group_clothing_layers">Clothing &amp; Layers</string>
     <string name="settings_outfits_hero_active_badge">ACTIVE</string>
     <string name="settings_outfits_hero_custom_look">Custom Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>

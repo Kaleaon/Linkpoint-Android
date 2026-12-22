@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +33,7 @@ class WorldHudSlotArchitectureTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
@@ -122,6 +124,137 @@ class WorldHudSlotArchitectureTest {
             "Expected open vertical center > 25% on 720x360dp landscape phone, got ${landscapeCenterOpen * 100f}%",
             landscapeCenterOpen > 0.25f,
         )
+
+        val landscape844 = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 844f,
+            viewportHeightDp = 390f,
+        )
+        assertTrue(
+            "Expected default HUD chrome coverage <= 15% on 844x390dp landscape phone, got ${landscape844 * 100f}%",
+            landscape844 <= 0.15f,
+        )
+        val landscape844CenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 844f,
+            viewportHeightDp = 390f,
+        )
+        assertTrue(
+            "Expected open vertical center >= 40% on 844x390dp landscape phone, got ${landscape844CenterOpen * 100f}%",
+            landscape844CenterOpen >= 0.40f,
+        )
+
+        val landscape800 = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 800f,
+            viewportHeightDp = 360f,
+        )
+        assertTrue(
+            "Expected default HUD chrome coverage <= 17% on 800x360dp landscape phone, got ${landscape800 * 100f}%",
+            landscape800 <= 0.17f,
+        )
+        val landscape800CenterOpen = WorldHudSlotLayout.openVerticalCenterFraction(
+            viewportWidthDp = 800f,
+            viewportHeightDp = 360f,
+        )
+        assertTrue(
+            "Expected open vertical center >= 38% on 800x360dp landscape phone, got ${landscape800CenterOpen * 100f}%",
+            landscape800CenterOpen >= 0.38f,
+        )
+
+        for ((width, height) in listOf(844f to 390f, 800f to 360f)) {
+            for (placement in listOf(ThumbstickPlacement.LEFT, ThumbstickPlacement.RIGHT, ThumbstickPlacement.AUTO_HIDE)) {
+                val bottom = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    placement = placement,
+                )
+                val chatBar = requireNotNull(bottom.chatBarBounds)
+                val label = "${width.toInt()}x${height.toInt()} $placement"
+                assertFalse("Movement pad must not overlap chat bar ($label)", bottom.movementPadBounds.overlaps(chatBar))
+                assertFalse("Action cluster must not overlap chat bar ($label)", bottom.actionClusterBounds.overlaps(chatBar))
+                assertFalse("Movement pad must not overlap action cluster ($label)", bottom.movementPadBounds.overlaps(bottom.actionClusterBounds))
+                val (leftCluster, rightCluster) = if (bottom.movementPadBounds.left < bottom.actionClusterBounds.left) {
+                    bottom.movementPadBounds to bottom.actionClusterBounds
+                } else {
+                    bottom.actionClusterBounds to bottom.movementPadBounds
+                }
+                assertTrue(
+                    "Expected >= 8dp horizontal gutter between left cluster and chat bar ($label)",
+                    leftCluster.horizontalGapTo(chatBar) >= HUD_SLOT_HORIZONTAL_GUTTER.value,
+                )
+                assertTrue(
+                    "Expected >= 8dp horizontal gutter between chat bar and right cluster ($label)",
+                    chatBar.horizontalGapTo(rightCluster) >= HUD_SLOT_HORIZONTAL_GUTTER.value,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun heightAwareTabletGatingChatBarCapAndLandscapeFallbackWorkAcrossViewports() {
+        // Short landscape phones (>= 800dp wide, < 480dp tall) must not qualify as tablets.
+        assertFalse(isTabletHudViewport(844.dp, 390.dp))
+        assertFalse(isTabletHudViewport(800.dp, 360.dp))
+        assertFalse(isTabletHudViewport(720.dp, 360.dp))
+        assertFalse(isTabletHudViewport(390.dp, 844.dp))
+
+        // True tablet viewports (>= 800dp wide AND >= 480dp tall) qualify as tablets.
+        assertTrue(isTabletHudViewport(840.dp, 1200.dp))
+        assertTrue(isTabletHudViewport(1280.dp, 800.dp))
+
+        // Short landscape viewports cap chat bar width at 360dp; tablets preserve 680dp cap.
+        assertEquals(HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(844.dp, 390.dp))
+        assertEquals(HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(800.dp, 360.dp))
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(840.dp, 1200.dp))
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(1280.dp, 800.dp))
+
+        // 720x360dp landscape (joystick and D-pad) falls back to stacked clearance with zero overlap.
+        for (useDpad in listOf(false, true)) {
+            for (placement in listOf(ThumbstickPlacement.LEFT, ThumbstickPlacement.RIGHT)) {
+                val geom = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = 720f,
+                    viewportHeightDp = 360f,
+                    placement = placement,
+                    useDpad = useDpad,
+                )
+                val chatBar = requireNotNull(geom.chatBarBounds)
+                assertEquals(HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH.value, chatBar.width, 1e-3f)
+                assertFalse("720x360dp movement pad must not overlap chat bar (dpad=$useDpad, $placement)", geom.movementPadBounds.overlaps(chatBar))
+                assertFalse("720x360dp action cluster must not overlap chat bar (dpad=$useDpad, $placement)", geom.actionClusterBounds.overlaps(chatBar))
+                assertTrue(
+                    "720x360dp clusters must stack above chat bar (dpad=$useDpad, $placement)",
+                    geom.movementPadBounds.bottom <= chatBar.top && geom.actionClusterBounds.bottom <= chatBar.top,
+                )
+            }
+        }
+
+        // Crowded D-pad + worn HUD on 800x360dp also falls back to stacked clearance without overlap.
+        val crowdedDpad800 = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 800f,
+            viewportHeightDp = 360f,
+            placement = ThumbstickPlacement.LEFT,
+            useDpad = true,
+            hasWornHud = true,
+        )
+        val crowdedChat800 = requireNotNull(crowdedDpad800.chatBarBounds)
+        assertFalse(crowdedDpad800.movementPadBounds.overlaps(crowdedChat800))
+        assertFalse(crowdedDpad800.actionClusterBounds.overlaps(crowdedChat800))
+        assertTrue(crowdedDpad800.movementPadBounds.bottom <= crowdedChat800.top)
+
+        // True tablets (840x1200dp, 1280x800dp) preserve tablet top chips (with AudioMuteHudChip), 3-button toolbar, and 680dp chat bar.
+        for ((w, h) in listOf(840f to 1200f, 1280f to 800f)) {
+            val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
+            val phoneTop = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 844f, viewportHeightDp = 390f)
+            assertTrue(
+                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet AudioMuteHudChip beyond phone (${phoneTop.topStartContentWidthDp})",
+                top.topStartContentWidthDp > phoneTop.topStartContentWidthDp,
+            )
+            val bottom = WorldHudSlotLayout.solveBottomSlots(viewportWidthDp = w, viewportHeightDp = h)
+            val chatBar = requireNotNull(bottom.chatBarBounds)
+            assertEquals(HUD_CHAT_BAR_MAX_WIDTH.value, chatBar.width, 1e-3f)
+            assertTrue(
+                "Tablet ${w.toInt()}x${h.toInt()} movement pad must preserve 3-button toolbar width (>= 156dp)",
+                bottom.movementPadBounds.width >= 156f,
+            )
+        }
     }
 
     @Test
