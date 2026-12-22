@@ -206,8 +206,9 @@ internal enum class DressingRoomPosePreset(val poserPresetId: String?) {
 }
 
 /**
- * Three-point studio lighting presets (key, fill, rim directional lights + ambient SH + backdrop)
- * for inspecting outfits offline without live region EEP data.
+ * Three-point studio lighting presets (directional key light + point fill/rim lights + ambient SH +
+ * prefiltered studio reflections cubemap + backdrop) for inspecting outfits offline without live
+ * region EEP data.
  */
 internal enum class DressingRoomLightingPreset(
     val keyDirection: FloatArray,
@@ -276,10 +277,7 @@ internal enum class DressingRoomLightingPreset(
     ),
 }
 
-private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray {
-    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
-    return floatArrayOf(x / len, y / len, z / len)
-}
+private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
 /**
  * Audit summary of cached vs. missing/evicted disk assets for an [OutfitAppearanceSnapshot].
