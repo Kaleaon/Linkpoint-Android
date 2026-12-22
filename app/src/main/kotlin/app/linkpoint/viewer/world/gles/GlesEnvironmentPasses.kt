@@ -77,7 +77,6 @@ import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.releaseUnusedSecondaryTerrainPbrArrays
 import app.linkpoint.viewer.world.resampleRgba8Slice
-import app.linkpoint.viewer.world.resolveTerrainEmissiveFactor
 import app.linkpoint.viewer.world.resolveTerrainPbrArrayDimension
 import app.linkpoint.viewer.world.resolveTerrainPbrSliceCacheMaxEntries
 import app.linkpoint.viewer.world.resolveTerrainSrgbUseFlag
@@ -287,6 +286,8 @@ internal class GlesEnvironmentPasses(
     private var skyVbo = 0
     private var skyIbo = 0
     private var skyIndexCount = 0
+    private var skyVboBytes = 0L
+    private var skyIboBytes = 0L
     private var horizonColor = floatArrayOf(0.55f, 0.72f, 0.92f)
     private var zenithColor = floatArrayOf(0.18f, 0.36f, 0.74f)
     private var horizonLinearColor = floatArrayOf(0.55f, 0.72f, 0.92f)
@@ -408,6 +409,8 @@ internal class GlesEnvironmentPasses(
     // ---- Water ----
     private var waterVbo = 0
     private var waterIbo = 0
+    private var waterVboBytes = 0L
+    private var waterIboBytes = 0L
     private var waterScaleAbove = 0.0299f
     private var waterScaleBelow = 0.2f
     private var waterTerrainHeightTex = 0
@@ -421,12 +424,15 @@ internal class GlesEnvironmentPasses(
     private var effectCapacities = resolveGlesEffectBufferCapacities(deviceTier)
     private var particleVbo = 0
     private var particleIbo = 0
+    private var particleVboBytes = 0L
+    private var particleIboBytes = 0L
     private val particleStride = GlesParticleBatchPacker.VERTEX_STRIDE_BYTES
     private var maxParticles = effectCapacities.maxParticles
     private var maxBeacons = effectCapacities.maxBeacons
     private var particlePacker: GlesParticleBatchPacker? = null
     private var particleData: ByteBuffer? = null
     private var activeParticleTexFlipYLoc = -1
+    private var activeParticleCounters: GlesFrameCounters? = null
     private val particleDrawSink =
         object : GlesParticleDrawSink {
             override fun orphanVbo(capacityBytes: Int) {
@@ -457,6 +463,7 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
                 GLES20.glBlendFunc(STANDARD_PARTICLE_BLEND_SRC, resolveStandardParticleBlendDstFactor(emissive))
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+                activeParticleCounters?.recordIndexedTriangles(indexCount)
             }
 
             override fun drawBeacons(
@@ -467,12 +474,15 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+                activeParticleCounters?.recordIndexedTriangles(indexCount)
             }
         }
 
     // ---- World-Space Weather Precipitation Volume (lazily allocated on first active draw) ----
     private var weatherVbo = 0
     private var weatherIbo = 0
+    private var weatherVboBytes = 0L
+    private var weatherIboBytes = 0L
     private var weatherDropCount = effectCapacities.maxWeatherDrops
     private val weatherStride = GlesEffectBufferCapacities.WEATHER_VERTEX_STRIDE_BYTES // pos3f + uv2f + seed2f
 
@@ -488,6 +498,7 @@ internal class GlesEnvironmentPasses(
     private var shadowFbo = 0
     private var shadowDepthTex = 0
     private var shadowSize = 0
+    private var shadowDepthBytesPerPixel = 0
     private val shadowLightView = FloatArray(16)
     private val shadowLightViewScratch = FloatArray(16)
     private val shadowLightProj = FloatArray(16)
@@ -515,6 +526,26 @@ internal class GlesEnvironmentPasses(
         private set
     val shadowMapTexId: Int get() = shadowDepthTex
     val shadowMapSize: Int get() = shadowSize
+    val shadowTargetBytes: Long
+        get() = computeGlesShadowTargetBytes(
+            hasShadowDepthTexture = shadowDepthTex != 0,
+            shadowSize = shadowSize,
+            depthBytesPerPixel = shadowDepthBytesPerPixel,
+        ) + projectorShadowPass.targetBytes
+    val estimatedGeometryBytes: Long
+        get() {
+            var terrainBytes = 0L
+            terrainChunkUpdater.forEachChunk { chunk ->
+                terrainBytes += chunk.estimatedGpuBytes()
+            }
+            return computeGlesEnvironmentGeometryBytes(
+                skyBytes = if (skyVbo != 0 || skyIbo != 0) skyVboBytes + skyIboBytes else 0L,
+                waterPlaneBytes = if (waterVbo != 0 || waterIbo != 0) waterVboBytes + waterIboBytes else 0L,
+                terrainChunkBytes = terrainBytes,
+                particleBufferBytes = if (particleVbo != 0 || particleIbo != 0) particleVboBytes + particleIboBytes else 0L,
+                weatherBufferBytes = if (weatherVbo != 0 || weatherIbo != 0) weatherVboBytes + weatherIboBytes else 0L,
+            )
+        }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
     // ---- Primary Spot Projector Shadow Map (ES 3.0, 512x512) ----
@@ -572,6 +603,8 @@ internal class GlesEnvironmentPasses(
         }
         particleVbo = 0
         particleIbo = 0
+        particleVboBytes = 0L
+        particleIboBytes = 0L
         particleData = null
         particlePacker = null
     }
@@ -584,6 +617,8 @@ internal class GlesEnvironmentPasses(
         }
         weatherVbo = 0
         weatherIbo = 0
+        weatherVboBytes = 0L
+        weatherIboBytes = 0L
     }
 
     /**
@@ -960,6 +995,7 @@ internal class GlesEnvironmentPasses(
         aurora: AuroraAtmosphereFrame,
         directToneMap: Boolean = true,
         allowAurora: Boolean = true,
+        counters: GlesFrameCounters? = null,
     ) {
         if (program == null || skyVbo == 0 || skyIbo == 0) return
         val activeHorizon =
@@ -996,6 +1032,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 12, 0)
         }
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, skyIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+        counters?.recordIndexedTriangles(skyIndexCount)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
@@ -1018,6 +1055,7 @@ internal class GlesEnvironmentPasses(
         lightColorInt: FloatArray? = null,
         projectors: List<GlesActiveProjector> = emptyList(),
         projectorBuffers: GlesProjectorUniformBuffers? = null,
+        counters: GlesFrameCounters? = null,
         skyIbl: GlesSkyIblManager? = null,
         iblAmbiance: Float = 1f,
         waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
@@ -1234,6 +1272,7 @@ internal class GlesEnvironmentPasses(
                 )
             ) {
                 GlesGeometryBuilder.drawMesh(program, chunk)
+                counters?.recordIndexedTriangles(chunk.indexCount)
             }
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -1268,6 +1307,7 @@ internal class GlesEnvironmentPasses(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
+        counters: GlesFrameCounters? = null,
     ) {
         shadowActiveThisFrame = false
         shadowRedrawnThisFrame = false
@@ -1437,6 +1477,7 @@ internal class GlesEnvironmentPasses(
                     )
                 ) {
                     GlesGeometryBuilder.drawMesh(depthProgram, chunk)
+                    counters?.recordIndexedTriangles(chunk.indexCount)
                 }
             }
         }
@@ -1463,6 +1504,7 @@ internal class GlesEnvironmentPasses(
             uvScratch = shadowUvScratch,
             initialActiveProg = activeProg,
             initialCullEnabled = cullEnabled,
+            counters = counters,
         )
         shadowCacheValid = true
         shadowLastSnapX = snapX
@@ -1500,6 +1542,7 @@ internal class GlesEnvironmentPasses(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
+        counters: GlesFrameCounters? = null,
     ) {
         projectorShadowPass.render(
             depthProgram = depthProgram,
@@ -1528,6 +1571,7 @@ internal class GlesEnvironmentPasses(
             deviceTier = deviceTier,
             structuralVersion = structuralVersion,
             hasDynamicSceneMotion = hasDynamicSceneMotion,
+            counters = counters,
         )
     }
 
@@ -1557,6 +1601,7 @@ internal class GlesEnvironmentPasses(
         shadowFbo = target.fbo
         shadowDepthTex = target.depthTex
         shadowSize = targetSize
+        shadowDepthBytesPerPixel = target.depthBytesPerPixel
         return true
     }
 
@@ -1596,6 +1641,7 @@ internal class GlesEnvironmentPasses(
             shadowDepthTex = 0
         }
         shadowSize = 0
+        shadowDepthBytesPerPixel = 0
         shadowActiveThisFrame = false
         invalidateShadowCache()
     }
@@ -1618,6 +1664,7 @@ internal class GlesEnvironmentPasses(
         refractColorTexId: Int = 0,
         refractDepthTexId: Int = 0,
         planarReflectionTexId: Int = 0,
+        counters: GlesFrameCounters? = null,
     ) {
         if (program == null) return
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -1769,6 +1816,7 @@ internal class GlesEnvironmentPasses(
                 GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, 20, 12)
             }
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
+            counters?.recordIndexedTriangles(6)
             if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
             if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
@@ -1814,6 +1862,7 @@ internal class GlesEnvironmentPasses(
                     }
                 }
                 GlesGeometryBuilder.drawMesh(program, prim.surfaceBuffer)
+                counters?.recordIndexedTriangles(prim.surfaceBuffer.indexCount)
             }
 
             // Restore region water uniforms after per-prim overrides.
@@ -1924,6 +1973,7 @@ internal class GlesEnvironmentPasses(
         cameraPos: FloatArray? = null,
         lighting: Lighting? = null,
         bloomStrength: Float = 0f,
+        counters: GlesFrameCounters? = null,
     ) {
         if (program == null) return
         val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
@@ -2057,7 +2107,12 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locParams, 2, GLES20.GL_FLOAT, false, particleStride, 36)
         }
 
-        packer.dispatch(data, particleDrawSink)
+        activeParticleCounters = counters
+        try {
+            packer.dispatch(data, particleDrawSink)
+        } finally {
+            activeParticleCounters = null
+        }
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         if (locParams >= 0) GLES20.glDisableVertexAttribArray(locParams)
@@ -2240,6 +2295,8 @@ internal class GlesEnvironmentPasses(
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, skyIbo)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
+        skyVboBytes = if (skyVbo != 0) vBuf.remaining().toLong() else 0L
+        skyIboBytes = if (skyIbo != 0) iBuf.remaining().toLong() else 0L
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
@@ -2289,6 +2346,8 @@ internal class GlesEnvironmentPasses(
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
+        waterVboBytes = if (waterVbo != 0) vBuf.remaining().toLong() else 0L
+        waterIboBytes = if (waterIbo != 0) iBuf.remaining().toLong() else 0L
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
@@ -2346,6 +2405,8 @@ internal class GlesEnvironmentPasses(
         )
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, idx.remaining(), idx, GLES20.GL_STATIC_DRAW)
+        particleVboBytes = packer.vertexBufferCapacityBytes.toLong()
+        particleIboBytes = idx.remaining().toLong()
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
@@ -2417,6 +2478,8 @@ internal class GlesEnvironmentPasses(
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vertexCount * weatherStride, vBuf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, weatherIbo)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, indexCount * 2, iBuf, GLES20.GL_STATIC_DRAW)
+        weatherVboBytes = vertexCount.toLong() * weatherStride.toLong()
+        weatherIboBytes = indexCount.toLong() * 2L
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
@@ -2429,6 +2492,7 @@ internal class GlesEnvironmentPasses(
         timeSeconds: Float,
         maxDropCount: Int = weatherDropCount,
         linearOutput: Boolean = false,
+        counters: GlesFrameCounters? = null,
     ) {
         if (program == null) return
         val activeDropCount = resolveActiveWeatherDropCount(maxDropCount, weatherDropCount)
@@ -2477,6 +2541,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locSeed, 2, GLES20.GL_FLOAT, false, weatherStride, 20)
         }
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, activeDropCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+        counters?.recordIndexedTriangles(activeDropCount * 6)
         if (locSeed >= 0) GLES20.glDisableVertexAttribArray(locSeed)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
@@ -2559,14 +2624,27 @@ internal class GlesEnvironmentPasses(
         shadowFbo = 0
         shadowDepthTex = 0
         shadowSize = 0
+        shadowDepthBytesPerPixel = 0
         shadowActiveThisFrame = false
+        skyVbo = 0
+        skyIbo = 0
+        skyVboBytes = 0L
+        skyIboBytes = 0L
+        waterVbo = 0
+        waterIbo = 0
+        waterVboBytes = 0L
+        waterIboBytes = 0L
         projectorShadowPass.resetContextLost()
         particleVbo = 0
         particleIbo = 0
+        particleVboBytes = 0L
+        particleIboBytes = 0L
         particleData = null
         particlePacker = null
         weatherVbo = 0
         weatherIbo = 0
+        weatherVboBytes = 0L
+        weatherIboBytes = 0L
         invalidateShadowCache()
     }
 
@@ -2612,8 +2690,12 @@ internal class GlesEnvironmentPasses(
         if (bufs.isNotEmpty()) GLES20.glDeleteBuffers(bufs.size, bufs, 0)
         skyVbo = 0
         skyIbo = 0
+        skyVboBytes = 0L
+        skyIboBytes = 0L
         waterVbo = 0
         waterIbo = 0
+        waterVboBytes = 0L
+        waterIboBytes = 0L
     }
 
     private fun buildIcosphere(subdivisions: Int): Pair<FloatArray, IntArray> {
@@ -2879,6 +2961,11 @@ internal class GlesHudPass(
     internal var resolvePbrCallCount: Int = 0
         private set
 
+    /** Total GPU VBO/IBO bytes resident for active worn HUD face buffers. */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
+
     val hasPendingHudAssets: Boolean
         get() = syncGate.hasPendingHudAssets
 
@@ -2978,6 +3065,7 @@ internal class GlesHudPass(
         motionBatch: SceneStore.MotionDirtyBatch = SceneStore.MotionDirtyBatch.EMPTY,
         mediaFrameCreated: Boolean = false,
         allowStreamPoll: Boolean = false,
+        counters: GlesFrameCounters? = null,
     ): Boolean {
         if (visibleHudIds.isEmpty()) {
             val hadSlots = slots.isNotEmpty()
@@ -3027,7 +3115,7 @@ internal class GlesHudPass(
                 }
                 planReuseCount++
                 if (existingPlan.opaque.isNotEmpty() || existingPlan.blended.isNotEmpty()) {
-                    executeDrawPlan(program, existingPlan, drawOps)
+                    executeDrawPlan(program, existingPlan, drawOps, counters)
                 }
             }
             return false
@@ -3272,7 +3360,7 @@ internal class GlesHudPass(
             anyPendingHudAssets = anyPendingHudAssets,
         )
         if (plan.opaque.isNotEmpty() || plan.blended.isNotEmpty()) {
-            executeDrawPlan(program, plan, drawOps)
+            executeDrawPlan(program, plan, drawOps, counters)
         }
         return snapshotsDirty
     }
@@ -3289,6 +3377,7 @@ internal class GlesHudPass(
         program: GlesProgram,
         plan: GlesHudDrawPlan<GlesMeshBuffer>,
         ops: GlesHudDrawOps,
+        counters: GlesFrameCounters? = null,
     ) {
         GlesHudDrawPlanner.execute(
             plan = plan,
@@ -3316,6 +3405,7 @@ internal class GlesHudPass(
                 } else {
                     GlesGeometryBuilder.drawMesh(program, cmd.mesh)
                 }
+                counters?.recordIndexedTriangles(cmd.mesh.indexCount)
             },
         )
     }
@@ -3414,6 +3504,9 @@ internal class GlesHudPass(
                 apps = uploaded.map { p.obj.textures?.face(it.faceIndex) },
                 localMatrix = m,
             )
+            for (f in uploaded) {
+                estimatedGeometryBytes += f.estimatedGpuBytes()
+            }
         }
     }
 
@@ -3426,7 +3519,10 @@ internal class GlesHudPass(
                 val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { textures.touch(it) }
             }
-            for (f in m.faces) f.destroy()
+            for (f in m.faces) {
+                estimatedGeometryBytes = (estimatedGeometryBytes - f.estimatedGpuBytes()).coerceAtLeast(0L)
+                f.destroy()
+            }
         }
         slot.members.clear()
         slot.placements = emptyList()
@@ -3525,6 +3621,7 @@ internal class GlesHudPass(
     fun clearMembers() {
         for (slot in slots.values) destroySlotMembers(slot)
         slots.clear()
+        estimatedGeometryBytes = 0L
         cachedPlan = null
         pendingMotionOverflow = false
         anyPendingMotionHit = false
@@ -3548,6 +3645,7 @@ internal class GlesHudPass(
             slot.layoutState.invalidate()
         }
         slots.clear()
+        estimatedGeometryBytes = 0L
         cachedPlan = null
         pendingMotionOverflow = false
         anyPendingMotionHit = false
@@ -4194,168 +4292,6 @@ internal object GlesHudDrawPlanner {
     }
 }
 
-internal fun resolveGlesTerrainDetailTextureIds(
-    info: TerrainInfo,
-    out: MutableList<UUID>,
-    resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
-) {
-    for (i in 0..3) {
-        val matId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
-        val pbrBaseId = if (matId != null && resolveMaterialBaseColor != null) {
-            resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
-        } else {
-            null
-        }
-        out[i] = pbrBaseId ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-    }
-}
-
-internal fun resolveGlesEs2TerrainLayers(
-    info: TerrainInfo,
-    pbrEnabled: Boolean,
-    requestMaterial: ((UUID) -> Unit)?,
-    peekMaterial: ((UUID) -> GltfMaterial?)?,
-    resolveMaterialBaseColor: ((UUID) -> UUID?)?,
-    outDetailIds: MutableList<UUID>,
-    outFallbacks: Array<FloatArray>,
-    outBaseColorFactors: Array<FloatArray>,
-    outEmissiveFactors: Array<FloatArray>,
-) {
-    for (i in 0..3) {
-        val matId = if (pbrEnabled) {
-            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
-        } else {
-            null
-        }
-        val mat = if (matId != null && peekMaterial != null) {
-            requestMaterial?.invoke(matId)
-            peekMaterial(matId)
-        } else {
-            null
-        }
-        val defFb = TerrainComposition.FALLBACK_COLORS[i]
-        if (mat != null) {
-            val baseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
-            val baseR = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(0) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            val baseG = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(1) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            val baseB = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(2) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
-            if (baseTex != null) {
-                outDetailIds[i] = baseTex
-                outFallbacks[i][0] = defFb[0]
-                outFallbacks[i][1] = defFb[1]
-                outFallbacks[i][2] = defFb[2]
-                outBaseColorFactors[i][0] = baseR
-                outBaseColorFactors[i][1] = baseG
-                outBaseColorFactors[i][2] = baseB
-            } else {
-                outDetailIds[i] = FaceAppearance.NULL_ID
-                outFallbacks[i][0] = baseR
-                outFallbacks[i][1] = baseG
-                outFallbacks[i][2] = baseB
-                outBaseColorFactors[i][0] = 1f
-                outBaseColorFactors[i][1] = 1f
-                outBaseColorFactors[i][2] = 1f
-            }
-            val em = resolveTerrainEmissiveFactor(mat.emissive, mat.emissiveStrength)
-            outEmissiveFactors[i][0] = DynamicSH.linearToSrgb(em[0].toDouble().coerceAtLeast(0.0)).toFloat()
-            outEmissiveFactors[i][1] = DynamicSH.linearToSrgb(em[1].toDouble().coerceAtLeast(0.0)).toFloat()
-            outEmissiveFactors[i][2] = DynamicSH.linearToSrgb(em[2].toDouble().coerceAtLeast(0.0)).toFloat()
-        } else {
-            val fallbackBase = if (matId != null && resolveMaterialBaseColor != null) {
-                resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
-            } else {
-                null
-            }
-            outDetailIds[i] = fallbackBase ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-            outFallbacks[i][0] = defFb[0]
-            outFallbacks[i][1] = defFb[1]
-            outFallbacks[i][2] = defFb[2]
-            outBaseColorFactors[i][0] = 1f
-            outBaseColorFactors[i][1] = 1f
-            outBaseColorFactors[i][2] = 1f
-            outEmissiveFactors[i].fill(0f)
-        }
-    }
-}
-
-internal fun reconcileGlesTerrainDetailSlots(
-    detailTextureIds: List<UUID>,
-    detailGlIds: IntArray,
-    detailApplied: BooleanArray,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    resolveTexture: (UUID) -> Pair<Int, Boolean>?,
-    detailFlipY: BooleanArray? = null,
-    resolveTopDown: ((UUID) -> Boolean)? = null,
-    onUnbindTexture: (UUID) -> Unit = {},
-) {
-    for (i in 0..3) {
-        val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
-        if (id == FaceAppearance.NULL_ID) {
-            detailIds[i]?.let(onUnbindTexture)
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIds[i] = null
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-            continue
-        }
-        if (detailIds[i] != id) {
-            detailIds[i]?.let(onUnbindTexture)
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIds[i] = id
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-        }
-        if (detailApplied[i] && detailGlIds[i] != 0 && !detailIsPreview[i]) continue
-        val resolved = resolveTexture(id)
-        if (resolved == null || resolved.first == 0) {
-            detailGlIds[i] = 0
-            detailApplied[i] = false
-            detailIsPreview[i] = false
-            detailFlipY?.set(i, false)
-            continue
-        }
-        val (glId, isPreview) = resolved
-        detailGlIds[i] = glId
-        detailApplied[i] = true
-        detailIds[i] = id
-        detailIsPreview[i] = isPreview
-        detailFlipY?.set(i, resolveTopDown?.invoke(id) == true)
-    }
-}
-
-internal fun handleGlesTerrainDetailTextureDestroy(
-    oldGlId: Int,
-    replacementGlId: Int?,
-    detailGlIds: IntArray,
-    detailApplied: BooleanArray,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    detailFlipY: BooleanArray? = null,
-    replacementFlipY: Boolean = false,
-) {
-    if (oldGlId == 0) return
-    val validReplacement = replacementGlId?.takeIf { it != 0 }
-    for (i in 0..3) {
-        if (detailGlIds[i] == oldGlId) {
-            if (validReplacement != null) {
-                detailGlIds[i] = validReplacement
-                detailApplied[i] = true
-                detailIsPreview[i] = false
-                detailFlipY?.set(i, replacementFlipY)
-            } else {
-                detailGlIds[i] = 0
-                detailApplied[i] = false
-                detailIds[i] = null
-                detailIsPreview[i] = false
-                detailFlipY?.set(i, false)
-            }
-        }
-    }
-}
-
 internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
 
 internal const val GLES_SUN_SHADOW_HALF_EXTENT: Float = 48f
@@ -4921,6 +4857,51 @@ internal fun resolveGlesSunShadowMapSize(
 
 internal const val MAX_GL_ERROR_DRAIN_ITERATIONS: Int = 8
 
+internal fun computeGlesShadowTargetBytes(
+    hasShadowDepthTexture: Boolean,
+    shadowSize: Int,
+    depthBytesPerPixel: Int,
+): Long {
+    if (!hasShadowDepthTexture || shadowSize <= 0 || depthBytesPerPixel <= 0) return 0L
+    return shadowSize.toLong() * shadowSize.toLong() * depthBytesPerPixel.toLong()
+}
+
+internal fun computeGlesEnvironmentGeometryBytes(
+    skyBytes: Long,
+    waterPlaneBytes: Long,
+    terrainChunkBytes: Long,
+    particleBufferBytes: Long,
+    weatherBufferBytes: Long,
+): Long = skyBytes.coerceAtLeast(0L) +
+    waterPlaneBytes.coerceAtLeast(0L) +
+    terrainChunkBytes.coerceAtLeast(0L) +
+    particleBufferBytes.coerceAtLeast(0L) +
+    weatherBufferBytes.coerceAtLeast(0L)
+
+/**
+ * Pure-Kotlin probe helper for allocating an ES 3.0 shadow depth texture:
+ * drains any pre-existing GL error state up to [maxDrainIterations] so a stale error cannot
+ * trigger a false 16-bit fallback (and a stuck/lost context cannot spin forever), probes
+ * 24-bit depth storage, and falls back to 16-bit only when the 24-bit probe reports a new error.
+ * Returns `24` for 24-bit depth, `16` for 16-bit fallback, or `0` if both fail.
+ */
+internal fun allocateShadowDepthTextureWithPrecision(
+    glNoError: Int = 0,
+    maxDrainIterations: Int = MAX_GL_ERROR_DRAIN_ITERATIONS,
+    getError: () -> Int,
+    allocate24Bit: () -> Unit,
+    allocate16Bit: () -> Unit,
+): Int {
+    var drained = 0
+    while (drained < maxDrainIterations && getError() != glNoError) {
+        drained++
+    }
+    allocate24Bit()
+    if (getError() == glNoError) return 24
+    allocate16Bit()
+    return if (getError() == glNoError) 16 else 0
+}
+
 /**
  * Pure-Kotlin probe helper for allocating an ES 3.0 shadow depth texture:
  * drains any pre-existing GL error state up to [maxDrainIterations] so a stale error cannot
@@ -4934,13 +4915,10 @@ internal fun allocateShadowDepthTextureWithFallback(
     getError: () -> Int,
     allocate24Bit: () -> Unit,
     allocate16Bit: () -> Unit,
-): Boolean {
-    var drained = 0
-    while (drained < maxDrainIterations && getError() != glNoError) {
-        drained++
-    }
-    allocate24Bit()
-    if (getError() == glNoError) return true
-    allocate16Bit()
-    return getError() == glNoError
-}
+): Boolean = allocateShadowDepthTextureWithPrecision(
+    glNoError = glNoError,
+    maxDrainIterations = maxDrainIterations,
+    getError = getError,
+    allocate24Bit = allocate24Bit,
+    allocate16Bit = allocate16Bit,
+) > 0
