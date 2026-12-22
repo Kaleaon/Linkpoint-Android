@@ -995,6 +995,7 @@ internal fun previewCardContainerColor(
 
     previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled && cardSurface != Color.Transparent ->
         cardSurface.copy(alpha = 1f)
+
     else -> cardSurface
 }
 
