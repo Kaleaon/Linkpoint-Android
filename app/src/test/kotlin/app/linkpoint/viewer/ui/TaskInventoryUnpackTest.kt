@@ -137,7 +137,8 @@ class TaskInventoryUnpackTest {
         assertFalse("BoxUnpackCoordinator must never call deleteObject", coordinatorSrc.contains("deleteObject"))
         assertTrue("BoxUnpackCoordinator must use selectRezzedBoxCandidate", coordinatorSrc.contains("selectRezzedBoxCandidate"))
 
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") +
+            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
         assertTrue(buildSrc.contains("world_build_studio_copy_all_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_item"))

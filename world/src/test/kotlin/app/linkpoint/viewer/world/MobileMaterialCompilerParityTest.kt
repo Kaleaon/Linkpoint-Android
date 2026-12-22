@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.scene.MatFileParser
 import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -186,5 +187,124 @@ class MobileMaterialCompilerParityTest {
             MobileMaterialCompiler.updateMaxCacheBytes(previousCap)
             val _ = cacheDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun forwardAlphaToCoverageForwardsTrueWhenEnabledAndFalseWhenOmittedOrDisabled() {
+        val enabledParsed = MatFileParser.parse(
+            """
+            material {
+                name : test_masked_a2c,
+                shadingModel : lit,
+                blending : masked,
+                maskThreshold : 0.5,
+                alphaToCoverage : true
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
+        )
+        var forwardedEnabled: Boolean? = null
+        MobileMaterialCompiler.forwardAlphaToCoverage(enabledParsed) { forwardedEnabled = it }
+        assertEquals(true, forwardedEnabled)
+
+        val disabledParsed = MatFileParser.parse(
+            """
+            material {
+                name : test_masked_no_a2c,
+                shadingModel : lit,
+                blending : masked,
+                maskThreshold : 0.5,
+                alphaToCoverage : false
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
+        )
+        var forwardedDisabled: Boolean? = null
+        MobileMaterialCompiler.forwardAlphaToCoverage(disabledParsed) { forwardedDisabled = it }
+        assertEquals(false, forwardedDisabled)
+
+        val omittedParsed = MatFileParser.parse(
+            """
+            material {
+                name : test_opaque_default,
+                shadingModel : lit,
+                blending : opaque
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
+        )
+        var forwardedOmitted: Boolean? = null
+        MobileMaterialCompiler.forwardAlphaToCoverage(omittedParsed) { forwardedOmitted = it }
+        assertEquals(false, forwardedOmitted)
+    }
+
+    @Test
+    fun canonicalMaskedMaterialsEnableAlphaToCoverageWithDerivativeSharpening() {
+        for (name in listOf("prim_lit_mask.mat", "prim_mask.mat")) {
+            val expanded = expandedMat(name)
+            val parsed = MatFileParser.parse(expanded)
+            assertEquals("$name: blending must be masked", MaterialBuilder.BlendingMode.MASKED, MobileMaterialCompiler.mapBlending(parsed.blending))
+            assertEquals("$name: maskThreshold default must remain 0.5", 0.5f, parsed.maskThreshold!!, 1e-6f)
+            assertTrue("$name: alphaToCoverage must be true", parsed.alphaToCoverage)
+
+            var forwarded: Boolean? = null
+            MobileMaterialCompiler.forwardAlphaToCoverage(parsed) { forwarded = it }
+            assertEquals("$name: MobileMaterialCompiler must forward alphaToCoverage=true", true, forwarded)
+
+            assertTrue(
+                "$name: fragment shader must apply derivative alpha sharpening around getMaskThreshold() with 1e-4 epsilon",
+                parsed.fragmentCode.contains("(c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5"),
+            )
+            assertTrue(
+                "$name: sharpened alpha must be clamped to [0.0, 1.0]",
+                parsed.fragmentCode.contains("clamp(") && parsed.fragmentCode.contains("sharpenedAlpha"),
+            )
+        }
+    }
+
+    @Test
+    fun canonicalOpaqueAndTransparentMaterialsLeaveAlphaToCoverageDisabled() {
+        val nonMaskedMaterials = listOf(
+            "prim_lit.mat",
+            "prim.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_blend.mat",
+            "prim_blend_2pass.mat",
+        )
+        for (name in nonMaskedMaterials) {
+            val parsed = MatFileParser.parse(expandedMat(name))
+            assertFalse("$name: non-masked material must not enable alphaToCoverage", parsed.alphaToCoverage)
+            var forwarded: Boolean? = null
+            MobileMaterialCompiler.forwardAlphaToCoverage(parsed) { forwarded = it }
+            assertEquals("$name: MobileMaterialCompiler must keep alphaToCoverage=false", false, forwarded)
+        }
+    }
+
+    @Test
+    fun cacheFileNameInvalidatesWhenAlphaToCoverageDirectiveChanges() {
+        val withoutA2c = """
+            material {
+                name : prim_mask,
+                shadingModel : unlit,
+                blending : masked,
+                maskThreshold : 0.5
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+        """.trimIndent()
+        val withA2c = """
+            material {
+                name : prim_mask,
+                shadingModel : unlit,
+                blending : masked,
+                maskThreshold : 0.5,
+                alphaToCoverage : true
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+        """.trimIndent()
+
+        val oldKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialBuilder.TargetApi.OPENGL.name, withoutA2c)
+        val newKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialBuilder.TargetApi.OPENGL.name, withA2c)
+        assertNotEquals("Enabling alphaToCoverage must invalidate filamat_cache filename", oldKey, newKey)
     }
 }

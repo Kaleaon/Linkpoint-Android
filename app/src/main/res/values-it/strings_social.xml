@@ -1590,6 +1590,12 @@
     <string name="social_voice_chat_bar_mode_muted">Disattivato</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT pronto</string>
     <string name="social_voice_chat_bar_mode_speaking">In trasmissione</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Pulsante auricolare</string>
+    <string name="social_voice_hardware_ptt_hint">Attivo durante la voce spaziale quando Premi per parlare è abilitato. L\'altro pulsante del volume mantiene il normale volume di sistema.</string>
+    <string name="social_voice_hardware_ptt_off">Disattivato</string>
+    <string name="social_voice_hardware_ptt_title">Pulsante PTT fisico</string>
+    <string name="social_voice_hardware_ptt_volume_down">Volume giù</string>
+    <string name="social_voice_hardware_ptt_volume_up">Volume su</string>
     <string name="social_voice_head_tracking_active">Attivo su auricolari spaziali</string>
     <string name="social_voice_head_tracking_disabled">Disattivato nelle impostazioni audio</string>
     <string name="social_voice_head_tracking_no_sensor">Collega auricolari con tracciamento</string>

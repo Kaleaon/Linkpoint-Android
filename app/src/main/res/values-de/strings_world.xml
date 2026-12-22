@@ -3312,6 +3312,8 @@
     <string name="world_sound_ears_avatar_summary">3D-Panning folgt Position &amp; Blickrichtung deines Avatars</string>
     <string name="world_sound_ears_camera_summary">3D-Panning folgt Position &amp; Blickrichtung deiner Kamera</string>
     <string name="world_sound_enter_an_http_or_https">Geben Sie eine http:// oder https://stream-URL ein.</string>
+    <string name="world_sound_environment_acoustics">Umgebungsakustik</string>
+    <string name="world_sound_environment_acoustics_summary">Unterwasserdämpfung, Innenraumhall und Sturmdämpfung auf 3D-Weltaudio anwenden</string>
     <string name="world_sound_explorer_blacklist_perm">Dauerhaft sperren</string>
     <string name="world_sound_explorer_blacklist_temp">Für Sitzung sperren</string>
     <string name="world_sound_explorer_blacklisted">Gesperrt</string>
