@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -171,6 +170,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -1811,13 +1811,13 @@ private fun InventoryHeaderAndBreadcrumbs(
                 if (libraryMissing) "" else inv.folderBreadcrumb(current)
             }
             val breadcrumbCd = stringResource(R.string.social_info_current_folder_path_cd, breadcrumbText)
-            Row(
+            FocusableHorizontalStrip(
+                scrollState = breadcrumbScroll,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(breadcrumbScroll)
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
                     .semantics { contentDescription = breadcrumbCd }
                     .testTag("inventory_breadcrumb_row"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -1851,6 +1851,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .stripFocusableItem()
                             .themedEnabledState(!mutationBusy)
                             .audioClickable(enabled = !mutationBusy, role = Role.Button) {
                                 clearActiveSelection()
@@ -5070,6 +5071,7 @@ private fun InventoryFilterSheet(
         sheetState = sheetState,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_filter_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -5699,6 +5701,7 @@ internal fun InventoryLandmarkInspectorSheet(
         title = stringResource(R.string.inventory_landmark_about_title),
         scrollableBody = true,
         modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -6134,6 +6137,7 @@ internal fun InventoryActionBottomSheet(
         sheetState = sheetState,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

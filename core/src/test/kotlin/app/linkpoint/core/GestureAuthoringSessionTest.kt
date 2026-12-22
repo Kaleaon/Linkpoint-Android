@@ -22,6 +22,7 @@ import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -493,7 +495,8 @@ class GestureAuthoringSessionTest {
     @Test
     fun saveGestureAssetRejectsNullUuidNewAssetWithoutMutatingCacheInventoryOrActiveGestures() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val cacheDir = File.createTempFile("gesture-nil-cache", "").apply {
             val _ = delete()
             val _ = mkdirs()
@@ -592,6 +595,7 @@ class GestureAuthoringSessionTest {
             session.logout()
             sim.close()
             scope.cancel()
+            dispatcher.close()
             val _ = cacheDir.deleteRecursively()
         }
     }
@@ -599,7 +603,8 @@ class GestureAuthoringSessionTest {
     @Test
     fun saveGestureAssetAndCreateGestureAsyncEnforceBrokenLinkLibraryWrapperAndTrashGuards() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
@@ -737,6 +742,7 @@ class GestureAuthoringSessionTest {
             session.logout()
             sim.close()
             scope.cancel()
+            dispatcher.close()
         }
     }
 }

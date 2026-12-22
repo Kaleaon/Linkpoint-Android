@@ -770,10 +770,13 @@ class WorldMinimapAutopilotHudTest {
         assertEquals(32f, state.panOffsetX, 1e-3f)
         assertEquals(0f, state.panOffsetY, 1e-3f)
 
-        // Arrow-key Right moves screen-right (-32m Y when facing East).
+        // Enter D-pad capture mode, then arrow-key Right moves screen-right (-32m Y when facing East).
         val _ = canvas.requestFocus()
         composeRule.waitForIdle()
-        val _ = canvas.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = canvas.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
         composeRule.waitForIdle()
         assertEquals(32f, state.panOffsetX, 1e-3f)
         assertEquals(-32f, state.panOffsetY, 1e-3f)

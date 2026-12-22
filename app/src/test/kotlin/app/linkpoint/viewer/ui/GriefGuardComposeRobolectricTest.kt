@@ -33,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
@@ -257,8 +258,8 @@ class GriefGuardComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de-rDE-w480dp-h1400dp")
     fun griefGuardDetailLabelFormatsAllFiveVariantsInGerman() {
+        RuntimeEnvironment.setQualifiers("+de-rDE")
         val previousLocale = Locale.getDefault()
         Locale.setDefault(Locale.GERMANY)
         try {
@@ -324,8 +325,8 @@ class GriefGuardComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "ar-w480dp-h1400dp")
     fun griefGuardDetailLabelFormatsAndIsolatesRtlTokensInArabic() {
+        RuntimeEnvironment.setQualifiers("+ar")
         val previousLocale = Locale.getDefault()
         val arabicLocale = Locale.forLanguageTag("ar")
         Locale.setDefault(arabicLocale)
