@@ -1966,6 +1966,7 @@ class ViewerSession(
      * session-scoped `GetExperienceInfo` metadata cache.
      */
     val regionExperiences: StateFlow<RegionExperiencesState> = _regionExperiences
+    private val experienceSummariesLock = Any()
     private val experienceSummaryCache = SynchronizedLruMap<UUID, ExperienceSummary>(tierDefaults.experienceSummaryCacheCap)
     private val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
@@ -8927,26 +8928,27 @@ class ViewerSession(
                         .map { it.agentId }
                         .filter { it != Messages.NULL_UUID }
                         .distinct()
-                    val summarySnapshot = experienceSummaryCache.toMap()
-                    _parcelExperiences.update { cur ->
-                        val base = if (cur.parcelLocalId != m.localId) {
-                            cur.copy(
+                    synchronized(experienceSummariesLock) {
+                        _parcelExperiences.update { cur ->
+                            val base = if (cur.parcelLocalId != m.localId) {
+                                cur.copy(
+                                    parcelLocalId = m.localId,
+                                    allowedIds = emptyList(),
+                                    blockedIds = emptyList(),
+                                )
+                            } else {
+                                cur
+                            }
+                            base.copy(
                                 parcelLocalId = m.localId,
-                                allowedIds = emptyList(),
-                                blockedIds = emptyList(),
+                                allowedIds = if (isAllowExperience) expIds else base.allowedIds,
+                                blockedIds = if (isBlockExperience) expIds else base.blockedIds,
+                                summaries = experienceSummaryCache.toMap(),
+                                loading = false,
+                                loaded = true,
+                                error = null,
                             )
-                        } else {
-                            cur
                         }
-                        base.copy(
-                            parcelLocalId = m.localId,
-                            allowedIds = if (isAllowExperience) expIds else base.allowedIds,
-                            blockedIds = if (isBlockExperience) expIds else base.blockedIds,
-                            summaries = summarySnapshot,
-                            loading = false,
-                            loaded = true,
-                            error = null,
-                        )
                     }
                     if (expIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
                         val _ = scope.launch(Dispatchers.IO) {
@@ -11337,16 +11339,18 @@ class ViewerSession(
         val localId = _parcel.value?.localId ?: return
         if (localId < 0) return
         if (!_parcelExperiences.value.capabilitiesAvailable) return
-        _parcelExperiences.update { cur ->
-            val switchedParcel = cur.parcelLocalId != localId
-            cur.copy(
-                parcelLocalId = localId,
-                allowedIds = if (switchedParcel) emptyList() else cur.allowedIds,
-                blockedIds = if (switchedParcel) emptyList() else cur.blockedIds,
-                summaries = cur.summaries + experienceSummaryCache.toMap(),
-                loading = true,
-                error = null,
-            )
+        synchronized(experienceSummariesLock) {
+            _parcelExperiences.update { cur ->
+                val switchedParcel = cur.parcelLocalId != localId
+                cur.copy(
+                    parcelLocalId = localId,
+                    allowedIds = if (switchedParcel) emptyList() else cur.allowedIds,
+                    blockedIds = if (switchedParcel) emptyList() else cur.blockedIds,
+                    summaries = cur.summaries + experienceSummaryCache.toMap(),
+                    loading = true,
+                    error = null,
+                )
+            }
         }
         currentCircuit.send(
             Messages.parcelAccessListRequest(
@@ -11381,15 +11385,17 @@ class ViewerSession(
         val flags = if (blocked) ParcelAccessFlags.BLOCK_EXPERIENCE else ParcelAccessFlags.ALLOW_EXPERIENCE
         val entries = uniqueIds.map { ParcelAccessEntry(agentId = it) }
         circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
-        _parcelExperiences.update { state ->
-            state.copy(
-                parcelLocalId = cur.localId,
-                allowedIds = if (blocked) state.allowedIds.filterNot { it in uniqueIds } else uniqueIds,
-                blockedIds = if (blocked) uniqueIds else state.blockedIds.filterNot { it in uniqueIds },
-                summaries = experienceSummaryCache.toMap(),
-                loaded = true,
-                error = null,
-            )
+        synchronized(experienceSummariesLock) {
+            _parcelExperiences.update { state ->
+                state.copy(
+                    parcelLocalId = cur.localId,
+                    allowedIds = if (blocked) state.allowedIds.filterNot { it in uniqueIds } else uniqueIds,
+                    blockedIds = if (blocked) uniqueIds else state.blockedIds.filterNot { it in uniqueIds },
+                    summaries = experienceSummaryCache.toMap(),
+                    loaded = true,
+                    error = null,
+                )
+            }
         }
         if (uniqueIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
             val _ = scope.launch(Dispatchers.IO) {
@@ -25884,17 +25890,19 @@ class ViewerSession(
             return@withLock Result.failure(IllegalStateException(msg))
         }
 
-        _agentExperiences.update {
-            it.copy(
-                allowedIds = lists.allowed,
-                blockedIds = lists.blocked,
-                summaries = experienceSummaryCache.toMap(),
-                loading = false,
-                loaded = true,
-                error = null,
-                capabilitiesAvailable = true,
-                canManage = true,
-            )
+        synchronized(experienceSummariesLock) {
+            _agentExperiences.update {
+                it.copy(
+                    allowedIds = lists.allowed,
+                    blockedIds = lists.blocked,
+                    summaries = experienceSummaryCache.toMap(),
+                    loading = false,
+                    loaded = true,
+                    error = null,
+                    capabilitiesAvailable = true,
+                    canManage = true,
+                )
+            }
         }
 
         fetchUncachedExperienceSummaries(lists.allowed + lists.blocked)
@@ -25977,21 +25985,22 @@ class ViewerSession(
         experienceId: UUID,
         action: AgentExperienceAction,
     ) {
-        val summarySnapshot = experienceSummaryCache.toMap()
-        _agentExperiences.update { state ->
-            val nextAllowed = when (action) {
-                AgentExperienceAction.ALLOW -> (state.allowedIds.filterNot { it == experienceId } + experienceId)
-                AgentExperienceAction.BLOCK, AgentExperienceAction.FORGET -> state.allowedIds.filterNot { it == experienceId }
+        synchronized(experienceSummariesLock) {
+            _agentExperiences.update { state ->
+                val nextAllowed = when (action) {
+                    AgentExperienceAction.ALLOW -> (state.allowedIds.filterNot { it == experienceId } + experienceId)
+                    AgentExperienceAction.BLOCK, AgentExperienceAction.FORGET -> state.allowedIds.filterNot { it == experienceId }
+                }
+                val nextBlocked = when (action) {
+                    AgentExperienceAction.BLOCK -> (state.blockedIds.filterNot { it == experienceId } + experienceId)
+                    AgentExperienceAction.ALLOW, AgentExperienceAction.FORGET -> state.blockedIds.filterNot { it == experienceId }
+                }
+                state.copy(
+                    allowedIds = nextAllowed,
+                    blockedIds = nextBlocked,
+                    summaries = experienceSummaryCache.toMap(),
+                )
             }
-            val nextBlocked = when (action) {
-                AgentExperienceAction.BLOCK -> (state.blockedIds.filterNot { it == experienceId } + experienceId)
-                AgentExperienceAction.ALLOW, AgentExperienceAction.FORGET -> state.blockedIds.filterNot { it == experienceId }
-            }
-            state.copy(
-                allowedIds = nextAllowed,
-                blockedIds = nextBlocked,
-                summaries = summarySnapshot,
-            )
         }
     }
 
@@ -26116,10 +26125,12 @@ class ViewerSession(
     }
 
     private fun publishExperienceSummariesSnapshot() {
-        val snapshot = experienceSummaryCache.toMap()
-        _agentExperiences.update { it.copy(summaries = snapshot) }
-        _parcelExperiences.update { it.copy(summaries = snapshot) }
-        _regionExperiences.update { it.copy(summaries = snapshot) }
+        synchronized(experienceSummariesLock) {
+            val snapshot = experienceSummaryCache.toMap()
+            _agentExperiences.update { it.copy(summaries = snapshot) }
+            _parcelExperiences.update { it.copy(summaries = snapshot) }
+            _regionExperiences.update { it.copy(summaries = snapshot) }
+        }
     }
 
     /**
@@ -26205,18 +26216,20 @@ class ViewerSession(
             return@withLock Result.failure(IllegalStateException(msg))
         }
 
-        _regionExperiences.update {
-            it.copy(
-                keyIds = lists.key,
-                allowedIds = lists.allowed,
-                blockedIds = lists.blocked,
-                summaries = experienceSummaryCache.toMap(),
-                loading = false,
-                loaded = true,
-                error = null,
-                capabilitiesAvailable = true,
-                findByNameAvailable = hasFindByName,
-            )
+        synchronized(experienceSummariesLock) {
+            _regionExperiences.update {
+                it.copy(
+                    keyIds = lists.key,
+                    allowedIds = lists.allowed,
+                    blockedIds = lists.blocked,
+                    summaries = experienceSummaryCache.toMap(),
+                    loading = false,
+                    loaded = true,
+                    error = null,
+                    capabilitiesAvailable = true,
+                    findByNameAvailable = hasFindByName,
+                )
+            }
         }
 
         fetchUncachedExperienceSummaries(lists.key + lists.allowed + lists.blocked)
@@ -26295,16 +26308,18 @@ class ViewerSession(
         val nextAllowed = returnedLists?.allowed ?: cleanAllowed
         val nextBlocked = returnedLists?.blocked ?: cleanBlocked
 
-        _regionExperiences.update {
-            it.copy(
-                keyIds = nextKey,
-                allowedIds = nextAllowed,
-                blockedIds = nextBlocked,
-                summaries = experienceSummaryCache.toMap(),
-                loading = false,
-                loaded = true,
-                error = null,
-            )
+        synchronized(experienceSummariesLock) {
+            _regionExperiences.update {
+                it.copy(
+                    keyIds = nextKey,
+                    allowedIds = nextAllowed,
+                    blockedIds = nextBlocked,
+                    summaries = experienceSummaryCache.toMap(),
+                    loading = false,
+                    loaded = true,
+                    error = null,
+                )
+            }
         }
 
         fetchUncachedExperienceSummaries(nextKey + nextAllowed + nextBlocked)
@@ -36326,11 +36341,13 @@ class ViewerSession(
         _scriptDebugState.value = scriptDebugStore.clearAll()
         overheadChatBuffer.clear()
         _experiencePermissions.value = emptyList()
-        experienceSummaryCache.clear()
-        experienceFetchInFlight.clear()
-        _agentExperiences.value = AgentExperiencesState()
-        _parcelExperiences.value = ParcelExperiencesState()
-        _regionExperiences.value = RegionExperiencesState()
+        synchronized(experienceSummariesLock) {
+            experienceSummaryCache.clear()
+            experienceFetchInFlight.clear()
+            _agentExperiences.value = AgentExperiencesState()
+            _parcelExperiences.value = ParcelExperiencesState()
+            _regionExperiences.value = RegionExperiencesState()
+        }
         clearScriptControlState()
         clearFollowCamState()
         _cameraConstraintPlane.value = null
