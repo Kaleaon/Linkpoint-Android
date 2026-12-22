@@ -902,6 +902,7 @@ class Prefs(
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
+        internal const val KEY_PROTECTED_FOLDERS_V1_PREFIX = "protected_folders_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
@@ -1106,6 +1107,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
@@ -3287,6 +3289,42 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_OUTFIT_PINNED_PREFIX$safeScope") }
+    }
+
+    /** Per-account user-protected inventory folder UUIDs. */
+    fun loadProtectedFolderIds(accountScope: String): Set<UUID> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptySet()
+        val raw = sp.getString("$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .toCollection(LinkedHashSet())
+    }
+
+    fun saveProtectedFolderIds(
+        accountScope: String,
+        ids: Set<UUID>,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope"
+        sp.edit {
+            if (ids.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, ids.joinToString(",") { it.toString() })
+            }
+        }
+    }
+
+    fun clearProtectedFolderIds(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope") }
     }
 
     private fun contactSetsStorageKey(gridKey: String, residentName: String): String? {

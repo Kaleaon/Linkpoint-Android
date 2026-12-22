@@ -4995,6 +4995,7 @@ class ViewerHost(
             session.state.collect { state ->
                 if (state == ConnectionState.CONNECTED) {
                     syncFavoriteLandmarkOrderFromPrefs()
+                    syncUserProtectedFoldersFromPrefs()
                 } else {
                     inventorySoundPreview.stop()
                     spokenReadout.clearQueue()
@@ -5070,6 +5071,7 @@ class ViewerHost(
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
         syncFavoriteLandmarkOrderFromPrefs()
+        syncUserProtectedFoldersFromPrefs()
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
@@ -7658,6 +7660,7 @@ class ViewerHost(
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         syncFavoriteLandmarkOrderFromPrefs()
+        syncUserProtectedFoldersFromPrefs()
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
@@ -7670,6 +7673,7 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
+        session.setUserProtectedFolderIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -13594,6 +13598,55 @@ class ViewerHost(
         val (grid, name) = activeGridAndResident()
         val persisted = prefs.loadFavoriteLandmarkOrder(grid, name)
         session.setFavoriteLandmarkOrder(persisted)
+    }
+
+    /** Load and apply the persisted user-protected inventory folders for the active account. */
+    fun syncUserProtectedFoldersFromPrefs() {
+        val accountScope = activeAccountKey()
+        val persisted = prefs.loadProtectedFolderIds(accountScope)
+        val inv = session.inventory.value
+        val pruned = if (inv.folders.isNotEmpty()) {
+            val existing = persisted.filterTo(LinkedHashSet()) { id ->
+                id in inv.folders && !inv.isSystemProtectedFolder(id)
+            }
+            if (existing.size != persisted.size) {
+                prefs.saveProtectedFolderIds(accountScope, existing)
+            }
+            existing
+        } else {
+            persisted
+        }
+        session.setUserProtectedFolderIds(pruned)
+    }
+
+    /**
+     * Protect or unprotect a personal custom inventory folder for the active account,
+     * persisting immediately and updating [ViewerSession.inventory] in real time.
+     * Returns `true` when [folderId] is protected after the update.
+     */
+    fun setFolderProtected(folderId: UUID, protected: Boolean): Boolean {
+        val inv = session.inventory.value
+        if (protected && !inv.canToggleUserProtection(folderId)) {
+            return inv.isUserProtectedFolder(folderId)
+        }
+        val accountScope = activeAccountKey()
+        val current = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
+        current.addAll(inv.userProtectedFolderIds)
+        if (protected) {
+            val _ = current.add(folderId)
+        } else {
+            val _ = current.remove(folderId)
+        }
+        val normalized = if (inv.folders.isNotEmpty()) {
+            current.filterTo(LinkedHashSet()) { id ->
+                id in inv.folders && !inv.isSystemProtectedFolder(id)
+            }
+        } else {
+            current
+        }
+        prefs.saveProtectedFolderIds(accountScope, normalized)
+        session.setUserProtectedFolderIds(normalized)
+        return folderId in normalized
     }
 
     /** Persist and apply a custom ordered list of Favorite landmark item UUIDs. */
