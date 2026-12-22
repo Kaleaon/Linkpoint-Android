@@ -1477,66 +1477,18 @@ internal class GlesEnvironmentPasses(
                         cullEnabled = wantCull
                     }
                     if (isMasked) {
-                        val texId = if (rep.textureGlId != 0) rep.textureGlId else whiteTextureId
-                        if (texId != boundTex) {
-                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                            boundTex = texId
-                        }
-                        val uvTransformLoc = instProg.uUvTransformLoc
-                        val uvRotLoc = instProg.uUvRotLoc
-                        if (sunShadowDrawState.shouldUploadUvTransform(
-                                uvTransformLoc,
-                                rep.repeatU,
-                                rep.repeatV,
-                                rep.offsetU,
-                                rep.offsetV,
+                        boundTex =
+                            bindGlesShadowMaskedUniforms(
+                                prog = instProg,
+                                item = rep,
+                                shadowState = sunShadowDrawState,
+                                boundTex = boundTex,
+                                whiteTextureId = whiteTextureId,
+                                evaluateAnimatedUv = false,
+                                elapsedSeconds = elapsedSeconds,
+                                nowNanos = nowNanos,
+                                uvScratch = shadowUvScratch,
                             )
-                        ) {
-                            GLES20.glUniform4f(uvTransformLoc, rep.repeatU, rep.repeatV, rep.offsetU, rep.offsetV)
-                        }
-                        if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, rep.cosRot, rep.sinRot)) {
-                            GLES20.glUniform2f(uvRotLoc, rep.cosRot, rep.sinRot)
-                        }
-                        val khrXformLoc = instProg.uKhrBaseXformLoc
-                        val khrRotLoc = instProg.uKhrBaseRotLoc
-                        val baseKhr = rep.baseKhr
-                        val khrOffsetU = baseKhr?.offsetU ?: 0f
-                        val khrOffsetV = baseKhr?.offsetV ?: 0f
-                        val khrScaleU = baseKhr?.scaleU ?: 1f
-                        val khrScaleV = baseKhr?.scaleV ?: 1f
-                        if (sunShadowDrawState.shouldUploadKhrXform(
-                                GlesDrawShadowState.KHR_SLOT_BASE,
-                                khrXformLoc,
-                                khrOffsetU,
-                                khrOffsetV,
-                                khrScaleU,
-                                khrScaleV,
-                            )
-                        ) {
-                            GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
-                        }
-                        val khrRot = baseKhr?.rotation ?: 0f
-                        if (sunShadowDrawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
-                            if (khrRot != 0f) {
-                                GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
-                            } else {
-                                GLES20.glUniform2f(khrRotLoc, 1f, 0f)
-                            }
-                        }
-                        val texFlipLoc = instProg.uTexFlipYLoc
-                        val texFlip = rep.textureGlId != 0 && rep.textureFlipY
-                        if (sunShadowDrawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
-                            GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
-                        }
-                        val colorLoc = instProg.uColorLoc
-                        if (sunShadowDrawState.shouldUploadColor(colorLoc, rep.colorR, rep.colorG, rep.colorB, rep.colorA)) {
-                            GLES20.glUniform4f(colorLoc, rep.colorR, rep.colorG, rep.colorB, rep.colorA)
-                        }
-                        val alphaCutoffLoc = instProg.uAlphaCutoffLoc
-                        if (sunShadowDrawState.shouldUploadAlphaCutoff(alphaCutoffLoc, rep.alphaCutoff)) {
-                            GLES20.glUniform1f(alphaCutoffLoc, rep.alphaCutoff)
-                        }
                     }
                     val uploaded = uniformBuffers.uploadInstances(batchItems)
                     if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded)) {
@@ -1597,82 +1549,18 @@ internal class GlesEnvironmentPasses(
                         }
                     }
                     if (isMasked) {
-                        val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
-                        if (texId != boundTex) {
-                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                            boundTex = texId
-                        }
-                        val uvTransformLoc = prog.uUvTransformLoc
-                        val uvRotLoc = prog.uUvRotLoc
-                        if (item.textureAnim != null) {
-                            evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch, nowNanos = nowNanos)
-                            val repU = shadowUvScratch[DRAW_UV_REPEAT_U]
-                            val repV = shadowUvScratch[DRAW_UV_REPEAT_V]
-                            val offU = shadowUvScratch[DRAW_UV_OFFSET_U]
-                            val offV = shadowUvScratch[DRAW_UV_OFFSET_V]
-                            if (sunShadowDrawState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
-                                GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
-                            }
-                            val cosR = shadowUvScratch[DRAW_UV_COS_ROT]
-                            val sinR = shadowUvScratch[DRAW_UV_SIN_ROT]
-                            if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
-                                GLES20.glUniform2f(uvRotLoc, cosR, sinR)
-                            }
-                        } else {
-                            if (sunShadowDrawState.shouldUploadUvTransform(
-                                    uvTransformLoc,
-                                    item.repeatU,
-                                    item.repeatV,
-                                    item.offsetU,
-                                    item.offsetV,
-                                )
-                            ) {
-                                GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
-                            }
-                            if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
-                                GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
-                            }
-                        }
-                        val khrXformLoc = prog.uKhrBaseXformLoc
-                        val khrRotLoc = prog.uKhrBaseRotLoc
-                        val baseKhr = item.baseKhr
-                        val khrOffsetU = baseKhr?.offsetU ?: 0f
-                        val khrOffsetV = baseKhr?.offsetV ?: 0f
-                        val khrScaleU = baseKhr?.scaleU ?: 1f
-                        val khrScaleV = baseKhr?.scaleV ?: 1f
-                        if (sunShadowDrawState.shouldUploadKhrXform(
-                                GlesDrawShadowState.KHR_SLOT_BASE,
-                                khrXformLoc,
-                                khrOffsetU,
-                                khrOffsetV,
-                                khrScaleU,
-                                khrScaleV,
+                        boundTex =
+                            bindGlesShadowMaskedUniforms(
+                                prog = prog,
+                                item = item,
+                                shadowState = sunShadowDrawState,
+                                boundTex = boundTex,
+                                whiteTextureId = whiteTextureId,
+                                evaluateAnimatedUv = true,
+                                elapsedSeconds = elapsedSeconds,
+                                nowNanos = nowNanos,
+                                uvScratch = shadowUvScratch,
                             )
-                        ) {
-                            GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
-                        }
-                        val khrRot = baseKhr?.rotation ?: 0f
-                        if (sunShadowDrawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
-                            if (khrRot != 0f) {
-                                GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
-                            } else {
-                                GLES20.glUniform2f(khrRotLoc, 1f, 0f)
-                            }
-                        }
-                        val texFlipLoc = prog.uTexFlipYLoc
-                        val texFlip = item.textureGlId != 0 && item.textureFlipY
-                        if (sunShadowDrawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
-                            GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
-                        }
-                        val colorLoc = prog.uColorLoc
-                        if (sunShadowDrawState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
-                            GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
-                        }
-                        val alphaCutoffLoc = prog.uAlphaCutoffLoc
-                        if (sunShadowDrawState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
-                            GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
-                        }
                     }
                     val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")
                     if (modelLoc >= 0) {
