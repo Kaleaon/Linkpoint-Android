@@ -758,7 +758,9 @@ class GlesWorldRenderer(
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
-        pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
+        pickHud = { hudRootId, x, y, w, h, targetLocalId ->
+            hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h, targetLocalId)
+        },
         onTap = { x, y, w, h ->
             hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h)
                 ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
@@ -6054,6 +6056,11 @@ class GlesWorldRenderer(
                         emissiveB = resolvedFaceMat.emissiveB,
                         normalScale = resolvedFaceMat.normalScale,
                         occlusionStrength = resolvedFaceMat.occlusionStrength,
+                        ior = resolvedFaceMat.ior,
+                        specularFactor = resolvedFaceMat.specularFactor,
+                        specularColorR = resolvedFaceMat.specularColorR,
+                        specularColorG = resolvedFaceMat.specularColorG,
+                        specularColorB = resolvedFaceMat.specularColorB,
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -6522,6 +6529,27 @@ class GlesWorldRenderer(
                 val occlusionStrengthLoc = prog.uOcclusionStrengthLoc
                 if (drawShadowState.shouldUploadOcclusionStrength(occlusionStrengthLoc, item.occlusionStrength)) {
                     GLES20.glUniform1f(occlusionStrengthLoc, item.occlusionStrength)
+                }
+                val iorLoc = prog.uIorLoc
+                if (drawShadowState.shouldUploadIor(iorLoc, item.ior)) {
+                    GLES20.glUniform1f(iorLoc, item.ior)
+                }
+                val gltfSpecularLoc = prog.uGltfSpecularLoc
+                if (drawShadowState.shouldUploadGltfSpecular(
+                        gltfSpecularLoc,
+                        item.specularColorR,
+                        item.specularColorG,
+                        item.specularColorB,
+                        item.specularFactor,
+                    )
+                ) {
+                    GLES20.glUniform4f(
+                        gltfSpecularLoc,
+                        item.specularColorR,
+                        item.specularColorG,
+                        item.specularColorB,
+                        item.specularFactor,
+                    )
                 }
                 uploadKhrUniform(
                     GlesDrawShadowState.KHR_SLOT_BASE,

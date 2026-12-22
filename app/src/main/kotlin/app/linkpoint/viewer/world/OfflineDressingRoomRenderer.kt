@@ -861,6 +861,7 @@ internal data class DressingRoomTextureKey(
 internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,

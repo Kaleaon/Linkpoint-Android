@@ -1218,14 +1218,18 @@ fun SkinRadioIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .clip(CircleShape)
+                    .bevel3DFrame(raised = false, thickness = 1.dp)
                     .background(cs.background)
-                    .border(1.5.dp, cs.outlineVariant, CircleShape)
                     .testTag("skin_radio_winamp"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(cs.primary),
+                    )
                 }
             }
         }
@@ -1930,16 +1934,50 @@ fun SkinSlider(
                                 topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
                                 size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
                             )
-                            drawRect(
-                                color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
-                                    resolved.controlBorder
-                                } else {
-                                    lp.trackOutline
-                                },
-                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                                style = Stroke(width = strokePx),
-                            )
+                            if (insetFill) {
+                                val top = centerY - h / 2f
+                                val bottom = top + h
+                                val halfStroke = strokePx / 2f
+                                val rightX = (size.width - halfStroke).coerceAtLeast(halfStroke)
+                                val darkEdge = cs.scrim.copy(alpha = 0.58f)
+                                val lightEdge = lp.specularHighlight.copy(alpha = 0.72f)
+                                // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+                                drawLine(
+                                    color = darkEdge,
+                                    start = Offset(0f, top + halfStroke),
+                                    end = Offset(size.width, top + halfStroke),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = darkEdge,
+                                    start = Offset(halfStroke, top),
+                                    end = Offset(halfStroke, bottom),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = lightEdge,
+                                    start = Offset(0f, bottom - halfStroke),
+                                    end = Offset(size.width, bottom - halfStroke),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = lightEdge,
+                                    start = Offset(rightX, top),
+                                    end = Offset(rightX, bottom),
+                                    strokeWidth = strokePx,
+                                )
+                            } else {
+                                drawRect(
+                                    color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+                                        resolved.controlBorder
+                                    } else {
+                                        lp.trackOutline
+                                    },
+                                    topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                    size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
                         }
 
                         SliderTrackStyle.TACTILE_GROOVE -> {

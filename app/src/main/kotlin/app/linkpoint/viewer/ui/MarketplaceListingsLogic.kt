@@ -7,6 +7,7 @@ import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
 
@@ -79,7 +80,7 @@ object MarketplaceListingsLogic {
         val listingItems = state.items[marketplaceId]
             .orEmpty()
             .filter(itemFilter)
-            .sortedBy { it.name.lowercase(locale) }
+            .sortedWith(InventoryActionLogic.itemNameComparator(locale = locale))
         return InventoryVisibleEntries(
             isGlobalSearch = false,
             folders = listingFolders,
@@ -97,6 +98,7 @@ object MarketplaceListingsLogic {
         state: InventoryState,
         slmListings: List<MarketplaceListing>,
         locale: Locale = Locale.getDefault(),
+        fallbackListingTitle: (Int) -> String = { listingId -> "#$listingId" },
     ): List<MarketplaceListingRow> {
         val mktRootId = state.marketplaceListingsFolderId()
         val listingFolders = if (mktRootId != null) InventoryActionLogic.directChildren(state, mktRootId, locale) else emptyList()
@@ -160,7 +162,7 @@ object MarketplaceListingsLogic {
                 folderId = slm.listingUuid,
                 folderName = fallbackFolder?.name?.takeIf { it.isNotBlank() }
                     ?: slm.title?.takeIf { it.isNotBlank() }
-                    ?: "Listing #${slm.listingId}",
+                    ?: fallbackListingTitle(slm.listingId),
                 listingId = slm.listingId,
                 versionFolderId = slm.versionFolderUuid,
                 versionFolderCount = if (slm.versionFolderUuid != null) 1 else 0,
@@ -198,8 +200,19 @@ object MarketplaceListingsLogic {
             row.folderName.contains(trimmed, ignoreCase = true) ||
                 row.listingId?.toString()?.contains(trimmed) == true
         }
+        val stringComparator = LocaleFormatters.stringComparator(locale = locale)
         val nameComparator = Comparator<MarketplaceListingRow> { a, b ->
-            a.folderName.lowercase(locale).compareTo(b.folderName.lowercase(locale))
+            val cmp = stringComparator.compare(a.folderName, b.folderName)
+            if (cmp != 0) {
+                cmp
+            } else {
+                val idA = a.listingId
+                val idB = b.listingId
+                when {
+                    idA != null && idB != null && idA != idB -> idA.compareTo(idB)
+                    else -> a.stableKey.compareTo(b.stableKey)
+                }
+            }
         }
         return when (sortOrder) {
             MarketplaceSortOrder.NAME_ASC -> filtered.sortedWith(nameComparator)
