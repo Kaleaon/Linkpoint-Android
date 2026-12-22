@@ -5309,6 +5309,8 @@
     <string name="settings_estate_admin_terrain_download_raw">تنزيل RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">تعديل %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">نطاقات الارتفاع</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">تعذرت قراءة الملف المحدد.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">تعذرت الكتابة إلى الملف المحدد.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">أسطح الأرض</string>
     <string name="settings_estate_admin_terrain_lower_limit">حد الخفض (م)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">لم يتم العثور على مواد PBR في المخزون.</string>
@@ -5355,6 +5357,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">تحويل UV</string>
     <string name="settings_estate_admin_terrain_water_and_limits">الماء وحدود التشكيل</string>
     <string name="settings_estate_admin_terrain_water_height">ارتفاع الماء (م)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">انتهت مهلة انتظار بدء المحاكي لتنزيل ملف التضاريس RAW.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">انتهت مهلة استلام حزم نقل التضاريس RAW من المحاكي.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">انقطع اتصال الجلسة أثناء نقل ملف التضاريس RAW.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">ألغى المحاكي تنزيل ملف التضاريس RAW (الرمز %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">ألغى المحاكي رفع ملف التضاريس RAW (الرمز %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">تم اقتطاع حزمة الترويسة الأولى لنقل التضاريس RAW.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">توقف رفع التضاريس RAW أثناء انتظار تأكيد الحزمة %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">انتهت مهلة رفع ملف التضاريس RAW إلى المحاكي.</string>
     <string name="settings_estate_admin_tp_home_all">إعادة الجميع إلى المنزل</string>
     <string name="settings_estate_admin_tp_home_resident">إعادة مقيم إلى المنزل</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
@@ -10444,6 +10457,9 @@
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -10452,7 +10468,28 @@
         <item quantity="many">فشل الإنشاء (%2$s). تم إنشاء %1$d كائنًا في العالم.</item>
         <item quantity="other">فشل الإنشاء (%2$s). تم إنشاء %1$d كائن في العالم.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">فشل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_here">إنشاء خطة الاستوديو هنا</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">انقطع الاتصال بعد إنشاء الكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="zero">انقطع الاتصال بعد إنشاء %1$d من أصل لا كائنات (%2$d).</item>
+        <item quantity="one">انقطع الاتصال بعد إنشاء %1$d من أصل كائن واحد (%2$d).</item>
+        <item quantity="two">انقطع الاتصال بعد إنشاء %1$d من أصل كائنين (%2$d).</item>
+        <item quantity="few">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنات.</item>
+        <item quantity="many">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائنًا.</item>
+        <item quantity="other">انقطع الاتصال بعد إنشاء %1$d من أصل %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">انقطع الاتصال أثناء انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="zero">انقطع الاتصال قبل ربط أي كائن منشأ (%1$d).</item>
+        <item quantity="one">انقطع الاتصال قبل ربط كائن واحد منشأ (%1$d).</item>
+        <item quantity="two">انقطع الاتصال قبل ربط كائنين منشأين (%1$d).</item>
+        <item quantity="few">انقطع الاتصال قبل ربط %1$d كائنات منشأة.</item>
+        <item quantity="many">انقطع الاتصال قبل ربط %1$d كائنًا منشأً.</item>
+        <item quantity="other">انقطع الاتصال قبل ربط %1$d كائن منشأ.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -10471,6 +10508,18 @@
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="zero">فهرس الكائن الجذر %1$d خارج النطاق لعدم وجود كائنات (%2$d).</item>
+        <item quantity="one">فهرس الكائن الجذر %1$d خارج النطاق لكائن واحد (%2$d).</item>
+        <item quantity="two">فهرس الكائن الجذر %1$d خارج النطاق لكائنين (%2$d).</item>
+        <item quantity="few">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنات.</item>
+        <item quantity="many">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائنًا.</item>
+        <item quantity="other">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">إصدار مخطط .pfs غير مدعوم %1$d (المتوقع %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_build_rez_studio_plan_permission_denied">إنشاء الكائنات: مرفوض</string>
     <string name="world_build_rez_studio_plan_phase_linking">جارٍ ربط المجموعة: %1$s</string>

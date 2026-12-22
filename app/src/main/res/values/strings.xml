@@ -4910,6 +4910,8 @@
     <string name="settings_estate_admin_terrain_download_raw">Download RAW</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">Edit %1$s</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">Elevation Ranges</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">Unable to read the selected file.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">Unable to write to the selected file.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">Ground Surfaces</string>
     <string name="settings_estate_admin_terrain_lower_limit">Lower Limit (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">No PBR materials found in inventory.</string>
@@ -4952,6 +4954,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV Transform</string>
     <string name="settings_estate_admin_terrain_water_and_limits">Water &amp; Terraform Limits</string>
     <string name="settings_estate_admin_terrain_water_height">Water Height (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Timed out waiting for the simulator to start the RAW terrain download.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Timed out receiving RAW terrain transfer packets from the simulator.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW terrain download exceeded the maximum allowed size.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW terrain download exceeded the maximum allowed size (%1$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW terrain file must be exactly %1$d bytes (got %2$d bytes).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">Session disconnected during the RAW terrain transfer.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Simulator aborted the RAW terrain download (code %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Simulator aborted the RAW terrain upload (code %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW terrain transfer header packet was truncated.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">RAW terrain upload stalled waiting for confirmation of packet %1$d.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">Timed out uploading the RAW terrain file to the simulator.</string>
     <string name="settings_estate_admin_tp_home_all">Teleport Home All</string>
     <string name="settings_estate_admin_tp_home_resident">Teleport Home Resident</string>
     <string name="settings_estate_tools_abandon_land">Abandon Land</string>
@@ -9496,11 +9509,27 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Rezzed %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
         <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">Failed to rez the studio plan.</string>
     <string name="world_build_rez_studio_plan_here">Rez Studio Plan Here</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">Disconnected after rezzing prim \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="one">Disconnected after rezzing %1$d of %2$d prim.</item>
+        <item quantity="other">Disconnected after rezzing %1$d of %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">Disconnected while waiting for simulator ObjectUpdate for \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="one">Disconnected before linking %1$d rezzed prim.</item>
+        <item quantity="other">Disconnected before linking %1$d rezzed prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -9511,6 +9540,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d local textures referenced</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="one">Root prim index %1$d is out of range for %2$d prim.</item>
+        <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">Unsupported .pfs schema version %1$d (expected %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">Object creation: Allowed</string>
     <string name="world_build_rez_studio_plan_permission_denied">Object creation: Denied</string>
     <string name="world_build_rez_studio_plan_phase_linking">Linking linkset: %1$s</string>

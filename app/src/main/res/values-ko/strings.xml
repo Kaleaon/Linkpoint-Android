@@ -4639,6 +4639,8 @@
     <string name="settings_estate_admin_terrain_download_raw">RAW 다운로드</string>
     <string name="settings_estate_admin_terrain_edit_slot_cd">%1$s 편집</string>
     <string name="settings_estate_admin_terrain_elevation_ranges">고도 범위</string>
+    <string name="settings_estate_admin_terrain_error_read_selected_file">선택한 파일을 읽을 수 없습니다.</string>
+    <string name="settings_estate_admin_terrain_error_write_selected_file">선택한 파일에 쓸 수 없습니다.</string>
     <string name="settings_estate_admin_terrain_ground_surfaces">지면 표면</string>
     <string name="settings_estate_admin_terrain_lower_limit">하강 한도 (m)</string>
     <string name="settings_estate_admin_terrain_material_picker_empty">인벤토리에서 PBR 머티리얼을 찾을 수 없습니다.</string>
@@ -4680,6 +4682,17 @@
     <string name="settings_estate_admin_terrain_uv_transform">UV 변환</string>
     <string name="settings_estate_admin_terrain_water_and_limits">수위 및 지형 편집 한도</string>
     <string name="settings_estate_admin_terrain_water_height">수위 높이 (m)</string>
+    <string name="settings_estate_admin_terrain_xfer_download_init_timeout">시뮬레이터가 RAW 지형 다운로드를 시작하기를 기다리는 중 시간이 초과되었습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">시뮬레이터에서 RAW 지형 전송 패킷을 받는 중 시간이 초과되었습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</string>
+    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</string>
+    <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 지형 전송 중 세션 연결이 끊어졌습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">시뮬레이터가 RAW 지형 다운로드를 중단했습니다(코드 %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">시뮬레이터가 RAW 지형 업로드를 중단했습니다(코드 %1$d).</string>
+    <string name="settings_estate_admin_terrain_xfer_truncated_header_packet">RAW 지형 전송 헤더 패킷이 잘렸습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_packet_stalled">패킷 %1$d 확인을 기다리는 중 RAW 지형 업로드가 멈췄습니다.</string>
+    <string name="settings_estate_admin_terrain_xfer_upload_timeout">시뮬레이터로 RAW 지형 파일을 업로드하는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_tp_home_all">모두 홈으로 텔레포트</string>
     <string name="settings_estate_admin_tp_home_resident">주민을 홈으로 텔레포트</string>
     <string name="settings_estate_tools_abandon_land">토지 포기</string>
@@ -9009,10 +9022,24 @@
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_failed_unexpected">스튜디오 플랜을 레즈하지 못했습니다.</string>
     <string name="world_build_rez_studio_plan_here">여기에 스튜디오 플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_interrupted_after_prim">프림 \"%1$s\" 레즈 후 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_after_prims">
+        <item quantity="other">프림 %2$d개 중 %1$d개를 레즈한 후 연결이 끊어졌습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_awaiting_object_update">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
+        <item quantity="other">레즈된 프림 %1$d개를 링크하기 전에 연결이 끊어졌습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
+    <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -9021,6 +9048,13 @@
         <item quantity="other">로컬 텍스처 %1$d개 참조됨</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
+    <string name="world_build_rez_studio_plan_parse_empty_file">스튜디오 플랜 파일이 비어 있습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
+    <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
+        <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parse_unsupported_version">지원되지 않는 .pfs 스키마 버전 %1$d입니다(필요 버전: %2$d).</string>
     <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
     <string name="world_build_rez_studio_plan_phase_linking">링크셋 연결 중: %1$s</string>
