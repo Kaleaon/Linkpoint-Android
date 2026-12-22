@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -1042,6 +1043,7 @@ fun BuildStudioSheet(
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
+    var showRezStudioPlanWizard by remember { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -1719,6 +1721,7 @@ fun BuildStudioSheet(
                         onClearMultiSelect = onClearMultiSelect,
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
+                        onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -2029,6 +2032,15 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showRezStudioPlanWizard) {
+        RezStudioPlanWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showRezStudioPlanWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
     BuildStudioGroupDeedDialogs(
         session = session,
         selectedObject = selectedObject,
@@ -2315,6 +2327,7 @@ internal fun BuildStudioCreateTab(
     onClearMultiSelect: () -> Unit,
     onLinkSelected: () -> Unit,
     onRequestDelete: () -> Unit,
+    onOpenRezStudioPlan: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2358,6 +2371,17 @@ internal fun BuildStudioCreateTab(
                     ).testTag("build_rez_${preset.name.lowercase()}"),
             )
         }
+    }
+    if (isConnected) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_build_rez_studio_plan_here),
+            icon = Icons.Filled.AddBox,
+            enabled = rlvaAllowsRez,
+            onClick = onOpenRezStudioPlan,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_rez_studio_plan_here"),
+        )
     }
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
@@ -5815,6 +5839,7 @@ private fun BuildStudioTextureTab(
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                onClose = onClose,
             )
         }
 
@@ -6253,6 +6278,24 @@ private fun BuildStudioLegacyTextureCard(
 }
 
 @Composable
+private fun BuildStudioPbrCapabilityBanner(message: String) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onErrorContainer,
+            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+        )
+    }
+}
+
+@Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
@@ -6266,6 +6309,7 @@ private fun BuildStudioPbrSection(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6491,21 +6535,18 @@ private fun BuildStudioPbrSection(
         }
     }
 
-    if (!hasModifyCap) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.errorContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-        ) {
-            Text(
-                text = capabilityUnavailableMsg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onErrorContainer,
-                modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
-            )
-        }
-    }
+    if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
+
+    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
+    BuildStudioPbrScannerCard(
+        host = host,
+        liveObject = liveObject,
+        faceIdx = faceIdx,
+        inspectionFaceIdx = inspectionFaceIdx,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        onClose = onClose,
+    )
 
     // Base Material Card
     ThemedSurface(

@@ -247,22 +247,127 @@ def parse_latency_reports(latency_paths):
     return reports
 
 
+LATENCY_BASELINE_SCHEMA_VERSION = 1
 DEFAULT_LATENCY_SOFT_THRESHOLD_PCT = 50.0
 DEFAULT_LATENCY_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 
 
-def load_latency_baseline(baseline_path):
-    if not baseline_path or not os.path.isfile(baseline_path):
-        return None
-    try:
-        with open(baseline_path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return None
+def _require_finite_number(value, label, *, non_negative=False):
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
+        raise ValueError(f"{label} must be a finite number (got {value!r})")
+    num = float(value)
+    if non_negative and num < 0.0:
+        raise ValueError(f"{label} must be non-negative (got {value!r})")
+    return num
+
+
+def validate_latency_baseline_document(data, source="<latency-baseline>"):
+    """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
-        return None
+        raise ValueError(f"Latency baseline file {source!r} must be a JSON object")
+
+    schema_version = data.get("schemaVersion")
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != LATENCY_BASELINE_SCHEMA_VERSION
+    ):
+        raise ValueError(
+            f"Latency baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
+            f"(expected {LATENCY_BASELINE_SCHEMA_VERSION})"
+        )
+
+    if "commit" in data and not isinstance(data.get("commit"), dict):
+        raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
+
+    if "environment" in data and not isinstance(data.get("environment"), dict):
+        raise ValueError(f"Latency baseline file {source!r} 'environment' must be a JSON object")
+
+    defaults = data.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Latency baseline file {source!r} must contain a 'defaults' JSON object")
+
+    default_soft = _require_finite_number(
+        defaults.get("softThresholdPct"),
+        f"Latency baseline file {source!r} defaults.softThresholdPct",
+        non_negative=True,
+    )
+    default_hard = _require_finite_number(
+        defaults.get("hardThresholdPct"),
+        f"Latency baseline file {source!r} defaults.hardThresholdPct",
+        non_negative=True,
+    )
+    _require_finite_number(
+        defaults.get("minDeltaMs"),
+        f"Latency baseline file {source!r} defaults.minDeltaMs",
+        non_negative=True,
+    )
+    if default_soft > default_hard:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.softThresholdPct ({default_soft}) "
+            f"must be <= defaults.hardThresholdPct ({default_hard})"
+        )
+
+    metrics = data.get("metrics")
+    if not isinstance(metrics, dict) or not metrics:
+        raise ValueError(
+            f"Latency baseline file {source!r} must contain a non-empty 'metrics' mapping"
+        )
+
+    for key, entry in metrics.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError(
+                f"Latency baseline file {source!r} contains an invalid metric key {key!r}"
+            )
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"Latency baseline entry {key!r} in {source!r} must be a JSON object"
+            )
+
+        _require_finite_number(
+            entry.get("elapsedMs"),
+            f"Latency baseline entry {key!r} elapsedMs",
+            non_negative=True,
+        )
+
+        entry_soft = default_soft
+        if "softThresholdPct" in entry:
+            entry_soft = _require_finite_number(
+                entry["softThresholdPct"],
+                f"Latency baseline entry {key!r} softThresholdPct",
+                non_negative=True,
+            )
+        entry_hard = default_hard
+        if "hardThresholdPct" in entry:
+            entry_hard = _require_finite_number(
+                entry["hardThresholdPct"],
+                f"Latency baseline entry {key!r} hardThresholdPct",
+                non_negative=True,
+            )
+        if "minDeltaMs" in entry:
+            _require_finite_number(
+                entry["minDeltaMs"],
+                f"Latency baseline entry {key!r} minDeltaMs",
+                non_negative=True,
+            )
+        if entry_soft > entry_hard:
+            raise ValueError(
+                f"Latency baseline entry {key!r} softThresholdPct ({entry_soft}) "
+                f"must be <= hardThresholdPct ({entry_hard})"
+            )
+
     return data
+
+
+def load_latency_baseline(baseline_path):
+    if not baseline_path:
+        return None
+    if not os.path.isfile(baseline_path):
+        raise FileNotFoundError(f"Latency baseline file not found: {baseline_path}")
+    with open(baseline_path, encoding="utf-8") as f:
+        data = json.load(f)
+    return validate_latency_baseline_document(data, source=baseline_path)
 
 
 def compare_latency_against_baseline(latency_reports, baseline_doc):
@@ -285,14 +390,14 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 continue
             op_name = op.get("name")
             elapsed = op.get("elapsedMs")
-            if not op_name or not isinstance(elapsed, (int, float)):
+            if not op_name or not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
                 continue
             key = f"{label}::{op_name}"
             base_entry = metrics_map.get(key)
             if not isinstance(base_entry, dict):
                 continue
             base_ms = base_entry.get("elapsedMs")
-            if not isinstance(base_ms, (int, float)):
+            if not isinstance(base_ms, (int, float)) or isinstance(base_ms, bool):
                 continue
             soft_pct = float(base_entry.get("softThresholdPct", default_soft))
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
@@ -616,6 +721,11 @@ def build_arg_parser():
         help="Optional committed live-latency baseline JSON to compare operation timings against.",
     )
     ap.add_argument(
+        "--validate-latency-baseline",
+        default="",
+        help="Validate a committed live-latency baseline JSON file schema and exit without generating a report.",
+    )
+    ap.add_argument(
         "--fail-on-latency-regression",
         action="store_true",
         help="Exit non-zero if any live-latency operation breaches its hard regression threshold.",
@@ -632,10 +742,36 @@ def main(argv=None):
     ap = build_arg_parser()
     args = ap.parse_args(argv)
 
+    if args.validate_latency_baseline:
+        try:
+            baseline_doc = load_latency_baseline(args.validate_latency_baseline)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(
+                f"Latency baseline validation failed for {args.validate_latency_baseline}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+        assert baseline_doc is not None
+        print(
+            f"[report_junit] OK: validated {args.validate_latency_baseline} "
+            f"({len(baseline_doc['metrics'])} metric(s), "
+            f"schemaVersion={baseline_doc['schemaVersion']})."
+        )
+        return 0
+
     result_inputs = list(args.results) + list(args.paths)
     totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
-    latency_baseline = load_latency_baseline(args.latency_baseline) if args.latency_baseline else None
+    latency_baseline = None
+    if args.latency_baseline:
+        try:
+            latency_baseline = load_latency_baseline(args.latency_baseline)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(
+                f"Latency baseline validation failed for {args.latency_baseline}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
     latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
     emit_latency_baseline_annotations(latency_comparison)
