@@ -1532,6 +1532,12 @@
     <string name="social_voice_chat_bar_mode_muted">Muted</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT Ready</string>
     <string name="social_voice_chat_bar_mode_speaking">Speaking</string>
+    <string name="social_voice_hardware_ptt_headset_hook">Headset Button</string>
+    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. The other volume button keeps normal system volume.</string>
+    <string name="social_voice_hardware_ptt_off">Off</string>
+    <string name="social_voice_hardware_ptt_title">Hardware PTT Button</string>
+    <string name="social_voice_hardware_ptt_volume_down">Volume Down</string>
+    <string name="social_voice_hardware_ptt_volume_up">Volume Up</string>
     <string name="social_voice_head_tracking_active">Active on spatial earbuds</string>
     <string name="social_voice_head_tracking_disabled">Disabled in Sound settings</string>
     <string name="social_voice_head_tracking_no_sensor">Connect head-tracking earbuds</string>

@@ -1112,6 +1112,7 @@ fun VoiceControlsSheet(
     val pttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
     val pttToggleMode by voice.pttToggleMode.collectAsStateWithLifecycle()
     val pttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val hardwarePttBinding by host.voiceHardwarePttBinding.collectAsStateWithLifecycle()
     val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
     val activeMultiagentCall by host.session.activeMultiagentCall.collectAsStateWithLifecycle()
     val incomingCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
@@ -1462,6 +1463,56 @@ fun VoiceControlsSheet(
                         .testTag("voice_ptt_mode_toggle_chip"),
                 )
             }
+        }
+
+        // Hardware PTT key binding selector (Off / Volume Down / Volume Up / Headset Button)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.social_voice_hardware_ptt_title),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                for ((binding, labelRes, tag) in listOf(
+                    Triple(
+                        app.linkpoint.viewer.voice.HardwarePttBinding.OFF,
+                        R.string.social_voice_hardware_ptt_off,
+                        "voice_hardware_ptt_off_chip",
+                    ),
+                    Triple(
+                        app.linkpoint.viewer.voice.HardwarePttBinding.VOLUME_DOWN,
+                        R.string.social_voice_hardware_ptt_volume_down,
+                        "voice_hardware_ptt_volume_down_chip",
+                    ),
+                    Triple(
+                        app.linkpoint.viewer.voice.HardwarePttBinding.VOLUME_UP,
+                        R.string.social_voice_hardware_ptt_volume_up,
+                        "voice_hardware_ptt_volume_up_chip",
+                    ),
+                    Triple(
+                        app.linkpoint.viewer.voice.HardwarePttBinding.HEADSET_HOOK,
+                        R.string.social_voice_hardware_ptt_headset_hook,
+                        "voice_hardware_ptt_headset_hook_chip",
+                    ),
+                )) {
+                    ThemedChip(
+                        selected = hardwarePttBinding == binding,
+                        onClick = { host.setVoiceHardwarePttBinding(binding) },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag(tag),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.social_voice_hardware_ptt_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
         }
 
         // Opt-in on-device live captions (API 33+ with on-device SpeechRecognizer; hidden when unsupported)
