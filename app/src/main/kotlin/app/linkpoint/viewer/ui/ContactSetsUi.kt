@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -271,7 +270,6 @@ internal fun ContactSetFilterBar(
 /**
  * Set-level batch action bar for one-tap Conference and confirmed Teleport Set actions.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ContactSetBatchActionBar(
     set: ContactSet,
@@ -694,7 +692,6 @@ internal fun ContactSetsManagerSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ContactSetsManagerContent(
     sets: List<ContactSet>,
@@ -1148,7 +1145,6 @@ internal fun ContactSetsManagerContent(
 /**
  * Friend detail section for assigning a private alias and toggling multi-set Contact Set memberships.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FriendAliasAndSetsSection(
     friend: Friend,

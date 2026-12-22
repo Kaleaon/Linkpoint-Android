@@ -1,12 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -19,11 +28,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.diagnostics.LagSeverity
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -117,21 +127,43 @@ class WorldLagMeterComposeRobolectricTest {
             collapsedWidth <= slot1MaxWidth + 0.5.dp,
         )
 
-        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val normalLabel = context.getString(R.string.world_lag_meter_severity_normal)
+        val warningLabel = context.getString(R.string.world_lag_meter_severity_warning)
+        val expandedLabel = context.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
+        val bottleneckBadge = context.getString(R.string.world_lag_meter_bottleneck_badge)
+        val bottleneckState = context.getString(R.string.world_lag_meter_bottleneck_state)
+
+        val pillNode = composeRule.onNodeWithTag("world_lag_meter_pill")
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+        val expandButtonNode = composeRule.onNodeWithTag("world_lag_meter_expand_button")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+        val closeButtonNode = composeRule.onNodeWithTag("world_lag_meter_close_button")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        // Verify Client/Network/Server severity states
+        // Verify expand and close icon buttons are siblings of the clickable pill, not nested inside it
+        val pillSemanticsId = pillNode.fetchSemanticsNode().id
+        assertFalse(
+            "Expand button must not be nested inside clickable pill",
+            hasAncestorWithId(expandButtonNode.fetchSemanticsNode(), pillSemanticsId),
+        )
+        assertFalse(
+            "Close button must not be nested inside clickable pill",
+            hasAncestorWithId(closeButtonNode.fetchSemanticsNode(), pillSemanticsId),
+        )
+
+        // Verify localized Client/Network/Server severity states
         val _ = composeRule.onNodeWithTag("world_lag_meter_client_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.NORMAL.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, normalLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.NORMAL.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, normalLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_server_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.WARNING.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, warningLabel))
 
         composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertDoesNotExist()
 
@@ -139,6 +171,10 @@ class WorldLagMeterComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertIsDisplayed()
         val expandedWidth = composeRule.onNodeWithTag("world_lag_meter_overlay").getUnclippedBoundsInRoot().width
         assertTrue(
@@ -146,27 +182,57 @@ class WorldLagMeterComposeRobolectricTest {
             expandedWidth <= slot1MaxWidth + 0.5.dp,
         )
 
-        // Verify all 4 sections and per-subsystem server time tiles
+        // Verify all 4 sections, collapsible section states, and per-subsystem server time tiles
         val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_lag_meter_cause_text")
             .assertTextContains("Bay City - Rollers", substring = true)
         val _ = composeRule.onNodeWithTag("world_lag_meter_client_section").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header")
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_network_header").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_header")
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_section").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_header").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_scripts").assertExists()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_physics").assertExists()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_agent").assertExists()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_net").assertExists()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_image").assertExists()
-        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_frame").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_header")
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+
+        // Dominant simulator bottleneck (Scripts) exposes non-color badge text and stateDescription
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_scripts")
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, bottleneckState))
+            .assertTextContains(bottleneckBadge, substring = true)
+            .assertTextContains("16.4 ms", substring = true)
+        val nonDominantTags = listOf(
+            "world_lag_meter_sub_physics",
+            "world_lag_meter_sub_agent",
+            "world_lag_meter_sub_net",
+            "world_lag_meter_sub_image",
+            "world_lag_meter_sub_frame",
+        )
+        for (tag in nonDominantTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertExists()
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        }
 
         // Tap again to collapse
         val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
 
         // Close button triggers callback
         val _ = composeRule.onNodeWithTag("world_lag_meter_close_button").performClick()
@@ -197,14 +263,31 @@ class WorldLagMeterComposeRobolectricTest {
             }
         }
 
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val unknownLabel = context.getString(R.string.world_lag_meter_severity_unknown)
+
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.UNKNOWN.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, unknownLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_server_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.UNKNOWN.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, unknownLabel))
         val _ = composeRule.onNodeWithTag("world_lag_meter_freshness_label")
             .assertTextContains("Stale", substring = true)
         val _ = composeRule.onNodeWithTag("world_lag_meter_cause_text")
             .assertTextContains("stale", substring = true, ignoreCase = true)
+
+        val allSubsystemTags = listOf(
+            "world_lag_meter_sub_scripts",
+            "world_lag_meter_sub_physics",
+            "world_lag_meter_sub_agent",
+            "world_lag_meter_sub_net",
+            "world_lag_meter_sub_image",
+            "world_lag_meter_sub_frame",
+        )
+        for (tag in allSubsystemTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertExists()
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        }
     }
 
     @Test
@@ -231,8 +314,19 @@ class WorldLagMeterComposeRobolectricTest {
             }
         }
 
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val criticalLabel = context.getString(R.string.world_lag_meter_severity_critical)
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LagSeverity.CRITICAL.name))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, criticalLabel))
+    }
+
+    private fun hasAncestorWithId(node: SemanticsNode, targetId: Int): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (current.id == targetId) return true
+            current = current.parent
+        }
+        return false
     }
 
     @Test
@@ -326,6 +420,156 @@ class WorldLagMeterComposeRobolectricTest {
             "Hiding lag meter must unsubscribe from simTelemetryFlow",
             0,
             simTelemetryFlow.subscriptionCount.value,
+        )
+    }
+
+    @Test
+    fun expandedLagMeterAndPerfMonitorStayBoundedOn360dpTallViewportWithTouchTargets() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val combinedMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        assertEquals(162.dp, combinedMaxHeight)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("perf_lag_stack"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = 288.dp,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = 1.0f,
+                            maxOverlayHeight = combinedMaxHeight,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand lag meter while performance monitor is also active.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
+        composeRule.waitForIdle()
+
+        val perfBounds = composeRule.onNodeWithTag("world_performance_monitor_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val lagBounds = composeRule.onNodeWithTag("world_lag_meter_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val stackBounds = composeRule.onNodeWithTag("perf_lag_stack").getUnclippedBoundsInRoot()
+
+        val perOverlayCap = ((combinedMaxHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        assertTrue(
+            "Performance monitor height (${perfBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
+            perfBounds.height <= perOverlayCap + 8.dp,
+        )
+        assertTrue(
+            "Expanded lag meter height (${lagBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
+            lagBounds.height <= perOverlayCap + 16.dp,
+        )
+        assertTrue(
+            "Combined stack height (${stackBounds.height}) must leave room for banners and bottom HUD on 360dp-tall viewport",
+            stackBounds.height <= 200.dp,
+        )
+
+        // All interactive buttons preserve >= 48dp touch targets even when height-capped.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun perfLagOffsetsBelowTopEndRestoreControlsWithoutOverlapOn360dpPhone() {
+        val nowMs = 50_000L
+        val topEndWidth = 220.dp
+        val topEndHeight = 64.dp
+        val topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = topEndWidth)
+        val offsetBelowTopEnd = shouldOffsetPerfLagBelowTopEnd(
+            showTopEssentialsBar = false,
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = topStartEndPadding,
+        )
+        assertTrue("360dp phone with 220dp Top-End restore controls must offset PERF_LAG", offsetBelowTopEnd)
+
+        val perfLagTopOffset = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = false,
+            measuredTopEssentialsHeightDp = 0.dp,
+            measuredTopEndHeightDp = topEndHeight,
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = topStartEndPadding,
+        )
+        val droppedEndPadding = 8.dp
+        val rowTwoWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = droppedEndPadding,
+            perfOverlayScale = 1.0f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .width(topEndWidth)
+                            .defaultMinSize(minHeight = topEndHeight)
+                            .testTag("simulated_top_end_restore_controls"),
+                    ) {}
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 8.dp, top = perfLagTopOffset, end = droppedEndPadding),
+                    ) {
+                        WorldLagMeterOverlay(
+                            worldStats = sampleWorldStats(),
+                            simTelemetry = sampleServerLagTelemetry(nowMs),
+                            regionName = "Sandbox",
+                            vramBudgetMb = 512,
+                            onDisableOverlay = {},
+                            maxWidth = rowTwoWidth,
+                            initialExpanded = false,
+                            nowMsOverride = nowMs,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val topEndBounds = composeRule.onNodeWithTag("simulated_top_end_restore_controls").getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag("world_lag_meter_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "PERF_LAG top (${overlayBounds.top}) must sit strictly below Top-End restore controls bottom (${topEndBounds.bottom})",
+            overlayBounds.top >= topEndBounds.bottom,
+        )
+        assertTrue(
+            "Dropping topStartEndPadding on row two lets overlay exceed narrow 148dp floor (${overlayBounds.width})",
+            overlayBounds.width <= rowTwoWidth + 0.5.dp,
         )
     }
 }

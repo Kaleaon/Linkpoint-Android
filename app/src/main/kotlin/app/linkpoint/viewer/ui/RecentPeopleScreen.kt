@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -205,7 +204,7 @@ private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecentPeopleScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsState()
@@ -224,7 +223,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var confirmClearRecent by remember { mutableStateOf(false) }
     var selectedPersonId by remember { mutableStateOf<UUID?>(null) }
-    var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recentPeople.isNotEmpty()) {
@@ -247,10 +245,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         if (selectedPersonId != null && recentPeople.none { it.id == selectedPersonId }) {
             selectedPersonId = null
         }
-    }
-
-    profileOf?.let { (id, name) ->
-        ProfileDialog(host, id, name) { profileOf = null }
     }
 
     if (confirmClearRecent) {
@@ -377,7 +371,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                                 isSelected = selectedPersonId == person.id,
                                 onSelect = { selectedPersonId = person.id },
                                 onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
-                                onOpenProfile = { profileOf = person.id to (rawName ?: "") },
+                                onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
                             )
                             ThemedHorizontalDivider()
                         }
@@ -409,7 +403,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             isConnected = isConnected,
                             nowMs = nowMs,
                             onClose = { selectedPersonId = null },
-                            onOpenProfile = { id, name -> profileOf = id to name },
+                            onOpenProfile = { id, name -> host.openProfile(id, name) },
                         )
                     }
                 }
@@ -449,7 +443,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         isConnected = isConnected,
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
-                        onOpenProfile = { id, name -> profileOf = id to name },
+                        onOpenProfile = { id, name -> host.openProfile(id, name) },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -458,7 +452,6 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentPeopleControlsHeader(
     host: ViewerHost,
@@ -748,7 +741,6 @@ private fun RecentPersonRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentPersonDetailPanel(
     host: ViewerHost,
