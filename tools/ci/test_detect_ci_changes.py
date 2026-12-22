@@ -3038,9 +3038,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-macrobenchmark invokes Gradle twice; benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        expected_no_daemon_counts = {
+            "app-macrobenchmark": 2,
+            "benchmarks": 2,
+        }
         for job_id, count in gradle_no_daemon_by_job.items():
-            # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
-            expected_count = 2 if job_id == "benchmarks" else 1
+            expected_count = expected_no_daemon_counts.get(job_id, 1)
             self.assertEqual(
                 count,
                 expected_count,
