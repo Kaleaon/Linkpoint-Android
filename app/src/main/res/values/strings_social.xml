@@ -1,4 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
     <string name="camera_permission_recovery_live_face_title">Camera access for live face puppeteering</string>
     <string name="camera_permission_recovery_passthrough_body">Camera permission is turned off. Open Android Settings to allow camera access so you can use Camera Passthrough in Phototools.</string>
@@ -512,7 +514,6 @@
     <string name="social_chat_announce_you_sender">You</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
-    <string name="social_chat_auto_translate_cd">Auto-translate incoming messages</string>
     <string name="social_chat_auto_translate_chip">Auto-translate</string>
     <string name="social_chat_auto_translate_pair">Auto-translate: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">Auto-translate -&gt; %1$s</string>

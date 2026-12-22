@@ -146,7 +146,7 @@ class GpuTextures(
      * placeholder texture) before this callback returns so Filament's `FMaterialInstance::commit()`
      * never encounters a destroyed texture handle.
      */
-    var onBeforeDestroyTexture: ((textureId: UUID, oldTexture: Texture, replacement: Texture?, replacementRequiresShaderSrgbDecode: Boolean) -> Unit)? = null
+    var onBeforeDestroyTexture: ((textureId: UUID, oldTexture: Texture, replacement: Texture?, replacementRequiresShaderSrgbDecode: Boolean, replacementIsRg8: Boolean) -> Unit)? = null
 
     private fun isUncompressedFormatMipmappable(format: Texture.InternalFormat): Boolean = when (format) {
         Texture.InternalFormat.SRGB8_A8 -> supportsSrgb8A8Mipmaps
@@ -241,7 +241,13 @@ class GpuTextures(
         }
 
         override fun destroyPromotedPreview(id: UUID, oldTexture: GpuTexture, replacement: GpuTexture) {
-            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, replacement.texture, replacement.requiresShaderSrgbDecode)
+            onBeforeDestroyTexture?.invoke(
+                id,
+                oldTexture.texture,
+                replacement.texture,
+                replacement.requiresShaderSrgbDecode,
+                replacement.pixelFormat == TexturePixelFormat.RG8,
+            )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
             } else {
@@ -250,7 +256,13 @@ class GpuTextures(
         }
 
         override fun destroyReplacedMedia(id: UUID, oldTexture: GpuTexture, replacement: GpuTexture) {
-            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, replacement.texture, replacement.requiresShaderSrgbDecode)
+            onBeforeDestroyTexture?.invoke(
+                id,
+                oldTexture.texture,
+                replacement.texture,
+                replacement.requiresShaderSrgbDecode,
+                replacement.pixelFormat == TexturePixelFormat.RG8,
+            )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
             } else {
@@ -259,7 +271,7 @@ class GpuTextures(
         }
 
         override fun destroyPrunedMedia(id: UUID, oldTexture: GpuTexture) {
-            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null, false)
+            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null, false, false)
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
             } else {
@@ -268,7 +280,7 @@ class GpuTextures(
         }
 
         override fun destroyEvictedTexture(id: UUID, oldTexture: GpuTexture) {
-            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null, false)
+            onBeforeDestroyTexture?.invoke(id, oldTexture.texture, null, false, false)
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
             } else {

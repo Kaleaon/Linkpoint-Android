@@ -750,4 +750,44 @@ class ThemedModalChromeComposeRobolectricTest {
             RuntimeEnvironment.setFontScale(1.0f)
         }
     }
+
+    @Test
+    fun swissGridDialogRenders4DpTopAccentBarAndSectionTitleRendersDivider() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SWISS) {
+                ThemedDialog(
+                    title = "Swiss Grid Settings",
+                    onDismissRequest = {},
+                    playTransitionSound = false,
+                    topAccentBarTestTag = "swiss_dialog_top_strip",
+                ) {
+                    ThemedSectionTitle(
+                        title = "Grid Section",
+                        modifier = Modifier.testTag("swiss_section_title"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stripBounds = composeRule
+            .onNodeWithTag("swiss_dialog_top_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Swiss Grid ThemedDialog must render a 4.dp top accent strip by default",
+            4f,
+            (stripBounds.bottom - stripBounds.top).value,
+            0.5f,
+        )
+
+        val swissSectionBounds = composeRule
+            .onNodeWithTag("swiss_section_title")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss Grid ThemedSectionTitle with bottom hairline divider must have positive height",
+            (swissSectionBounds.bottom - swissSectionBounds.top) > 16.dp,
+        )
+    }
 }

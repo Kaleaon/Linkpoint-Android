@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.horizontalScroll
@@ -392,7 +391,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,
@@ -1545,7 +1544,7 @@ private fun InventoryScreenModalsHost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -2080,7 +2079,7 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventorySearchAndStatusSection(
     host: ViewerHost,
@@ -2682,7 +2681,7 @@ private fun InventorySearchAndStatusSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -4638,7 +4637,6 @@ private fun InventoryBulkActionBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderRow(
     folder: InventoryFolder,
@@ -4717,7 +4715,6 @@ internal fun FolderRow(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ItemRow(
     item: InventoryItem,
@@ -7364,15 +7361,6 @@ private fun InventoryDestinationFolderPickerDialog(
     }
 }
 
-private enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
@@ -7401,6 +7389,7 @@ fun GroupsScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -7536,6 +7525,7 @@ fun GroupsScreen(host: ViewerHost) {
             uiScope = uiScope,
             ctx = ctx,
             modals = modals,
+            initialTab = initialGroupTab,
             onBack = { selectedGroup = null },
         )
     } else {
@@ -7886,6 +7876,7 @@ private fun GroupDetailView(
     uiScope: CoroutineScope,
     ctx: android.content.Context,
     modals: GroupsModalState,
+    initialTab: GroupDetailTab = GroupDetailTab.OVERVIEW,
     onBack: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -7981,7 +7972,7 @@ private fun GroupDetailView(
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
 
-    var activeTab by remember(current.id) { mutableStateOf(GroupDetailTab.OVERVIEW) }
+    var activeTab by remember(current.id, initialTab) { mutableStateOf(initialTab) }
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
     var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
