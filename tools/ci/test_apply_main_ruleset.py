@@ -642,12 +642,13 @@ else:
         self.assertIn("15368", result.stderr)
         self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
-    def test_verify_effective_fails_when_sync_branch_missing_deletion_rule(self) -> None:
+    def test_verify_effective_fails_when_sync_branch_missing_required_rules(self) -> None:
         for branch in ("import-build", "tests-only"):
             with self.subTest(branch=branch, case="empty_array"):
                 result, logged_args = self._run_verify_effective({branch: []})
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
+                self.assertIn(f"({branch}): missing effective rule type non_fast_forward", result.stderr)
                 self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
                 self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
@@ -658,28 +659,42 @@ else:
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"({branch}): unexpected API response type Hash", result.stderr)
                 self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
+                self.assertIn(f"({branch}): missing effective rule type non_fast_forward", result.stderr)
                 self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
                 self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
 
-    def test_verify_effective_fails_when_sync_branch_has_forbidden_rule(self) -> None:
-        for branch in ("import-build", "tests-only"):
-            for forbidden_rule in ("pull_request", "non_fast_forward"):
-                with self.subTest(branch=branch, forbidden_rule=forbidden_rule):
-                    sync_payload = _build_matching_sync_effective_rules()
-                    sync_payload.append({"type": forbidden_rule})
+            for required_rule in ("deletion", "non_fast_forward"):
+                with self.subTest(branch=branch, missing_rule=required_rule):
+                    sync_payload = [
+                        r for r in _build_matching_sync_effective_rules() if r["type"] != required_rule
+                    ]
                     result, _ = self._run_verify_effective({branch: sync_payload})
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(
-                        f"({branch}): unexpected effective rule type {forbidden_rule} (must be excluded)",
+                        f"({branch}): missing effective rule type {required_rule}",
                         result.stderr,
                     )
                     self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
                     self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
+    def test_verify_effective_fails_when_sync_branch_has_forbidden_rule(self) -> None:
+        for branch in ("import-build", "tests-only"):
+            with self.subTest(branch=branch, forbidden_rule="pull_request"):
+                sync_payload = _build_matching_sync_effective_rules()
+                sync_payload.append({"type": "pull_request"})
+                result, _ = self._run_verify_effective({branch: sync_payload})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(
+                    f"({branch}): unexpected effective rule type pull_request (must be excluded)",
+                    result.stderr,
+                )
+                self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
+                self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
     def test_verify_effective_aggregates_errors_across_multiple_failing_branches(self) -> None:
         main_no_mq = [r for r in _build_matching_effective_rules() if r["type"] != "merge_queue"]
         tests_only_forbidden = _build_matching_sync_effective_rules()
-        tests_only_forbidden.append({"type": "non_fast_forward"})
+        tests_only_forbidden.append({"type": "pull_request"})
 
         result, logged_args = self._run_verify_effective(
             {
@@ -694,7 +709,8 @@ else:
         self.assertIn("/repos/Kaleaon/Linkpoint-Android/rules/branches/tests-only", logged_args)
         self.assertIn("(main): missing effective rule type merge_queue", result.stderr)
         self.assertIn("(import-build): missing effective rule type deletion", result.stderr)
-        self.assertIn("(tests-only): unexpected effective rule type non_fast_forward (must be excluded)", result.stderr)
+        self.assertIn("(import-build): missing effective rule type non_fast_forward", result.stderr)
+        self.assertIn("(tests-only): unexpected effective rule type pull_request (must be excluded)", result.stderr)
 
     def test_phase1_dry_run_omits_status_checks_and_merge_queue(self) -> None:
         result = self._run_apply("--phase", "phase1", "--dry-run")

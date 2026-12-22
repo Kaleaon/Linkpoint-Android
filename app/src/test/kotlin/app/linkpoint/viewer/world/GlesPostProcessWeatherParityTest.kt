@@ -74,6 +74,12 @@ class GlesPostProcessWeatherParityTest {
                 dofEnabled = true,
                 dofFocusDistanceMeters = 6.5f,
                 dofApertureFStop = 2.0f,
+                vignetteEnabled = true,
+                vignetteMidPoint = 0.62f,
+                vignetteRoundness = 0.78f,
+                vignetteFeather = 0.42f,
+                bloomAnamorphism = 2.25f,
+                bloomLensFlare = true,
             )
         val grade = CinematicLook.resolve(settings)
         val threeWay = CinematicLook.threeWayWeights(grade)
@@ -89,11 +95,14 @@ class GlesPostProcessWeatherParityTest {
                 batterySaverEnabled = false,
                 cameraNear = 0.1f,
                 cameraFar = 1000f,
+                isHdrColorTargetActive = true,
             )
 
         assertTrue(uniforms.offscreenEnabled)
         assertTrue(uniforms.bloomActive)
         assertEquals(aurora.bloomStrength, uniforms.bloomStrength, 1e-4f)
+        assertEquals(2.25f, uniforms.bloomAnamorphism, 1e-4f)
+        assertTrue(uniforms.bloomLensFlare)
         assertEquals(GlesPostBloomPass.TONE_MAPPER_FILMIC, uniforms.toneMapperId)
         assertEquals(grade.exposureEv, uniforms.gradeExposureEv, 1e-4f)
         assertEquals(grade.contrast, uniforms.contrast, 1e-4f)
@@ -104,11 +113,43 @@ class GlesPostProcessWeatherParityTest {
         assertArrayEquals(threeWay.midtones, uniforms.midtonesBalance, 1e-4f)
         assertArrayEquals(threeWay.highlights, uniforms.highlightsBalance, 1e-4f)
         assertArrayEquals(threeWay.ranges, uniforms.threeWayRanges, 1e-4f)
+        assertTrue(uniforms.vignetteEnabled)
+        assertEquals(0.62f, uniforms.vignetteMidPoint, 1e-4f)
+        assertEquals(0.78f, uniforms.vignetteRoundness, 1e-4f)
+        assertEquals(0.42f, uniforms.vignetteFeather, 1e-4f)
         assertTrue(uniforms.dofActive)
         assertEquals(grade.dofFocusDistanceMeters, uniforms.dofFocusDistanceMeters, 1e-4f)
         assertEquals(grade.dofCocScale, uniforms.dofCocScale, 1e-4f)
         assertEquals(0.1f, uniforms.cameraNear, 1e-4f)
         assertEquals(1000f, uniforms.cameraFar, 1e-4f)
+        assertTrue(uniforms.hdrInputActive)
+
+        // Enabling Vignette alone activates offscreen post-processing in both HDR and GL_RGBA8 SDR modes.
+        val vignetteOnlyGrade = CinematicLook.resolve(CinematicLookSettings(vignetteEnabled = true))
+        val noBloomAurora = sampleAuroraFrame(bloomEnabled = false)
+        val vignetteHdr =
+            GlesPostBloomPass.resolveUniforms(
+                frame = noBloomAurora,
+                grade = vignetteOnlyGrade,
+                isEs3 = true,
+                isHdrColorTargetActive = true,
+            )
+        assertTrue(vignetteHdr.offscreenEnabled)
+        assertTrue(vignetteHdr.vignetteEnabled)
+        assertFalse(vignetteHdr.bloomActive)
+        assertFalse(vignetteHdr.bloomLensFlare)
+        assertTrue(vignetteHdr.hdrInputActive)
+
+        val vignetteSdr =
+            GlesPostBloomPass.resolveUniforms(
+                frame = noBloomAurora,
+                grade = vignetteOnlyGrade,
+                isEs3 = true,
+                isHdrColorTargetActive = false,
+            )
+        assertTrue(vignetteSdr.offscreenEnabled)
+        assertTrue(vignetteSdr.vignetteEnabled)
+        assertFalse(vignetteSdr.hdrInputActive)
 
         // Tone mapper curve mapping for all eight curves.
         assertEquals(GlesPostBloomPass.TONE_MAPPER_NEUTRAL, GlesPostBloomPass.toneMapperId(ToneMapperCurve.NEUTRAL))
@@ -387,13 +428,30 @@ class GlesPostProcessWeatherParityTest {
             for (fn in listOf(
                 "applyToneMap(",
                 "applyCinematicGrade(",
+                "applyVignette(",
+                "computeSignedCoc(",
                 "computeCoc(",
+                "dofTapWeight(",
+                "karisWeight(",
+                "sampleLensFlare(",
+                "decodeSceneInput(",
+                "srgbToLinear(",
                 "filmicCurve(",
                 "neutralTone(",
                 "agxTone(",
                 "pbrNeutralTone(",
             )) {
                 assertTrue("$label POST_BLOOM must include $fn", postBloom.fragmentSource.contains(fn))
+            }
+            for (token in listOf(
+                "uniform vec4 uVignetteParams;",
+                "uniform sampler2D uFlareTex;",
+                "uniform float uBloomLensFlare;",
+                "uniform float uHdrInput;",
+                "uPassMode == 5",
+                "sum / max(totalWeight, 1e-4)",
+            )) {
+                assertTrue("$label POST_BLOOM must include $token", postBloom.fragmentSource.contains(token))
             }
 
             val weather = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3)
@@ -777,5 +835,56 @@ class GlesPostProcessWeatherParityTest {
                 gpuOverloaded = true,
             ),
         )
+    }
+
+    @Test
+    fun dualKawaseBloomPyramidPlanningCapsAtMin2x2AndAnamorphicScaleIsAreaPreserving() {
+        // Standard mobile resolution plans 4 Dual-Kawase mip levels (1/2, 1/4, 1/8, 1/16).
+        val mobile = GlesPostBloomPass.resolveBloomPyramid(1080, 2400)
+        assertEquals(4, mobile.size)
+        assertEquals(540 to 1200, mobile[0].width to mobile[0].height)
+        assertEquals(270 to 600, mobile[1].width to mobile[1].height)
+        assertEquals(135 to 300, mobile[2].width to mobile[2].height)
+        assertEquals(67 to 150, mobile[3].width to mobile[3].height)
+
+        // Small resolution dynamically caps depth so every mip target stays >= 2x2.
+        val small = GlesPostBloomPass.resolveBloomPyramid(20, 20)
+        assertEquals(3, small.size)
+        assertEquals(10 to 10, small[0].width to small[0].height)
+        assertEquals(5 to 5, small[1].width to small[1].height)
+        assertEquals(2 to 2, small[2].width to small[2].height)
+
+        // Rectangular viewport where one axis hits 2px early stops adding levels.
+        val narrow = GlesPostBloomPass.resolveBloomPyramid(8, 256)
+        assertEquals(2, narrow.size)
+        assertEquals(4 to 128, narrow[0].width to narrow[0].height)
+        assertEquals(2 to 64, narrow[1].width to narrow[1].height)
+
+        // Too small to produce a 2x2 half-resolution target returns empty.
+        assertTrue(GlesPostBloomPass.resolveBloomPyramid(3, 100).isEmpty())
+        assertTrue(GlesPostBloomPass.resolveBloomPyramid(0, 0).isEmpty())
+
+        // Anamorphism scaling: 1.0 is isotropic; >1 stretches horizontally; <1 stretches vertically.
+        val (isoX, isoY) = GlesPostBloomPass.resolveBloomAnamorphicStepScale(1.0f)
+        assertEquals(1.0f, isoX, 1e-5f)
+        assertEquals(1.0f, isoY, 1e-5f)
+
+        val (wideX, wideY) = GlesPostBloomPass.resolveBloomAnamorphicStepScale(4.0f)
+        assertEquals(2.0f, wideX, 1e-5f)
+        assertEquals(0.5f, wideY, 1e-5f)
+        assertEquals(4.0f, wideX / wideY, 1e-5f)
+
+        val (tallX, tallY) = GlesPostBloomPass.resolveBloomAnamorphicStepScale(0.25f)
+        assertEquals(0.5f, tallX, 1e-5f)
+        assertEquals(2.0f, tallY, 1e-5f)
+        assertEquals(0.25f, tallX / tallY, 1e-5f)
+
+        // Out-of-range and NaN inputs clamp/fallback safely.
+        val (clampedX, clampedY) = GlesPostBloomPass.resolveBloomAnamorphicStepScale(99f)
+        assertEquals(2.0f, clampedX, 1e-5f)
+        assertEquals(0.5f, clampedY, 1e-5f)
+        val (nanX, nanY) = GlesPostBloomPass.resolveBloomAnamorphicStepScale(Float.NaN)
+        assertEquals(1.0f, nanX, 1e-5f)
+        assertEquals(1.0f, nanY, 1e-5f)
     }
 }

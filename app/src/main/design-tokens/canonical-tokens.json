@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v5.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 5,
-  "sourceCommit": "38d6b9705d50861cc7960aca018c5fe04a576266",
-  "contentHash": "sha256:07e850bfded3a070a931f68961413e28bf55d5eadeb96ff239d52bd4f84d7021",
+  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
+  "contentHash": "sha256:b5508ae9e800ae730bb632ff562541982aea601f4560e9b1dac562453858ee8b",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -221,8 +221,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
-      "displayFontToken": "SANS_SERIF",
-      "bodyFontToken": "SANS_SERIF",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 16,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -414,7 +414,7 @@
       "displayFontToken": "NUNITO_SANS",
       "bodyFontToken": "NUNITO_SANS",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.2,
+      "headerLetterSpacing": 0.96,
       "look": {
         "head": "STACK",
         "card": "GLOSS",
@@ -663,7 +663,7 @@
       "name": "Orbital HUD",
       "canonicalName": "Orbital HUD",
       "subtitle": "Floating translucent canopy, capsule chips, and wide 3D viewport",
-      "navChrome": "ORBITAL",
+      "navChrome": "ORBITAL_HUD",
       "cornerSmallDp": 14,
       "cornerMediumDp": 20,
       "cornerLargeDp": 26,
@@ -739,7 +739,7 @@
       "name": "Stargate Command",
       "canonicalName": "Stargate Command",
       "subtitle": "7-chevron telemetry strip, angular chamfered frames, and tactical sweep dock",
-      "navChrome": "STARGATE",
+      "navChrome": "STARGATE_COMMAND",
       "cornerSmallDp": 4,
       "cornerMediumDp": 6,
       "cornerLargeDp": 10,
@@ -4809,9 +4809,9 @@
       "effects": {
         "shadows": {
           "enabled": true,
-          "elevation": 4,
-          "blur": 10,
-          "color": "#00000029"
+          "elevation": 2,
+          "blur": 0,
+          "color": "#00000073"
         }
       }
     },
