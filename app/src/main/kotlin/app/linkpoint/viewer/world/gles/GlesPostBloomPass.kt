@@ -148,22 +148,32 @@ internal object GlesFramebufferInvalidationPolicy {
     }
 
     /**
-     * Attachments on a transient offscreen color-only FBO (`bloomFboA`, `bloomFboB`, `dofFboA`,
-     * `dofFboB`) that may be discarded once later passes finish reading it.
+     * Attachments on a transient offscreen color-only FBO (Dual-Kawase bloom pyramid FBOs,
+     * `dofFboA`, `dofFboB`) that may be discarded once later passes finish reading it.
      */
     fun transientColorAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_ONLY else EMPTY
 }
 
 /**
+ * Dimensions of a single mip level in the Dual-Kawase bloom pyramid (`1/2`, `1/4`, `1/8`, `1/16`).
+ */
+internal data class GlesBloomMipLevel(
+    val width: Int,
+    val height: Int,
+)
+
+/**
  * Pure-Kotlin resolved uniform snapshot for [GlesPostBloomPass] and `POST_BLOOM` shader composite.
  * Exposed as `internal` so JVM unit tests can verify every [ResolvedCinematicGrade] field and
- * ES 2.0 / `fboBroken` / Battery Saver fallbacks without an active EGL context.
+ * ES 2.0 / `fboBroken` / Battery Saver / `GL_RGBA8` SDR fallbacks without an active EGL context.
  */
 internal data class GlesPostProcessUniforms(
     val offscreenEnabled: Boolean,
     val bloomActive: Boolean,
     val bloomThreshold: Float,
     val bloomStrength: Float,
+    val bloomAnamorphism: Float = CinematicLook.DEFAULT_BLOOM_ANAMORPHISM,
+    val bloomLensFlare: Boolean = false,
     val baseExposure: Float,
     val toneMapperId: Int,
     val gradeExposureEv: Float,
@@ -175,11 +185,16 @@ internal data class GlesPostProcessUniforms(
     val midtonesBalance: FloatArray,
     val highlightsBalance: FloatArray,
     val threeWayRanges: FloatArray,
+    val vignetteEnabled: Boolean = false,
+    val vignetteMidPoint: Float = 0.5f,
+    val vignetteRoundness: Float = 0.5f,
+    val vignetteFeather: Float = 0.5f,
     val dofActive: Boolean,
     val dofFocusDistanceMeters: Float,
     val dofCocScale: Float,
     val cameraNear: Float,
     val cameraFar: Float,
+    val hdrInputActive: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -188,6 +203,8 @@ internal data class GlesPostProcessUniforms(
             bloomActive == other.bloomActive &&
             bloomThreshold == other.bloomThreshold &&
             bloomStrength == other.bloomStrength &&
+            bloomAnamorphism == other.bloomAnamorphism &&
+            bloomLensFlare == other.bloomLensFlare &&
             baseExposure == other.baseExposure &&
             toneMapperId == other.toneMapperId &&
             gradeExposureEv == other.gradeExposureEv &&
@@ -199,11 +216,16 @@ internal data class GlesPostProcessUniforms(
             midtonesBalance.contentEquals(other.midtonesBalance) &&
             highlightsBalance.contentEquals(other.highlightsBalance) &&
             threeWayRanges.contentEquals(other.threeWayRanges) &&
+            vignetteEnabled == other.vignetteEnabled &&
+            vignetteMidPoint == other.vignetteMidPoint &&
+            vignetteRoundness == other.vignetteRoundness &&
+            vignetteFeather == other.vignetteFeather &&
             dofActive == other.dofActive &&
             dofFocusDistanceMeters == other.dofFocusDistanceMeters &&
             dofCocScale == other.dofCocScale &&
             cameraNear == other.cameraNear &&
-            cameraFar == other.cameraFar
+            cameraFar == other.cameraFar &&
+            hdrInputActive == other.hdrInputActive
     }
 
     override fun hashCode(): Int {
@@ -211,6 +233,8 @@ internal data class GlesPostProcessUniforms(
         result = 31 * result + bloomActive.hashCode()
         result = 31 * result + bloomThreshold.hashCode()
         result = 31 * result + bloomStrength.hashCode()
+        result = 31 * result + bloomAnamorphism.hashCode()
+        result = 31 * result + bloomLensFlare.hashCode()
         result = 31 * result + baseExposure.hashCode()
         result = 31 * result + toneMapperId
         result = 31 * result + gradeExposureEv.hashCode()
@@ -222,11 +246,16 @@ internal data class GlesPostProcessUniforms(
         result = 31 * result + midtonesBalance.contentHashCode()
         result = 31 * result + highlightsBalance.contentHashCode()
         result = 31 * result + threeWayRanges.contentHashCode()
+        result = 31 * result + vignetteEnabled.hashCode()
+        result = 31 * result + vignetteMidPoint.hashCode()
+        result = 31 * result + vignetteRoundness.hashCode()
+        result = 31 * result + vignetteFeather.hashCode()
         result = 31 * result + dofActive.hashCode()
         result = 31 * result + dofFocusDistanceMeters.hashCode()
         result = 31 * result + dofCocScale.hashCode()
         result = 31 * result + cameraNear.hashCode()
         result = 31 * result + cameraFar.hashCode()
+        result = 31 * result + hdrInputActive.hashCode()
         return result
     }
 }
@@ -289,6 +318,7 @@ internal class GlesPostBloomPass(
     private val glActiveTexture: (texture: Int) -> Unit = GLES20::glActiveTexture,
     private val glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
     private val glUniform1i: (location: Int, x: Int) -> Unit = GLES20::glUniform1i,
+    private val glUniform1f: (location: Int, x: Float) -> Unit = GLES20::glUniform1f,
     private val glDrawArrays: (mode: Int, first: Int, count: Int) -> Unit = GLES20::glDrawArrays,
 ) {
     private var quadVbo = 0
@@ -296,10 +326,11 @@ internal class GlesPostBloomPass(
     private var sceneColorTex = 0
     private var sceneDepthRb = 0
     private var sceneDepthTex = 0
-    private var bloomFboA = 0
-    private var bloomTexA = 0
-    private var bloomFboB = 0
-    private var bloomTexB = 0
+    private var bloomFbos: IntArray = IntArray(0)
+    private var bloomTextures: IntArray = IntArray(0)
+    private var bloomWidths: IntArray = IntArray(0)
+    private var bloomHeights: IntArray = IntArray(0)
+    private var bloomLevelCount: Int = 0
     private var dofFboA = 0
     private var dofTexA = 0
     private var dofFboB = 0
@@ -326,6 +357,7 @@ internal class GlesPostBloomPass(
     val activeSceneFboId: Int get() = if (activeOffscreen) sceneFbo else 0
     val isFboBroken: Boolean get() = fboBroken
     val isBloomFbosAllocated: Boolean get() = bloomFbosAllocated
+    val bloomPyramidLevelCount: Int get() = bloomLevelCount
     val hasAllocatedTargets: Boolean
         get() = sceneFbo != 0 || bloomFbosAllocated || dofFboA != 0 || dofFboB != 0 || refractFboAllocated
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
@@ -434,25 +466,23 @@ internal class GlesPostBloomPass(
         } else {
             val halfW = (fboWidth / 2).coerceAtLeast(1)
             val halfH = (fboHeight / 2).coerceAtLeast(1)
-            val wantHdrBloom = plan.allocateBloomFbos && isHdrColorTargetActive
-            val wantHdrDof = plan.allocateDofFbos && isHdrColorTargetActive
-            if (wantHdrBloom && !bloomFbosAllocated) {
-                if (!allocateBloomFbos(halfW, halfH, activeColorTarget)) {
+            if (plan.allocateBloomFbos && !bloomFbosAllocated) {
+                if (!allocateBloomFbos(fboWidth, fboHeight, activeColorTarget)) {
                     destroyFbos()
                     fboBroken = true
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                     return false
                 }
-            } else if (!wantHdrBloom && bloomFbosAllocated) {
+            } else if (!plan.allocateBloomFbos && bloomFbosAllocated) {
                 destroyBloomFbos()
             }
-            if (wantHdrDof && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
+            if (plan.allocateDofFbos && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
                 if (!allocateDofFbos(halfW, halfH)) {
                     destroyDofFbos()
                     depthTexUnsupported = true
                     depthTexAllocated = false
                 }
-            } else if (!wantHdrDof && (dofFboA != 0 || dofFboB != 0)) {
+            } else if (!plan.allocateDofFbos && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
             }
             if (plan.allocateWaterRefractionFbo && !refractFboAllocated) {
@@ -606,8 +636,9 @@ internal class GlesPostBloomPass(
     }
 
     /**
-     * Finish the offscreen ES 3.0 scene pass, run optional half-resolution bloom extract+blur and
-     * depth-driven separable DoF bokeh blur, and composite the graded result to the default framebuffer (`0`).
+     * Finish the offscreen ES 3.0 scene pass, run optional Dual-Kawase bloom pyramid and
+     * depth-aware separable DoF bokeh blur, and composite the graded + vignetted result to the
+     * default framebuffer (`0`) for both float HDR and `GL_RGBA8` SDR fallback targets.
      */
     fun finishAndComposite(
         program: GlesProgram?,
@@ -620,10 +651,6 @@ internal class GlesPostBloomPass(
         cameraTargetDistanceMeters: Float? = null,
     ) {
         if (!activeOffscreen) return
-        if (!isHdrColorTargetActive) {
-            finishAndBlitToDefault(viewportWidth = viewportWidth, viewportHeight = viewportHeight)
-            return
-        }
         activeOffscreen = false
         val dstW = viewportWidth.coerceAtLeast(1)
         val dstH = viewportHeight.coerceAtLeast(1)
@@ -658,30 +685,49 @@ internal class GlesPostBloomPass(
         val uBloom = program.uniform("uBloomTex")
         val uDepth = program.uniform("uDepthTex")
         val uDof = program.uniform("uDofTex")
+        val uFlare = program.uniform("uFlareTex")
         val uTexel = program.uniform("uTexelSize")
         val uMode = program.uniform("uPassMode")
         val uThresh = program.uniform("uBloomThreshold")
         val uStrength = program.uniform("uBloomStrength")
         val uExp = program.uniform("uExposure")
 
-        val bloomReady = bloomFbosAllocated && bloomFboA != 0 && bloomFboB != 0 && bloomTexA != 0 && bloomTexB != 0
+        val bloomReady =
+            bloomFbosAllocated &&
+                bloomLevelCount > 0 &&
+                bloomFbos.size >= bloomLevelCount &&
+                bloomTextures.size >= bloomLevelCount &&
+                bloomWidths.size >= bloomLevelCount &&
+                bloomHeights.size >= bloomLevelCount &&
+                bloomFbos[0] != 0 &&
+                bloomTextures[0] != 0
         val runBloom = uniforms.bloomActive && bloomReady
+        val runLensFlare = runBloom && uniforms.bloomLensFlare
 
-        GLES20.glUniform1f(uThresh, uniforms.bloomThreshold)
-        GLES20.glUniform1f(uStrength, if (runBloom) uniforms.bloomStrength else 0f)
-        GLES20.glUniform1f(uExp, uniforms.baseExposure)
+        glUniform1f(uThresh, uniforms.bloomThreshold)
+        glUniform1f(uStrength, if (runBloom) uniforms.bloomStrength else 0f)
+        glUniform1f(program.uniform("uBloomLensFlare"), if (runLensFlare) 1f else 0f)
+        glUniform1f(program.uniform("uHdrInput"), if (uniforms.hdrInputActive) 1f else 0f)
+        glUniform1f(uExp, uniforms.baseExposure)
         glUniform1i(program.uniform("uToneMapper"), uniforms.toneMapperId)
-        GLES20.glUniform1f(program.uniform("uGradeExposureEv"), uniforms.gradeExposureEv)
-        GLES20.glUniform1f(program.uniform("uContrast"), uniforms.contrast)
-        GLES20.glUniform1f(program.uniform("uSaturation"), uniforms.saturation)
+        glUniform1f(program.uniform("uGradeExposureEv"), uniforms.gradeExposureEv)
+        glUniform1f(program.uniform("uContrast"), uniforms.contrast)
+        glUniform1f(program.uniform("uSaturation"), uniforms.saturation)
         GLES20.glUniform2f(program.uniform("uWhiteBalance"), uniforms.temperature, uniforms.tint)
         GLES20.glUniform4fv(program.uniform("uShadowsBalance"), 1, uniforms.shadowsBalance, 0)
         GLES20.glUniform4fv(program.uniform("uMidtonesBalance"), 1, uniforms.midtonesBalance, 0)
         GLES20.glUniform4fv(program.uniform("uHighlightsBalance"), 1, uniforms.highlightsBalance, 0)
         GLES20.glUniform4fv(program.uniform("uThreeWayRanges"), 1, uniforms.threeWayRanges, 0)
-        GLES20.glUniform1f(program.uniform("uDofEnabled"), if (uniforms.dofActive) 1f else 0f)
-        GLES20.glUniform1f(program.uniform("uDofFocusDistance"), uniforms.dofFocusDistanceMeters)
-        GLES20.glUniform1f(program.uniform("uDofCocScale"), uniforms.dofCocScale)
+        GLES20.glUniform4f(
+            program.uniform("uVignetteParams"),
+            uniforms.vignetteMidPoint,
+            uniforms.vignetteRoundness,
+            uniforms.vignetteFeather,
+            if (uniforms.vignetteEnabled) 1f else 0f,
+        )
+        glUniform1f(program.uniform("uDofEnabled"), if (uniforms.dofActive) 1f else 0f)
+        glUniform1f(program.uniform("uDofFocusDistance"), uniforms.dofFocusDistanceMeters)
+        glUniform1f(program.uniform("uDofCocScale"), uniforms.dofCocScale)
         GLES20.glUniform2f(program.uniform("uCameraNearFar"), uniforms.cameraNear, uniforms.cameraFar)
 
         // Discard sceneFbo depth before switching framebuffers when DoF will not sample sceneDepthTex.
@@ -694,44 +740,74 @@ internal class GlesPostBloomPass(
         )
         val transientColor = GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3)
 
-        // Redirect uDofTex to GL_TEXTURE0 before intermediate bloom/DoF passes so Pass 4
-        // (drawing into dofFboB / dofTexB) never creates a feedback loop with a stale GL_TEXTURE3 binding.
+        // Redirect uDofTex and uFlareTex to GL_TEXTURE0 before intermediate bloom/DoF passes so
+        // writing into bloom pyramid or dofFboB never creates a feedback loop with stale bindings.
         glUniform1i(uDof, 0)
+        glUniform1i(uFlare, 0)
 
         if (runBloom) {
-            // Pass 0: Bright-pass extract + downsample (sceneColorTex -> bloomFboA)
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
-            glViewport(0, 0, halfW, halfH)
+            val (anamorphicScaleX, anamorphicScaleY) =
+                resolveBloomAnamorphicStepScale(uniforms.bloomAnamorphism)
+
+            // Pass 0: Karis-weighted bright-pass extract + Dual-Kawase downsample (sceneColorTex -> bloomFbos[0])
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFbos[0])
+            glViewport(0, 0, bloomWidths[0], bloomHeights[0])
             glActiveTexture(GLES20.GL_TEXTURE0)
             glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
             glUniform1i(uScene, 0)
             glUniform1i(uBloom, 0)
-            GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
+            GLES20.glUniform2f(
+                uTexel,
+                anamorphicScaleX / fboWidth.coerceAtLeast(1),
+                anamorphicScaleY / fboHeight.coerceAtLeast(1),
+            )
             glUniform1i(uMode, 0)
             drawQuad(program)
 
-            // Pass 1a: Horizontal separable bloom blur (bloomTexA -> bloomFboB)
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboB)
-            glViewport(0, 0, halfW, halfH)
-            glActiveTexture(GLES20.GL_TEXTURE0)
-            glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexA)
-            GLES20.glUniform2f(uTexel, 1.5f / halfW, 0f)
-            glUniform1i(uMode, 1)
-            drawQuad(program)
+            // Pass 1: Dual-Kawase downsample chain (bloomTextures[i - 1] -> bloomFbos[i])
+            for (i in 1 until bloomLevelCount) {
+                glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFbos[i])
+                glViewport(0, 0, bloomWidths[i], bloomHeights[i])
+                glActiveTexture(GLES20.GL_TEXTURE0)
+                glBindTexture(GLES20.GL_TEXTURE_2D, bloomTextures[i - 1])
+                glUniform1i(uScene, 0)
+                GLES20.glUniform2f(
+                    uTexel,
+                    anamorphicScaleX / bloomWidths[i - 1].coerceAtLeast(1),
+                    anamorphicScaleY / bloomHeights[i - 1].coerceAtLeast(1),
+                )
+                glUniform1i(uMode, 1)
+                drawQuad(program)
+            }
 
-            // Pass 1b: Vertical separable bloom blur (bloomTexB -> bloomFboA)
-            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
-            invalidateFramebuffer(GLES20.GL_FRAMEBUFFER, transientColor)
-            glViewport(0, 0, halfW, halfH)
-            glActiveTexture(GLES20.GL_TEXTURE0)
-            glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexB)
-            GLES20.glUniform2f(uTexel, 0f, 1.5f / halfH)
-            glUniform1i(uMode, 1)
-            drawQuad(program)
+            // Pass 5: Dual-Kawase additive upsample chain (bloomTextures[i] -> bloomFbos[i - 1])
+            if (bloomLevelCount > 1) {
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+                for (i in bloomLevelCount - 1 downTo 1) {
+                    val dstLevel = i - 1
+                    glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFbos[dstLevel])
+                    glViewport(0, 0, bloomWidths[dstLevel], bloomHeights[dstLevel])
+                    glActiveTexture(GLES20.GL_TEXTURE0)
+                    glBindTexture(GLES20.GL_TEXTURE_2D, bloomTextures[i])
+                    glUniform1i(uScene, 0)
+                    GLES20.glUniform2f(
+                        uTexel,
+                        anamorphicScaleX / bloomWidths[i].coerceAtLeast(1),
+                        anamorphicScaleY / bloomHeights[i].coerceAtLeast(1),
+                    )
+                    glUniform1i(uMode, 5)
+                    drawQuad(program)
 
-            if (isEs3) {
-                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFboB)
-                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+                    // Keep the lowest mip alive until Pass 2 finishes sampling it for lens flare.
+                    val keepForFlare = runLensFlare && i == bloomLevelCount - 1
+                    if (isEs3 && !keepForFlare) {
+                        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFbos[i])
+                        invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+                    }
+                }
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDisable(GLES20.GL_BLEND)
             }
         }
 
@@ -740,7 +816,7 @@ internal class GlesPostBloomPass(
             glBindTexture(GLES20.GL_TEXTURE_2D, sceneDepthTex)
             glUniform1i(uDepth, 2)
 
-            // Pass 3: Horizontal separable DoF bokeh blur (sceneColorTex -> dofFboA)
+            // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex -> dofFboA)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
             glViewport(0, 0, halfW, halfH)
             glActiveTexture(GLES20.GL_TEXTURE0)
@@ -750,7 +826,7 @@ internal class GlesPostBloomPass(
             glUniform1i(uMode, 3)
             drawQuad(program)
 
-            // Pass 4: Vertical separable DoF bokeh blur (dofTexA -> dofFboB)
+            // Pass 4: Vertical depth-aware separable DoF bokeh blur (dofTexA -> dofFboB)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboB)
             glViewport(0, 0, halfW, halfH)
             glActiveTexture(GLES20.GL_TEXTURE0)
@@ -766,14 +842,14 @@ internal class GlesPostBloomPass(
             }
         }
 
-        // Pass 2: Final composite + cinematic grading + tone mapping onto default framebuffer (0)
+        // Pass 2: Final composite + bloom/flare + cinematic grading + vignette onto default framebuffer (0)
         glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         glViewport(0, 0, dstW, dstH)
         glActiveTexture(GLES20.GL_TEXTURE0)
         glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
         glUniform1i(uScene, 0)
         glActiveTexture(GLES20.GL_TEXTURE1)
-        glBindTexture(GLES20.GL_TEXTURE_2D, if (runBloom) bloomTexA else sceneColorTex)
+        glBindTexture(GLES20.GL_TEXTURE_2D, if (runBloom) bloomTextures[0] else sceneColorTex)
         glUniform1i(uBloom, 1)
         glActiveTexture(GLES20.GL_TEXTURE2)
         glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) sceneDepthTex else sceneColorTex)
@@ -781,14 +857,24 @@ internal class GlesPostBloomPass(
         glActiveTexture(GLES20.GL_TEXTURE3)
         glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
         glUniform1i(uDof, 3)
+        glActiveTexture(GLES20.GL_TEXTURE4)
+        glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (runLensFlare) bloomTextures[bloomLevelCount - 1] else sceneColorTex,
+        )
+        glUniform1i(uFlare, 4)
         GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
         glUniform1i(uMode, 2)
         drawQuad(program)
 
         if (isEs3) {
             if (runBloom) {
-                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFboA)
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFbos[0])
                 invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+                if (runLensFlare && bloomLevelCount > 1) {
+                    GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFbos[bloomLevelCount - 1])
+                    invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+                }
             }
             if (uniforms.dofActive) {
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, dofFboB)
@@ -808,6 +894,8 @@ internal class GlesPostBloomPass(
         }
 
         // Unbind post-process texture units before returning so FBO attachments do not leak across frames.
+        glActiveTexture(GLES20.GL_TEXTURE4)
+        glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         glActiveTexture(GLES20.GL_TEXTURE3)
         glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         glActiveTexture(GLES20.GL_TEXTURE2)
@@ -894,10 +982,9 @@ internal class GlesPostBloomPass(
             return false
         }
         activeColorTarget = chosenColorSpec
-        val hdrActive = chosenColorSpec.isHdrFloat
 
         var depthAttached = false
-        if (wantDepthTex && isEs3 && !depthTexUnsupported && (hdrActive || wantWaterRefraction)) {
+        if (wantDepthTex && isEs3 && !depthTexUnsupported) {
             val depthTex = createDepthTextureEs3(width, height)
             if (depthTex != 0) {
                 GLES20.glFramebufferTexture2D(
@@ -958,13 +1045,13 @@ internal class GlesPostBloomPass(
             }
         }
 
-        if (wantBloom && hdrActive) {
-            if (!allocateBloomFbos(halfW, halfH, chosenColorSpec)) {
+        if (wantBloom) {
+            if (!allocateBloomFbos(width, height, chosenColorSpec)) {
                 return false
             }
         }
 
-        if (wantDofFbos && depthTexAllocated && hdrActive) {
+        if (wantDofFbos && depthTexAllocated) {
             if (!allocateDofFbos(halfW, halfH)) {
                 destroyDofFbos()
                 depthTexUnsupported = true
@@ -987,50 +1074,62 @@ internal class GlesPostBloomPass(
     }
 
     private fun allocateBloomFbos(
-        halfW: Int,
-        halfH: Int,
+        sceneW: Int,
+        sceneH: Int,
         colorSpec: GlesColorTargetSpec,
     ): Boolean {
         destroyBloomFbos()
-        val fbos = IntArray(2)
-        GLES20.glGenFramebuffers(2, fbos, 0)
-        bloomFboA = fbos[0]
-        bloomFboB = fbos[1]
-        bloomTexA = createColorTexture(halfW, halfH, colorSpec)
-        bloomTexB = createColorTexture(halfW, halfH, colorSpec)
-        if (bloomFboA == 0 || bloomFboB == 0 || bloomTexA == 0 || bloomTexB == 0) {
+        val planned = resolveBloomPyramid(sceneW, sceneH)
+        if (planned.isEmpty()) return false
+
+        val allocFbos = IntArray(planned.size)
+        val allocTexs = IntArray(planned.size)
+        val allocWidths = IntArray(planned.size)
+        val allocHeights = IntArray(planned.size)
+        var builtLevels = 0
+
+        for (i in planned.indices) {
+            val level = planned[i]
+            val fboArr = IntArray(1)
+            GLES20.glGenFramebuffers(1, fboArr, 0)
+            val fbo = fboArr[0]
+            if (fbo == 0) break
+            val tex = createColorTexture(level.width, level.height, colorSpec)
+            if (tex == 0) {
+                GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+                break
+            }
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                tex,
+                0,
+            )
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+                GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+                break
+            }
+            allocFbos[builtLevels] = fbo
+            allocTexs[builtLevels] = tex
+            allocWidths[builtLevels] = level.width
+            allocHeights[builtLevels] = level.height
+            builtLevels++
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (builtLevels == 0) {
             destroyBloomFbos()
             return false
         }
-
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            bloomTexA,
-            0,
-        )
-        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            destroyBloomFbos()
-            return false
-        }
-
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboB)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            bloomTexB,
-            0,
-        )
-        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            destroyBloomFbos()
-            return false
-        }
-
+        bloomFbos = allocFbos.copyOf(builtLevels)
+        bloomTextures = allocTexs.copyOf(builtLevels)
+        bloomWidths = allocWidths.copyOf(builtLevels)
+        bloomHeights = allocHeights.copyOf(builtLevels)
+        bloomLevelCount = builtLevels
         bloomFbosAllocated = true
         return true
     }
@@ -1168,14 +1267,15 @@ internal class GlesPostBloomPass(
     }
 
     private fun destroyBloomFbos() {
-        val fbos = intArrayOf(bloomFboA, bloomFboB).filter { it != 0 }.toIntArray()
+        val fbos = bloomFbos.filter { it != 0 }.toIntArray()
         if (fbos.isNotEmpty()) GLES20.glDeleteFramebuffers(fbos.size, fbos, 0)
-        val texs = intArrayOf(bloomTexA, bloomTexB).filter { it != 0 }.toIntArray()
+        val texs = bloomTextures.filter { it != 0 }.toIntArray()
         if (texs.isNotEmpty()) GLES20.glDeleteTextures(texs.size, texs, 0)
-        bloomFboA = 0
-        bloomFboB = 0
-        bloomTexA = 0
-        bloomTexB = 0
+        bloomFbos = IntArray(0)
+        bloomTextures = IntArray(0)
+        bloomWidths = IntArray(0)
+        bloomHeights = IntArray(0)
+        bloomLevelCount = 0
         bloomFbosAllocated = false
     }
 
@@ -1304,6 +1404,8 @@ internal class GlesPostBloomPass(
 
     companion object {
         const val GL_CONTEXT_LOST: Int = 0x0507
+        const val MAX_BLOOM_MIP_LEVELS: Int = 4
+        const val MIN_BLOOM_MIP_EXTENT: Int = 2
 
         const val TONE_MAPPER_NEUTRAL: Int = 0
         const val TONE_MAPPER_ACES: Int = 1
@@ -1313,6 +1415,50 @@ internal class GlesPostBloomPass(
         const val TONE_MAPPER_AGX_PUNCHY: Int = 5
         const val TONE_MAPPER_AGX_GOLDEN: Int = 6
         const val TONE_MAPPER_PBR_NEUTRAL: Int = 7
+
+        /**
+         * Plans the Dual-Kawase bloom mip pyramid (`1/2`, `1/4`, `1/8`, `1/16`) from [sceneWidth] x
+         * [sceneHeight], capping depth dynamically so every mip target is at least `2x2` pixels.
+         */
+        fun resolveBloomPyramid(
+            sceneWidth: Int,
+            sceneHeight: Int,
+            maxLevels: Int = MAX_BLOOM_MIP_LEVELS,
+        ): List<GlesBloomMipLevel> {
+            val clampedMax = maxLevels.coerceIn(0, MAX_BLOOM_MIP_LEVELS)
+            if (clampedMax == 0 || sceneWidth < MIN_BLOOM_MIP_EXTENT * 2 || sceneHeight < MIN_BLOOM_MIP_EXTENT * 2) {
+                return emptyList()
+            }
+            val levels = ArrayList<GlesBloomMipLevel>(clampedMax)
+            var w = sceneWidth
+            var h = sceneHeight
+            repeat(clampedMax) {
+                w /= 2
+                h /= 2
+                if (w < MIN_BLOOM_MIP_EXTENT || h < MIN_BLOOM_MIP_EXTENT) return levels
+                levels.add(GlesBloomMipLevel(width = w, height = h))
+            }
+            return levels
+        }
+
+        /**
+         * Resolves area-preserving horizontal and vertical texel step multipliers from
+         * [bloomAnamorphism] (`scaleX / scaleY == clampedAnamorphism`, `scaleX * scaleY == 1`).
+         */
+        fun resolveBloomAnamorphicStepScale(bloomAnamorphism: Float): Pair<Float, Float> {
+            val safe =
+                if (bloomAnamorphism.isFinite()) {
+                    bloomAnamorphism.coerceIn(
+                        CinematicLook.MIN_BLOOM_ANAMORPHISM,
+                        CinematicLook.MAX_BLOOM_ANAMORPHISM,
+                    )
+                } else {
+                    CinematicLook.DEFAULT_BLOOM_ANAMORPHISM
+                }
+            val scaleX = kotlin.math.sqrt(safe)
+            val scaleY = 1f / scaleX
+            return scaleX to scaleY
+        }
 
         /**
          * Drains up to [maxIterations] pre-existing GL error flags before probing an offscreen FBO
@@ -1351,8 +1497,8 @@ internal class GlesPostBloomPass(
         fun resolvePostCompositeActive(
             usingOffscreen: Boolean,
             wantOffscreenPost: Boolean,
-            isHdrColorTargetActive: Boolean,
-        ): Boolean = usingOffscreen && wantOffscreenPost && isHdrColorTargetActive
+            @Suppress("UNUSED_PARAMETER") isHdrColorTargetActive: Boolean = true,
+        ): Boolean = usingOffscreen && wantOffscreenPost
 
         fun resolveSceneColorSpace(
             usePostComposite: Boolean,
@@ -1374,12 +1520,12 @@ internal class GlesPostBloomPass(
             allocatedHdrRequested: Boolean,
             depthTexAllocated: Boolean,
             plan: GlesOffscreenAllocationPlan,
-            isHdrColorTargetActive: Boolean = true,
+            @Suppress("UNUSED_PARAMETER") isHdrColorTargetActive: Boolean = true,
         ): Boolean = !hasSceneFbo ||
             plan.sceneWidth != allocatedWidth ||
             plan.sceneHeight != allocatedHeight ||
             plan.preferHdrColorTarget != allocatedHdrRequested ||
-            (plan.allocateDepthTexture && (isHdrColorTargetActive || plan.allocateWaterRefractionFbo) && !depthTexAllocated)
+            (plan.allocateDepthTexture && !depthTexAllocated)
 
         fun resolveAllocationPlan(
             isEs3: Boolean,
@@ -1433,21 +1579,39 @@ internal class GlesPostBloomPass(
             isHdrColorTargetActive: Boolean = true,
         ): GlesPostProcessUniforms {
             val offscreen =
-                isEs3 && !fboBroken && !batterySaverEnabled && isHdrColorTargetActive &&
+                isEs3 && !fboBroken && !batterySaverEnabled &&
                     (frame.bloomEnabled || grade.active)
             val bloomActive = offscreen && frame.bloomEnabled
             val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
+            val vignetteActive = offscreen && grade.vignetteEnabled
             val resolvedFocusDistanceMeters = if (dofActive) {
                 CinematicLook.resolveLiveDofFocusDistanceMeters(grade, cameraTargetDistanceMeters)
             } else {
                 grade.dofFocusDistanceMeters
             }
+            val safeVignetteMidPoint =
+                if (grade.vignetteMidPoint.isFinite()) grade.vignetteMidPoint.coerceIn(0f, 1f) else 0.5f
+            val safeVignetteRoundness =
+                if (grade.vignetteRoundness.isFinite()) grade.vignetteRoundness.coerceIn(0f, 1f) else 0.5f
+            val safeVignetteFeather =
+                if (grade.vignetteFeather.isFinite()) grade.vignetteFeather.coerceIn(0.05f, 1f) else 0.5f
+            val safeBloomAnamorphism =
+                if (grade.bloomAnamorphism.isFinite()) {
+                    grade.bloomAnamorphism.coerceIn(
+                        CinematicLook.MIN_BLOOM_ANAMORPHISM,
+                        CinematicLook.MAX_BLOOM_ANAMORPHISM,
+                    )
+                } else {
+                    CinematicLook.DEFAULT_BLOOM_ANAMORPHISM
+                }
             val threeWay = CinematicLook.threeWayWeights(grade)
             return GlesPostProcessUniforms(
                 offscreenEnabled = offscreen,
                 bloomActive = bloomActive,
                 bloomThreshold = frame.bloomThreshold,
                 bloomStrength = if (bloomActive) frame.bloomStrength else 0f,
+                bloomAnamorphism = safeBloomAnamorphism,
+                bloomLensFlare = bloomActive && grade.bloomLensFlare,
                 baseExposure = frame.exposure,
                 toneMapperId = toneMapperId(grade.toneMapper),
                 gradeExposureEv = grade.exposureEv,
@@ -1459,12 +1623,355 @@ internal class GlesPostBloomPass(
                 midtonesBalance = threeWay.midtones,
                 highlightsBalance = threeWay.highlights,
                 threeWayRanges = threeWay.ranges,
+                vignetteEnabled = vignetteActive,
+                vignetteMidPoint = safeVignetteMidPoint,
+                vignetteRoundness = safeVignetteRoundness,
+                vignetteFeather = safeVignetteFeather,
                 dofActive = dofActive,
                 dofFocusDistanceMeters = resolvedFocusDistanceMeters,
                 dofCocScale = grade.dofCocScale,
                 cameraNear = cameraNear.coerceAtLeast(0.05f),
                 cameraFar = cameraFar.coerceAtLeast(cameraNear + 1f),
+                hdrInputActive = isHdrColorTargetActive,
             )
         }
     }
+}
+
+internal fun GlesShaderCatalog.buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
+    val d = GlesShaderCatalog.GlslDialect(isEs3)
+    return GlesShaderPair(
+        glslVersionLabel = d.label,
+        vertexSource =
+        """
+            ${d.header}
+            precision highp float;
+            ${d.attr} vec2 aPosition;
+            ${d.attr} vec2 aUv;
+            ${d.vOut} vec2 vUv;
+            void main() {
+                vUv = aUv;
+                gl_Position = vec4(aPosition, 0.0, 1.0);
+            }
+        """.trimIndent(),
+        fragmentSource =
+        """
+            ${d.header}
+            ${d.fragPrecisionPreamble("            ")}
+            ${d.vIn} vec2 vUv;
+            uniform sampler2D uSceneTex;
+            uniform sampler2D uBloomTex;
+            uniform ${d.highp} sampler2D uDepthTex;
+            uniform sampler2D uDofTex;
+            uniform sampler2D uFlareTex;
+            uniform vec2 uTexelSize;
+            uniform int uPassMode;
+            uniform float uBloomThreshold;
+            uniform float uBloomStrength;
+            uniform float uBloomLensFlare;
+            uniform float uHdrInput;
+            uniform float uExposure;
+            uniform int uToneMapper;
+            uniform float uGradeExposureEv;
+            uniform float uContrast;
+            uniform float uSaturation;
+            uniform vec2 uWhiteBalance;
+            uniform vec4 uShadowsBalance;
+            uniform vec4 uMidtonesBalance;
+            uniform vec4 uHighlightsBalance;
+            uniform vec4 uThreeWayRanges;
+            uniform vec4 uVignetteParams;
+            uniform float uDofEnabled;
+            uniform ${d.highp} float uDofFocusDistance;
+            uniform float uDofCocScale;
+            uniform ${d.highp} vec2 uCameraNearFar;
+            ${d.outDecl}
+
+            ${acesFilmSnippet("            ")}
+
+            ${srgbToLinearSnippet("            ")}
+
+            ${linearToSrgbSnippet("            ")}
+
+            vec3 decodeSceneInput(vec3 c) {
+                return (uHdrInput > 0.5) ? max(c, vec3(0.0)) : srgbToLinear(clamp(c, 0.0, 1.0));
+            }
+
+            float karisWeight(vec3 c) {
+                float luma = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+                return 1.0 / (1.0 + luma);
+            }
+
+            vec3 filmicCurve(vec3 x) {
+                vec3 a = x * (0.15 * x + 0.05) + 0.004;
+                vec3 b = x * (0.15 * x + 0.50) + 0.06;
+                vec3 raw = (a / max(b, vec3(0.0001))) - (0.02 / 0.30);
+                float w = ((11.2 * (0.15 * 11.2 + 0.05) + 0.004) / (11.2 * (0.15 * 11.2 + 0.50) + 0.06)) - (0.02 / 0.30);
+                return clamp(raw / max(w, 0.0001), 0.0, 1.0);
+            }
+
+            vec3 neutralTone(vec3 x) {
+                vec3 safeX = max(x, vec3(0.0));
+                return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
+            }
+
+            ${d.highp} vec3 agxTone(${d.highp} vec3 val, int look) {
+                ${d.highp} mat3 agxInset = mat3(
+                    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                    0.0784335999999992, 0.878468636469772, 0.0784336,
+                    0.0792237451477643, 0.0791661274605434, 0.879142973793104
+                );
+                ${d.highp} mat3 agxOutset = mat3(
+                    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                    -0.0990297440797205, -0.0989611768448433, 1.15107367264116
+                );
+                ${d.highp} float minEv = -12.47393;
+                ${d.highp} float maxEv = 4.026069;
+                ${d.highp} vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));
+                v = clamp(log2(v), minEv, maxEv);
+                v = (v - minEv) / (maxEv - minEv);
+                ${d.highp} vec3 x2 = v * v;
+                ${d.highp} vec3 x4 = x2 * x2;
+                v = 15.5 * x4 * x2
+                    - 40.14 * x4 * v
+                    + 31.96 * x4
+                    - 6.868 * x2 * v
+                    + 0.4298 * x2
+                    + 0.1191 * v
+                    - 0.00232;
+                if (look == 1) {
+                    ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                    ${d.highp} float luma = dot(v, lw);
+                    v = pow(max(v, vec3(0.0)), vec3(1.35));
+                    v = vec3(luma) + 1.4 * (v - vec3(luma));
+                } else if (look == 2) {
+                    ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                    ${d.highp} float luma = dot(v, lw);
+                    v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
+                    v = vec3(luma) + 0.8 * (v - vec3(luma));
+                }
+                v = clamp(agxOutset * v, 0.0, 1.0);
+                return pow(v, vec3(2.2));
+            }
+
+            vec3 pbrNeutralTone(vec3 color) {
+                vec3 c = max(color, vec3(0.0));
+                float startCompression = 0.8 - 0.04;
+                float desaturation = 0.15;
+                float x = min(c.r, min(c.g, c.b));
+                float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+                c -= offset;
+                float peak = max(c.r, max(c.g, c.b));
+                if (peak < startCompression) return clamp(c, 0.0, 1.0);
+                float d = 1.0 - startCompression;
+                float newPeak = 1.0 - d * d / (peak + d - startCompression);
+                c *= newPeak / peak;
+                float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+                return clamp(mix(c, vec3(newPeak), g), 0.0, 1.0);
+            }
+
+            vec3 applyToneMap(vec3 x, int curve) {
+                if (curve == 1) return acesFilm(x);
+                if (curve == 2) return filmicCurve(x);
+                if (curve == 3) return clamp(x, 0.0, 1.0);
+                if (curve == 4) return agxTone(x, 0);
+                if (curve == 5) return agxTone(x, 1);
+                if (curve == 6) return agxTone(x, 2);
+                if (curve == 7) return pbrNeutralTone(x);
+                return neutralTone(x);
+            }
+
+            ${d.highp} float linearizeDepth(${d.highp} float rawDepth) {
+                ${d.highp} float zNdc = rawDepth * 2.0 - 1.0;
+                ${d.highp} float n = uCameraNearFar.x;
+                ${d.highp} float f = uCameraNearFar.y;
+                return (2.0 * n * f) / max(f + n - zNdc * (f - n), 0.001);
+            }
+
+            ${d.highp} float computeSignedCoc(vec2 uv) {
+                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
+                ${d.highp} float linearD = linearizeDepth(rawDepth);
+                ${d.highp} float distDelta = abs(linearD - uDofFocusDistance);
+                ${d.highp} float signDir = (linearD < uDofFocusDistance) ? -1.0 : 1.0;
+                return signDir * clamp((distDelta / max(uDofFocusDistance, 0.5)) * uDofCocScale, 0.0, 1.0);
+            }
+
+            float computeCoc(vec2 uv) {
+                return abs(computeSignedCoc(uv));
+            }
+
+            float dofTapWeight(${d.highp} float centerDepth, float centerSignedCoc, ${d.highp} float tapDepth, float tapSignedCoc) {
+                float centerCoc = abs(centerSignedCoc);
+                float tapCoc = abs(tapSignedCoc);
+                ${d.highp} float depthScale = max(centerDepth * 0.12, 0.35);
+                float depthCompat = 1.0;
+                if (tapDepth < centerDepth) {
+                    float nearFactor = smoothstep(depthScale * 0.25, depthScale, centerDepth - tapDepth);
+                    float blurCompat = smoothstep(0.04, max(centerCoc * 0.85, 0.12), tapCoc);
+                    depthCompat = mix(1.0, blurCompat, nearFactor);
+                } else {
+                    float farFactor = smoothstep(depthScale * 0.25, depthScale, tapDepth - centerDepth);
+                    float centerBlur = smoothstep(0.05, 0.25, centerCoc);
+                    depthCompat = mix(1.0, centerBlur, farFactor);
+                }
+                float cocCompat = 1.0 / (1.0 + abs(tapCoc - centerCoc) * 4.0);
+                return depthCompat * cocCompat;
+            }
+
+            vec3 sampleLensFlare(vec2 uv) {
+                vec2 ghostVec = vec2(0.5) - uv;
+                vec3 flare = vec3(0.0);
+                vec2 uv1 = uv + ghostVec * 0.45;
+                float w1 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv1) * 1.414), 2.5);
+                flare += ${d.texFn}(uFlareTex, clamp(uv1, vec2(0.001), vec2(0.999))).rgb * vec3(1.0, 0.86, 0.72) * (w1 * 0.55);
+
+                vec2 uv2 = uv + ghostVec * 0.90;
+                float w2 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv2) * 1.414), 2.5);
+                flare += ${d.texFn}(uFlareTex, clamp(uv2, vec2(0.001), vec2(0.999))).rgb * vec3(0.75, 0.92, 1.0) * (w2 * 0.45);
+
+                vec2 uv3 = uv + ghostVec * 1.45;
+                float w3 = pow(max(0.0, 1.0 - length(vec2(0.5) - uv3) * 1.414), 2.5);
+                flare += ${d.texFn}(uFlareTex, clamp(uv3, vec2(0.001), vec2(0.999))).rgb * vec3(0.96, 0.78, 1.0) * (w3 * 0.32);
+
+                float distToCenter = length(ghostVec);
+                vec2 haloDir = ghostVec / max(distToCenter, 1e-4);
+                vec2 haloUv = uv + haloDir * 0.32;
+                float haloW = pow(max(0.0, 1.0 - abs(distToCenter - 0.32) * 3.8), 3.0);
+                flare += ${d.texFn}(uFlareTex, clamp(haloUv, vec2(0.001), vec2(0.999))).rgb * vec3(0.88, 0.94, 1.0) * (haloW * 0.40);
+                return flare;
+            }
+
+            vec3 applyCinematicGrade(vec3 hdr) {
+                float effectiveBaseExposure = (uHdrInput > 0.5) ? uExposure : 1.0;
+                vec3 col = max(hdr * effectiveBaseExposure * exp2(uGradeExposureEv), vec3(0.0));
+                float temp = uWhiteBalance.x * 0.22;
+                float tint = uWhiteBalance.y * 0.18;
+                col *= vec3(1.0 + temp + tint * 0.5, 1.0 - tint, 1.0 - temp + tint * 0.5);
+                col = max(col, vec3(0.0));
+
+                float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                float sWeight = 1.0 - smoothstep(uThreeWayRanges.x, uThreeWayRanges.y, luma);
+                float hWeight = smoothstep(uThreeWayRanges.z, uThreeWayRanges.w, luma);
+                float mWeight = max(0.0, 1.0 - sWeight - hWeight);
+                vec3 sCol = col * uShadowsBalance.rgb + vec3(uShadowsBalance.w * 0.18);
+                vec3 mCol = col * uMidtonesBalance.rgb + vec3(uMidtonesBalance.w * 0.18);
+                vec3 hCol = col * uHighlightsBalance.rgb + vec3(uHighlightsBalance.w * 0.18);
+                col = max(sCol * sWeight + mCol * mWeight + hCol * hWeight, vec3(0.0));
+
+                vec3 mapped = (uHdrInput > 0.5)
+                    ? linearToSrgb(applyToneMap(col, uToneMapper))
+                    : linearToSrgb(clamp(col, 0.0, 1.0));
+                vec3 contrasted = clamp((mapped - vec3(0.5)) * uContrast + vec3(0.5), 0.0, 1.0);
+                float outLuma = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
+                return clamp(mix(vec3(outLuma), contrasted, uSaturation), 0.0, 1.0);
+            }
+
+            vec3 applyVignette(vec3 col, vec2 uv) {
+                if (uVignetteParams.w <= 0.5) return col;
+                vec2 p = abs(uv * 2.0 - vec2(1.0));
+                float mid = clamp(uVignetteParams.x, 0.0, 1.0);
+                float roundness = clamp(uVignetteParams.y, 0.0, 1.0);
+                float feather = clamp(uVignetteParams.z, 0.05, 1.0);
+                float exponent = mix(6.0, 2.0, roundness);
+                float dist = pow(pow(max(p.x, 1e-4), exponent) + pow(max(p.y, 1e-4), exponent), 1.0 / exponent);
+                float inner = max(mid * 1.25 - feather * 0.55, 0.0);
+                float outer = max(inner + feather * 1.15, inner + 0.02);
+                float vig = 1.0 - smoothstep(inner, outer, dist);
+                return col * vig;
+            }
+
+            void main() {
+                if (uPassMode == 0) {
+                    vec2 halfPixel = uTexelSize * 0.5;
+                    vec3 c0 = decodeSceneInput(${d.texFn}(uSceneTex, vUv).rgb);
+                    vec3 c1 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv - halfPixel, vec2(0.001), vec2(0.999))).rgb);
+                    vec3 c2 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv + halfPixel, vec2(0.001), vec2(0.999))).rgb);
+                    vec3 c3 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb);
+                    vec3 c4 = decodeSceneInput(${d.texFn}(uSceneTex, clamp(vUv - vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb);
+                    float w0 = karisWeight(c0) * 4.0;
+                    float w1 = karisWeight(c1);
+                    float w2 = karisWeight(c2);
+                    float w3 = karisWeight(c3);
+                    float w4 = karisWeight(c4);
+                    vec3 c = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3 + c4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-4);
+                    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                    float effThreshold = (uHdrInput > 0.5) ? uBloomThreshold : min(uBloomThreshold, 0.75);
+                    float soft = clamp((luma - effThreshold * 0.72) / max(0.35, 1.0 - effThreshold * 0.5), 0.0, 1.0);
+                    ${d.outAssign} = vec4(c * soft * soft, 1.0);
+                } else if (uPassMode == 1) {
+                    vec2 halfPixel = uTexelSize * 0.5;
+                    vec3 sum = ${d.texFn}(uSceneTex, vUv).rgb * 4.0;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv - halfPixel, vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + halfPixel, vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv - vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb;
+                    ${d.outAssign} = vec4(sum * 0.125, 1.0);
+                } else if (uPassMode == 5) {
+                    vec2 halfPixel = uTexelSize * 0.5;
+                    vec3 sum = ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x, halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(0.0, halfPixel.y * 2.0), vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(0.0, -halfPixel.y * 2.0), vec2(0.001), vec2(0.999))).rgb;
+                    sum += ${d.texFn}(uSceneTex, clamp(vUv + vec2(-halfPixel.x, -halfPixel.y), vec2(0.001), vec2(0.999))).rgb * 2.0;
+                    ${d.outAssign} = vec4(sum * (0.65 / 12.0), 1.0);
+                } else if (uPassMode == 3 || uPassMode == 4) {
+                    ${d.highp} float centerDepth = linearizeDepth(${d.texFn}(uDepthTex, vUv).r);
+                    float centerSignedCoc = computeSignedCoc(vUv);
+                    float centerCoc = abs(centerSignedCoc);
+                    vec2 stepVec = uTexelSize * (0.65 + centerCoc * 2.6);
+                    vec3 centerRaw = ${d.texFn}(uSceneTex, vUv).rgb;
+                    vec3 centerCol = (uPassMode == 3) ? decodeSceneInput(centerRaw) : centerRaw;
+                    float totalWeight = 0.227027;
+                    vec3 sum = centerCol * totalWeight;
+
+                    vec2 uvP1 = clamp(vUv + stepVec * 1.3846, vec2(0.001), vec2(0.999));
+                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP1).r), computeSignedCoc(uvP1));
+                    vec3 tapP1 = ${d.texFn}(uSceneTex, uvP1).rgb;
+                    sum += ((uPassMode == 3) ? decodeSceneInput(tapP1) : tapP1) * wP1;
+                    totalWeight += wP1;
+
+                    vec2 uvM1 = clamp(vUv - stepVec * 1.3846, vec2(0.001), vec2(0.999));
+                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM1).r), computeSignedCoc(uvM1));
+                    vec3 tapM1 = ${d.texFn}(uSceneTex, uvM1).rgb;
+                    sum += ((uPassMode == 3) ? decodeSceneInput(tapM1) : tapM1) * wM1;
+                    totalWeight += wM1;
+
+                    vec2 uvP2 = clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999));
+                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP2).r), computeSignedCoc(uvP2));
+                    vec3 tapP2 = ${d.texFn}(uSceneTex, uvP2).rgb;
+                    sum += ((uPassMode == 3) ? decodeSceneInput(tapP2) : tapP2) * wP2;
+                    totalWeight += wP2;
+
+                    vec2 uvM2 = clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999));
+                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM2).r), computeSignedCoc(uvM2));
+                    vec3 tapM2 = ${d.texFn}(uSceneTex, uvM2).rgb;
+                    sum += ((uPassMode == 3) ? decodeSceneInput(tapM2) : tapM2) * wM2;
+                    totalWeight += wM2;
+
+                    ${d.outAssign} = vec4(sum / max(totalWeight, 1e-4), 1.0);
+                } else {
+                    vec3 sceneCol = decodeSceneInput(${d.texFn}(uSceneTex, vUv).rgb);
+                    if (uDofEnabled > 0.5) {
+                        float coc = computeCoc(vUv);
+                        vec3 dofCol = ${d.texFn}(uDofTex, vUv).rgb;
+                        sceneCol = mix(sceneCol, dofCol, smoothstep(0.06, 0.85, coc));
+                    }
+                    vec3 hdr = sceneCol;
+                    if (uBloomStrength > 0.001) {
+                        vec3 bloomCol = ${d.texFn}(uBloomTex, vUv).rgb;
+                        hdr += bloomCol * (uBloomStrength * 0.55);
+                        if (uBloomLensFlare > 0.5) {
+                            hdr += sampleLensFlare(vUv) * (uBloomStrength * 0.35);
+                        }
+                    }
+                    vec3 graded = applyCinematicGrade(hdr);
+                    ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
+                }
+            }
+        """.trimIndent(),
+    )
 }

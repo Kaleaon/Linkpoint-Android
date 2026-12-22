@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +98,6 @@ object SellLandModalDefaults {
  * Dedicated Sell Land modal built on [ThemedToolPanel], matching [BuyLandModal] ergonomics
  * and the approved Stitch mockup (`8c8647ee118b4b55b4fe4cb9777ab9f3`).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SellLandModal(
     host: ViewerHost,
@@ -402,7 +400,7 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.primaryContainer.copy(alpha = 0.16f)
+                                                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
                                                     cs.surfaceContainerLow
                                                 },
@@ -586,7 +584,7 @@ private fun BuyerScopeChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerLow
+    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
     val chipShape = MaterialTheme.shapes.medium

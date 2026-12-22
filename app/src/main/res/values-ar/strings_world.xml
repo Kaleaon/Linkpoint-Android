@@ -591,6 +591,7 @@
         <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عنصر). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
     </plurals>
     <string name="unpack_not_connected">غير متصل بأي منطقة.</string>
+    <string name="unpack_not_owner">ليس لديك إذن لفك حزمة \"%1$s\".</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="zero">تم التحقق من %1$d فقط من أصل %2$d عنصر في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
         <item quantity="one">تم التحقق من %1$d فقط من أصل عنصر واحد (%2$d) في \"%3$s\" قبل انتهاء المهلة. تُرك الكائن في العالم.</item>
@@ -748,14 +749,24 @@
     <string name="world_action_status_detach_blocked_rlva">تم حظر الفصل بواسطة RLVa</string>
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_move_to_trash_sent">تم إرسال طلب النقل إلى سلة المهملات</string>
+    <string name="world_action_status_no_textures_to_refresh">لا توجد خامات لتحديثها</string>
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="zero">تم تحديث %1$d خامة</item>
+        <item quantity="one">تم تحديث خامة واحدة (%1$d)</item>
+        <item quantity="two">تم تحديث خامتين (%1$d)</item>
+        <item quantity="few">تم تحديث %1$d خامات</item>
+        <item quantity="many">تم تحديث %1$d خامة</item>
+        <item quantity="other">تم تحديث %1$d خامة</item>
+    </plurals>
     <string name="world_action_status_touched_object">تم لمس %1$s</string>
     <string name="world_action_status_tp_offer_sent">تم إرسال عرض الانتقال الفوري</string>
     <string name="world_action_status_updated_name_desc">تم تحديث الاسم والوصف</string>
     <string name="world_action_take_chip">أخذ</string>
     <string name="world_action_take_copy_chip">أخذ نسخة</string>
+    <string name="world_action_texture_refresh">تحديث الخامات</string>
     <string name="world_action_touch_fallback">لمس</string>
     <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
@@ -1097,6 +1108,8 @@
     <string name="world_avatar_health_offline_hint">غير متصل — إعادة ضبط الهيكل محلية؛ اتصل لإلغاء النصوص البرمجية أو إعادة المعالجة</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">إعادة مزامنة الملحقات الشبكية والبرمجية المرتداة مع المنطقة</string>
     <string name="world_avatar_health_refresh_attachments_title">تحديث الملحقات</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">إعادة تحميل خامات الأفاتار والملحقات المرتداة</string>
+    <string name="world_avatar_health_refresh_textures_title">تحديث الخامات</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">مسح إزاحات الوضعيات واستعادة مفاصل الصورة الرمزية للوضعية الأساسية</string>
     <string name="world_avatar_health_reset_skeleton_title">إعادة ضبط الهيكل وإزالة التشوه</string>
     <string name="world_avatar_health_scripts_empty">لم يتم العثور على ملحقات تحتوي على سكربتات.</string>
@@ -1237,6 +1250,7 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
@@ -1848,6 +1862,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">معرّف UUID لنسيج الخريطة العمودية غير صالح</string>
     <string name="world_build_studio_status_invalid_texture_uuid">معرّف UUID للنسيج غير صالح. %1$s</string>
     <string name="world_build_studio_status_moved_item">تم نقل %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">تم نقل %1$s إلى المخزون</string>
     <string name="world_build_studio_status_multi_select_off">التحديد المتعدد معطّل</string>
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
@@ -2084,8 +2099,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">لا تدعم هذه المنطقة رفع الإيماءات.</string>
     <string name="world_gesture_editor_error_create_timeout">انتهت مهلة انتظار المحاكي لإنشاء الإيماءة \"%1$s\". يرجى المحاولة مرة أخرى.</string>
     <string name="world_gesture_editor_error_gestures_disabled">الإيماءات معطّلة. فعّل الإيماءات لبث المعاينة المباشرة.</string>
+    <string name="world_gesture_editor_error_in_trash">استعد هذه الإيماءة من سلة المهملات قبل التعديل.</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">أرجعت المنطقة معرّف أصل إيماءة غير صالح.</string>
     <string name="world_gesture_editor_error_library_folder">لا يمكن إنشاء إيماءات داخل المكتبة.</string>
     <string name="world_gesture_editor_error_library_readonly">إيماءات المكتبة للقراءة فقط. انسخ الإيماءة إلى مخزونك قبل التعديل.</string>
+    <string name="world_gesture_editor_error_link_not_loaded">لم يتم تحميل العنصر الأصلي لهذه الإيماءة المرتبطة بعد.</string>
     <string name="world_gesture_editor_error_load_animations">تعذّر تحميل مجلد الرسوم المتحركة.</string>
     <string name="world_gesture_editor_error_load_metadata">تعذّر تحميل بيانات المخزون الوصفية للعنصر \"%1$s\".</string>
     <string name="world_gesture_editor_error_load_sounds">تعذّر تحميل مجلد الأصوات.</string>
@@ -2094,6 +2112,7 @@
     <string name="world_gesture_editor_error_preview_failed">تعذّرت معاينة الإيماءة.</string>
     <string name="world_gesture_editor_error_save_failed">فشل حفظ الإيماءة.</string>
     <string name="world_gesture_editor_error_save_state">فشل حفظ الإيماءة (%1$s).</string>
+    <string name="world_gesture_editor_error_trash_folder">لا يمكن إنشاء إيماءات داخل سلة المهملات.</string>
     <string name="world_gesture_editor_error_update_request_http">فشل طلب تحديث الإيماءة (HTTP %1$d).</string>
     <string name="world_gesture_editor_error_upload_denied">رفضت المنطقة رفع الإيماءة.</string>
     <string name="world_gesture_editor_error_upload_denied_detail">رفضت المنطقة رفع الإيماءة: %1$s</string>
@@ -2393,6 +2412,8 @@
     <string name="world_lag_meter_age_minutes">منذ %1$d د</string>
     <string name="world_lag_meter_age_seconds">منذ %1$d ث</string>
     <string name="world_lag_meter_age_unknown">العمر غير معروف</string>
+    <string name="world_lag_meter_bottleneck_badge">عنق زجاجة</string>
+    <string name="world_lag_meter_bottleneck_state">عنق الزجاجة الرئيسي للتأخير</string>
     <string name="world_lag_meter_cause_client_high_vram">تأخير العميل: استهلاك مرتفع لذاكرة الرسوميات؛ خفّض جودة الرسوميات أو تعقيد الأفاتار.</string>
     <string name="world_lag_meter_cause_client_loading_assets">تأخير العميل: جارٍ تحميل الخامات والمجسمات؛ انتظر قليلاً أو قلّل مسافة الرسم.</string>
     <string name="world_lag_meter_cause_client_low_fps">تأخير العميل: معدل إطارات الجهاز منخفض؛ جرّب تقليل مسافة الرسم أو الظلال.</string>
@@ -2434,6 +2455,10 @@
     <string name="world_lag_meter_section_network">الشبكة</string>
     <string name="world_lag_meter_section_simulator">المحاكي</string>
     <string name="world_lag_meter_server_chip">الخادم %1$s</string>
+    <string name="world_lag_meter_severity_critical">حرج</string>
+    <string name="world_lag_meter_severity_normal">طبيعي</string>
+    <string name="world_lag_meter_severity_unknown">غير معروف</string>
+    <string name="world_lag_meter_severity_warning">تحذير</string>
     <string name="world_lag_meter_sim_counts">العملاء %1$s · السكربتات %2$s</string>
     <string name="world_lag_meter_sim_summary">إطارات المحاكي %1$s · التمدد %2$s · الفيزياء %3$s</string>
     <string name="world_lag_meter_status_healthy">جميع الأنظمة طبيعية.</string>
@@ -2967,6 +2992,7 @@
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
     <string name="world_phototools_quality_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
+    <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
@@ -3222,6 +3248,8 @@
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
     <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
+    <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>
