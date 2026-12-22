@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -116,6 +117,7 @@ class McpOkHttpRelayClient(
     private val onStateChanged: (McpRelayConnectionState) -> Unit,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     webSocketFactory: WebSocket.Factory? = null,
+    reconnectScheduler: ScheduledExecutorService? = null,
 ) : Closeable {
     internal val ownedHttpClient: OkHttpClient? = if (webSocketFactory == null) defaultClient(endpointPolicy) else null
     private val effectiveWebSocketFactory: WebSocket.Factory = webSocketFactory ?: checkNotNull(ownedHttpClient)
@@ -130,11 +132,24 @@ class McpOkHttpRelayClient(
         { r -> Thread(r, "linkpoint-mcp-relay-worker").apply { isDaemon = true } },
         ThreadPoolExecutor.AbortPolicy(),
     )
-    private val reconnectScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "linkpoint-mcp-relay-retry").apply { isDaemon = true }
+    private val ownedReconnectScheduler: ScheduledExecutorService? = if (reconnectScheduler == null) {
+        Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "linkpoint-mcp-relay-retry").apply { isDaemon = true }
+        }
+    } else {
+        null
     }
+    private val effectiveReconnectScheduler: ScheduledExecutorService =
+        reconnectScheduler ?: checkNotNull(ownedReconnectScheduler)
+    private val stateLock = Any()
 
     @Volatile private var activeSocket: WebSocket? = null
+
+    private var dialGeneration: Long = 0L
+    private var activeGeneration: Long = 0L
+    private var pendingReconnect: ScheduledFuture<*>? = null
+    private var reconnectScheduled: Boolean = false
+    private var reconnectGeneration: Long = 0L
 
     @Volatile private var validatedUrl: String = ""
 
@@ -210,7 +225,46 @@ class McpOkHttpRelayClient(
         return builder.build()
     }
 
+    private fun isCurrentSocket(generation: Long, webSocket: WebSocket): Boolean = synchronized(stateLock) {
+        if (closed.get() || activeGeneration != generation) return@synchronized false
+        val current = activeSocket
+        if (current == null) {
+            // Callback arrived on this generation before newWebSocket() returned;
+            // bind activeSocket now so subsequent checks match this exact instance.
+            activeSocket = webSocket
+            return@synchronized true
+        }
+        current === webSocket
+    }
+
+    private fun releaseActiveSocket(generation: Long, webSocket: WebSocket): Boolean = synchronized(stateLock) {
+        if (closed.get() || activeGeneration != generation) return@synchronized false
+        val current = activeSocket
+        if (current != null && current !== webSocket) return@synchronized false
+        activeSocket = null
+        activeGeneration = 0L
+        true
+    }
+
     private fun dial() {
+        val generation: Long
+        val previousSocket: WebSocket?
+        val cancelledReconnect: ScheduledFuture<*>?
+        synchronized(stateLock) {
+            if (closed.get()) return
+            generation = ++dialGeneration
+            activeGeneration = generation
+            reconnectGeneration++
+            reconnectScheduled = false
+            cancelledReconnect = pendingReconnect
+            pendingReconnect = null
+            previousSocket = activeSocket
+            activeSocket = null
+        }
+        val _ = runCatching { cancelledReconnect?.cancel(false) }
+        if (previousSocket != null) {
+            val _ = runCatching { previousSocket.close(1000, "Superseded") }
+        }
         if (closed.get()) return
         onStateChanged(
             McpRelayConnectionState(
@@ -221,13 +275,15 @@ class McpOkHttpRelayClient(
                 status = McpRelayStatus.Connecting,
             ),
         )
+        if (closed.get()) return
         val request = buildHandshakeRequest(validatedUrl)
-        activeSocket = effectiveWebSocketFactory.newWebSocket(
+        val newSocket = effectiveWebSocketFactory.newWebSocket(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    if (closed.get()) {
-                        webSocket.close(1000, "Service stopped")
+                    if (!isCurrentSocket(generation, webSocket)) {
+                        val closeReason = if (closed.get()) "Service stopped" else "Superseded"
+                        val _ = runCatching { webSocket.close(1000, closeReason) }
                         return
                     }
                     reconnectAttempt.set(0)
@@ -241,15 +297,21 @@ class McpOkHttpRelayClient(
                         ),
                     )
                     // Send hello frame without credentials (registration verified at upgrade; requests verified per-envelope)
-                    webSocket.send(
-                        """{"type":"linkpoint_ready","protocolVersion":"${app.linkpoint.core.mcp.McpCatalog.PROTOCOL_VERSION}"}""",
-                    )
+                    if (isCurrentSocket(generation, webSocket)) {
+                        val _ = runCatching {
+                            webSocket.send(
+                                """{"type":"linkpoint_ready","protocolVersion":"${app.linkpoint.core.mcp.McpCatalog.PROTOCOL_VERSION}"}""",
+                            )
+                        }
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (closed.get()) return
+                    if (!isCurrentSocket(generation, webSocket)) return
                     if (McpRelayProtocol.exceedsUtf8ByteLimit(text, McpRelayProtocol.MAX_RELAY_FRAME_BYTES)) {
-                        val _ = runCatching { webSocket.send(McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON) }
+                        if (isCurrentSocket(generation, webSocket)) {
+                            val _ = runCatching { webSocket.send(McpRelayProtocol.FRAME_TOO_LARGE_ERROR_JSON) }
+                        }
                         return
                     }
                     // Relay control frames (e.g. {"type":"relay_peer",...} peer
@@ -258,6 +320,7 @@ class McpOkHttpRelayClient(
                     if (isRelayControlFrame(text)) return
                     try {
                         workerPool.execute {
+                            if (!isCurrentSocket(generation, webSocket)) return@execute
                             val outcome = McpRelayProtocol.handleIncomingRelayFrame(
                                 rawText = text,
                                 server = mcpServer,
@@ -271,6 +334,7 @@ class McpOkHttpRelayClient(
                                 (clientToken?.trim()?.length ?: 0) >= 16,
                                 defaultClientName = "Internet WSS Relay",
                             )
+                            if (!isCurrentSocket(generation, webSocket)) return@execute
                             when (outcome) {
                                 is McpRelayFrameOutcome.ReplyText -> {
                                     val _ = runCatching { webSocket.send(outcome.text) }
@@ -286,34 +350,62 @@ class McpOkHttpRelayClient(
                             }
                         }
                     } catch (_: RejectedExecutionException) {
-                        if (!closed.get()) {
+                        if (isCurrentSocket(generation, webSocket)) {
                             val _ = runCatching { webSocket.send(SERVER_BUSY_ERROR_JSON) }
                         }
                     }
                 }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    webSocket.close(1000, null)
-                    if (!closed.get()) {
-                        scheduleReconnect { delaySec -> McpRelayStatus.ClosedRetry(code, delaySec) }
-                    }
+                    val _ = runCatching { webSocket.close(1000, null) }
+                    if (!releaseActiveSocket(generation, webSocket)) return
+                    scheduleReconnect { delaySec -> McpRelayStatus.ClosedRetry(code, delaySec) }
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (!releaseActiveSocket(generation, webSocket)) return
+                    scheduleReconnect { delaySec -> McpRelayStatus.ClosedRetry(code, delaySec) }
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (closed.get()) return
+                    if (!releaseActiveSocket(generation, webSocket)) return
                     val codeMsg = response?.code?.let { "HTTP $it" } ?: (t::class.simpleName ?: "Network error")
                     val _ = runCatching { Log.w(TAG, "MCP relay connection interrupted: $codeMsg") }
                     scheduleReconnect { delaySec -> McpRelayStatus.ReconnectingRetry(codeMsg, delaySec) }
                 }
             },
         )
+        val closeReason = synchronized(stateLock) {
+            if (closed.get()) {
+                "Service stopped"
+            } else if (activeGeneration != generation) {
+                "Superseded"
+            } else {
+                activeSocket = newSocket
+                null
+            }
+        }
+        if (closeReason != null) {
+            val _ = runCatching { newSocket.close(1000, closeReason) }
+        }
     }
 
     private fun scheduleReconnect(statusForDelay: (Long) -> McpRelayStatus) {
-        if (closed.get()) return
-        val attempt = reconnectAttempt.incrementAndGet().coerceAtMost(5)
-        val delaySec = (1L shl (attempt - 1)).coerceIn(2L, 30L)
-        val status = statusForDelay(delaySec)
+        val delaySec: Long
+        val status: McpRelayStatus
+        val scheduledGen: Long
+        synchronized(stateLock) {
+            if (closed.get()) return
+            val existing = pendingReconnect
+            if (reconnectScheduled || (existing != null && !existing.isDone && !existing.isCancelled)) {
+                return
+            }
+            reconnectScheduled = true
+            scheduledGen = ++reconnectGeneration
+            val attempt = reconnectAttempt.incrementAndGet().coerceAtMost(5)
+            delaySec = (1L shl (attempt - 1)).coerceIn(2L, 30L)
+            status = statusForDelay(delaySec)
+        }
         onStateChanged(
             McpRelayConnectionState(
                 active = true,
@@ -323,21 +415,83 @@ class McpOkHttpRelayClient(
                 status = status,
             ),
         )
-        val _ = runCatching {
-            reconnectScheduler.schedule({
-                if (!closed.get()) dial()
-            }, delaySec, TimeUnit.SECONDS)
+        if (closed.get()) {
+            synchronized(stateLock) {
+                if (reconnectGeneration == scheduledGen) {
+                    reconnectScheduled = false
+                    pendingReconnect = null
+                }
+            }
+            return
+        }
+        val future = runCatching {
+            effectiveReconnectScheduler.schedule(
+                {
+                    val shouldDial = synchronized(stateLock) {
+                        if (closed.get() || reconnectGeneration != scheduledGen) {
+                            false
+                        } else {
+                            reconnectScheduled = false
+                            pendingReconnect = null
+                            true
+                        }
+                    }
+                    if (shouldDial) {
+                        dial()
+                    }
+                },
+                delaySec,
+                TimeUnit.SECONDS,
+            )
+        }.getOrNull()
+        if (future == null) {
+            synchronized(stateLock) {
+                if (reconnectGeneration == scheduledGen) {
+                    reconnectScheduled = false
+                    pendingReconnect = null
+                }
+            }
+            return
+        }
+        val shouldCancel = synchronized(stateLock) {
+            if (closed.get() || reconnectGeneration != scheduledGen) {
+                true
+            } else {
+                if (reconnectScheduled) {
+                    pendingReconnect = future
+                }
+                false
+            }
+        }
+        if (shouldCancel) {
+            val _ = runCatching { future.cancel(false) }
         }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        val socketToClose: WebSocket?
+        val reconnectToCancel: ScheduledFuture<*>?
+        synchronized(stateLock) {
+            dialGeneration++
+            activeGeneration = 0L
+            reconnectGeneration++
+            reconnectScheduled = false
+            reconnectToCancel = pendingReconnect
+            pendingReconnect = null
+            socketToClose = activeSocket
+            activeSocket = null
+        }
+        val _ = runCatching { reconnectToCancel?.cancel(false) }
         // Toggle-off revocation: tell the relay to drop the pinned
         // hashes and any connected agent before disconnecting.
-        val _ = runCatching { activeSocket?.send("{\"type\":\"mcp_revoke\"}") }
-        val _ = runCatching { activeSocket?.close(1000, "Stopped") }
-        activeSocket = null
-        val _ = runCatching { reconnectScheduler.shutdownNow() }
+        if (socketToClose != null) {
+            val _ = runCatching { socketToClose.send("{\"type\":\"mcp_revoke\"}") }
+            val _ = runCatching { socketToClose.close(1000, "Stopped") }
+        }
+        ownedReconnectScheduler?.let { scheduler ->
+            val _ = runCatching { scheduler.shutdownNow() }
+        }
         val _ = runCatching { workerPool.shutdownNow() }
         ownedHttpClient?.let { client ->
             val _ = runCatching { client.dispatcher.executorService.shutdown() }
