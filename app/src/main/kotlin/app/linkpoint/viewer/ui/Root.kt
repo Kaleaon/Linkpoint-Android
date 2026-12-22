@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -91,10 +89,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -150,6 +146,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -688,9 +685,6 @@ private fun Main(
     val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
-    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
-    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
-    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -711,21 +705,7 @@ private fun Main(
             }
         }
     }
-    LaunchedEffect(pendingMapRegionQuery) {
-        if (!pendingMapRegionQuery.isNullOrBlank()) {
-            destination = NavDestination.MAP
-        }
-    }
-    LaunchedEffect(pendingOpenEepEditor) {
-        if (pendingOpenEepEditor) {
-            destination = NavDestination.WORLD
-        }
-    }
-    LaunchedEffect(pendingOpenLinkManager) {
-        if (pendingOpenLinkManager != null) {
-            destination = NavDestination.INVENTORY
-        }
-    }
+    RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -742,9 +722,15 @@ private fun Main(
                     onToggleZen = toggleZen,
                     onFocusChat = focusChat,
                     onOpenGraphicsSettings = {
-                        returnDestination = NavDestination.WORLD
-                        host.openSettingsRequested.value = true
-                        destination = NavDestination.MORE
+                        openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                    },
+                    onOpenHudLayoutSettings = {
+                        openSettingsFromWorld(
+                            host = host,
+                            targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                            onSetReturnDestination = { returnDestination = it },
+                            onNavigate = { destination = it },
+                        )
                     },
                     onOpenMoreDestination = { moreScreen ->
                         returnDestination = NavDestination.WORLD
@@ -1159,6 +1145,45 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootPendingNavigationEffects(
+    host: ViewerHost,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
+    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingMapRegionQuery) {
+        if (!pendingMapRegionQuery.isNullOrBlank()) {
+            onNavigate(NavDestination.MAP)
+        }
+    }
+    LaunchedEffect(pendingOpenEepEditor) {
+        if (pendingOpenEepEditor) {
+            onNavigate(NavDestination.WORLD)
+        }
+    }
+    LaunchedEffect(pendingOpenLinkManager) {
+        if (pendingOpenLinkManager != null) {
+            onNavigate(NavDestination.INVENTORY)
+        }
+    }
+}
+
+internal fun openSettingsFromWorld(
+    host: ViewerHost,
+    targetKey: String? = null,
+    onSetReturnDestination: (NavDestination) -> Unit,
+    onNavigate: (NavDestination) -> Unit,
+) {
+    onSetReturnDestination(NavDestination.WORLD)
+    if (targetKey != null) {
+        host.openSettingsTargetKey.value = targetKey
+    }
+    host.openSettingsRequested.value = true
+    onNavigate(NavDestination.MORE)
 }
 
 @Composable
@@ -2363,7 +2388,7 @@ internal fun shouldCollapseHeaderActions(
     largeTypeEnabled: Boolean = false,
 ): Boolean = screenWidthDp < 840 || effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeaderActionIcons(
     balance: String,
@@ -3042,8 +3067,10 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
 }
 
 /**
- * Shared top-center overlay container that applies top inset padding once and stacks active alert
- * toasts and [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ * Shared top-center overlay container that applies safe-area and IME inset padding once,
+ * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
+ * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
+ * without overlapping.
  */
 @Composable
 internal fun TopOverlayStack(
@@ -3077,9 +3104,11 @@ internal fun TopOverlayStack(
 
     Column(
         modifier = modifier
-            .safeTopBarPadding()
+            .safeAreaChromePadding()
+            .imePadding()
             .widthIn(max = 460.dp)
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("top_overlay_stack"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -3677,6 +3706,7 @@ private fun LcarsSplitFrameShell(
     val cs = MaterialTheme.colorScheme
     val layout = state.layout
     val look = state.look
+    val lcars = look.lcars
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
@@ -3818,176 +3848,38 @@ private fun LcarsSplitFrameShell(
             ) {
                 if (state.isWide) {
                     // Top LCARS authentic swept concave-inner-radius elbow bar
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = if (isWorldMode) packGeometry.toolbarHeightDp.dp else 58.dp)
-                            .height(IntrinsicSize.Min)
-                            .padding(
-                                horizontal = if (isWorldMode) 2.dp else 4.dp,
-                                vertical = if (isWorldMode) 0.dp else 2.dp,
-                            ),
-                        verticalAlignment = if (isWorldMode) Alignment.CenterVertically else Alignment.Top,
+                    LcarsElbowHeader(
+                        spineWidth = spineWidth,
+                        barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,
+                        outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,
+                        innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,
+                        gap = panelGap,
+                        elbowOverhang = lcars.elbowOverhang,
+                        minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
+                        elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                        accentBlockWidth = lcars.sweepAccentBlockWidth,
+                        endCapWidth = lcars.sweepEndCapWidth,
+                        endCapShape = look.navIndicatorShape,
+                        showSweepBar = !isWorldMode,
+                        modifier = Modifier.padding(
+                            horizontal = if (isWorldMode) 2.dp else 4.dp,
+                            vertical = if (isWorldMode) 0.dp else 2.dp,
+                        ),
                     ) {
-                        // Swept LCARS elbow (outer top-left arc + inner concave quarter-arc cut)
-                        Box(
-                            modifier =
-                            Modifier
-                                .width(spineWidth + 20.dp)
-                                .fillMaxHeight(),
-                        ) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                val spineW = spineWidth.toPx()
-                                val barH = (if (isWorldMode) 12.dp else 16.dp).toPx()
-                                val outerR = (if (isWorldMode) 20.dp else 26.dp).toPx().coerceAtMost(size.height * 0.7f)
-                                val innerR =
-                                    (if (isWorldMode) 12.dp else 16.dp).toPx().coerceAtMost((size.height - barH).coerceAtLeast(0f))
-                                val elbowPath =
-                                    Path().apply {
-                                        moveTo(0f, size.height)
-                                        lineTo(0f, outerR)
-                                        arcTo(
-                                            rect = Rect(0f, 0f, outerR * 2f, outerR * 2f),
-                                            startAngleDegrees = 180f,
-                                            sweepAngleDegrees = 90f,
-                                            forceMoveTo = false,
-                                        )
-                                        lineTo(size.width, 0f)
-                                        lineTo(size.width, barH)
-                                        lineTo(spineW + innerR, barH)
-                                        arcTo(
-                                            rect = Rect(spineW, barH, spineW + innerR * 2f, barH + innerR * 2f),
-                                            startAngleDegrees = 270f,
-                                            sweepAngleDegrees = -90f,
-                                            forceMoveTo = false,
-                                        )
-                                        lineTo(spineW, size.height)
-                                        close()
-                                    }
-                                drawPath(elbowPath, color = cs.primary)
-                            }
-                            Text(
-                                text = stringResource(R.string.shell_root_lcars_47),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
-                                color = cs.onPrimary,
-                                maxLines = 1,
-                                modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .width(spineWidth)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(panelGap))
-                        // Horizontal sweep bar + live title (slims to a single 48dp row in world mode)
-                        Column(
-                            modifier =
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            verticalArrangement = if (isWorldMode) Arrangement.Center else Arrangement.SpaceBetween,
-                        ) {
-                            if (!isWorldMode) {
-                                Row(
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(panelGap),
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .background(cs.primary),
-                                    )
-                                    Box(
-                                        Modifier
-                                            .width(44.dp)
-                                            .fillMaxHeight()
-                                            .background(cs.secondary),
-                                    )
-                                    Box(
-                                        Modifier
-                                            .width(24.dp)
-                                            .fillMaxHeight()
-                                            .clip(look.navIndicatorShape)
-                                            .background(cs.tertiary),
-                                    )
-                                }
-                            }
-                            ShellHeaderRow(
-                                state = state,
-                                modifier = Modifier.padding(start = 4.dp),
-                                titleText = state.title.uppercase(),
-                                subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
-                                titleStyle = MaterialTheme.typography.titleSmall,
-                                titleColor = cs.primary,
-                                titleFontWeight = FontWeight.Black,
-                                titleLetterSpacing = 1.2.sp,
-                                subtitleColor = cs.secondary,
-                            )
-                        }
+                        ShellHeaderRow(
+                            state = state,
+                            modifier = Modifier.padding(start = 4.dp),
+                            titleText = state.title.uppercase(),
+                            subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
+                            titleStyle = MaterialTheme.typography.titleSmall,
+                            titleColor = cs.primary,
+                            titleFontWeight = FontWeight.Black,
+                            titleLetterSpacing = 1.2.sp,
+                            subtitleColor = cs.secondary,
+                        )
                     }
                 } else {
-                    // Compact LCARS swept top strip + full-width header (merges to a single 48dp row in world mode)
-                    Column(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = if (isWorldMode) 4.dp else 6.dp,
-                                vertical = if (isWorldMode) 0.dp else 2.dp,
-                            ),
-                        verticalArrangement = if (isWorldMode) Arrangement.Center else Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (!isWorldMode) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(panelGap),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium))
-                                        .background(cs.primary)
-                                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.shell_root_lcars_47),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 0.8.sp,
-                                        color = cs.onPrimary,
-                                        maxLines = 1,
-                                    )
-                                }
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(20.dp)
-                                        .background(cs.primary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(44.dp)
-                                        .height(20.dp)
-                                        .background(cs.secondary),
-                                )
-                                Box(
-                                    Modifier
-                                        .width(26.dp)
-                                        .height(20.dp)
-                                        .clip(look.navIndicatorShape)
-                                        .background(cs.tertiary),
-                                )
-                            }
-                        }
+                    val compactHeaderContent: @Composable () -> Unit = {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
@@ -4027,6 +3919,32 @@ private fun LcarsSplitFrameShell(
                             } else {
                                 null
                             },
+                        )
+                    }
+                    if (isWorldMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 0.dp),
+                        ) {
+                            compactHeaderContent()
+                        }
+                    } else {
+                        // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = panelGap,
+                            elbowOverhang = lcars.compactElbowInnerRadius,
+                            minHeight = lcars.compactHeaderMinHeight,
+                            elbowLabel = stringResource(R.string.shell_root_lcars_47),
+                            accentBlockWidth = lcars.sweepAccentBlockWidth,
+                            endCapWidth = lcars.sweepEndCapWidth,
+                            endCapShape = look.navIndicatorShape,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            headerContent = compactHeaderContent,
                         )
                     }
                 }
@@ -4209,13 +4127,8 @@ private fun LcarsSplitFrameShell(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 22.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        bottomStart = layout.cornerMedium,
-                                        topEnd = layout.cornerMedium / 3,
-                                        bottomEnd = layout.cornerMedium / 3,
-                                    ),
-                                ).background(cs.tertiary.copy(alpha = 0.72f))
+                                .clip(lcars.lowerSpineCapShape)
+                                .background(cs.tertiary.copy(alpha = 0.72f))
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             contentAlignment = Alignment.BottomEnd,
                         ) {
@@ -5399,56 +5312,4 @@ internal fun resolveSubViewKey(
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
         else -> null
     }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
