@@ -2,7 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:b47861bb8777e947814741a2e1455b98e72347e56cbd6bc429914a02e43bcd11",
+  "contentHash": "sha256:612c7519e4f0c8c765d2e69d37802dc377940266f9a8229b16082569de4ad008",
+  "sourceContentHash": "sha256:612c7519e4f0c8c765d2e69d37802dc377940266f9a8229b16082569de4ad008",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -105,7 +106,7 @@
       "minApiLevel": 33,
       "fallbackMinApiLevel": 26,
       "fallbackStrategy": "Solid base round-rect fill + 4-stop vertical wet-glass horizon gradient overlay",
-      "defaultCornerRadiusDp": 14,
+      "defaultCornerRadiusDp": 12,
       "uniforms": [
         {
           "name": "uResolution",

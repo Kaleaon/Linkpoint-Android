@@ -2145,7 +2145,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
             "pr-close-cleanup and post-merge-push-guard must use distinct concurrency.group expressions",
         )
         self.assertEqual(close_group.strip(), "pr-close-cleanup-${{ github.event.pull_request.head.ref }}")
-        self.assertEqual(guard_group.strip(), "post-merge-push-guard-${{ github.ref_name }}")
+        self.assertEqual(
+            guard_group.strip(),
+            "post-merge-push-guard-${{ inputs.branch || github.ref_name }}",
+        )
         self.assertIs(
             close_conc.get("cancel-in-progress"),
             False,
@@ -2153,8 +2156,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         )
         self.assertIs(
             guard_conc.get("cancel-in-progress"),
-            True,
-            "post-merge-push-guard should set cancel-in-progress: true so newer pushes supersede stale guard checks",
+            False,
+            "post-merge-push-guard must set cancel-in-progress: false so manual dispatches serialize per target branch without cancelling in-flight recovery mutations",
         )
 
     def test_handle_post_merge_push_warns_gracefully_when_pr_creation_forbidden_403(self) -> None:
