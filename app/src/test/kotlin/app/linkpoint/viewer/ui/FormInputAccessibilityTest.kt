@@ -59,8 +59,10 @@ class FormInputAccessibilityTest {
     fun loginScreenWiresAutofillContentTypesAndCustomGridFieldErrors() {
         val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
             "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt").readText()
-        assertTrue(src.contains(".linkpointAutofill(ContentType.Username)"))
-        assertTrue(src.contains(".linkpointAutofill(ContentType.Password)"))
+        listOf(
+            ".linkpointAutofill(ContentType.Username)",
+            ".linkpointAutofill(ContentType.Password)",
+        ).forEach { marker -> assertTrue(src.contains(marker)) }
         assertTrue(src.contains(".linkpointAutofill(ContentType.SmsOtpCode)"))
         assertTrue(src.contains("LoginCredentialInputDefaults.usernameKeyboardOptions"))
         assertTrue(src.contains("LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField)"))
@@ -242,7 +244,7 @@ class FormInputAccessibilityTest {
         assertTrue(profileSrc.contains(".linkpointFieldError(flImageUuidError)"))
         assertTrue(profileSrc.contains(".linkpointFieldError(adFeeError)"))
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt").readText()
         assertTrue(chatSrc.contains(".linkpointFieldError(errorMessage)"))
 
         val lslSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt").readText()
