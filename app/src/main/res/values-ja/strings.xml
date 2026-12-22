@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">コピーリンク</string>
     <string name="chat_link_copy_message">メッセージのコピー</string>
     <string name="chat_link_copy_specific_link">コピーリンク: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">リンク操作</string>
     <string name="chat_link_open_copy_menu_a11y">コピーオプションを開く</string>
+    <string name="chat_link_open_link">リンクを開く</string>
+    <string name="chat_link_open_specific_link">リンクを開く: %1$s</string>
     <string name="chat_logs_channels_more_cd">その他のログチャンネル (%1$d)</string>
     <string name="contacts_open_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="core_appearance_bake_in_progress">アピアランスをベイク中…</string>
@@ -350,6 +353,7 @@
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>
     <string name="core_notice_teleport_failed_detail">テレポートに失敗しました: %1$s</string>
     <string name="core_notice_teleport_timed_out">テレポートがタイムアウトしました</string>
+    <string name="core_notice_temp_attachment_cannot_drop">一時的な装着物は地面にドロップできません。</string>
     <string name="core_notice_trash_folder_cannot_remove">ゴミ箱内のアウトフィットは取り外せません。</string>
     <string name="core_notice_trash_folder_cannot_update">ゴミ箱内のアウトフィットは更新できません。</string>
     <string name="core_notice_trash_folder_cannot_wear">ゴミ箱内のアウトフィットは着用できません。</string>
@@ -1253,7 +1257,6 @@
     <string name="offline_grid_assets_refresh">シーンを更新</string>
     <string name="offline_grid_assets_search">シーンオブジェクトを絞り込む</string>
     <string name="offline_grid_cache_budget_announced">オフラインキャッシュ上限を %1$s に更新しました。</string>
-    <string name="offline_grid_cache_clear_all">すべてのグリッドキャッシュを消去</string>
     <string name="offline_grid_cache_clear_bucket">消去</string>
     <string name="offline_grid_cache_gauge_cd">オフラインキャッシュ容量の使用状況</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
@@ -1283,7 +1286,9 @@
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>
     <string name="offline_grid_recovery_cancelled_notice">自動復旧をキャンセルしました。</string>
     <string name="offline_grid_recovery_exhausted_badge">上限到達</string>
-    <string name="offline_grid_recovery_exhausted_body">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</string>
+    <plurals name="offline_grid_recovery_exhausted_body">
+        <item quantity="other">%1$d 回の試行後に自動再接続を停止しました。手動で再試行するかローカルサーバーを再起動してください。</item>
+    </plurals>
     <string name="offline_grid_recovery_progress_cd">自動復旧バックオフの進捗</string>
     <string name="offline_grid_recovery_progress_state">復旧進捗 %1$d%%</string>
     <string name="offline_grid_recovery_retry_btn">今すぐ再接続を再試行</string>
@@ -1978,7 +1983,9 @@
     <string name="world_eep_slider_cloud_coverage">雲量</string>
     <string name="world_eep_slider_cloud_scale">雲のスケール</string>
     <string name="world_eep_slider_day_length">一日の長さ</string>
-    <string name="world_eep_slider_day_length_hours">%1$d 時間</string>
+    <plurals name="world_eep_slider_day_length_hours">
+        <item quantity="other">%1$d 時間</item>
+    </plurals>
     <string name="world_eep_slider_fog_density">霧の密度</string>
     <string name="world_eep_slider_fresnel_offset">フレネルオフセット</string>
     <string name="world_eep_slider_fresnel_scale">フレネルスケール</string>

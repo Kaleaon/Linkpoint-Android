@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -359,5 +361,82 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 bounds.height >= 48.dp,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w1024dp-h768dp-land")
+    fun wideLcarsRailRendersLocalizedShortLabelsAndFullContentDescriptions() {
+        val host = testHost()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeLcarsState(
+                            isWide = true,
+                            selected = NavDestination.FRIENDS,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val allFriendsTab = composeRule.onNodeWithTag("lcars_subview_people_all").assertExists()
+        val _ = allFriendsTab.assertTextContains("ALLE")
+        val _ = allFriendsTab.assertContentDescriptionEquals("Alle Freunde")
+
+        val onlineTab = composeRule.onNodeWithTag("lcars_subview_people_online").assertExists()
+        val _ = onlineTab.assertTextContains("EIN")
+
+        val offlineTab = composeRule.onNodeWithTag("lcars_subview_people_offline").assertExists()
+        val _ = offlineTab.assertTextContains("AUS")
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w360dp-h800dp")
+    fun subViewBarHostRendersLocalizedFullLabelsForNonChatScreens() {
+        val host = testHost()
+        var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_PEOPLE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeLcarsState(
+                            isWide = false,
+                            selected = NavDestination.FRIENDS,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Column(Modifier.fillMaxSize()) {
+                            SubViewBarHost(
+                                host = host,
+                                screenKey = activeScreenKey,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("people_tab_all").assertExists().assertTextContains("ALLE FREUNDE")
+
+        composeRule.runOnUiThread {
+            activeScreenKey = ScreenSubViewRegistry.SCREEN_TRANSACTIONS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("subview_tab_transactions_payments")
+            .assertExists()
+            .assertTextContains("ZAHLUNGEN")
+        val _ = composeRule.onNodeWithTag("subview_tab_transactions_receipts")
+            .assertExists()
+            .assertTextContains("BELEGE")
     }
 }
