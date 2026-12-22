@@ -864,7 +864,9 @@ private fun ThemedBottomSheetImpl(
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
                                 embeddedInSheet = true,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
                                 content = content,
                             )
                         } else {
@@ -878,6 +880,7 @@ private fun ThemedBottomSheetImpl(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .weight(1f, fill = false)
                                             .background(cs.surfaceDim.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.TopCenter,
                                     ) {
@@ -913,7 +916,16 @@ private fun ThemedBottomSheetImpl(
                     modifier = modifier,
                 ) {
                     SyncDialogWindowSystemBars()
-                    sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
+                    val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
+                        Modifier.heightIn(max = windowHeightDp)
+                    } else {
+                        Modifier
+                    }
+                    sheetSurfaceContent(
+                        bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                        showDragHandle,
+                        null,
+                    )
                 }
             } else {
                 ThemedModalDialog(

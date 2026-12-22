@@ -1522,7 +1522,7 @@ fun ThemedToolPanel(
                         .then(
                             when {
                                 fillHeight -> Modifier.weight(1f)
-                                scrollableBody -> Modifier.weight(1f, fill = false)
+                                scrollableBody || embeddedInSheet -> Modifier.weight(1f, fill = false)
                                 else -> Modifier
                             },
                         ),
