@@ -325,6 +325,20 @@
     <string name="notif_channel_event_reminders_name">Event-Erinnerungen</string>
     <string name="notif_channel_mcp_approvals_desc">Wichtige Benachrichtigungen zum Genehmigen, Ablehnen oder Verlängern ausstehender MCP-Agent-Tool-Anfragen im Hintergrund oder Bild-in-Bild-Modus</string>
     <string name="notif_channel_mcp_approvals_name">MCP-Genehmigungen</string>
+    <string name="offline_build_shape_box">Würfel</string>
+    <string name="offline_build_shape_cylinder">Zylinder</string>
+    <string name="offline_build_shape_prism">Prisma</string>
+    <string name="offline_build_shape_sphere">Kugel</string>
+    <string name="offline_build_shape_torus">Torus</string>
+    <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_create_prim">Prim erstellen</string>
+    <string name="offline_build_studio_delete">Löschen</string>
+    <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
+    <string name="offline_build_studio_position_section">Position (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d Prims · %2$d ausgewählt</string>
+    <string name="offline_build_studio_select_all">Alle auswählen</string>
+    <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
+    <string name="offline_build_studio_title">Offline-Baustudio</string>
     <string name="offline_dressing_room_backend_fallback_banner">Die 3D-Vorschau ist auf diesem Grafik-Backend nicht verfügbar; stattdessen wird das 2D-Vorschaubild angezeigt.</string>
     <string name="offline_dressing_room_close_cd">Ankleide schließen</string>
     <string name="offline_dressing_room_light_neutral_daylight">Tageslicht</string>
@@ -437,6 +451,7 @@
         <item quantity="one">Offline-Modus · %1$d Element für die nächste Anmeldung vorgemerkt</item>
         <item quantity="other">Offline-Modus · %1$d Elemente für die nächste Anmeldung vorgemerkt</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">Baustudio</string>
     <string name="offline_hub_tab_chat_logs">Chat-Protokolle</string>
     <string name="offline_hub_tab_journal">Reisetagebuch</string>
     <string name="offline_hub_tab_landmarks">Landmarken</string>
@@ -1177,6 +1192,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_mode_grid">Grid-Anmeldung</string>
     <string name="shell_login_mode_offline">Offline-Modus</string>
     <string name="shell_login_need_help_logging_in">Benötigen Sie Hilfe beim Einloggen?</string>
+    <string name="shell_login_offline_build_studio">Offline-Baustudio</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL-COCKPIT-VERBINDUNG</string>
     <string name="shell_login_overlay_controls">Steuerung &amp; Tastenbelegung</string>
     <string name="shell_login_overlay_developer_settings">Entwicklereinstellungen</string>

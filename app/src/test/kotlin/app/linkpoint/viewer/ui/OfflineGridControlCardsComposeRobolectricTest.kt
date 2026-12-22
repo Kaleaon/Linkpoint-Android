@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheOverview
+import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.net.AutoReconnectState
@@ -394,6 +396,69 @@ class OfflineGridControlCardsComposeRobolectricTest {
             assertEquals(expectedMb, host.cacheTotalLimitMb.value)
         } finally {
             host.setCacheTotalLimitMb(originalLimitMb)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun cacheTabGaugePlotsAllGridsBytesUsedAgainstGlobalLimit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimitMb = host.cacheTotalLimitMb.value
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val activeOnlyBytes = 16L * mib
+        val allGridsBytes = 512L * mib
+
+        host.setCacheTotalLimitMb(1024)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(
+                    CacheOverview(
+                        totalBytesUsed = activeOnlyBytes,
+                        totalLimitBytes = 1024L * mib,
+                        freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+                        externalLocation = false,
+                        rootPath = "/tmp/test-cache",
+                        buckets = emptyList(),
+                        activeGridKey = "local",
+                        allGridsBytesUsed = allGridsBytes,
+                        cachedGridCount = 2,
+                        gridEntries = listOf(
+                            GridCacheSummary(gridKey = "local", bytesUsed = activeOnlyBytes, isActive = true),
+                            GridCacheSummary(gridKey = "agni", bytesUsed = allGridsBytes - activeOnlyBytes, isActive = false),
+                        ),
+                        activeGridBytesUsed = activeOnlyBytes,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_cache_capacity_gauge")
+                .assertIsDisplayed()
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.ProgressBarRangeInfo,
+                        ProgressBarRangeInfo(current = 0.5f, range = 0f..1f),
+                    ),
+                )
+            val _ = composeRule.onNodeWithText("50%").assertIsDisplayed()
+        } finally {
+            host.setCacheTotalLimitMb(originalLimitMb)
+            host.setCacheOverviewForTest(originalOverview)
             host.subViews.reset()
         }
     }
