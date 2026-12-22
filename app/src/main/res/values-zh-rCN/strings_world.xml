@@ -674,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
+    <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">已刷新 %1$d 张纹理</item>
+    </plurals>
     <string name="world_action_status_touched_object">已触碰 %1$s</string>
     <string name="world_action_status_tp_offer_sent">已发送传送邀请</string>
     <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
+    <string name="world_action_texture_refresh">刷新纹理</string>
     <string name="world_action_touch_fallback">触摸</string>
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unpack_chip">解包</string>
@@ -916,6 +921,8 @@
     <string name="world_avatar_health_offline_hint">离线 — 骨骼重置在本地执行；请连接后再撤销脚本或重新烘焙</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">与区域重新同步已穿戴的网格和脚本附件</string>
     <string name="world_avatar_health_refresh_attachments_title">刷新附件</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">重新加载您的化身和已穿戴附件的纹理</string>
+    <string name="world_avatar_health_refresh_textures_title">刷新纹理</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">清除姿态偏移并将化身关节恢复至默认姿态</string>
     <string name="world_avatar_health_reset_skeleton_title">重置骨骼并恢复变形</string>
     <string name="world_avatar_health_scripts_empty">未检测到带脚本的附件。</string>
@@ -1011,6 +1018,64 @@
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
+    <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
+    <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
+    <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_parcel">正在等待模拟器返回当前地块信息。</string>
+    <string name="world_build_rez_studio_plan_blocker_rlva">当前受 RLVa 限制，无法生成对象。</string>
+    <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_summary">
+        <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_capacity_label">图元容量：需要 %1$d / 剩余 %2$d</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown">图元容量：需要 %1$d / 剩余 —</string>
+    <string name="world_build_rez_studio_plan_change_file">更换方案</string>
+    <string name="world_build_rez_studio_plan_close_button">关闭</string>
+    <plurals name="world_build_rez_studio_plan_completed_linked">
+        <item quantity="other">已生成并链接 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_textures">
+        <item quantity="other">已上传 %1$d 张本地纹理。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_unlinked">
+        <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
+    <plurals name="world_build_rez_studio_plan_failed_summary">
+        <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_here">在此生成工作室方案</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_summary">
+        <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_load_error">无法读取 .pfs 方案：%1$s</string>
+    <plurals name="world_build_rez_studio_plan_local_texture_count">
+        <item quantity="other">引用了 %1$d 张本地纹理</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
+    <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
+    <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
+    <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>
+    <string name="world_build_rez_studio_plan_phase_rezzing">正在生成图元 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading">正在上传纹理 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_pick_file">选择 .pfs 方案</string>
+    <plurals name="world_build_rez_studio_plan_prim_count">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
+    <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
+    <string name="world_build_rez_studio_plan_quote_total">预计上传费用：L$%1$d</string>
+    <string name="world_build_rez_studio_plan_quoting">正在估算纹理上传费用…</string>
+    <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
+    <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
+    <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
+    <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
+    <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
+    <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
+    <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>
@@ -1399,6 +1464,34 @@
     <string name="world_build_studio_script_status_unknown_cd">脚本状态未知</string>
     <string name="world_build_studio_script_stop">停止脚本</string>
     <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
+    <string name="world_build_studio_scripts_recompile_all">重新编译</string>
+    <string name="world_build_studio_scripts_recompile_cancel">取消</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="other">已取消 · 已编译 %1$d/%2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">关闭重新编译面板</string>
+    <string name="world_build_studio_scripts_recompile_done">完成</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="other">正在编译第 %1$d/%2$d 个脚本…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">脚本重新编译进度</string>
+    <string name="world_build_studio_scripts_recompile_start">开始重新编译</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">已编译 (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">正在编译…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">失败</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">编译失败</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">排队中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">已跳过 · 目标语言不匹配</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">已跳过 · 无修改权限</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">已跳过 · 权限不足</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="other">%1$s · %2$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">已编译 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">目标运行时</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">旧版 LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">重新编译脚本</string>
     <string name="world_build_studio_scripts_reset_all">全部重置</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="other">确定要重置 %2$s 中的 %1$d 个脚本吗？</item>

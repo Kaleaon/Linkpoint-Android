@@ -16,6 +16,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
+import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -150,6 +151,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
                     NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
                     NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+                    NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
@@ -476,17 +478,136 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun frostedChromeFallsBackToOpaqueElevatedContainersWhenGlassIsDisabled() {
+    fun cyberpunkPanelBadgeAndInactiveHudChipMeetWcagContrastAcrossAll64Palettes() {
+        val typo = Typography()
+        val pack = LayoutPacks.CYBERPUNK
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk must use CYBERPUNK_BRACKET leading badge",
+                PanelLeadingBadge.CYBERPUNK_BRACKET,
+                style.leadingBadge,
+            )
+            val (inactiveFg, inactiveBg) = hudChipColors(
+                active = false,
+                accent = cs.primary,
+                navChrome = NavChrome.CYBERPUNK,
+                colorScheme = cs,
+                extra = extra,
+            )
+            assertEquals(
+                "${palette.key}×cyberpunk inactive chip bg must be surfaceContainerLow",
+                cs.surfaceContainerLow,
+                inactiveBg,
+            )
+            val ratio = ColorContrast.contrastRatio(inactiveFg, inactiveBg)
+            assertTrue(
+                "${palette.key}×cyberpunk inactive HUD chip contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun winampUiSitesMaintainWcagContrastAcrossAll64PalettesAndRawSchemes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val pack = LayoutPacks.WINAMP
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val builtCs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            // Also exercise raw un-clamped accent tokens to cover custom themes and Compose previews.
+            val rawCs = builtCs.copy(
+                primary = Color(palette.c.getValue("pri")),
+                secondary = Color(palette.c.getValue("sec")),
+            )
+            val schemes = listOf(
+                "${palette.key}(built)" to builtCs,
+                "${palette.key}(raw)" to rawCs,
+            )
+
+            for ((label, cs) in schemes) {
+                val style = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                )
+                val collapsedRatio = ColorContrast.contrastRatio(style.subtitleColor, cs.surfaceContainerHighest)
+                if (collapsedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (collapsed on surfaceContainerHighest): ${"%.2f".format(collapsedRatio)}:1 < 4.5:1"
+                }
+                val expandedRatio = ColorContrast.contrastRatio(style.subtitleColor, style.containerColor)
+                if (expandedRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label panel subtitle (expanded on containerColor): ${"%.2f".format(expandedRatio)}:1 < 4.5:1"
+                }
+
+                val headerColors = resolveWinampLoginHeaderColors(cs)
+                val deckTitleRatio = ColorContrast.contrastRatio(headerColors.deckTitleColor, cs.surfaceContainerHighest)
+                if (deckTitleRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login deck title on surfaceContainerHighest: ${"%.2f".format(deckTitleRatio)}:1 < 4.5:1"
+                }
+                val bitrateRatio = ColorContrast.contrastRatio(headerColors.bitrateColor, cs.surfaceContainerHighest)
+                if (bitrateRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label login bitrate on surfaceContainerHighest: ${"%.2f".format(bitrateRatio)}:1 < 4.5:1"
+                }
+
+                val checkedSwitchColor = resolveWinampLedSwitchLabelColor(cs, checked = true)
+                val switchRatio = ColorContrast.contrastRatio(checkedSwitchColor, cs.surfaceContainerHighest)
+                if (switchRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$label WINAMP_LED checked label on surfaceContainerHighest: ${"%.2f".format(switchRatio)}:1 < 4.5:1"
+                }
+            }
+
+            // Passing raw tokens must be preserved unchanged.
+            val rawStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = rawCs.primary,
+                colorScheme = rawCs,
+                typography = typo,
+                extra = extra,
+            )
+            val rawSec = rawCs.secondary.copy(alpha = 1f)
+            if (
+                ColorContrast.contrastRatio(rawSec, rawCs.surfaceContainerHighest) >= ColorContrast.WCAG_AA_TEXT &&
+                ColorContrast.contrastRatio(rawSec, rawStyle.containerColor) >= ColorContrast.WCAG_AA_TEXT
+            ) {
+                assertEquals(
+                    "${palette.key} already-passing raw secondary must be preserved for Winamp panel subtitle",
+                    rawSec,
+                    rawStyle.subtitleColor,
+                )
+            }
+        }
+
+        assertTrue(
+            "Winamp UI contrast violations:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
         val palette = Palettes.ALL.first()
         val typo = Typography()
-        val fallbackColor = Color(0xFF1F2430)
+        val overrideColor = Color(0xFF1F2A38)
 
         for (pack in LayoutPacks.ALL) {
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, cs, extra)
-            val treatment = LookResolver.surfaceTreatmentFor(pack)
-            val styleGlassOff = panelChromeStyle(
+            val disabledStyle = panelChromeStyle(
                 pack = pack,
                 accentColor = cs.primary,
                 colorScheme = cs,
@@ -495,7 +616,7 @@ class ThemedToolPanelStyleTest {
                 resolvedLook = resolved,
                 glassEnabled = false,
             )
-            val modalGlassOff = modalChromeTokens(
+            val disabledModal = modalChromeTokens(
                 pack = pack,
                 accentColor = cs.primary,
                 colorScheme = cs,
@@ -506,69 +627,110 @@ class ThemedToolPanelStyleTest {
             )
             val decoratedGlassOff = resolveDecoratedChromeSurfaceStyle(
                 pack = pack,
-                color = fallbackColor,
+                color = overrideColor,
                 tonalElevation = 4.dp,
                 shadowElevation = 6.dp,
                 applySurfaceTreatment = true,
                 glassEnabled = false,
             )
-            val expectedPanelSurface = if (pack.look.card == CardStyle.FLAT) {
-                resolved.viewportOverlaySurface
-            } else {
-                resolved.panelSurface
-            }
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
 
             when (treatment) {
                 SurfaceTreatment.FROSTED -> {
                     assertEquals(
-                        "${pack.key} decoration kind must fall back to STANDARD when glass is off",
+                        "${pack.key} FROSTED must resolve to STANDARD when glassEnabled=false",
                         ChromeSurfaceDecorationKind.STANDARD,
                         resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
                     )
                     assertFalse(
-                        "${pack.key} must not use shader backdrop when glass is off",
+                        "${pack.key} FROSTED must not use shader backdrop when glassEnabled=false",
                         chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
                     )
-                    assertEquals(
-                        "${pack.key} container color must fall back to opaque fallback when glass is off",
-                        fallbackColor,
-                        resolveChromeSurfaceContainerColor(pack, fallbackColor, glassEnabled = false),
+                    val resolvedContainer = resolveChromeSurfaceContainerColor(
+                        pack = pack,
+                        fallbackContainerColor = resolved.panelSurface,
+                        glassEnabled = false,
                     )
                     assertEquals(
-                        "${pack.key} panelChromeStyle must use opaque expectedPanelSurface when glass is off",
-                        expectedPanelSurface,
-                        styleGlassOff.containerColor,
+                        "${pack.key} FROSTED disabled-glass containerColor must be opaque",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        resolvedContainer,
                     )
+                    assertEquals(1f, resolvedContainer.alpha, 0.001f)
+                    assertEquals(resolved.panelSurface.copy(alpha = 1f), disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertEquals(1f, disabledModal.surfaceColor.alpha, 0.001f)
                     assertEquals(
-                        "${pack.key} modalChromeTokens must use opaqueSurfaceRef when glass is off",
-                        modalGlassOff.opaqueSurfaceRef,
-                        modalGlassOff.surfaceColor,
+                        overrideColor,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = overrideColor,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
                     )
                     assertFalse(decoratedGlassOff.usesShaderBackdrop)
-                    assertEquals(fallbackColor, decoratedGlassOff.containerColor)
+                    assertEquals(overrideColor.copy(alpha = 1f), decoratedGlassOff.containerColor)
                     assertEquals(4.dp, decoratedGlassOff.tonalElevation)
                     assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
 
                 SurfaceTreatment.GLOSS -> {
+                    assertEquals(
+                        "${pack.key} GLOSS must preserve GLOSS decoration when glassEnabled=false",
+                        ChromeSurfaceDecorationKind.GLOSS,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
                     assertTrue(
-                        "${pack.key} GLOSS must keep shader backdrop when glass is off",
+                        "${pack.key} GLOSS must keep shader backdrop when glassEnabled=false",
                         chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
                     )
-                    assertEquals(Color.Transparent, styleGlassOff.containerColor)
-                    assertEquals(Color.Transparent, modalGlassOff.surfaceColor)
+                    assertEquals(Color.Transparent, disabledStyle.containerColor)
+                    assertEquals(Color.Transparent, disabledModal.surfaceColor)
                     assertTrue(decoratedGlassOff.usesShaderBackdrop)
                     assertEquals(Color.Transparent, decoratedGlassOff.containerColor)
                     assertEquals(0.dp, decoratedGlassOff.tonalElevation)
                     assertEquals(0.dp, decoratedGlassOff.shadowElevation)
                 }
 
-                SurfaceTreatment.AQUA_PORCELAIN, SurfaceTreatment.BEVEL, SurfaceTreatment.STANDARD -> {
+                SurfaceTreatment.AQUA_PORCELAIN -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.AQUA_PORCELAIN,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
                     assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
-                    assertEquals(expectedPanelSurface, styleGlassOff.containerColor)
-                    assertEquals(modalGlassOff.opaqueSurfaceRef, modalGlassOff.surfaceColor)
+                    assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
                     assertFalse(decoratedGlassOff.usesShaderBackdrop)
-                    assertEquals(fallbackColor, decoratedGlassOff.containerColor)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.BEVEL -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.BEVEL,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
+                    assertEquals(4.dp, decoratedGlassOff.tonalElevation)
+                    assertEquals(6.dp, decoratedGlassOff.shadowElevation)
+                }
+
+                SurfaceTreatment.STANDARD -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.viewportOverlaySurface, disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertFalse(decoratedGlassOff.usesShaderBackdrop)
+                    assertEquals(overrideColor, decoratedGlassOff.containerColor)
                     assertEquals(4.dp, decoratedGlassOff.tonalElevation)
                     assertEquals(6.dp, decoratedGlassOff.shadowElevation)
                 }
