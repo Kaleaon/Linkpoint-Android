@@ -270,6 +270,9 @@
     <string name="core_notice_library_item_move_trash">ライブラリのアイテムはゴミ箱に移動できません。</string>
     <string name="core_notice_library_item_rename">ライブラリ内のアイテムの名前は変更できません。</string>
     <string name="core_notice_library_item_share">ライブラリからアイテムを直接共有できません。</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="other">アウトフィットにリンクできないライブラリアイテム %1$d 件をスキップしました。</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">リンク先のアイテム %1$s を読み込めませんでした。</string>
     <string name="core_notice_max_worn_wearables">着用アイテムの上限（%1$d）に達しました。</string>
     <string name="core_notice_no_copy_permission">%1$s はコピー不可のためコピーできません。</string>

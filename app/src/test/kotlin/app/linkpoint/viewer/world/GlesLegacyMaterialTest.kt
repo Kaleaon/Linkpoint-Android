@@ -17,6 +17,8 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.gles.resolveGlesMrOrSpecTextureId
 import app.linkpoint.viewer.world.gles.resolveGlesNormalTextureId
+import app.linkpoint.viewer.world.gles.resolveGlesOcclusionMode
+import app.linkpoint.viewer.world.gles.resolveGlesOcclusionTextureId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -270,8 +272,23 @@ class GlesLegacyMaterialTest {
             assertTrue("${id.name} ES3 FS must declare uEmissiveMask", es3.fragmentSource.contains("uniform float uEmissiveMask;"))
             assertTrue("${id.name} ES3 FS must declare uNormalScale", es3.fragmentSource.contains("uniform float uNormalScale;"))
             assertTrue("${id.name} ES3 FS must declare uOcclusionStrength", es3.fragmentSource.contains("uniform float uOcclusionStrength;"))
+            assertTrue("${id.name} ES3 FS must declare uOcclusionMap", es3.fragmentSource.contains("uniform sampler2D uOcclusionMap;"))
+            assertTrue("${id.name} ES3 FS must declare uKhrOcclusionXform", es3.fragmentSource.contains("uniform vec4 uKhrOcclusionXform;"))
+            assertTrue("${id.name} ES3 FS must declare uKhrOcclusionRot", es3.fragmentSource.contains("uniform vec2 uKhrOcclusionRot;"))
             assertTrue("${id.name} ES3 FS must scale mapN.xy by uNormalScale", es3.fragmentSource.contains("mapN.xy *= uNormalScale;"))
-            assertTrue("${id.name} ES3 FS must mix ao by uOcclusionStrength", es3.fragmentSource.contains("ao = mix(1.0, mr.r, uOcclusionStrength);"))
+            assertTrue("${id.name} ES3 FS must capture packedOcc from mr.r", es3.fragmentSource.contains("packedOcc = mr.r;"))
+            assertTrue(
+                "${id.name} ES3 FS must support separate occlusion mode (> 1.5)",
+                es3.fragmentSource.contains("if (uPbrMapFlags.w > 1.5)") &&
+                    es3.fragmentSource.contains("vec2 occUv = khrUv(vUv, uKhrOcclusionXform, uKhrOcclusionRot);") &&
+                    es3.fragmentSource.contains("vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));") &&
+                    es3.fragmentSource.contains("ao = mix(1.0, occSample, uOcclusionStrength);"),
+            )
+            assertTrue(
+                "${id.name} ES3 FS must support packed ORM occlusion mode (> 0.5 && uPbrMapFlags.y > 0.5)",
+                es3.fragmentSource.contains("else if (uPbrMapFlags.w > 0.5 && uPbrMapFlags.y > 0.5)") &&
+                    es3.fragmentSource.contains("ao = mix(1.0, packedOcc, uOcclusionStrength);"),
+            )
             assertTrue("${id.name} ES3 FS must track normalAlpha", es3.fragmentSource.contains("normalAlpha = normalSample.a;"))
             assertTrue("${id.name} ES3 FS must emit albedoLin * tex.a", es3.fragmentSource.contains("emissive += albedoLin * tex.a;"))
 
@@ -281,6 +298,9 @@ class GlesLegacyMaterialTest {
             assertFalse("${id.name} ES2 FS must not declare uLegacySpecularMode", es2.fragmentSource.contains("uLegacySpecularMode"))
             assertFalse("${id.name} ES2 FS must not declare uNormalScale", es2.fragmentSource.contains("uNormalScale"))
             assertFalse("${id.name} ES2 FS must not declare uOcclusionStrength", es2.fragmentSource.contains("uOcclusionStrength"))
+            assertFalse("${id.name} ES2 FS must not declare uOcclusionMap", es2.fragmentSource.contains("uOcclusionMap"))
+            assertFalse("${id.name} ES2 FS must not declare uKhrOcclusionXform", es2.fragmentSource.contains("uKhrOcclusionXform"))
+            assertFalse("${id.name} ES2 FS must not declare uKhrOcclusionRot", es2.fragmentSource.contains("uKhrOcclusionRot"))
             assertTrue("${id.name} ES2 FS must declare uEmissiveMask", es2.fragmentSource.contains("uniform float uEmissiveMask;"))
             assertTrue("${id.name} ES2 FS must emit base.rgb * tex.a", es2.fragmentSource.contains("emissive += base.rgb * tex.a;"))
         }
@@ -413,5 +433,181 @@ class GlesLegacyMaterialTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun resolveGlesFaceMaterialPreservesOcclusionTransformAndResolvesThreeModeOcclusion() {
+        val mrXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 2f)
+        val occXform = TextureTransform(offsetU = 0.35f, offsetV = -0.15f, scaleU = 3f, scaleV = 1.5f, rotation = 0.4f)
+        val occId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val pbr =
+            ResolvedPbr.resolve(null, null).copy(
+                occlusionStrength = 0.85f,
+                textures = mapOf(TextureSlot.OCCLUSION to occId),
+                transforms =
+                mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrXform,
+                    TextureSlot.OCCLUSION to occXform,
+                ),
+            )
+
+        val resolved = resolveGlesFaceMaterial(pbr = pbr, legacyMaterial = null, isJelly = false)
+        assertEquals(occXform, resolved.occlusionKhr)
+        assertEquals(0.85f, resolved.occlusionStrength, 1e-6f)
+        assertNull(resolveGlesFaceMaterial(pbr = pbr, legacyMaterial = null, isJelly = true).occlusionKhr)
+
+        // resolveGlesOcclusionTextureId respects ES 3.0, JellyDoll, and PBR presence.
+        assertEquals(occId, resolveGlesOcclusionTextureId(isEs3 = true, isJelly = false, pbr = pbr))
+        assertNull(resolveGlesOcclusionTextureId(isEs3 = false, isJelly = false, pbr = pbr))
+        assertNull(resolveGlesOcclusionTextureId(isEs3 = true, isJelly = true, pbr = pbr))
+        assertNull(resolveGlesOcclusionTextureId(isEs3 = true, isJelly = false, pbr = null))
+
+        fun baseDrawItem(
+            hasMrMap: Boolean = false,
+            mrTexGlId: Int = 0,
+            mrKhr: TextureTransform? = null,
+            hasOcclusionMap: Boolean = false,
+            occlusionTexGlId: Int = 0,
+            occlusionKhr: TextureTransform? = null,
+            occlusionStrength: Float = 0.85f,
+            legacySpecularMode: Boolean = false,
+        ) = GlesDrawItem(
+            localId = 1L,
+            mesh = "box",
+            modelMatrix = FloatArray(16),
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isPbr = true,
+            occlusionStrength = occlusionStrength,
+            mrTexGlId = mrTexGlId,
+            occlusionTexGlId = occlusionTexGlId,
+            hasMrMap = hasMrMap,
+            hasOcclusionMap = hasOcclusionMap,
+            mrKhr = mrKhr,
+            occlusionKhr = occlusionKhr,
+            legacySpecularMode = legacySpecularMode,
+        )
+
+        // Standalone occlusion map (no MR map) -> SEPARATE.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_SEPARATE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = false,
+                    mrTexGlId = 0,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 20,
+                    occlusionKhr = occXform,
+                ),
+            ),
+            0f,
+        )
+
+        // Packed ORM (same GL ID and matching KHR transform) -> PACKED_ORM.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_PACKED_ORM,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    mrKhr = mrXform,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 10,
+                    occlusionKhr = mrXform,
+                ),
+            ),
+            0f,
+        )
+
+        // Packed ORM with null vs identity TextureTransform -> PACKED_ORM.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_PACKED_ORM,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    mrKhr = null,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 10,
+                    occlusionKhr = TextureTransform(),
+                ),
+            ),
+            0f,
+        )
+
+        // Same GL ID but distinct KHR transform -> SEPARATE.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_SEPARATE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    mrKhr = mrXform,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 10,
+                    occlusionKhr = occXform,
+                ),
+            ),
+            0f,
+        )
+
+        // Distinct occlusion GL ID -> SEPARATE.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_SEPARATE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    mrKhr = mrXform,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 20,
+                    occlusionKhr = mrXform,
+                ),
+            ),
+            0f,
+        )
+
+        // Legacy specular mode disables glTF occlusion -> NONE.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_NONE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 20,
+                    legacySpecularMode = true,
+                ),
+            ),
+            0f,
+        )
+
+        // Zero occlusion strength or missing occlusion texture -> NONE.
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_NONE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasOcclusionMap = true,
+                    occlusionTexGlId = 20,
+                    occlusionStrength = 0f,
+                ),
+            ),
+            0f,
+        )
+        assertEquals(
+            LitMaterial.OCCLUSION_MODE_NONE,
+            resolveGlesOcclusionMode(
+                baseDrawItem(
+                    hasMrMap = true,
+                    mrTexGlId = 10,
+                    hasOcclusionMap = false,
+                    occlusionTexGlId = 0,
+                ),
+            ),
+            0f,
+        )
     }
 }

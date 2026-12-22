@@ -1291,9 +1291,10 @@ internal fun OfflineGridPfsProjectPanel(
         )
     }
 
-    LaunchedEffect(ctx.filesDir) {
+    val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
+    LaunchedEffect(ctx.filesDir, tierDefaults.tier) {
         recoveryStatus = withContext(Dispatchers.IO) {
-            runCatching { LocalGridRuntime.inspectProjectRecovery(ctx.filesDir) }
+            runCatching { LocalGridRuntime.inspectProjectRecovery(ctx.filesDir, tierDefaults) }
                 .getOrDefault(recoveryStatus)
         }
     }
@@ -1309,7 +1310,7 @@ internal fun OfflineGridPfsProjectPanel(
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        LocalGridRuntime.importPfs(input)
+                        LocalGridRuntime.importPfs(input, limits = tierDefaults.pfsReadLimits)
                     } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
                     Result.success(fileName to imported)
                 } catch (e: CancellationException) {
@@ -1402,7 +1403,7 @@ internal fun OfflineGridPfsProjectPanel(
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             try {
-                                Result.success(LocalGridRuntime.recoverProject(ctx.filesDir))
+                                Result.success(LocalGridRuntime.recoverProject(ctx.filesDir, tierDefaults))
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -1417,7 +1418,7 @@ internal fun OfflineGridPfsProjectPanel(
                                     onScenePrimsUpdated(prims)
                                 }
                                 recoveryStatus = withContext(Dispatchers.IO) {
-                                    LocalGridRuntime.inspectProjectRecovery(ctx.filesDir)
+                                    LocalGridRuntime.inspectProjectRecovery(ctx.filesDir, tierDefaults)
                                 }
                                 pfsNotice = ctx.getString(
                                     R.string.shell_dest_pfs_recovered,
