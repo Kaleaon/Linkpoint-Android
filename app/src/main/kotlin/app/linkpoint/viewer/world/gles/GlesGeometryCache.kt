@@ -471,6 +471,27 @@ internal object GlesGeometryBuilder {
         }
     }
 
+    /**
+     * Bind [buffer]'s ES 3.0 VAO without mutating it and issue `GLES30.glDrawElementsInstanced`
+     * for [instanceCount] instances.
+     *
+     * Returns `true` when the instanced draw was issued, or `false` if [buffer] lacks a VAO or
+     * [instanceCount] is non-positive so callers can fall back to [drawMesh].
+     */
+    fun drawMeshInstanced(buffer: GlesMeshBuffer, instanceCount: Int): Boolean {
+        if (buffer.vao == 0 || instanceCount <= 0) return false
+        GLES30.glBindVertexArray(buffer.vao)
+        GLES30.glDrawElementsInstanced(
+            GLES20.GL_TRIANGLES,
+            buffer.indexCount,
+            buffer.indexType,
+            0,
+            instanceCount,
+        )
+        GLES30.glBindVertexArray(0)
+        return true
+    }
+
     /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
     fun drawMesh(program: GlesProgram, buffer: GlesMeshBuffer) {
         if (buffer.vao != 0) {

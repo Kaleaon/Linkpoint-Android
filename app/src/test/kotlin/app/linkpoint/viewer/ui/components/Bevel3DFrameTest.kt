@@ -7,23 +7,39 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.SkeuomorphShell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -386,6 +402,345 @@ class Bevel3DFrameTest {
             retroCs.scrim.copy(alpha = 0.58f).compositeOver(retroCs.surface),
             retroBitmap.pixelColor(32, 62),
         )
+    }
+
+    @Test
+    fun roundedBevelFollowsCornerArcsWithoutSquareCornerBleedOrDoubleBlend() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val surfaceBg = Color(0xFF202020)
+        val translucentLight = Color.White.copy(alpha = 0.5f)
+        val opaqueDark = Color(0xFF0044FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.SKEUOMORPH) {
+                    Box(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(surfaceBg, RoundedCornerShape(14.dp))
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    lightEdge = translucentLight,
+                                    darkEdge = opaqueDark,
+                                    doubleBevel = false,
+                                    strokeWidth = 4.dp,
+                                    cornerRadius = 14.dp,
+                                )
+                                .testTag("rounded_bevel"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val bitmap = captureNodeBitmap(rootView, "rounded_bevel")
+        val expectedLight = translucentLight.compositeOver(surfaceBg)
+
+        // Outer bounding-box corners must remain untouched backdrop (no square bevel corner bleed).
+        assertColorClose("top-left outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(0, 0))
+        assertColorClose("top-right outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(63, 0))
+        assertColorClose("bottom-left outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(0, 63))
+        assertColorClose("bottom-right outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(63, 63))
+
+        // Straight mid-edges and curved 45-degree arc midpoints use the exact bevel colors without double-blending.
+        assertColorClose("mid-top highlight", expectedLight, bitmap.pixelColor(32, 1))
+        assertColorClose("mid-left highlight", expectedLight, bitmap.pixelColor(1, 32))
+        assertColorClose("mid-bottom shadow", opaqueDark, bitmap.pixelColor(32, 62))
+        assertColorClose("mid-right shadow", opaqueDark, bitmap.pixelColor(62, 32))
+        assertColorClose("top-left rounded arc highlight", expectedLight, bitmap.pixelColor(6, 6))
+        assertColorClose("bottom-right rounded arc shadow", opaqueDark, bitmap.pixelColor(57, 57))
+        assertColorClose("interior background untouched", surfaceBg, bitmap.pixelColor(32, 32))
+    }
+
+    @Test
+    fun roundedDoubleBevelClampsRadiiOnSmallControlsAndDrawsFlushInnerRing() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val bg = Color(0xFF1A1F29)
+        val outerLight = Color(0xFFDD4444)
+        val innerLight = Color(0xFF44DD44)
+        val innerDark = Color(0xFF4444DD)
+        val outerDark = Color(0xFFDDDD44)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.SKEUOMORPH) {
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(bg, RoundedCornerShape(12.dp))
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    lightEdge = outerLight,
+                                    darkEdge = outerDark,
+                                    innerLight = innerLight,
+                                    innerDark = innerDark,
+                                    doubleBevel = true,
+                                    strokeWidth = 4.dp,
+                                    cornerRadius = 12.dp,
+                                )
+                                .testTag("rounded_double"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .background(bg, RoundedCornerShape(24.dp))
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    lightEdge = outerLight,
+                                    darkEdge = outerDark,
+                                    doubleBevel = true,
+                                    strokeWidth = 3.dp,
+                                    cornerRadius = 24.dp,
+                                )
+                                .testTag("clamped_small"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val doubleBitmap = captureNodeBitmap(rootView, "rounded_double")
+        assertColorClose("outer corner stays backdrop", outerBackdrop, doubleBitmap.pixelColor(0, 0))
+        assertColorClose("outer top ring", outerLight, doubleBitmap.pixelColor(32, 1))
+        assertColorClose("flush inner top ring", innerLight, doubleBitmap.pixelColor(32, 5))
+        assertColorClose("interior background", bg, doubleBitmap.pixelColor(32, 12))
+        assertColorClose("flush inner bottom ring", innerDark, doubleBitmap.pixelColor(32, 58))
+        assertColorClose("outer bottom ring", outerDark, doubleBitmap.pixelColor(32, 62))
+
+        val smallBitmap = captureNodeBitmap(rootView, "clamped_small")
+        assertColorClose("clamped small outer corner stays backdrop", outerBackdrop, smallBitmap.pixelColor(0, 0))
+        assertColorClose("clamped small top center highlight", outerLight, smallBitmap.pixelColor(10, 1))
+        assertColorClose("clamped small bottom center shadow", outerDark, smallBitmap.pixelColor(10, 18))
+    }
+
+    @Test
+    fun asymmetricBottomSheetBevelHasRoundedTopCornersAndSharpBottomCorners() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val bg = Color(0xFF1E222A)
+        val light = Color(0xFFEEEEAA)
+        val dark = Color(0xFF1133AA)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.SKEUOMORPH) {
+                    Box(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(bg, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 0.dp))
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    lightEdge = light,
+                                    darkEdge = dark,
+                                    doubleBevel = false,
+                                    strokeWidth = 4.dp,
+                                    cornerRadius = 14.dp,
+                                    bottomCornerRadius = 0.dp,
+                                )
+                                .testTag("asymmetric_sheet"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val bitmap = captureNodeBitmap(rootView, "asymmetric_sheet")
+        // Top corners are rounded: outer corner pixels stay backdrop.
+        assertColorClose("top-left outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(0, 0))
+        assertColorClose("top-right outside arc stays backdrop", outerBackdrop, bitmap.pixelColor(63, 0))
+        assertColorClose("top-left arc highlight", light, bitmap.pixelColor(6, 6))
+
+        // Bottom corners are flat 0.dp: corner pixels are painted with sharp 90-degree bevel edges.
+        assertColorClose("bottom-right sharp corner shadow", dark, bitmap.pixelColor(62, 62))
+        assertColorClose("bottom-left below 45-degree miter uses shadow", dark, bitmap.pixelColor(3, 62))
+        assertColorClose("bottom-left above 45-degree miter uses highlight", light, bitmap.pixelColor(1, 60))
+    }
+
+    @Test
+    fun dynamicCornerRadiusUpdateInvalidatesAndRedrawsBevel() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val bg = Color(0xFF202020)
+        val light = Color(0xFFEEEEEE)
+        val dark = Color(0xFF112233)
+        var radius by mutableStateOf(0.dp)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic")) {
+                    Box(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(bg, RoundedCornerShape(radius))
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    lightEdge = light,
+                                    darkEdge = dark,
+                                    doubleBevel = false,
+                                    strokeWidth = 4.dp,
+                                    cornerRadius = radius,
+                                )
+                                .testTag("dynamic_radius_bevel"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val sharpBitmap = captureNodeBitmap(rootView, "dynamic_radius_bevel")
+        assertColorClose("0.dp fast path paints top-left corner", light, sharpBitmap.pixelColor(1, 1))
+
+        composeRule.runOnIdle { radius = 14.dp }
+        val roundedBitmap = captureNodeBitmap(rootView, "dynamic_radius_bevel")
+        assertColorClose("updated 14.dp radius leaves outer corner backdrop", outerBackdrop, roundedBitmap.pixelColor(0, 0))
+        assertColorClose("updated 14.dp radius paints curved arc highlight", light, roundedBitmap.pixelColor(6, 6))
+    }
+
+    @Test
+    fun themedSurfaceTreatmentAndChromeDecorationPropagateCornerRadiiInBevelBranch() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = LayoutPacks.SKEUOMORPH) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(cs.surfaceContainer, RoundedCornerShape(14.dp))
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.BEVEL,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = true,
+                                    colorScheme = cs,
+                                    cornerRadius = 14.dp,
+                                    bevelThickness = 3.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = false,
+                                )
+                                .testTag("surface_treatment_rounded"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(cs.surfaceContainer, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 0.dp, bottomStart = 0.dp))
+                                .themedChromeSurfaceDecoration(
+                                    pack = LayoutPacks.SKEUOMORPH,
+                                    accentColor = cs.primary,
+                                    colorScheme = cs,
+                                    bottomCornerRadius = 0.dp,
+                                )
+                                .testTag("chrome_decoration_sheet"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(cs.surfaceContainer)
+                                .themedChromeSurfaceDecoration(
+                                    pack = LayoutPacks.WIN95,
+                                    accentColor = cs.primary,
+                                    colorScheme = cs,
+                                )
+                                .testTag("chrome_decoration_win95"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val surfaceBitmap = captureNodeBitmap(rootView, "surface_treatment_rounded")
+        assertColorClose(
+            "themedSurfaceTreatment rounded BEVEL leaves top-left outside arc untouched",
+            outerBackdrop,
+            surfaceBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "themedSurfaceTreatment rounded BEVEL leaves bottom-right outside arc untouched",
+            outerBackdrop,
+            surfaceBitmap.pixelColor(63, 63),
+        )
+
+        val sheetBitmap = captureNodeBitmap(rootView, "chrome_decoration_sheet")
+        assertColorClose(
+            "themedChromeSurfaceDecoration Skeuomorph sheet rounds top-left corner",
+            outerBackdrop,
+            sheetBitmap.pixelColor(0, 0),
+        )
+        assertTrue(
+            "themedChromeSurfaceDecoration Skeuomorph sheet keeps sharp bottom-right corner",
+            sheetBitmap.pixelColor(62, 62) != outerBackdrop,
+        )
+
+        val win95Bitmap = captureNodeBitmap(rootView, "chrome_decoration_win95")
+        assertTrue(
+            "themedChromeSurfaceDecoration Win95 keeps 0.dp sharp top-left corner",
+            win95Bitmap.pixelColor(1, 1) != outerBackdrop,
+        )
+    }
+
+    @Test
+    fun skeuomorphShellWideRailAndCompactDockTabsRenderRoundedBevelsInsideNavShape() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        var wideMode by mutableStateOf(true)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = LayoutPacks.SKEUOMORPH) {
+                val state = ShellChromeState(
+                    title = "Local Chat",
+                    subtitle = "Welcome Island · 128,128",
+                    balance = "L$1,250",
+                    isWide = wideMode,
+                    snack = SnackbarHostState(),
+                    host = host,
+                    destinationBadges = mapOf(NavDestination.CHAT to 2),
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                SkeuomorphShell(state = state) {
+                    Box(modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        // Wide rail mode: both active (CHAT) and inactive (WORLD) tabs render inside shell_skeuomorph_rail.
+        val _ = composeRule.onNodeWithTag("shell_skeuomorph_rail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_world").assertIsDisplayed()
+        val wideActiveBitmap = captureNodeBitmap(rootView, "nav_tab_chat")
+        val wideInactiveBitmap = captureNodeBitmap(rootView, "nav_tab_world")
+        assertTrue("Wide active tab bitmap must be non-empty", wideActiveBitmap.width > 16 && wideActiveBitmap.height > 16)
+        assertTrue("Wide inactive tab bitmap must be non-empty", wideInactiveBitmap.width > 16 && wideInactiveBitmap.height > 16)
+
+        // Compact dock mode: both active (CHAT) and inactive (WORLD) tabs render inside shell_skeuomorph_dock.
+        composeRule.runOnIdle { wideMode = false }
+        val _ = composeRule.onNodeWithTag("shell_skeuomorph_dock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_world").assertIsDisplayed()
+        val compactActiveBitmap = captureNodeBitmap(rootView, "nav_tab_chat")
+        val compactInactiveBitmap = captureNodeBitmap(rootView, "nav_tab_world")
+        assertTrue("Compact active tab bitmap must be non-empty", compactActiveBitmap.width > 16 && compactActiveBitmap.height > 16)
+        assertTrue("Compact inactive tab bitmap must be non-empty", compactInactiveBitmap.width > 16 && compactInactiveBitmap.height > 16)
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

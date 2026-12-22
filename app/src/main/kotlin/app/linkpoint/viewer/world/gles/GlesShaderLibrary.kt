@@ -64,7 +64,30 @@ object GlesShaderCatalog {
     // Uniform Buffer Object binding points for ES 3.0.
     const val UBO_FRAME_BINDING: Int = 0
     const val UBO_BONE_BINDING: Int = 1
+    const val UBO_INSTANCE_BINDING: Int = 2
     const val FRAME_UBO_FLOATS: Int = 112 // 28 * 4 floats (448 bytes, std140 mat4/vec4 aligned)
+    const val MAX_INSTANCES_PER_BATCH: Int = 64
+    const val INSTANCE_UBO_FLOATS: Int = MAX_INSTANCES_PER_BATCH * 16 // 64 mat4 = 1,024 floats
+    const val INSTANCE_UBO_BYTES: Int = INSTANCE_UBO_FLOATS * 4 // 4,096 bytes (<= 16,384 min ES 3.0 UBO size)
+
+    /** Shader programs that provide an ES 3.0 `InstanceUniforms` hardware-instanced vertex variant. */
+    val INSTANCED_PROGRAM_IDS: List<GlesShaderProgramId> =
+        listOf(
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_UNLIT,
+            GlesShaderProgramId.SHADOW_DEPTH,
+            GlesShaderProgramId.SHADOW_DEPTH_MASKED,
+        )
+
+    fun supportsInstancing(id: GlesShaderProgramId): Boolean = when (id) {
+        GlesShaderProgramId.PRIM_LIT,
+        GlesShaderProgramId.PRIM_UNLIT,
+        GlesShaderProgramId.SHADOW_DEPTH,
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED,
+        -> true
+
+        else -> false
+    }
 
     fun canonicalAttribLocation(name: String): Int = when (name) {
         "aPosition" -> ATTR_POSITION
@@ -142,6 +165,15 @@ object GlesShaderCatalog {
             #define uWaterClipZ uLightDirPad.w
             #define uLightColor uLightColorPad.xyz
             #define uAmbientColor uAmbientColorPad.xyz
+            """,
+        indent,
+    )
+
+    private fun instanceUniformsBlock(indent: String): String = indentBlock(
+        """
+            layout(std140) uniform InstanceUniforms {
+                highp mat4 uInstanceModels[$MAX_INSTANCES_PER_BATCH];
+            };
             """,
         indent,
     )
@@ -378,6 +410,19 @@ object GlesShaderCatalog {
         GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
         GlesShaderProgramId.AVATAR_SILHOUETTE -> avatarSilhouetteShader(useEs3)
+    }
+
+    /**
+     * Returns the OpenGL ES 3.0 (`#version 300 es`) hardware-instanced shader pair for [id] using
+     * `InstanceUniforms.uInstanceModels[gl_InstanceID]`, or `null` for programs that do not
+     * support static instancing.
+     */
+    fun instancedShaderPair(id: GlesShaderProgramId): GlesShaderPair? = when (id) {
+        GlesShaderProgramId.PRIM_LIT -> primLitInstancedShader()
+        GlesShaderProgramId.PRIM_UNLIT -> primUnlitInstancedShader()
+        GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthInstancedShader()
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> shadowDepthMaskedInstancedShader()
+        else -> null
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
@@ -1428,6 +1473,70 @@ object GlesShaderCatalog {
         )
     }
 
+    private fun primLitInstancedShader(): GlesShaderPair {
+        val d = GlslDialect(isEs3 = true)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec3 aNormal;
+                ${d.attr} vec2 aUv;
+                ${frameUniformsBlock("                ")}
+                ${instanceUniformsBlock("                ")}
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec3 vWorldPos;
+                ${d.vOut} vec3 vNormal;
+                ${d.vOut} vec2 vUv;
+                ${d.vOut} vec2 vRawUv;
+                ${transformNormalSnippet("                ")}
+                void main() {
+                    highp mat4 model = uInstanceModels[gl_InstanceID];
+                    vec4 wp = model * vec4(aPosition, 1.0);
+                    vWorldPos = wp.xyz;
+                    vNormal = transformNormal(model, aNormal);
+                    ${uvTransformSnippet("                    ")}
+                    vRawUv = aUv;
+                    gl_Position = uViewProj * wp;
+                }
+            """.trimIndent(),
+            fragmentSource = litFragmentShader(isEs3 = true),
+        )
+    }
+
+    private fun primUnlitInstancedShader(): GlesShaderPair {
+        val d = GlslDialect(isEs3 = true)
+        val base = primUnlitShader(isEs3 = true)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec3 aNormal;
+                ${d.attr} vec2 aUv;
+                ${frameUniformsBlock("                ")}
+                ${instanceUniformsBlock("                ")}
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec3 vWorldPos;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    highp mat4 model = uInstanceModels[gl_InstanceID];
+                    vec4 wp = model * vec4(aPosition, 1.0);
+                    vWorldPos = wp.xyz;
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uViewProj * wp;
+                }
+            """.trimIndent(),
+            fragmentSource = base.fragmentSource,
+        )
+    }
+
     private fun primUnlitShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val vsViewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
@@ -2212,6 +2321,27 @@ object GlesShaderCatalog {
         )
     }
 
+    private fun shadowDepthInstancedShader(): GlesShaderPair {
+        val d = GlslDialect(isEs3 = true)
+        val base = shadowDepthShader(isEs3 = true)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${instanceUniformsBlock("                ")}
+                uniform mat4 uLightViewProj;
+                void main() {
+                    highp mat4 model = uInstanceModels[gl_InstanceID];
+                    gl_Position = uLightViewProj * (model * vec4(aPosition, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = base.fragmentSource,
+        )
+    }
+
     private fun shadowRiggedShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
@@ -2312,6 +2442,31 @@ object GlesShaderCatalog {
                 }
             """.trimIndent(),
             fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+        )
+    }
+
+    private fun shadowDepthMaskedInstancedShader(): GlesShaderPair {
+        val d = GlslDialect(isEs3 = true)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec2 aUv;
+                ${instanceUniformsBlock("                ")}
+                uniform mat4 uLightViewProj;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    highp mat4 model = uInstanceModels[gl_InstanceID];
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uLightViewProj * (model * vec4(aPosition, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = shadowMaskedFragmentShader(d, isEs3 = true),
         )
     }
 
@@ -2822,6 +2977,7 @@ internal class GlesProgram(
     val maxBones: Int,
     val usesFrameUbo: Boolean = false,
     val usesBoneUbo: Boolean = false,
+    val usesInstanceUbo: Boolean = false,
 ) {
     private val uniformCache = HashMap<String, Int>()
     private val attribCache = HashMap<String, Int>()
@@ -3050,10 +3206,14 @@ internal class GlesShaderLibrary(
     shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
     private val useEs3TerrainShader: Boolean = preferEs3,
+    private val instancedCompilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
 ) {
     private val programs = HashMap<GlesShaderProgramId, GlesProgram>()
     private val attempted = HashSet<GlesShaderProgramId>()
     private val records = LinkedHashMap<GlesShaderProgramId, MaterialCompileRecord>()
+    private val instancedPrograms = HashMap<GlesShaderProgramId, GlesProgram>()
+    private val attemptedInstanced = HashSet<GlesShaderProgramId>()
+    private val instancedRecords = LinkedHashMap<GlesShaderProgramId, MaterialCompileRecord>()
     private var frameCompileBudget: Int = Int.MAX_VALUE
     private var compilesThisFrame: Int = 0
 
@@ -3069,6 +3229,13 @@ internal class GlesShaderLibrary(
     /** True while any currently eligible deferred shader program has not yet been compiled or attempted. */
     val hasPendingDeferredPrograms: Boolean
         get() = DEFERRED_PROGRAMS.any { it !in attempted && warmupPolicy.isEligibleForWarmup(it) }
+
+    /** True while any eligible ES 3.0 hardware-instanced shader variant has not yet been attempted. */
+    val hasPendingInstancedPrograms: Boolean
+        get() = preferEs3 &&
+            GlesShaderCatalog.INSTANCED_PROGRAM_IDS.any { id ->
+                id !in attemptedInstanced && warmupPolicy.isEligibleForWarmup(id)
+            }
 
     /** Number of GLES shader programs successfully compiled and ready for rendering. */
     val warmedVariantCount: Int
@@ -3163,6 +3330,46 @@ internal class GlesShaderLibrary(
     /** Non-compiling lookup for capability checks or diagnostics. */
     fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
 
+    /** Non-compiling lookup for an ES 3.0 hardware-instanced variant of [id]. */
+    fun peekInstanced(id: GlesShaderProgramId): GlesProgram? = instancedPrograms[id]
+
+    /**
+     * Compile up to [maxPrograms] unattempted eligible ES 3.0 instanced shader variants within the
+     * current frame's compile budget. Returns the number of variants compiled in this call.
+     */
+    fun warmUpInstancedNext(maxPrograms: Int = DEFAULT_WARMUP_PER_FRAME): Int {
+        if (!hasPendingInstancedPrograms || maxPrograms <= 0) return 0
+        val remainingBudget = (frameCompileBudget - compilesThisFrame).coerceAtLeast(0)
+        val limit = minOf(maxPrograms, remainingBudget)
+        if (limit <= 0) return 0
+        var compiled = 0
+        for (id in GlesShaderCatalog.INSTANCED_PROGRAM_IDS) {
+            if (compiled >= limit) break
+            if (id !in attemptedInstanced && warmupPolicy.isEligibleForWarmup(id)) {
+                compileInstancedProgram(id)
+                compilesThisFrame++
+                compiled++
+            }
+        }
+        return compiled
+    }
+
+    /**
+     * Return the compiled ES 3.0 instanced variant for [id], compiling it lazily on demand within
+     * the current frame's compile budget. Returns `null` on ES 2.0 contexts, for unsupported
+     * program IDs, when compilation fails, or while deferred compilation waits for frame budget.
+     */
+    fun getInstanced(id: GlesShaderProgramId): GlesProgram? {
+        if (!preferEs3 || !GlesShaderCatalog.supportsInstancing(id)) return null
+        instancedPrograms[id]?.let { return it }
+        if (id in attemptedInstanced) return null
+        if (compilesThisFrame < frameCompileBudget) {
+            compileInstancedProgram(id)
+            compilesThisFrame++
+        }
+        return instancedPrograms[id]
+    }
+
     /** Expected max bone count for GPU skinning without forcing premature shader compilation. */
     fun maxBonesForRiggedMesh(): Int = programs[GlesShaderProgramId.RIGGED_MESH]?.maxBones
         ?: if (preferEs3) GlesShaderCatalog.MAX_GPU_BONES_ES3 else GlesShaderCatalog.MAX_GPU_BONES_ES2
@@ -3181,13 +3388,95 @@ internal class GlesShaderLibrary(
         return programs[id]
     }
 
-    fun compileRecords(): List<MaterialCompileRecord> = records.values.toList()
+    fun compileRecords(): List<MaterialCompileRecord> = if (instancedRecords.isEmpty()) {
+        records.values.toList()
+    } else {
+        ArrayList<MaterialCompileRecord>(records.size + instancedRecords.size).apply {
+            addAll(records.values)
+            addAll(instancedRecords.values)
+        }
+    }
 
     fun destroy() {
         for (p in programs.values) p.destroy()
+        for (p in instancedPrograms.values) p.destroy()
         programs.clear()
         attempted.clear()
         records.clear()
+        instancedPrograms.clear()
+        attemptedInstanced.clear()
+        instancedRecords.clear()
+    }
+
+    private fun compileInstancedProgram(id: GlesShaderProgramId) {
+        attemptedInstanced += id
+        val delegate = instancedCompilerDelegate
+        if (delegate != null) {
+            val (program, record) = delegate(id)
+            if (program != null) {
+                instancedPrograms[id] = program
+            }
+            instancedRecords[id] = record
+            return
+        }
+        val es3 = GlesShaderCatalog.instancedShaderPair(id) ?: return
+        val t0 = SystemClock.elapsedRealtime()
+        val (handle, err) = linkPair(id, es3)
+        if (handle != 0) {
+            var usesFrameUbo = false
+            var usesInstanceUbo = false
+            val frameBlock = GLES30.glGetUniformBlockIndex(handle, "FrameUniforms")
+            if (frameBlock >= 0 && frameBlock != GLES30.GL_INVALID_INDEX) {
+                GLES30.glUniformBlockBinding(handle, frameBlock, GlesShaderCatalog.UBO_FRAME_BINDING)
+                usesFrameUbo = true
+            }
+            val instanceBlock = GLES30.glGetUniformBlockIndex(handle, "InstanceUniforms")
+            if (instanceBlock >= 0 && instanceBlock != GLES30.GL_INVALID_INDEX) {
+                GLES30.glUniformBlockBinding(handle, instanceBlock, GlesShaderCatalog.UBO_INSTANCE_BINDING)
+                usesInstanceUbo = true
+            }
+            if (usesInstanceUbo) {
+                val program =
+                    GlesProgram(
+                        id = id,
+                        handle = handle,
+                        glslVersionLabel = es3.glslVersionLabel,
+                        maxBones = 0,
+                        usesFrameUbo = usesFrameUbo,
+                        usesBoneUbo = false,
+                        usesInstanceUbo = true,
+                    )
+                program.resolveDrawLocations()
+                instancedPrograms[id] = program
+                instancedRecords[id] =
+                    MaterialCompileRecord(
+                        name = "${id.programName}_instanced",
+                        source = es3.glslVersionLabel,
+                        sizeBytes = es3.vertexSource.length + es3.fragmentSource.length,
+                        compileMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L),
+                        error = null,
+                    )
+                return
+            }
+            GLES20.glDeleteProgram(handle)
+            instancedRecords[id] =
+                MaterialCompileRecord(
+                    name = "${id.programName}_instanced",
+                    source = es3.glslVersionLabel,
+                    sizeBytes = es3.vertexSource.length + es3.fragmentSource.length,
+                    compileMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L),
+                    error = "InstanceUniforms UBO block missing after link",
+                )
+            return
+        }
+        instancedRecords[id] =
+            MaterialCompileRecord(
+                name = "${id.programName}_instanced",
+                source = es3.glslVersionLabel,
+                sizeBytes = es3.vertexSource.length + es3.fragmentSource.length,
+                compileMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L),
+                error = err ?: "Unknown instanced link failure",
+            )
     }
 
     private fun compileProgram(id: GlesShaderProgramId) {

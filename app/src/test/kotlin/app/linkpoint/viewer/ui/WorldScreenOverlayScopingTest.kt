@@ -94,7 +94,10 @@ class WorldScreenOverlayScopingTest {
                 File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
             ).first { it.exists() }
-        return file.readText()
+        // WorldInputHandlerEffects first: rootBody is the prefix up to
+        // resolveWorldToolsGridColumns, which must still span the moved block.
+        return listOf(File(file.parentFile, "WorldInputHandlerEffects.kt"), file)
+            .joinToString("\n") { it.readText() }
     }
 
     private fun readWorldStatsOverlaySource(): String {
