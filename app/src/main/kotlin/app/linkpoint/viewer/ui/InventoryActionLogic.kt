@@ -765,18 +765,32 @@ object InventoryActionLogic {
                 result.outfitName,
                 result.linkedItemCount,
             )
-            if (result.skippedBrokenLinkCount > 0) {
+            val notes = buildList {
+                if (result.skippedBrokenLinkCount > 0) {
+                    add(
+                        UiText.PluralResource(
+                            R.plurals.core_notice_broken_outfit_links_skipped,
+                            result.skippedBrokenLinkCount,
+                            result.skippedBrokenLinkCount,
+                        ),
+                    )
+                }
+                if (result.skippedLibraryItemCount > 0) {
+                    add(
+                        UiText.PluralResource(
+                            R.plurals.core_notice_library_outfit_items_skipped,
+                            result.skippedLibraryItemCount,
+                            result.skippedLibraryItemCount,
+                        ),
+                    )
+                }
+            }
+            notes.fold<UiText, UiText>(saved) { acc, note ->
                 UiText.StringResource(
                     R.string.social_inventory_saved_outfit_with_note,
-                    saved,
-                    UiText.PluralResource(
-                        R.plurals.core_notice_broken_outfit_links_skipped,
-                        result.skippedBrokenLinkCount,
-                        result.skippedBrokenLinkCount,
-                    ),
+                    acc,
+                    note,
                 )
-            } else {
-                saved
             }
         }
 

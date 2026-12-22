@@ -277,6 +277,10 @@
     <string name="core_notice_library_item_move_trash">Bibliothekselemente können nicht in den Papierkorb verschoben werden.</string>
     <string name="core_notice_library_item_rename">Elemente in der Bibliothek können nicht umbenannt werden.</string>
     <string name="core_notice_library_item_share">Elemente können nicht direkt aus der Bibliothek geteilt werden.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">%1$d Bibliotheksobjekt übersprungen, das nicht in einem Outfit verknüpft werden kann.</item>
+        <item quantity="other">%1$d Bibliotheksobjekte übersprungen, die nicht in einem Outfit verknüpft werden können.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Verknüpftes Element %1$s konnte nicht geladen werden.</string>
     <string name="core_notice_max_worn_wearables">Maximale Anzahl getragener Kleidungsstücke (%1$d) erreicht.</string>
     <string name="core_notice_no_copy_permission">%1$s kann nicht kopiert werden, da es nicht kopierbar ist.</string>

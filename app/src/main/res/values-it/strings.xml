@@ -284,6 +284,11 @@
     <string name="core_notice_library_item_move_trash">Impossibile spostare elementi della Libreria nel Cestino.</string>
     <string name="core_notice_library_item_rename">Impossibile rinominare elementi nella Libreria.</string>
     <string name="core_notice_library_item_share">Impossibile condividere elementi direttamente dalla Libreria.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Ignorato %1$d elemento della Libreria che non può essere collegato in un outfit.</item>
+        <item quantity="many">Ignorati %1$d elementi della Libreria che non possono essere collegati in un outfit.</item>
+        <item quantity="other">Ignorati %1$d elementi della Libreria che non possono essere collegati in un outfit.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Impossibile caricare l\'elemento collegato %1$s.</string>
     <string name="core_notice_max_worn_wearables">Raggiunto il limite massimo di indumenti indossati (%1$d).</string>
     <string name="core_notice_no_copy_permission">Impossibile copiare %1$s perché non è copiabile.</string>

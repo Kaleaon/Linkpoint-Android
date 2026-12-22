@@ -284,6 +284,11 @@
     <string name="core_notice_library_item_move_trash">Impossible de déplacer des éléments de la bibliothèque vers la corbeille.</string>
     <string name="core_notice_library_item_rename">Impossible de renommer des éléments dans la bibliothèque.</string>
     <string name="core_notice_library_item_share">Impossible de partager des éléments directement depuis la bibliothèque.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">%1$d élément de la Bibliothèque ignoré car il ne peut pas être lié dans une tenue.</item>
+        <item quantity="many">%1$d éléments de la Bibliothèque ignorés car ils ne peuvent pas être liés dans une tenue.</item>
+        <item quantity="other">%1$d éléments de la Bibliothèque ignorés car ils ne peuvent pas être liés dans une tenue.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Impossible de charger l\'élément lié %1$s.</string>
     <string name="core_notice_max_worn_wearables">Limite maximale de vêtements portés (%1$d) atteinte.</string>
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>

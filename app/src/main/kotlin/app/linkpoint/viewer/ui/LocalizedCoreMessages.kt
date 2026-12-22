@@ -721,6 +721,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.BrokenOutfitLinksSkipped ->
         LocalizedPluralSpec(R.plurals.core_notice_broken_outfit_links_skipped, count, listOf(count))
 
+    is SessionNoticeReason.LibraryOutfitItemsSkipped ->
+        LocalizedPluralSpec(R.plurals.core_notice_library_outfit_items_skipped, count, listOf(count))
+
     is SessionNoticeReason.LinkedItemLoadFailed ->
         LocalizedStringSpec(R.string.core_notice_linked_item_load_failed, listOf(itemName))
 

@@ -30235,6 +30235,14 @@ class ViewerSession(
                     ),
                 )
             }
+            formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)?.let { skippedLibraryNote ->
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Info(
+                        text = skippedLibraryNote,
+                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                    ),
+                )
+            }
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
             _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
@@ -30254,15 +30262,27 @@ class ViewerSession(
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        if (skippedNote != null) {
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
                 ),
             )
-            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNote)")
+        }
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                ),
+            )
+        }
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        if (skippedNotes.isNotEmpty()) {
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNotes)")
         } else {
             system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
         }
@@ -30273,6 +30293,7 @@ class ViewerSession(
             unconfirmedItemCount = linkOutcome.unconfirmedCount,
             cofUpdated = cofUpdated,
             skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+            skippedLibraryItemCount = plan.skippedLibraryItemCount,
         )
     }
 
@@ -30491,17 +30512,27 @@ class ViewerSession(
             }
         }
         val totalLinked = desiredLinksByTarget.size
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        val detail = if (skippedNote != null) {
-            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNote)"
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        val detail = if (skippedNotes.isNotEmpty()) {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
         } else {
             "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
         }
-        if (skippedNote != null) {
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+        }
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
                 ),
             )
         }
@@ -30513,6 +30544,12 @@ class ViewerSession(
         null
     } else {
         "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
+    }
+
+    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = if (skippedCount <= 0) {
+        null
+    } else {
+        "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
