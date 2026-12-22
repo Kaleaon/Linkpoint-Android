@@ -420,8 +420,12 @@
     <string name="transactions_30d_outflow">30-Day Outflow</string>
     <string name="transactions_7d_inflow">7-Day Inflow</string>
     <string name="transactions_7d_outflow">7-Day Outflow</string>
+    <string name="transactions_action_profile">Profile</string>
+    <string name="transactions_action_view_profile">View Profile</string>
+    <string name="transactions_action_view_receipt">View Receipt</string>
     <string name="transactions_all_inflow">All-Time Inflow</string>
     <string name="transactions_all_outflow">All-Time Outflow</string>
+    <string name="transactions_approx_usd_format">≈ $%1$s USD (est.)</string>
     <string name="transactions_budget_over_pill">Over cap +%1$s</string>
     <string name="transactions_clear_history">Clear History</string>
     <string name="transactions_clear_history_confirm">Clear</string>
@@ -431,6 +435,10 @@
     <string name="transactions_daily_budget_over" tools:ignore="PluralsCandidate">Daily limit reached (+L$ %1$d over)</string>
     <string name="transactions_daily_budget_progress" tools:ignore="PluralsCandidate">L$ %1$d / L$ %2$d today</string>
     <string name="transactions_daily_budget_title">Daily L$ Budget</string>
+    <string name="transactions_direction_failed_cd">Failed transfer</string>
+    <string name="transactions_direction_incoming_cd">Incoming credit</string>
+    <string name="transactions_direction_outgoing_cd">Outgoing payment</string>
+    <string name="transactions_direction_system_cd">System notice</string>
     <string name="transactions_export_csv">Export CSV</string>
     <string name="transactions_export_csv_failed">CSV export failed: %1$s</string>
     <string name="transactions_export_csv_open_error">Unable to open CSV destination</string>
@@ -453,6 +461,7 @@
     <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
     <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
     <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (est., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Insights &amp; Guardrails</string>
     <string name="transactions_net_flow">Net Flow</string>
     <string name="transactions_today_inflow">Today Inflow</string>
