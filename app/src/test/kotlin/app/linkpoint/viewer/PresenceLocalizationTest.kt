@@ -103,6 +103,10 @@ class PresenceLocalizationTest {
             app.getString(R.string.social_presence_notice_auto_restore_online),
             formatter.formatStatusTransition(PresenceStatus.ONLINE, PresenceTransitionReason.AUTO_RESTORE_ONLINE),
         )
+        assertEquals(
+            app.getString(R.string.social_presence_notice_auto_busy_os_dnd),
+            formatter.formatStatusTransition(PresenceStatus.BUSY, PresenceTransitionReason.AUTO_BUSY_OS_DND),
+        )
 
         for (mode in PresenceAutoReplyMode.entries) {
             val expectedModeLabel = mode.localizedLabel(app)

@@ -885,6 +885,8 @@
     <string name="settings_controls_settings_binding_conflict">Conflitto assegnazione</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilità visuale camera: %1$s</string>
     <string name="settings_controls_settings_clear_binding">Rimuovi assegnazione</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s è riservato alla scorciatoia desktop «%2$s» e la intercetterà mentre la vista 3D ha il focus. Assegnare comunque?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Conflitto con scorciatoia desktop: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Controller di gioco (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Tastiera fisica (Standard SL)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Inverti visuale X (Imbardata)</string>

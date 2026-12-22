@@ -559,4 +559,246 @@ class BodyShapeEditorStateTest {
         assertNotEquals(afterUpdateWhileLoading, differentRevision)
         assertNotEquals(afterUpdateWhileLoading.hashCode(), differentRevision.hashCode())
     }
+
+    @Test
+    fun loadingSiblingStackedLayerWhileLayer1IsDirtyPreservesLayer1DraftAndPerLayerBaseline() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111101")
+        val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111101")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111102")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseLayer1 = LLWearable.createDefault(WearableType.SHIRT, "Inner Shirt")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.35f)
+        val baseLayer2 = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+            .withSliderNormalized(sleeveSpec, 0.80f)
+            .withSliderNormalized(bottomSpec, 0.70f)
+        val initialParams = baseLayer2.applyToVisualParams(baseLayer1.applyToVisualParams(VisualParams.defaultParams()))
+
+        // Canonical worn order puts Layer 2 underneath Layer 1: [layer2Id, layer1Id].
+        val wornOrder = listOf<UUID?>(layer2Id, layer1Id)
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        ).onWearableLoaded(WearableType.SHIRT, baseLayer1, layer1Id, wornOrder)
+
+        val editedLayer1 = baseLayer1.withSliderNormalized(sleeveSpec, 0.92f)
+        val editedParams = VisualParams.writeSlider(state.params, sleeveSpec, 0.92f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedLayer1, editedParams, layer1Id)
+        val dirtySleeveByte = state.params[sleeveSpec.paramIndex]
+        val layer1SavedSleeveByte = baseLayer1.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+
+        // Load sibling Layer 2 while Layer 1 is dirty.
+        state = state.onWearableLoaded(WearableType.SHIRT, baseLayer2, layer2Id, wornOrder)
+
+        assertEquals(editedLayer1, state.draftWearables[WearableType.SHIRT to layer1Id])
+        assertEquals(baseLayer1, state.savedWearables[WearableType.SHIRT to layer1Id])
+        assertEquals(baseLayer2, state.savedWearables[WearableType.SHIRT to layer2Id])
+        assertEquals(setOf(WearableType.SHIRT to layer1Id), state.dirtySlots)
+        assertEquals(
+            "Loading Layer 2 must keep Layer 1's dirty preview bytes in params",
+            dirtySleeveByte,
+            state.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "baselineParams must project strictly in worn order [layer2, layer1] so Layer 2 never overwrites Layer 1's baseline",
+            layer1SavedSleeveByte,
+            state.baselineParams!![sleeveSpec.paramIndex],
+        )
+        assertTrue(
+            "Layer 1 edited slider must report modified against Layer 1's own saved baseline",
+            state.isSliderModifiedFromBaseline(sleeveSpec, layer1Id),
+        )
+        assertFalse(
+            "Layer 1 unedited slider must not report modified even though Layer 2 has a different saved value",
+            state.isSliderModifiedFromBaseline(bottomSpec, layer1Id),
+        )
+        assertFalse(
+            "Clean Layer 2 must not report modified against its own saved baseline",
+            state.isSliderModifiedFromBaseline(sleeveSpec, layer2Id),
+        )
+
+        // Resetting Layer 1's sleeve slider restores Layer 1's own saved value and clears Layer 1's dirty flag.
+        val afterReset = state.onResetSliderToBaseline(sleeveSpec, layer1Id)
+        assertFalse(afterReset.isSliderModifiedFromBaseline(sleeveSpec, layer1Id))
+        assertFalse(afterReset.isSlotDirty(WearableType.SHIRT, layer1Id))
+        assertEquals(layer1SavedSleeveByte, afterReset.params[sleeveSpec.paramIndex])
+    }
+
+    @Test
+    fun savingLayer2ThenDiscardingLayer1PreservesLayer2SavedBytesInParamsBaselineAndPreview() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111102")
+        val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111103")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111104")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(layer1Id, layer2Id)
+
+        val baseLayer1 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 1")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+            .withSliderNormalized(bottomSpec, 0.25f)
+        val baseLayer2 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 2")
+            .withSliderNormalized(sleeveSpec, 0.40f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+        val initialParams = baseLayer2.applyToVisualParams(baseLayer1.applyToVisualParams(VisualParams.defaultParams()))
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHIRT, baseLayer1, layer1Id, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseLayer2, layer2Id, wornOrder)
+
+        // Edit both Layer 1 and Layer 2.
+        val editedLayer1 = baseLayer1.withSliderNormalized(sleeveSpec, 0.90f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedLayer1,
+            VisualParams.writeSlider(state.params, sleeveSpec, 0.90f),
+            layer1Id,
+        )
+        val editedLayer2 = baseLayer2
+            .withSliderNormalized(sleeveSpec, 0.65f)
+            .withSliderNormalized(bottomSpec, 0.85f)
+        val paramsWithLayer2 = VisualParams.writeSlider(
+            VisualParams.writeSlider(state.params, sleeveSpec, 0.65f),
+            bottomSpec,
+            0.85f,
+        )
+        state = state.onWearableEdited(WearableType.SHIRT, editedLayer2, paramsWithLayer2, layer2Id)
+
+        // Save Layer 2 -> Layer 2 becomes clean saved sibling while Layer 1 stays dirty.
+        state = state.onWearableSaved(WearableType.SHIRT, editedLayer2, itemId = layer2Id)
+        assertFalse(state.isSlotDirty(WearableType.SHIRT, layer2Id))
+        assertTrue(state.isSlotDirty(WearableType.SHIRT, layer1Id))
+
+        // Discard Layer 1 -> Layer 1 reverts to its saved wearable; Layer 2 keeps its newly saved bytes.
+        val afterDiscard = state.onWearableDiscarded(WearableType.SHIRT, layer1Id)
+        val expectedSavedLayer2Params = editedLayer2.applyToVisualParams(VisualParams.defaultParams())
+        assertFalse(afterDiscard.hasAnyDirty)
+        assertEquals(baseLayer1, afterDiscard.draftWearables[WearableType.SHIRT to layer1Id])
+        assertEquals(editedLayer2, afterDiscard.savedWearables[WearableType.SHIRT to layer2Id])
+        assertEquals(editedLayer2, afterDiscard.draftWearables[WearableType.SHIRT to layer2Id])
+        assertEquals(
+            expectedSavedLayer2Params[sleeveSpec.paramIndex],
+            afterDiscard.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedSavedLayer2Params[bottomSpec.paramIndex],
+            afterDiscard.params[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedSavedLayer2Params[sleeveSpec.paramIndex],
+            afterDiscard.baselineParams!![sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedSavedLayer2Params[bottomSpec.paramIndex],
+            afterDiscard.baselineParams[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedSavedLayer2Params[sleeveSpec.paramIndex],
+            afterDiscard.previewParams[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedSavedLayer2Params[bottomSpec.paramIndex],
+            afterDiscard.previewParams[bottomSpec.paramIndex],
+        )
+    }
+
+    @Test
+    fun onSlotsInvalidatedForOneStackedLayerPreservesCleanSavedSiblingInParams() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111103")
+        val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111105")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111106")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(layer1Id, layer2Id)
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[sleeveSpec.paramIndex] = 30.toByte()
+            it[bottomSpec.paramIndex] = 40.toByte()
+        }
+        val cleanSavedLayer1 = LLWearable.createDefault(WearableType.SHIRT, "Clean Saved Shirt")
+            .withSliderNormalized(sleeveSpec, 0.72f)
+            .withSliderNormalized(bottomSpec, 0.30f)
+        val dirtyLayer2Base = LLWearable.createDefault(WearableType.SHIRT, "Removed Shirt")
+            .withSliderNormalized(sleeveSpec, 0.15f)
+            .withSliderNormalized(bottomSpec, 0.90f)
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHIRT, cleanSavedLayer1, layer1Id, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, dirtyLayer2Base, layer2Id, wornOrder)
+
+        val editedLayer2 = dirtyLayer2Base.withSliderNormalized(bottomSpec, 0.95f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedLayer2,
+            VisualParams.writeSlider(state.params, bottomSpec, 0.95f),
+            layer2Id,
+        )
+
+        // Invalidate only Layer 2 -> clean saved Layer 1 must remain projected in params and baselineParams.
+        val afterInvalidation = state.onSlotsInvalidated(
+            slots = setOf(WearableType.SHIRT),
+            itemIds = setOf(layer2Id),
+        )
+        val expectedLayer1Params = cleanSavedLayer1.applyToVisualParams(initialParams)
+        assertNull(afterInvalidation.loadStateFor(WearableType.SHIRT, layer2Id))
+        assertEquals(cleanSavedLayer1, afterInvalidation.savedWearables[WearableType.SHIRT to layer1Id])
+        assertFalse(afterInvalidation.hasAnyDirty)
+        assertEquals(
+            expectedLayer1Params[sleeveSpec.paramIndex],
+            afterInvalidation.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedLayer1Params[bottomSpec.paramIndex],
+            afterInvalidation.params[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedLayer1Params[sleeveSpec.paramIndex],
+            afterInvalidation.baselineParams!![sleeveSpec.paramIndex],
+        )
+        assertEquals(listOf<UUID?>(layer1Id), afterInvalidation.wornLayerOrder[WearableType.SHIRT])
+    }
+
+    @Test
+    fun onActiveLayerSelectedRefreshesParamsImmediatelyForCachedLayersAndUpdatesEquality() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111104")
+        val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111107")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111108")
+        val sleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+        val wornOrder = listOf<UUID?>(layer1Id, layer2Id)
+
+        val shirt1 = LLWearable.createDefault(WearableType.SHIRT, "Short Sleeve")
+            .withSliderNormalized(sleeveSpec, 0.15f)
+        val shirt2 = LLWearable.createDefault(WearableType.SHIRT, "Long Sleeve")
+            .withSliderNormalized(sleeveSpec, 0.85f)
+        val shirt1Byte = shirt1.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+        val shirt2Byte = shirt2.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+
+        val controller = AppearanceDraftController()
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHIRT, shirt1, layer1Id, wornOrder)
+        controller.onWearableLoaded(WearableType.SHIRT, shirt2, layer2Id, wornOrder)
+
+        val selectedLayer1 = controller.onActiveLayerSelected(WearableType.SHIRT, layer1Id, wornOrder)
+        assertEquals(layer1Id, selectedLayer1.activeLayerIds[WearableType.SHIRT])
+        assertEquals(shirt1Byte, selectedLayer1.params[sleeveSpec.paramIndex])
+        assertEquals(shirt1Byte, selectedLayer1.previewParams[sleeveSpec.paramIndex])
+
+        val selectedLayer2 = controller.onActiveLayerSelected(WearableType.SHIRT, layer2Id, wornOrder)
+        assertEquals(layer2Id, selectedLayer2.activeLayerIds[WearableType.SHIRT])
+        assertEquals(shirt2Byte, selectedLayer2.params[sleeveSpec.paramIndex])
+        assertEquals(shirt2Byte, selectedLayer2.previewParams[sleeveSpec.paramIndex])
+
+        assertNotEquals(selectedLayer1, selectedLayer2)
+        assertNotEquals(selectedLayer1.hashCode(), selectedLayer2.hashCode())
+    }
 }
