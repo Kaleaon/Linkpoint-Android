@@ -36,8 +36,10 @@ data class BomChannelDiagnostic(
     val isHiddenClassic: Boolean,
     val resolvedTextureId: UUID?,
     val contributingLayers: List<WornWearable>,
+    val localOverrideTextureId: UUID? = null,
 ) {
     val hasBakedTexture: Boolean get() = resolvedTextureId != null
+    val hasLocalPreview: Boolean get() = localOverrideTextureId != null
 }
 
 data class WearableSlotStack(
@@ -180,13 +182,15 @@ object BomLayerManagerLogic {
         selfAttachments: List<SimObject>,
         hiddenClassicSlotsOverride: Set<Int>? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        localBomOverrides: Map<Int, UUID> = emptyMap(),
     ): List<BomChannelDiagnostic> {
         val hiddenClassicSlots = hiddenClassicSlotsOverride ?: AvatarAppearanceResolver.hiddenClassicSlots(
             attachments = selfAttachments,
             faceCountLookup = faceCountLookup,
         )
         return AvatarTextureSlots.BOM_CHANNELS.map { spec ->
-            val resolvedId = AvatarAppearanceResolver.bakedTextureFor(
+            val localOverride = localBomOverrides[spec.bakedSlot]
+            val resolvedId = localOverride ?: AvatarAppearanceResolver.bakedTextureFor(
                 slot = spec.bakedSlot,
                 state = appearanceState,
                 avatarObjectTextures = avatarObjectTextures,
@@ -197,6 +201,7 @@ object BomLayerManagerLogic {
                 isHiddenClassic = spec.bakedSlot in hiddenClassicSlots,
                 resolvedTextureId = resolvedId,
                 contributingLayers = contributors,
+                localOverrideTextureId = localOverride,
             )
         }
     }

@@ -1,0 +1,234 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.SceneStore
+import java.util.UUID
+
+/** Active chat thread selection routed to the contextual Chat detail inspector. */
+sealed interface ChatDetailSelection {
+    data object Local : ChatDetailSelection
+
+    data class Im(
+        val peerId: UUID,
+        val peerName: String,
+    ) : ChatDetailSelection
+
+    data class Conference(
+        val sessionId: UUID,
+        val name: String,
+    ) : ChatDetailSelection
+
+    data class Group(
+        val groupId: UUID,
+        val groupName: String,
+    ) : ChatDetailSelection
+}
+
+/** Active mute or blocked-sound selection routed to the contextual Mute List detail inspector. */
+sealed interface MuteDetailSelection {
+    data class Mute(
+        val id: UUID,
+        val name: String,
+        val type: MuteType,
+    ) : MuteDetailSelection
+
+    data class Sound(
+        val id: UUID,
+        val isPermanent: Boolean,
+    ) : MuteDetailSelection
+}
+
+/**
+ * Shared, typed split selection state holder coordinating primary list screens and trailing
+ * contextual detail inspectors inside [NonWorldSplitHost].
+ *
+ * Primary screens check [isSplitDetailPaneActive] before publishing selections so single-pane
+ * phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` preserve existing modal
+ * detail sheet behavior unchanged.
+ */
+@Stable
+class NonWorldSplitSelectionState {
+    /** True when hosted inside a visible wide or foldable [NonWorldSplitHost]. */
+    var isSplitDetailPaneActive: Boolean by mutableStateOf(false)
+
+    var selectedChatThread: ChatDetailSelection by mutableStateOf(ChatDetailSelection.Local)
+        private set
+
+    var selectedInventoryItemId: UUID? by mutableStateOf(null)
+        private set
+
+    var selectedOutfitFolderId: UUID? by mutableStateOf(null)
+        private set
+
+    var selectedObjectLocalId: Long? by mutableStateOf(null)
+        private set
+
+    var selectedObjectSnapshot: AreaSearchItem? by mutableStateOf(null)
+        private set
+
+    var selectedParcelTabKey: String by mutableStateOf("general")
+        private set
+
+    var selectedParcelObjectOwnerId: UUID? by mutableStateOf(null)
+        private set
+
+    var selectedTransactionId: Long? by mutableStateOf(null)
+        private set
+
+    var selectedMuteEntry: MuteDetailSelection? by mutableStateOf(null)
+        private set
+
+    fun selectChatThread(thread: ChatDetailSelection) {
+        selectedChatThread = thread
+    }
+
+    fun selectInventoryItem(item: InventoryItem) {
+        selectedInventoryItemId = item.id
+    }
+
+    fun selectInventoryItemId(itemId: UUID?) {
+        selectedInventoryItemId = itemId
+    }
+
+    fun selectOutfitFolder(folderId: UUID?) {
+        selectedOutfitFolderId = folderId
+    }
+
+    fun selectObject(item: AreaSearchItem) {
+        selectedObjectLocalId = item.localId
+        selectedObjectSnapshot = item
+    }
+
+    fun clearObjectSelection() {
+        selectedObjectLocalId = null
+        selectedObjectSnapshot = null
+    }
+
+    fun selectParcelContext(
+        tabKey: String,
+        objectOwnerId: UUID? = selectedParcelObjectOwnerId,
+    ) {
+        selectedParcelTabKey = tabKey
+        selectedParcelObjectOwnerId = objectOwnerId
+    }
+
+    fun selectTransaction(noticeId: Long?) {
+        selectedTransactionId = noticeId
+    }
+
+    fun selectMuteEntry(entry: MuteEntry) {
+        selectedMuteEntry = MuteDetailSelection.Mute(
+            id = entry.id,
+            name = entry.name,
+            type = entry.type,
+        )
+    }
+
+    fun selectBlockedSound(
+        soundId: UUID,
+        isPermanent: Boolean,
+    ) {
+        selectedMuteEntry = MuteDetailSelection.Sound(
+            id = soundId,
+            isPermanent = isPermanent,
+        )
+    }
+
+    fun clearMuteSelection() {
+        selectedMuteEntry = null
+    }
+
+    /** Clears all destination selections (used on account switch or disconnect). */
+    fun clearAll() {
+        selectedChatThread = ChatDetailSelection.Local
+        selectedInventoryItemId = null
+        selectedOutfitFolderId = null
+        selectedObjectLocalId = null
+        selectedObjectSnapshot = null
+        selectedParcelTabKey = "general"
+        selectedParcelObjectOwnerId = null
+        selectedTransactionId = null
+        selectedMuteEntry = null
+    }
+
+    /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */
+    fun pruneStaleInventory(inventory: InventoryState) {
+        selectedInventoryItemId?.let { id ->
+            if (inventory.findItem(id) == null) {
+                selectedInventoryItemId = null
+            }
+        }
+        selectedOutfitFolderId?.let { folderId ->
+            if (folderId !in inventory.folders) {
+                selectedOutfitFolderId = null
+            }
+        }
+    }
+
+    /** Clears a selected object if it is no longer present in [scene]. */
+    fun pruneStaleObject(scene: SceneStore) {
+        val localId = selectedObjectLocalId ?: return
+        if (scene.get(localId) == null) {
+            clearObjectSelection()
+        }
+    }
+
+    /** Clears a selected transaction if it is no longer present in [notices]. */
+    fun pruneStaleTransaction(notices: List<PaymentNotice>) {
+        val id = selectedTransactionId ?: return
+        if (notices.none { it.id == id }) {
+            selectedTransactionId = null
+        }
+    }
+
+    /** Clears a selected mute or blocked sound entry if it has been unblocked/removed. */
+    fun pruneStaleMute(
+        mutes: List<MuteEntry>,
+        blacklist: AssetBlacklistSnapshot,
+    ) {
+        when (val current = selectedMuteEntry) {
+            is MuteDetailSelection.Mute -> {
+                val stillPresent = mutes.any {
+                    it.id == current.id && it.name == current.name && it.type == current.type
+                }
+                if (!stillPresent) {
+                    selectedMuteEntry = null
+                }
+            }
+
+            is MuteDetailSelection.Sound -> {
+                val entries = if (current.isPermanent) {
+                    blacklist.permanentEntries
+                } else {
+                    blacklist.temporaryEntries
+                }
+                val stillPresent = entries.any {
+                    it.type == AssetBlacklistType.SOUND && it.id == current.id
+                }
+                if (!stillPresent) {
+                    selectedMuteEntry = null
+                }
+            }
+
+            null -> Unit
+        }
+    }
+}
+
+/**
+ * CompositionLocal providing the active [NonWorldSplitSelectionState] to primary list screens
+ * hosted inside [NonWorldSplitHost]. Returns `null` on single-pane phone layouts.
+ */
+internal val LocalNonWorldSplitSelection = compositionLocalOf<NonWorldSplitSelectionState?> { null }

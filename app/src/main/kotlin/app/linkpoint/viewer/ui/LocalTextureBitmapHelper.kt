@@ -179,18 +179,14 @@ internal object LocalTextureBitmapHelper {
     }
 
     /**
-     * Convert an ARGB_8888 [bitmap] into Second Life bottom-up RGBA8 bytes (`v = 0` at row 0)
-     * capped at [registry]'s active tier `maxDimension` and register it without pinning a
-     * duplicate resident PNG byte array in JVM heap (PNG bytes are encoded lazily on upload).
+     * Extract Second Life bottom-up RGBA8 bytes (`v = 0` at row 0) and alpha flag from an ARGB_8888
+     * [bitmap] scaled to power-of-two dimensions capped at [maxDimension].
      */
-    fun registerBitmap(
-        registry: LocalTextureStore,
+    fun extractRgbaBottomUp(
         bitmap: Bitmap,
-        displayName: String,
-        maxDimension: Int = registry.maxDimension,
-    ): Pair<LocalTextureEntry, List<java.util.UUID>> {
-        val effectiveMax = maxDimension.coerceIn(1, registry.maxDimension)
-        val potBitmap = scaleToPowerOfTwo(bitmap, maxDimension = effectiveMax)
+        maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    ): ExtractedRgbaBuffer {
+        val potBitmap = scaleToPowerOfTwo(bitmap, maxDimension = maxDimension)
         try {
             val w = potBitmap.width
             val h = potBitmap.height
@@ -212,17 +208,57 @@ internal object LocalTextureBitmapHelper {
                     rgbaBottomUp[outIdx + 3] = a.toByte()
                 }
             }
-            return registry.register(
-                displayName = displayName,
+            return ExtractedRgbaBuffer(
                 width = w,
                 height = h,
                 rgbaBottomUp = rgbaBottomUp,
                 hasAlpha = hasAlpha,
-                pngBytes = ByteArray(0),
             )
         } finally {
             if (!potBitmap.isRecycled) potBitmap.recycle()
         }
+    }
+
+    /** Result of converting an Android [Bitmap] into Second Life bottom-up RGBA8 bytes. */
+    data class ExtractedRgbaBuffer(
+        val width: Int,
+        val height: Int,
+        val rgbaBottomUp: ByteArray,
+        val hasAlpha: Boolean,
+    )
+
+    /**
+     * Convert an ARGB_8888 [bitmap] into Second Life bottom-up RGBA8 bytes (`v = 0` at row 0)
+     * capped at [registry]'s active tier `maxDimension` and register it without pinning a
+     * duplicate resident PNG byte array in JVM heap (PNG bytes are encoded lazily on upload).
+     */
+    fun registerBitmap(
+        registry: LocalTextureStore,
+        bitmap: Bitmap,
+        displayName: String,
+        maxDimension: Int = registry.maxDimension,
+    ): Pair<LocalTextureEntry, List<java.util.UUID>> {
+        val effectiveMax = maxDimension.coerceIn(1, registry.maxDimension)
+        val extracted = extractRgbaBottomUp(bitmap, maxDimension = effectiveMax)
+        return registry.register(
+            displayName = displayName,
+            width = extracted.width,
+            height = extracted.height,
+            rgbaBottomUp = extracted.rgbaBottomUp,
+            hasAlpha = extracted.hasAlpha,
+            pngBytes = ByteArray(0),
+        )
+    }
+
+    /** Decode the base mip level of [textureData] into a mutable ARGB_8888 [Bitmap] for sketchpad editing. */
+    fun createMutableBitmapFromTextureData(textureData: TextureData): Bitmap? {
+        val base = textureData.levels.firstOrNull() ?: return null
+        return rgbaBytesToBitmap(
+            rgba = base,
+            width = textureData.width,
+            height = textureData.height,
+            isTopDown = textureData.isTopDown,
+        )
     }
 
     /**

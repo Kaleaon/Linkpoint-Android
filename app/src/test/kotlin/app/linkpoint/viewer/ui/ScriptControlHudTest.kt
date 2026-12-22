@@ -210,7 +210,8 @@ class ScriptControlHudTest {
 
     @Test
     fun worldScreenWiresReleaseKeysChipAndContextualFireButtonWithAccessibilityAndStringResources() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchControls.kt")
 
         assertTrue(
             "Release Keys chip must be gated by shouldShowReleaseKeysChip(scriptControls)",

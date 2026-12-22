@@ -868,7 +868,7 @@ class StreamingCacheController(
     }
 
     companion object {
-        const val DEFAULT_MEMORY_CACHE_BYTES = 32L * 1024L * 1024L
+        const val DEFAULT_MEMORY_CACHE_BYTES = app.linkpoint.viewer.MemoryBudgetProfile.DEFAULT_COIL_MEMORY_CACHE_BYTES
         private const val MIN_MEMORY_CACHE_BYTES = 1L * 1024L * 1024L
         private const val TAG = "StreamingCacheCtrl"
         private const val STREAMING_DIR = "streaming"

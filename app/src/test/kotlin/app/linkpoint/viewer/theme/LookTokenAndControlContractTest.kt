@@ -13,10 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -52,6 +55,8 @@ import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
 import app.linkpoint.viewer.ui.components.resolveXmbSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveXmbSwitchColors
+import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.loginHeaderDotShape
@@ -2759,6 +2764,61 @@ class LookTokenAndControlContractTest {
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
             assertEquals(scheme.primary, activeStyle.borderColor)
         }
+    }
+
+    @Test
+    fun m3ExpressivePillShapesRouteThroughLookResolverTokensAndKeepSoftDragHandleFullPill() {
+        val palette = Palettes.ALL.first()
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Scheme = buildLinkpointColorScheme(palette, m3Pack)
+        val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+        val m3Look = LookResolver.resolve(m3Pack, m3Scheme, m3Extra)
+
+        // M3 Expressive slider thumb routes through resolved.controlThumbShape (CircleShape -> full vertical pill)
+        assertEquals(SliderThumbStyle.M3_EXPRESSIVE_BAR, m3Look.controlProfile.sliderThumbStyle)
+        assertEquals(CircleShape, LookResolver.controlThumbShapeFor(m3Pack))
+        assertEquals(CircleShape, m3Look.controlThumbShape)
+
+        // M3 Expressive panel badge and sheet drag handle route through resolved.badgeShape
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.badgeShapeFor(m3Pack))
+        assertEquals(RoundedCornerShape(999.dp), m3Look.badgeShape)
+        assertEquals(SheetDragHandleStyle.ROUNDED_PILL, sheetDragHandleStyleFor(m3Pack))
+        assertEquals(
+            m3Look.badgeShape,
+            sheetDragHandleShapeFor(SheetDragHandleStyle.ROUNDED_PILL, m3Look),
+        )
+
+        // Every pack using SheetDragHandleStyle.ROUNDED_PILL (including CardStyle.SOFT) must resolve
+        // a RoundedCornerShape with corner radius >= 2.dp (full pill on a 4.dp tall drag handle).
+        val handleSize = Size(36f, 4f)
+        val density = Density(1f)
+        var softRoundedPillCount = 0
+        for (pack in LayoutPacks.ALL) {
+            if (sheetDragHandleStyleFor(pack) != SheetDragHandleStyle.ROUNDED_PILL) continue
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val handleShape = sheetDragHandleShapeFor(SheetDragHandleStyle.ROUNDED_PILL, look)
+            assertEquals("${pack.key} ROUNDED_PILL handle must use resolved.badgeShape", look.badgeShape, handleShape)
+            assertTrue(
+                "${pack.key} ROUNDED_PILL handle shape must be RoundedCornerShape (was $handleShape)",
+                handleShape is RoundedCornerShape,
+            )
+            val rounded = handleShape as RoundedCornerShape
+            val topStartPx = rounded.topStart.toPx(handleSize, density)
+            assertTrue(
+                "${pack.key} ROUNDED_PILL handle corner radius ($topStartPx) must be >= 2.0px for a 4.dp tall full pill",
+                topStartPx >= 2f,
+            )
+            if (pack.look.card == CardStyle.SOFT) {
+                softRoundedPillCount++
+                assertTrue(
+                    "${pack.key} CardStyle.SOFT badgeShape corner radius ($topStartPx) must be >= 6.0px",
+                    topStartPx >= 6f,
+                )
+            }
+        }
+        assertTrue("Expected at least one CardStyle.SOFT pack using ROUNDED_PILL", softRoundedPillCount > 0)
     }
 
     @Test

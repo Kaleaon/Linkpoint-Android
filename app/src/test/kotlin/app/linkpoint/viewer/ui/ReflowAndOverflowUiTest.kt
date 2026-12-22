@@ -38,14 +38,18 @@ class ReflowAndOverflowUiTest {
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 360, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 419, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 420, fontScale = 1.0f))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.15f))
-        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 839, fontScale = 1.0f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 719, fontScale = 1.0f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 480, fontScale = 1.35f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 768, fontScale = 1.5f))
+        assertTrue(shouldCollapseHeaderActions(screenWidthDp = 800, fontScale = 1.5f))
         assertTrue(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 2.0f))
     }
 
     @Test
     fun shouldCollapseHeaderActionsStaysExpandedOnWideViewportAtNormalFontScale() {
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 720, fontScale = 1.0f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 768, fontScale = 1.0f))
+        assertFalse(shouldCollapseHeaderActions(screenWidthDp = 800, fontScale = 1.0f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.0f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 840, fontScale = 1.3f))
         assertFalse(shouldCollapseHeaderActions(screenWidthDp = 1280, fontScale = 1.15f))
@@ -167,14 +171,12 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 12 verified horizontalScroll sites under
+        // Explicit allowlist of the 11 verified horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Featured layout/palette combo preview cards (appearance_featured_combos)
             "AppearancePicker.kt" to 1,
-            // 1: Compact hero primary actions kept single-row to preserve above-the-fold layout
-            "DestinationScreens.kt" to 1,
             // 1: Inventory folder breadcrumb trail (inventory_breadcrumb_row)
             "InfoScreens.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
@@ -219,10 +221,8 @@ class ReflowAndOverflowUiTest {
         // Explicit allowlist of verified fixed multi-button Row sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
-        // ThemedFlowActionRow instead of Row.
+        // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
         val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Compact hero primary actions (transactions_primary_actions) intentionally kept single-row
-            "DestinationScreens.kt" to 1,
             // 1: Pre-existing conditional multi-button Row in EEP editor footer
             "EepEditorDialog.kt" to 1,
         )
@@ -289,7 +289,7 @@ class ReflowAndOverflowUiTest {
             "ChatScreen.kt" to 2,
             "LoginScreen.kt" to 3,
             "PhototoolsDrawer.kt" to 1,
-            "PlacesDrawer.kt" to 9,
+            "PlacesDrawer.kt" to 8,
             "PlanetScreen.kt" to 1,
             "WorldTouchCockpit.kt" to 13,
             "components/TranscriptAutoScroll.kt" to 1,
