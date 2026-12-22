@@ -24,6 +24,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
 import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +103,7 @@ class BackgroundNotificationManagerTest {
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         mutedIdsProvider: (() -> Set<UUID>)? = null,
         isGroupMuted: (UUID) -> Boolean = { false },
+        ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -127,6 +129,7 @@ class BackgroundNotificationManagerTest {
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
             isGroupMuted = isGroupMuted,
+            ioDispatcher = ioDispatcher,
             chatFlow = chatFlow ?: session.chat,
             reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
         )

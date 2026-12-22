@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -553,6 +554,7 @@ class AndroidAutoMessagingTest {
             accountId = accountId,
         )
         ChatDirectReplyReceiver().onReceive(app, intent)
+        runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
 
         assertNull(
             "Stale mark-as-read broadcast with null host must cancel the notification",
@@ -648,6 +650,7 @@ class AndroidAutoMessagingTest {
             accountId = staleAccountId,
         )
         ChatDirectReplyReceiver().onReceive(app, staleIntent)
+        runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
 
         assertNull(
             "Stale mark-as-read broadcast with mismatched scope must cancel the stale notification",
