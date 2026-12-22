@@ -17,6 +17,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +33,8 @@ import org.robolectric.annotation.Config
  * - [QuickPrefsDrawer] renders sections in usage-frequency order with everyday controls at the top.
  * - Tapping the compact HUD Overlay Layout summary row displays live scale/padding percentages,
  *   respects >= 48dp touch targets, and invokes both `onClose` and `onOpenHudLayoutSettings`.
+ * - Tapping the Global Scale & Padding button in [WornHudPanel] clears transient world overlays
+ *   and invokes `onOpenHudLayoutSettings` directly without opening [ActiveWorldTool.QUICK_PREFS].
  * - [SettingsScreen] deep-links to [SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY], clearing search/category
  *   filters, expanding the panel, scrolling to it, and clearing [app.linkpoint.viewer.ViewerHost.openSettingsTargetKey].
  */
@@ -194,5 +198,115 @@ class QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest {
         assertEquals(SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY, app.host.openSettingsTargetKey.value)
         assertTrue(app.host.openSettingsRequested.value)
         assertEquals(NavDestination.MORE, recordedDestination)
+    }
+
+    @Test
+    fun wornHudScaleAndPaddingActionClearsTransientOverlaysAndOpensHudLayoutSettingsDirectly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.openSettingsTargetKey.value = null
+        app.host.openSettingsRequested.value = false
+
+        var hudMenuOpen = true
+        var selectedPickPresent = true
+        var camControlsExpanded = true
+        var hudEditLayoutMode = true
+        var activeTool = ActiveWorldTool.PHOTOTOOLS
+        var openHudLayoutCount = 0
+        var recordedReturn: NavDestination? = null
+        var recordedDestination: NavDestination? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                WornHudPanel(
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {
+                        openHudLayoutSettingsFromWornHudSheet(
+                            setHudMenuOpen = { hudMenuOpen = it },
+                            clearSelectedPick = { selectedPickPresent = false },
+                            setCamControlsExpanded = { camControlsExpanded = it },
+                            setHudEditLayoutMode = { hudEditLayoutMode = it },
+                            setActiveTool = { activeTool = it },
+                            onOpenHudLayoutSettings = {
+                                assertFalse("hudMenuOpen must clear before navigating", hudMenuOpen)
+                                assertFalse("selectedPick must clear before navigating", selectedPickPresent)
+                                assertFalse("camControlsExpanded must clear before navigating", camControlsExpanded)
+                                assertFalse("hudEditLayoutMode must clear before navigating", hudEditLayoutMode)
+                                assertEquals(
+                                    "activeTool must reset to NONE before navigating",
+                                    ActiveWorldTool.NONE,
+                                    activeTool,
+                                )
+                                openHudLayoutCount += 1
+                                openSettingsFromWorld(
+                                    host = app.host,
+                                    targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                                    onSetReturnDestination = { recordedReturn = it },
+                                    onNavigate = { recordedDestination = it },
+                                )
+                            },
+                        )
+                    },
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("world_hud_open_layout_settings")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(hudMenuOpen)
+        assertFalse(selectedPickPresent)
+        assertFalse(camControlsExpanded)
+        assertFalse(hudEditLayoutMode)
+        assertEquals(ActiveWorldTool.NONE, activeTool)
+        assertNotEquals(ActiveWorldTool.QUICK_PREFS, activeTool)
+        assertEquals(1, openHudLayoutCount)
+        assertEquals(NavDestination.WORLD, recordedReturn)
+        assertEquals(SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY, app.host.openSettingsTargetKey.value)
+        assertTrue(app.host.openSettingsRequested.value)
+        assertEquals(NavDestination.MORE, recordedDestination)
+    }
+
+    @Test
+    fun openHudLayoutSettingsFromWornHudSheetHandlesDefaultEmptyCallbackCleanly() {
+        var hudMenuOpen = true
+        var selectedPickPresent = true
+        var camControlsExpanded = true
+        var hudEditLayoutMode = true
+        var activeTool = ActiveWorldTool.QUICK_PREFS
+
+        openHudLayoutSettingsFromWornHudSheet(
+            setHudMenuOpen = { hudMenuOpen = it },
+            clearSelectedPick = { selectedPickPresent = false },
+            setCamControlsExpanded = { camControlsExpanded = it },
+            setHudEditLayoutMode = { hudEditLayoutMode = it },
+            setActiveTool = { activeTool = it },
+            onOpenHudLayoutSettings = {},
+        )
+
+        assertFalse(hudMenuOpen)
+        assertFalse(selectedPickPresent)
+        assertFalse(camControlsExpanded)
+        assertFalse(hudEditLayoutMode)
+        assertEquals(ActiveWorldTool.NONE, activeTool)
     }
 }
