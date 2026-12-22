@@ -997,7 +997,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_crystal_loader_content_description">Chargement</string>
     <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // VERROUILLÉ</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1488,6 +1488,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
     <string name="shell_split_cockpit_pane_sound">Son</string>
     <string name="shell_split_cockpit_pane_voice">Voix</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d sur %2$d verrouillé : %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Armurerie</string>
+    <string name="shell_stargate_sector_cartography">Cartographie</string>
+    <string name="shell_stargate_sector_command">Commandement</string>
+    <string name="shell_stargate_sector_comms">Communications</string>
+    <string name="shell_stargate_sector_contacts">Relations</string>
+    <string name="shell_stargate_sector_gate_room">Salle de la Porte</string>
+    <string name="shell_stargate_sector_operations">Opérations</string>
     <string name="shell_state_off">ARRÊT</string>
     <string name="shell_state_on">MARCHE</string>
     <plurals name="shell_tab_unread_count">
