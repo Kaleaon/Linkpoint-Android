@@ -241,53 +241,70 @@ class AccessibleControlsTest {
 
         // At 0% (initiating)
         assertEquals(
-            "In progress",
+            TeleportMilestoneState.IN_PROGRESS,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 0, isFailed = false),
         )
         assertEquals(
-            "Pending",
+            TeleportMilestoneState.PENDING,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 0, isFailed = false),
         )
 
         // At 50% (Connecting completed, Transferring in progress, Arriving & Complete pending)
         assertEquals(
-            "Completed",
+            TeleportMilestoneState.COMPLETED,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 50, isFailed = false),
         )
         assertEquals(
-            "In progress",
+            TeleportMilestoneState.IN_PROGRESS,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 50, isFailed = false),
         )
         assertEquals(
-            "Pending",
+            TeleportMilestoneState.PENDING,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(2, thresholds, 50, isFailed = false),
         )
         assertEquals(
-            "Pending",
+            TeleportMilestoneState.PENDING,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(3, thresholds, 50, isFailed = false),
         )
 
         // At 50% when teleport fails: active stage reports Failed, earlier stages stay Completed, later stages stay Pending
         assertEquals(
-            "Completed",
+            TeleportMilestoneState.COMPLETED,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 50, isFailed = true),
         )
         assertEquals(
-            "Failed",
+            TeleportMilestoneState.FAILED,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 50, isFailed = true),
         )
         assertEquals(
-            "Pending",
+            TeleportMilestoneState.PENDING,
             AccessibleControlsDefaults.resolveTeleportMilestoneState(2, thresholds, 50, isFailed = true),
         )
 
         // At 100% success: every stage reports Completed
         for (idx in thresholds.indices) {
             assertEquals(
-                "Completed",
+                TeleportMilestoneState.COMPLETED,
                 AccessibleControlsDefaults.resolveTeleportMilestoneState(idx, thresholds, 100, isFailed = false),
             )
         }
+
+        assertEquals(
+            R.string.teleport_milestone_state_completed,
+            TeleportMilestoneState.COMPLETED.labelRes,
+        )
+        assertEquals(
+            R.string.teleport_milestone_state_failed,
+            TeleportMilestoneState.FAILED.labelRes,
+        )
+        assertEquals(
+            R.string.teleport_milestone_state_in_progress,
+            TeleportMilestoneState.IN_PROGRESS.labelRes,
+        )
+        assertEquals(
+            R.string.teleport_milestone_state_pending,
+            TeleportMilestoneState.PENDING.labelRes,
+        )
 
         val milestoneCfg =
             SemanticsConfiguration().apply(

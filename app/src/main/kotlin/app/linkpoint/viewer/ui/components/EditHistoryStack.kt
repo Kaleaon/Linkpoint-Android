@@ -46,6 +46,31 @@ class EditHistoryStack<T>(
     val isEmpty: Boolean
         get() = entries.isEmpty()
 
+    /** Zero-based cursor index into [snapshots], or `-1` when empty. */
+    val cursorIndex: Int
+        get() = cursor
+
+    /** Returns an immutable snapshot list from oldest to newest. */
+    fun snapshots(): List<T> = entries.toList()
+
+    /**
+     * Replaces the current stack contents with [restoredSnapshots] and sets the cursor to
+     * [restoredCursor] (clamped to valid bounds, honoring [maxCapacity]).
+     */
+    fun restore(restoredSnapshots: List<T>, restoredCursor: Int = restoredSnapshots.lastIndex) {
+        entries.clear()
+        if (restoredSnapshots.isEmpty()) {
+            cursor = -1
+            return
+        }
+        val maxStoredSnapshots = maxCapacity + 1
+        val dropCount = (restoredSnapshots.size - maxStoredSnapshots).coerceAtLeast(0)
+        for (i in dropCount until restoredSnapshots.size) {
+            entries.addLast(restoredSnapshots[i])
+        }
+        cursor = (restoredCursor - dropCount).coerceIn(0, entries.lastIndex)
+    }
+
     /**
      * Appends [snapshot] at the current cursor, truncating any redo entries ahead of the cursor
      * and evicting the oldest entry if the undo step count would exceed [maxCapacity].
