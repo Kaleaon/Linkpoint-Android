@@ -340,9 +340,8 @@ class ThemedToolPanelStyleTest {
                         glassOffStyle.border,
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = false, glassEnabled = false),
                     )
-                    assertEquals(
-                        "${pack.key} FROSTED must restore Surface border when containerColorOverride is set",
-                        glassOffStyle.border,
+                    assertNull(
+                        "${pack.key} FROSTED must suppress Surface border when containerColorOverride is set so frosted rim owns border",
                         resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     assertFalse(
@@ -354,19 +353,14 @@ class ThemedToolPanelStyleTest {
                         resolved.panelSurface.copy(alpha = 1f),
                         resolveChromeSurfaceContainerColor(pack, resolved.panelSurface, glassEnabled = false),
                     )
-                    assertFalse(
-                        "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
+                    assertTrue(
+                        "${pack.key} FROSTED must keep shader backdrop when containerColorOverride is set so themedLiquidGlass paints custom tint",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
                     )
                     assertEquals(
-                        "${pack.key} FROSTED with override must keep opaque override color",
-                        overrideColor,
+                        "${pack.key} FROSTED with override stays transparent so themedLiquidGlass paints custom tint",
+                        Color.Transparent,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
-                    )
-                    assertEquals(
-                        "${pack.key} FROSTED with override must keep Surface border",
-                        glassOffStyle.border,
-                        resolveChromeSurfaceBorder(pack, glassOffStyle.border, hasContainerColorOverride = true, glassEnabled = true),
                     )
                     val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
                     val defaultHudBorder = resolveHudSurfaceBorderPolicy(
@@ -389,16 +383,27 @@ class ThemedToolPanelStyleTest {
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
                     assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
 
-                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                    val overrideHudBorder = resolveHudSurfaceBorderPolicy(
                         pack = pack,
                         styleBorder = style.border,
                         fallbackBorder = fallbackBorder,
                         hasContainerColorOverride = true,
                     )
+                    assertNull(
+                        "${pack.key} frosted HUD surface with containerColorOverride keeps frosted rim border ownership",
+                        overrideHudBorder.surfaceBorder,
+                    )
+
+                    val glassDisabledHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        glassEnabled = false,
+                    )
                     assertEquals(
-                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        "${pack.key} frosted HUD surface with glass disabled must restore fallback Surface border",
                         fallbackBorder,
-                        opaqueOverrideHudBorder.surfaceBorder,
+                        glassDisabledHudBorder.surfaceBorder,
                     )
                 }
 
@@ -1555,6 +1560,48 @@ class ThemedToolPanelStyleTest {
                     assertEquals("${palette.key}×${pack.key} non-FLAT viewportOverlayBorder", resolved.panelBorder, resolved.viewportOverlayBorder)
                 }
             }
+        }
+    }
+
+    @Test
+    fun compactDockPanelChromeUsesTightHeaderPaddingAndNeutralDividerWhileTerminalAndBrutalistRetainDefaults() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+
+        val compactCs = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val compactExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT)
+        val compactResolved = LookResolver.resolve(LayoutPacks.COMPACT, compactCs, compactExtra)
+        val compactStyle = panelChromeStyle(
+            pack = LayoutPacks.COMPACT,
+            accentColor = compactCs.primary,
+            colorScheme = compactCs,
+            typography = typo,
+            extra = compactExtra,
+            resolvedLook = compactResolved,
+        )
+        val compactVerticalHeaderPadding =
+            compactStyle.headerPadding.calculateTopPadding() + compactStyle.headerPadding.calculateBottomPadding()
+        assertTrue(
+            "COMPACT_DOCK tool header vertical padding ($compactVerticalHeaderPadding) must be <= 10.dp",
+            compactVerticalHeaderPadding <= 10.dp,
+        )
+        assertEquals("COMPACT_DOCK top header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateTopPadding())
+        assertEquals("COMPACT_DOCK bottom header padding must be 4.dp", 4.dp, compactStyle.headerPadding.calculateBottomPadding())
+        assertNotEquals("COMPACT_DOCK dividerColor must not use colorScheme.primary", compactCs.primary, compactStyle.dividerColor)
+        assertEquals("COMPACT_DOCK containerColor must use lifted panelSurface", compactResolved.panelSurface, compactStyle.containerColor)
+
+        for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.BRUTALIST)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals("${pack.key} top header padding must remain 8.dp", 8.dp, style.headerPadding.calculateTopPadding())
+            assertEquals("${pack.key} bottom header padding must remain 6.dp", 6.dp, style.headerPadding.calculateBottomPadding())
         }
     }
 

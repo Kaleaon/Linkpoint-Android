@@ -5,32 +5,22 @@ import android.graphics.ColorSpace
 import android.util.Log
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,33 +35,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.input.InputModeManager
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.OutfitActionResult
@@ -84,29 +61,20 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.PictureInPicturePolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.LinkpointHaptics
-import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
@@ -123,11 +91,9 @@ import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.StagedMaterialPreloader
-import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
@@ -201,103 +167,6 @@ internal fun isDockedViewportPanelOpen(
     camControlsExpanded: Boolean,
 ): Boolean = activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT ||
     camControlsExpanded
-
-@Composable
-internal fun WorldZenToggleButton(
-    zenMode: Boolean,
-    onToggleZen: () -> Unit,
-    modifier: Modifier = Modifier,
-    hapticsEnabled: Boolean = true,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val hostWindowView = LocalView.current
-    val performUiAudio = rememberUiAudioPerformer()
-    val borderColor = resolveHudFloatingButtonBorderColor(
-        active = zenMode,
-        accent = cs.primary,
-        navChrome = look.navChrome,
-        colorScheme = cs,
-    )
-    ThemedFilledTonalIconButton(
-        onClick = {
-            val nextZen = !zenMode
-            LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
-            LinkpointUiAudio.performToggle(performUiAudio, nextZen)
-            onToggleZen()
-        },
-        shape = look.buttonShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
-            contentColor = cs.onSurface,
-        ),
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.5.dp, borderColor, look.buttonShape),
-        playInteractionSound = false,
-    ) {
-        Icon(
-            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-            contentDescription = if (zenMode) {
-                stringResource(R.string.world_zen_mode_exit_cd)
-            } else {
-                stringResource(R.string.world_zen_mode_enter_cd)
-            },
-        )
-    }
-}
-
-@Composable
-internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
-    is RenderFallbackReason.GlesVersionTooLow ->
-        stringResource(R.string.render_fallback_gles_too_low, major, minor)
-
-    is RenderFallbackReason.FilamentInitFailed ->
-        stringResource(R.string.render_fallback_filament_init_failed, detail)
-
-    is RenderFallbackReason.VulkanUnsupported ->
-        if (major > 0) {
-            stringResource(R.string.render_fallback_vulkan_unsupported, major, minor)
-        } else {
-            stringResource(R.string.render_fallback_vulkan_unavailable)
-        }
-
-    is RenderFallbackReason.VulkanInitFailed ->
-        stringResource(R.string.render_fallback_vulkan_init_failed, detail)
-}
-
-@Composable
-internal fun VulkanAutoSelectionReason.formatLocalized(): String = when (this) {
-    is VulkanAutoSelectionReason.VulkanUnsupported ->
-        if (major > 0) {
-            stringResource(R.string.render_auto_reason_vulkan_unsupported, major, minor)
-        } else {
-            stringResource(R.string.render_auto_reason_vulkan_unavailable)
-        }
-
-    is VulkanAutoSelectionReason.SdkTooOld ->
-        stringResource(R.string.render_auto_reason_sdk_too_old, minSdkInt, sdkInt)
-
-    is VulkanAutoSelectionReason.DriverDenylisted ->
-        if (driverLabel.isNotBlank()) {
-            stringResource(R.string.render_auto_reason_driver_denylisted, driverLabel)
-        } else {
-            stringResource(R.string.render_auto_reason_driver_denylisted_unknown)
-        }
-
-    VulkanAutoSelectionReason.GpuRendererUnverified ->
-        stringResource(R.string.render_auto_reason_gpu_unverified)
-
-    VulkanAutoSelectionReason.RuntimeCrashLatched ->
-        stringResource(R.string.render_auto_reason_runtime_crash_latched)
-
-    is VulkanAutoSelectionReason.InitFailureLatched ->
-        if (detail.isNotBlank()) {
-            stringResource(R.string.render_auto_reason_init_failure_latched, detail)
-        } else {
-            stringResource(R.string.render_auto_reason_init_failure_latched_generic)
-        }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -636,185 +505,6 @@ internal fun WorldScreenHudTestHost(
     }
 }
 
-internal fun resolveViewportHoldsFocus(
-    theaterCockpitActive: Boolean,
-    theaterCockpitTab: TouchCockpitTab,
-    composeHudFocused: Boolean,
-    surfaceHasViewFocus: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    imeVisible: Boolean,
-): Boolean = if (theaterCockpitActive) {
-    theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
-        !composeHudFocused &&
-        !anyOverlayOpen &&
-        !textInputFocused &&
-        !imeVisible
-} else {
-    !composeHudFocused && surfaceHasViewFocus
-}
-
-internal fun resolveWorldInputOverlaySuppressed(
-    anyOverlayOpen: Boolean,
-    theaterCockpitActive: Boolean,
-    theaterCockpitTab: TouchCockpitTab,
-): Boolean = anyOverlayOpen || (theaterCockpitActive && theaterCockpitTab != TouchCockpitTab.TRACKPAD)
-
-internal fun shouldClearStandardHudFocusOnEscape(
-    isActive: Boolean,
-    isInPip: Boolean,
-    theaterCockpitActive: Boolean,
-    composeHudFocused: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    imeVisible: Boolean,
-): Boolean = isActive &&
-    !isInPip &&
-    !theaterCockpitActive &&
-    composeHudFocused &&
-    !anyOverlayOpen &&
-    !textInputFocused &&
-    !imeVisible
-
-internal fun shouldClearTheaterCockpitFocusOnEscape(
-    theaterCockpitActive: Boolean,
-    theaterCockpitTab: TouchCockpitTab,
-    composeHudFocused: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    imeVisible: Boolean,
-): Boolean = theaterCockpitActive &&
-    theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
-    composeHudFocused &&
-    !anyOverlayOpen &&
-    !textInputFocused &&
-    !imeVisible
-
-internal fun shouldRestoreViewportFocusAfterTheaterCockpitTouch(
-    isTouchMode: Boolean,
-    theaterCockpitTab: TouchCockpitTab,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-): Boolean = theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
-    shouldRestoreViewportFocusAfterHudTouch(
-        isTouchMode = isTouchMode,
-        anyOverlayOpen = anyOverlayOpen,
-        textInputFocused = textInputFocused,
-    )
-
-internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEvent): Boolean = event.type == KeyEventType.KeyDown &&
-    !event.isShiftPressed &&
-    !event.isCtrlPressed &&
-    !event.isAltPressed &&
-    (
-        event.key == Key.Escape ||
-            event.key == Key.Menu ||
-            event.key == Key.SoftLeft ||
-            event.key == Key.SoftRight
-        )
-
-internal fun shouldReleaseViewportFocusToHud(
-    isActive: Boolean,
-    isInPip: Boolean,
-    theaterCockpitActive: Boolean,
-    composeHudFocused: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    imeVisible: Boolean,
-): Boolean = isActive &&
-    !isInPip &&
-    !theaterCockpitActive &&
-    !composeHudFocused &&
-    !anyOverlayOpen &&
-    !textInputFocused &&
-    !imeVisible
-
-internal fun shouldReleaseViewportFocusOnBack(
-    isActive: Boolean,
-    isInPip: Boolean,
-    isTouchMode: Boolean,
-    theaterCockpitActive: Boolean,
-    viewportHoldsFocus: Boolean,
-    composeHudFocused: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    imeVisible: Boolean,
-): Boolean = !isTouchMode &&
-    viewportHoldsFocus &&
-    shouldReleaseViewportFocusToHud(
-        isActive = isActive,
-        isInPip = isInPip,
-        theaterCockpitActive = theaterCockpitActive,
-        composeHudFocused = composeHudFocused,
-        anyOverlayOpen = anyOverlayOpen,
-        textInputFocused = textInputFocused,
-        imeVisible = imeVisible,
-    )
-
-@Composable
-internal fun ViewportFocusModeHintPill(
-    hudFocused: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val hintText = stringResource(
-        if (hudFocused) R.string.world_focus_mode_hint_hud else R.string.world_focus_mode_hint_move,
-    )
-    ThemedHudSurface(
-        modifier = modifier,
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = hintText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-    }
-}
-
-internal fun Modifier.worldHudFocusAndEscape(
-    onFocusChanged: (Boolean) -> Unit,
-    canClearFocusOnEscape: () -> Boolean,
-    onClearFocusOnEscape: () -> Unit,
-): Modifier = this
-    .onKeyEvent { event ->
-        if (isHudReturnToViewportKey(event) && canClearFocusOnEscape()) {
-            onClearFocusOnEscape()
-            true
-        } else {
-            false
-        }
-    }
-    .onFocusChanged { focusState ->
-        onFocusChanged(focusState.hasFocus)
-    }
-
-internal fun shouldRestoreViewportFocusAfterHudTouch(
-    isTouchMode: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-): Boolean = isTouchMode && !anyOverlayOpen && !textInputFocused
-
-internal fun shouldRestoreViewportFocusAfterOverlayClose(
-    isActive: Boolean,
-    isTouchMode: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-): Boolean = isActive && isTouchMode && !anyOverlayOpen && !textInputFocused
-
-internal fun shouldRestoreViewportFocusAfterChatDismissal(
-    isActive: Boolean,
-    anyOverlayOpen: Boolean,
-    textInputFocused: Boolean,
-    isTouchMode: Boolean,
-    composeHudFocused: Boolean,
-): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
 internal const val STEP_NUDGE_MS = 350L
 internal const val STEP_TURN_RAD = 0.28f
 internal const val KEY_TAP_PULSE_MS = 160L

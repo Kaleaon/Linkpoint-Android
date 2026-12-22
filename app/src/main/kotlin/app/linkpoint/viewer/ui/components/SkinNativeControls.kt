@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadioControlStyle
@@ -399,6 +400,12 @@ fun SkinSwitchIndicator(
             }
         }
 
+        SwitchControlStyle.FROSTED_GLASS -> FrostedGlassSwitchIndicator(
+            checked = checked,
+            disabledAlpha = disabledAlpha,
+            modifier = modifier,
+        )
+
         SwitchControlStyle.AERO_GLOSS -> {
             val aeroShape = RoundedCornerShape(12.dp)
             Box(
@@ -735,6 +742,80 @@ fun SkinSwitchIndicator(
     }
 }
 
+@Composable
+private fun FrostedGlassSwitchIndicator(
+    checked: Boolean,
+    disabledAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val pillShape = RoundedCornerShape(999.dp)
+    val baseTrackColor = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+    val trackBorderColor = ColorContrast.ensureMinContrast(
+        fg = if (checked) cs.primary else resolved.controlBorder,
+        bg = baseTrackColor.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumbColor = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+    val trackModifier = if (glassEnabled) {
+        Modifier
+            .clip(pillShape)
+            .liquidGlassSurface(
+                tint = baseTrackColor.copy(alpha = if (checked) 0.42f else 0.68f),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = 13.dp,
+                isLight = lp.isLight,
+                refractionStrength = 0.85f,
+                glassEnabled = true,
+                borderColor = trackBorderColor,
+            )
+    } else {
+        Modifier
+            .clip(pillShape)
+            .background(baseTrackColor.copy(alpha = 1f))
+            .border(1.5.dp, trackBorderColor, pillShape)
+    }
+    val thumbModifier = if (glassEnabled) {
+        Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .liquidGlassSurface(
+                tint = thumbColor.copy(alpha = 0.90f),
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = 10.dp,
+                isLight = lp.isLight,
+                refractionStrength = 0.6f,
+                glassEnabled = true,
+                borderColor = if (checked) cs.primary else lp.specularHighlight.copy(alpha = 0.75f),
+            )
+    } else {
+        Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(thumbColor.copy(alpha = 1f))
+            .border(1.dp, trackBorderColor, CircleShape)
+    }
+    Box(
+        modifier = modifier
+            .alpha(disabledAlpha)
+            .size(width = 48.dp, height = 26.dp)
+            .then(trackModifier)
+            .padding(3.dp)
+            .testTag(if (glassEnabled) "skin_switch_frosted_glass" else "skin_switch_frosted_glass_solid"),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                .then(thumbModifier),
+        )
+    }
+}
+
 internal data class CyberpunkSwitchColors(
     val track: Color,
     val thumb: Color,
@@ -773,6 +854,7 @@ fun SkinCheckboxIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -902,6 +984,53 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
+        CheckboxControlStyle.FROSTED_GLASS -> {
+            val boxShape = RoundedCornerShape(6.dp)
+            val baseFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val borderColor = ColorContrast.ensureMinContrast(
+                fg = if (checked) cs.primary else resolved.controlBorder,
+                bg = baseFill.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val checkTint = ColorContrast.bestOnColor(
+                baseFill.copy(alpha = 1f),
+                resolved.controlThumbOn,
+                cs.onPrimary,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val boxModifier = if (glassEnabled) {
+                Modifier
+                    .clip(boxShape)
+                    .liquidGlassSurface(
+                        tint = baseFill.copy(alpha = if (checked) 0.45f else 0.68f),
+                        accent = cs.primary,
+                        highlight = lp.specularHighlight,
+                        cornerRadius = 6.dp,
+                        isLight = lp.isLight,
+                        refractionStrength = 0.85f,
+                        glassEnabled = true,
+                        borderColor = borderColor,
+                    )
+            } else {
+                Modifier
+                    .clip(boxShape)
+                    .background(baseFill.copy(alpha = 1f))
+                    .border(1.5.dp, borderColor, boxShape)
+            }
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(22.dp)
+                    .then(boxModifier)
+                    .testTag(if (glassEnabled) "skin_checkbox_frosted_glass" else "skin_checkbox_frosted_glass_solid"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1189,6 +1318,7 @@ fun SkinRadioIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
@@ -1336,6 +1466,52 @@ fun SkinRadioIndicator(
             ) {
                 if (selected) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                }
+            }
+        }
+
+        RadioControlStyle.FROSTED_GLASS -> {
+            val baseFill = if (selected) resolved.controlTrackOn else resolved.controlTrackOff
+            val ringBorder = ColorContrast.ensureMinContrast(
+                fg = if (selected) cs.primary else resolved.controlBorder,
+                bg = baseFill.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val dotColor = ColorContrast.bestOnColor(
+                baseFill.copy(alpha = 1f),
+                resolved.controlThumbOn,
+                cs.onPrimary,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val ringModifier = if (glassEnabled) {
+                Modifier
+                    .clip(CircleShape)
+                    .liquidGlassSurface(
+                        tint = baseFill.copy(alpha = if (selected) 0.42f else 0.68f),
+                        accent = cs.primary,
+                        highlight = lp.specularHighlight,
+                        cornerRadius = 10.dp,
+                        isLight = lp.isLight,
+                        refractionStrength = 0.85f,
+                        glassEnabled = true,
+                        borderColor = ringBorder,
+                    )
+            } else {
+                Modifier
+                    .clip(CircleShape)
+                    .background(baseFill.copy(alpha = 1f))
+                    .border(2.dp, ringBorder, CircleShape)
+            }
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .then(ringModifier)
+                    .testTag(if (glassEnabled) "skin_radio_frosted_glass" else "skin_radio_frosted_glass_solid"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
                 }
             }
         }
@@ -1677,6 +1853,7 @@ fun SkinSlider(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
@@ -1778,6 +1955,40 @@ fun SkinSlider(
                                     .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
                                     .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
                                     .testTag("skin_slider_thumb_aqua"),
+                            )
+                        }
+
+                        SliderThumbStyle.FROSTED_GLASS -> {
+                            val thumbBorder = ColorContrast.ensureMinContrast(
+                                fg = cs.primary,
+                                bg = resolved.controlThumbOn.copy(alpha = 1f),
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                            val thumbSurfaceModifier = if (glassEnabled) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .liquidGlassSurface(
+                                        tint = resolved.controlThumbOn.copy(alpha = 0.86f),
+                                        accent = cs.primary,
+                                        highlight = lp.specularHighlight,
+                                        cornerRadius = 11.dp,
+                                        isLight = lp.isLight,
+                                        refractionStrength = 0.85f,
+                                        glassEnabled = true,
+                                        borderColor = thumbBorder,
+                                    )
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(resolved.controlThumbOn.copy(alpha = 1f))
+                                    .border(1.5.dp, thumbBorder, CircleShape)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                    .then(thumbSurfaceModifier)
+                                    .testTag(if (glassEnabled) "skin_slider_thumb_frosted_glass" else "skin_slider_thumb_frosted_glass_solid"),
                             )
                         }
 
