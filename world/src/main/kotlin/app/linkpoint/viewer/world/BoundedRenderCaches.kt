@@ -338,7 +338,7 @@ class ActiveRenderEngineRegistry {
 /**
  * Lookup key for Filament GPU-skinned rigged mesh buffers stored in [BoundedGpuGeometryCache].
  */
-internal data class RiggedMeshCacheKey(
+data class RiggedMeshCacheKey(
     val assetId: UUID,
     val lod: String,
     val maxBoneIndex: Int,
@@ -349,7 +349,7 @@ internal data class RiggedMeshCacheKey(
 /**
  * Lookup key for OpenGL ES GPU-skinned rigged mesh buffers stored in [BoundedGpuGeometryCache].
  */
-internal data class GlesRiggedMeshCacheKey(
+data class GlesRiggedMeshCacheKey(
     val assetId: UUID,
     val lod: String,
     val maxBoneIndex: Int,
