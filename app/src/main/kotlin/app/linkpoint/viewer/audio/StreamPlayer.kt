@@ -11,6 +11,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -94,6 +95,7 @@ internal class StreamPlayer(
     private val mediaPlayerFactory: MediaPlayerFactory,
     private val isPrimaryAudio: Boolean = false,
     private val cacheController: StreamingCacheController? = null,
+    private val audioProcessors: List<AudioProcessor> = emptyList(),
     private val onPlayerChanged: (ExoPlayer?) -> Unit = {},
     private val onAudioBecomingNoisy: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -465,6 +467,7 @@ internal class StreamPlayer(
             role = MediaPlayerRole.AUDIO_STREAM,
             dataSourceFactory = dsFactory,
             isPrimaryAudio = isPrimaryAudio,
+            audioProcessors = audioProcessors,
         ) { builder ->
             val _ = builder
                 .setAudioAttributes(audioAttrs, false) // AudioFocus coordinated by AppAudioFocusCoordinator

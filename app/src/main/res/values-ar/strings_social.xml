@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
     <string name="camera_permission_recovery_live_face_title">الوصول إلى الكاميرا لتحريك الوجه المباشر</string>
     <string name="camera_permission_recovery_passthrough_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من استخدام تمرير الكاميرا في أدوات التصوير.</string>
@@ -549,6 +551,24 @@
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="social_batch_teleport_adhoc_title">الأصدقاء المحددون</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="zero">%1$d صديق محدد غير متصل. فعّل الخيار أدناه لإرسال رسالة SLURL بدلاً من ذلك.</item>
+        <item quantity="one">صديق واحد محدد (%1$d) غير متصل. فعّل الخيار أدناه لإرسال رسالة SLURL بدلاً من ذلك.</item>
+        <item quantity="two">صديقان محددان (%1$d) غير متصلين. فعّل الخيار أدناه لإرسال رسائل SLURL بدلاً من ذلك.</item>
+        <item quantity="few">%1$d أصدقاء محددون غير متصلين. فعّل الخيار أدناه لإرسال رسائل SLURL بدلاً من ذلك.</item>
+        <item quantity="many">%1$d صديقًا محددًا غير متصلين. فعّل الخيار أدناه لإرسال رسائل SLURL بدلاً من ذلك.</item>
+        <item quantity="other">%1$d صديق محدد غير متصل. فعّل الخيار أدناه لإرسال رسائل SLURL بدلاً من ذلك.</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="zero">تم تخطي %1$d صديق غير متصل — أرسل رسالة SLURL بدلاً من ذلك</item>
+        <item quantity="one">تم تخطي صديق واحد غير متصل (%1$d) — أرسل رسالة SLURL بدلاً من ذلك</item>
+        <item quantity="two">تم تخطي صديقين غير متصلين (%1$d) — أرسل رسالة SLURL بدلاً من ذلك</item>
+        <item quantity="few">تم تخطي %1$d أصدقاء غير متصلين — أرسل رسالة SLURL بدلاً من ذلك</item>
+        <item quantity="many">تم تخطي %1$d صديقًا غير متصل — أرسل رسالة SLURL بدلاً من ذلك</item>
+        <item quantity="other">تم تخطي %1$d صديق غير متصل — أرسل رسالة SLURL بدلاً من ذلك</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">يتضمن رابط SLURL لمنطقتك الحالية (محدد المعدل ضمن حد 20 مستلمًا).</string>
     <string name="social_blocked_list_empty">لا يوجد أي شخص أو عنصر محظور.</string>
     <string name="social_blocked_list_filter_empty">لا تطابق أي إدخالات محظورة الفلتر الحالي.</string>
     <string name="social_calendar_error_minutes_required">أدخل المدة بالدقائق.</string>
@@ -611,7 +631,6 @@
     <string name="social_chat_announce_you_sender">أنت</string>
     <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
     <string name="social_chat_auto_replace_undo">تراجع</string>
-    <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
     <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s ← %2$s</string>
     <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>
@@ -734,6 +753,8 @@
     <string name="social_conference_selected_hint">اختر مقيمين اثنين أو أكثر</string>
     <string name="social_conference_start">بدء المؤتمر</string>
     <string name="social_conference_start_count">بدء المؤتمر (%1$d)</string>
+    <string name="social_conference_teleport">نقل فوري</string>
+    <string name="social_conference_teleport_count">نقل فوري (%1$d)</string>
     <string name="social_confirm_remove_account_action">حساب الإزالة</string>
     <string name="social_confirm_remove_account_message">يزيل \"%1$s\" (%2$s) وأي كلمة مرور مشفّرة في Keystore مخزّنة على هذا الجهاز.</string>
     <string name="social_confirm_remove_account_title">إلغاء حساب إنقاذ؟</string>
@@ -1511,6 +1532,28 @@
     <string name="social_radar_summary_nearest_here_roles">رادار المنطقة: %1$s، الأقرب %2$s في الموقع الحالي، %3$s</string>
     <string name="social_radar_summary_nearest_roles">رادار المنطقة: %1$s، الأقرب %2$s، %3$s</string>
     <string name="social_radar_summary_with_roles">رادار المنطقة: %1$s، %2$s</string>
+    <string name="social_rally_action_conference">مؤتمر</string>
+    <string name="social_rally_action_details">التفاصيل</string>
+    <string name="social_rally_action_dismiss">إغلاق</string>
+    <string name="social_rally_action_resend">إعادة الإرسال</string>
+    <string name="social_rally_card_title">تجمع النقل الفوري</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="zero">تم إرسال %1$d رابط SLURL غير متصل</item>
+        <item quantity="one">تم إرسال رابط SLURL واحد غير متصل (%1$d)</item>
+        <item quantity="two">تم إرسال رابطي SLURL غير متصلين (%1$d)</item>
+        <item quantity="few">تم إرسال %1$d روابط SLURL غير متصلة</item>
+        <item quantity="many">تم إرسال %1$d رابط SLURL غير متصل</item>
+        <item quantity="other">تم إرسال %1$d رابط SLURL غير متصل</item>
+    </plurals>
+    <string name="social_rally_progress_summary">وصل %1$d / %2$d</string>
+    <string name="social_rally_sheet_message_label">الدعوة: %1$s</string>
+    <string name="social_rally_sheet_region_label">المنطقة المضيفة: %1$s</string>
+    <string name="social_rally_status_accepted">مقبول</string>
+    <string name="social_rally_status_arrived">وصل</string>
+    <string name="social_rally_status_declined">مرفوض</string>
+    <string name="social_rally_status_invited">مدعو</string>
+    <string name="social_rally_status_offline_slurl_sent">تم إرسال SLURL غير متصل</string>
+    <string name="social_rally_status_queued">في قائمة الانتظار</string>
     <string name="social_recent_clear">مسح</string>
     <string name="social_recent_clear_confirm_action">مسح الأخيرة</string>
     <string name="social_recent_clear_confirm_message">سيؤدي هذا إلى إزالة جميع السكان الذين التقيت بهم مؤخرا من هذا الحساب على هذا الجهاز.</string>
