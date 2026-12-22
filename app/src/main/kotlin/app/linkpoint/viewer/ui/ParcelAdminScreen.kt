@@ -69,7 +69,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -150,8 +149,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -3528,21 +3527,24 @@ internal fun ParcelBoundsSelectorSection(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("parcel_grid_canvas")
-                        .linkpointFocusable(shape = MaterialTheme.shapes.medium)
-                        .onKeyEvent { event ->
-                            ParcelGridAccessibility.handleParcelGridKeyEvent(
-                                key = event.key,
-                                type = event.type,
-                                onMoveNorth = { moveGrid(0f, 1f) },
-                                onMoveSouth = { moveGrid(0f, -1f) },
-                                onMoveEast = { moveGrid(1f, 0f) },
-                                onMoveWest = { moveGrid(-1f, 0f) },
-                                onZoomIn = zoomIn,
-                                onZoomOut = zoomOut,
-                                onConfirm = confirmOrSelectAtCenter,
-                                onReset = resetGrid,
-                            )
-                        }
+                        .linkpointDpadCapture(
+                            shape = MaterialTheme.shapes.medium,
+                            baseStateDescription = gridCanvasState,
+                            onCapturedKeyEvent = { event ->
+                                ParcelGridAccessibility.handleParcelGridKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    onMoveNorth = { moveGrid(0f, 1f) },
+                                    onMoveSouth = { moveGrid(0f, -1f) },
+                                    onMoveEast = { moveGrid(1f, 0f) },
+                                    onMoveWest = { moveGrid(-1f, 0f) },
+                                    onZoomIn = zoomIn,
+                                    onZoomOut = zoomOut,
+                                    onConfirm = confirmOrSelectAtCenter,
+                                    onReset = resetGrid,
+                                )
+                            },
+                        )
                         .semantics(
                             properties = ParcelGridAccessibility.buildParcelGridCanvasSemantics(
                                 canvasDescription = gridCanvasDescription,
