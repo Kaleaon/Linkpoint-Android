@@ -237,6 +237,13 @@ class TypedCoreReasonsTest {
         assertEquals(SessionNoticeReason.BrokenOutfitLinksSkipped(3), brokenLinks.typedReason)
         assertEquals("Skipped 3 broken outfit links", brokenLinks.debugMessage)
 
+        val libraryItems = ViewerNotice.Info(
+            text = "Skipped 2 Library items that cannot be linked in an outfit.",
+            typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(2),
+        )
+        assertEquals(SessionNoticeReason.LibraryOutfitItemsSkipped(2), libraryItems.typedReason)
+        assertEquals("Skipped 2 Library items that cannot be linked in an outfit.", libraryItems.debugMessage)
+
         val restartCancelled = ViewerNotice.Info(
             text = "Sandbox restart has been canceled.",
             typedReason = SessionNoticeReason.RegionRestartCancelled(

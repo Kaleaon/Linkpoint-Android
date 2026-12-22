@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import android.content.SharedPreferences
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.registerOnSharedPreferenceChangeListener
+import app.linkpoint.viewer.data.unregisterOnSharedPreferenceChangeListener
 import app.linkpoint.viewer.ui.BatteryComplianceState
 import app.linkpoint.viewer.ui.BatterySettingsLaunchOutcome
 import app.linkpoint.viewer.ui.classifyBatteryComplianceState

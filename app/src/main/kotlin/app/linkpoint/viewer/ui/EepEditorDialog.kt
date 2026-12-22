@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -43,6 +48,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -70,7 +76,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = R.string.enum_eep_tab_sky), WATER("Water", labelRes = R.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = R.string.enum_eep_tab_day_cycle) }
@@ -281,6 +290,11 @@ fun EepEditorDialog(
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val cs = MaterialTheme.colorScheme
 
     var activeTab by remember { mutableStateOf(EepTab.SKY) }
@@ -302,9 +316,21 @@ fun EepEditorDialog(
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
     var showMyEnvironments by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showCameraMatcher by remember { mutableStateOf(false) }
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
     var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+
+    LaunchedEffect(envLockedByRlva) {
+        if (envLockedByRlva) {
+            showCameraMatcher = false
+        }
+    }
+
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+    )
 
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
@@ -370,6 +396,56 @@ fun EepEditorDialog(
         val next = transform(draft)
         draft = next
         previewLocally(next)
+    }
+
+    fun applyMatchedLighting(matched: EepDraftState) {
+        if (envLockedByRlva) {
+            errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
+            statusText = null
+            return
+        }
+        draft = matched
+        previewLocally(matched)
+        host.setPhototoolsSkyPreset(
+            preset = "Matched",
+            azimuthDeg = matched.sunAzimuth,
+            elevationDeg = matched.sunElevation,
+            activeAssetId = null,
+        )
+        errorText = null
+        statusText = eepContext.getString(R.string.world_eep_match_status_applied)
+    }
+
+    val photoMatcherLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null || working || envLockedByRlva) return@rememberLauncherForActivityResult
+        working = true
+        errorText = null
+        statusText = null
+        val snapshot = draft
+        scope.launch {
+            val matched = try {
+                withContext(Dispatchers.IO) {
+                    EepPhotoLightingMatcher.matchFromUri(
+                        contentResolver = eepContext.contentResolver,
+                        uri = uri,
+                        baseDraft = snapshot,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                working = false
+            }
+            if (matched != null) {
+                applyMatchedLighting(matched)
+            } else {
+                errorText = eepContext.getString(R.string.world_eep_match_error_unreadable)
+            }
+        }
     }
 
     fun executeGridApply(applyScope: GridApplyScope) {
@@ -507,142 +583,57 @@ fun EepEditorDialog(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when (activeTab) {
-                EepTab.SKY -> {
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_sun_moon_geometry))
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
-                        updateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sun_elevation), draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
-                        updateDraftAndPreview { d -> d.copy(sunElevation = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_moon_brightness), draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
-                        updateDraftAndPreview { d -> d.copy(moonBrightness = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_star_brightness), draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
-                        updateDraftAndPreview { d -> d.copy(starBrightness = it) }
-                    }
-
-                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
-                        updateDraftAndPreview { d -> d.copy(sunlightR = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_green), draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
-                        updateDraftAndPreview { d -> d.copy(sunlightG = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_blue), draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
-                        updateDraftAndPreview { d -> d.copy(sunlightB = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_ambient_light), draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
-                        updateDraftAndPreview { d -> d.copy(ambientLevel = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_red), draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
-                        updateDraftAndPreview { d -> d.copy(blueHorizonR = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_green), draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
-                        updateDraftAndPreview { d -> d.copy(blueHorizonG = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_blue), draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
-                        updateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
-                    }
-
-                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
-                    EepSliderRow(stringResource(R.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
-                        updateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_haze_density), draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
-                        updateDraftAndPreview { d -> d.copy(hazeDensity = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_coverage), draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
-                        updateDraftAndPreview { d -> d.copy(cloudShadow = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_scale), draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
-                        updateDraftAndPreview { d -> d.copy(cloudScale = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_sky_gamma), draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
-                        updateDraftAndPreview { d -> d.copy(gamma = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_probe_ambiance), draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
-                        updateDraftAndPreview { d -> d.copy(probeAmbiance = it) }
-                    }
-                }
-
-                EepTab.WATER -> {
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_water_absorption_fog))
-                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_red), draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
-                        updateDraftAndPreview { d -> d.copy(fogR = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_green), draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
-                        updateDraftAndPreview { d -> d.copy(fogG = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_blue), draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
-                        updateDraftAndPreview { d -> d.copy(fogB = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_fog_density), draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
-                        updateDraftAndPreview { d -> d.copy(waterFogDensity = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_underwater_fog_mod), draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
-                        updateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
-                    }
-
-                    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
-                    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
-                        updateDraftAndPreview { d -> d.copy(fresnelScale = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_offset), draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
-                        updateDraftAndPreview { d -> d.copy(fresnelOffset = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_blur_multiplier), draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
-                        updateDraftAndPreview { d -> d.copy(blurMultiplier = it) }
-                    }
-                    EepSliderRow(stringResource(R.string.world_eep_slider_wave_speed), draft.waveSpeed, -3f..3f, fmt2(draft.waveSpeed), "eep_wave_speed") {
-                        updateDraftAndPreview { d -> d.copy(waveSpeed = it) }
-                    }
-                }
-
-                EepTab.DAY_CYCLE -> {
-                    ThemedSectionTitle(stringResource(R.string.world_eep_section_day_cycle_scrubber))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemedChip(
-                            selected = !draft.useFourPhaseCycle,
-                            onClick = { updateDraftAndPreview { d -> d.copy(useFourPhaseCycle = false) } },
-                            label = { Text(stringResource(R.string.world_eep_editor_fixed_sky_water)) },
-                            modifier = Modifier.testTag("eep_mode_fixed"),
-                        )
-                        ThemedChip(
-                            selected = draft.useFourPhaseCycle,
-                            onClick = { updateDraftAndPreview { d -> d.copy(useFourPhaseCycle = true) } },
-                            label = { Text(stringResource(R.string.world_eep_editor_4_phase_day_cycle)) },
-                            modifier = Modifier.testTag("eep_mode_daycycle"),
-                        )
-                    }
-                    EepSliderRow(
-                        label = stringResource(R.string.world_eep_slider_time_of_day_scrub),
-                        value = draft.timeOfDayFraction,
-                        range = 0f..1f,
-                        display = formatCycleHour(draft.timeOfDayFraction),
-                        tag = "eep_day_scrub",
-                    ) {
-                        updateDraftAndPreview { d ->
-                            d.copy(timeOfDayFraction = it, useFourPhaseCycle = true)
+                EepTab.SKY -> EepSkyTabContent(
+                    draft = draft,
+                    working = working,
+                    envLockedByRlva = envLockedByRlva,
+                    onMatchFromPhoto = {
+                        if (working || envLockedByRlva) return@EepSkyTabContent
+                        errorText = null
+                        val _ = photoMatcherLauncher.safeLaunch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        ) {
+                            errorText = eepContext.getString(R.string.picker_photo_unavailable)
                         }
-                    }
-                    EepSliderRow(
-                        label = stringResource(R.string.world_eep_slider_day_length),
-                        value = draft.dayLengthHours,
-                        range = 1f..24f,
-                        display = stringResource(R.string.world_eep_slider_day_length_hours, draft.dayLengthHours.roundToInt()),
-                        tag = "eep_day_length",
-                    ) {
+                    },
+                    onMatchFromCamera = {
+                        if (working || envLockedByRlva) return@EepSkyTabContent
+                        errorText = null
+                        if (!hasCameraHardware(eepContext)) {
+                            errorText = eepContext.getString(R.string.upload_camera_unavailable)
+                        } else {
+                            cameraPermissionRequester.request(
+                                onGranted = {
+                                    if (!envLockedByRlva) {
+                                        errorText = null
+                                        showCameraMatcher = true
+                                    }
+                                },
+                                onDenied = {
+                                    errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
+                                },
+                            )
+                        }
+                    },
+                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                )
+
+                EepTab.WATER -> EepWaterTabContent(
+                    draft = draft,
+                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                )
+
+                EepTab.DAY_CYCLE -> EepDayCycleTabContent(
+                    draft = draft,
+                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                    onDayLengthChange = {
                         val next = draft.copy(dayLengthHours = it)
                         draft = next
                         if (next.useFourPhaseCycle) {
                             previewLocally(next)
                         }
-                    }
-                }
+                    },
+                )
             }
         }
 
@@ -705,6 +696,17 @@ fun EepEditorDialog(
                 showSaveDialog = false
                 executeSaveToInventory()
             },
+        )
+    }
+
+    if (showCameraMatcher && !envLockedByRlva) {
+        EepCameraLightingCaptureDialog(
+            baseDraft = draft,
+            onMatched = { matched ->
+                showCameraMatcher = false
+                applyMatchedLighting(matched)
+            },
+            onDismiss = { showCameraMatcher = false },
         )
     }
 
@@ -773,6 +775,190 @@ fun EepEditorDialog(
             )
         }
     }
+}
+
+@Composable
+private fun EepSkyTabContent(
+    draft: EepDraftState,
+    working: Boolean,
+    envLockedByRlva: Boolean,
+    onMatchFromPhoto: () -> Unit,
+    onMatchFromCamera: () -> Unit,
+    onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_match_lighting))
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_eep_match_from_photo),
+            icon = Icons.Filled.PhotoLibrary,
+            enabled = !working && !envLockedByRlva,
+            onClick = onMatchFromPhoto,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eep_match_photo"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.world_eep_match_from_camera),
+            icon = Icons.Filled.CameraAlt,
+            enabled = !working && !envLockedByRlva,
+            onClick = onMatchFromCamera,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eep_match_camera"),
+        )
+    }
+    if (envLockedByRlva) {
+        Text(
+            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+            modifier = Modifier.testTag("eep_rlva_env_locked"),
+        )
+    }
+    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_sun_moon_geometry))
+    EepSliderRow(stringResource(R.string.world_eep_slider_sun_azimuth), draft.sunAzimuth, 0f..360f, "${draft.sunAzimuth.roundToInt()}°", "eep_sun_az") {
+        onUpdateDraftAndPreview { d -> d.copy(sunAzimuth = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_sun_elevation), draft.sunElevation, -45f..88f, "${draft.sunElevation.roundToInt()}°", "eep_sun_el") {
+        onUpdateDraftAndPreview { d -> d.copy(sunElevation = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_moon_brightness), draft.moonBrightness, 0f..2f, fmt2(draft.moonBrightness), "eep_moon_bright") {
+        onUpdateDraftAndPreview { d -> d.copy(moonBrightness = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_star_brightness), draft.starBrightness, 0f..500f, "${draft.starBrightness.roundToInt()}", "eep_star_bright") {
+        onUpdateDraftAndPreview { d -> d.copy(starBrightness = it) }
+    }
+
+    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_sunlight_horizon))
+    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_red), draft.sunlightR, 0f..1.5f, fmt2(draft.sunlightR), "eep_sun_r") {
+        onUpdateDraftAndPreview { d -> d.copy(sunlightR = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_green), draft.sunlightG, 0f..1.5f, fmt2(draft.sunlightG), "eep_sun_g") {
+        onUpdateDraftAndPreview { d -> d.copy(sunlightG = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_sunlight_blue), draft.sunlightB, 0f..1.5f, fmt2(draft.sunlightB), "eep_sun_b") {
+        onUpdateDraftAndPreview { d -> d.copy(sunlightB = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_ambient_light), draft.ambientLevel, 0f..1f, fmt2(draft.ambientLevel), "eep_ambient") {
+        onUpdateDraftAndPreview { d -> d.copy(ambientLevel = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_red), draft.blueHorizonR, 0f..1.2f, fmt2(draft.blueHorizonR), "eep_hor_r") {
+        onUpdateDraftAndPreview { d -> d.copy(blueHorizonR = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_green), draft.blueHorizonG, 0f..1.2f, fmt2(draft.blueHorizonG), "eep_hor_g") {
+        onUpdateDraftAndPreview { d -> d.copy(blueHorizonG = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_horizon_blue), draft.blueHorizonB, 0f..1.2f, fmt2(draft.blueHorizonB), "eep_hor_b") {
+        onUpdateDraftAndPreview { d -> d.copy(blueHorizonB = it) }
+    }
+
+    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_atmosphere_clouds_ibl))
+    EepSliderRow(stringResource(R.string.world_eep_slider_haze_horizon), draft.hazeHorizon, 0f..2f, fmt2(draft.hazeHorizon), "eep_haze_hor") {
+        onUpdateDraftAndPreview { d -> d.copy(hazeHorizon = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_haze_density), draft.hazeDensity, 0f..3f, fmt2(draft.hazeDensity), "eep_haze_den") {
+        onUpdateDraftAndPreview { d -> d.copy(hazeDensity = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_coverage), draft.cloudShadow, 0f..1f, fmt2(draft.cloudShadow), "eep_cloud_cov") {
+        onUpdateDraftAndPreview { d -> d.copy(cloudShadow = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_cloud_scale), draft.cloudScale, 0.1f..3f, fmt2(draft.cloudScale), "eep_cloud_scale") {
+        onUpdateDraftAndPreview { d -> d.copy(cloudScale = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_sky_gamma), draft.gamma, 0.4f..3f, fmt2(draft.gamma), "eep_gamma") {
+        onUpdateDraftAndPreview { d -> d.copy(gamma = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_probe_ambiance), draft.probeAmbiance, 0f..2f, fmt2(draft.probeAmbiance), "eep_probe_amb") {
+        onUpdateDraftAndPreview { d -> d.copy(probeAmbiance = it) }
+    }
+}
+
+@Composable
+private fun EepWaterTabContent(
+    draft: EepDraftState,
+    onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_water_absorption_fog))
+    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_red), draft.fogR, 0f..1f, fmt2(draft.fogR), "eep_water_r") {
+        onUpdateDraftAndPreview { d -> d.copy(fogR = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_green), draft.fogG, 0f..1f, fmt2(draft.fogG), "eep_water_g") {
+        onUpdateDraftAndPreview { d -> d.copy(fogG = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_water_fog_blue), draft.fogB, 0f..1f, fmt2(draft.fogB), "eep_water_b") {
+        onUpdateDraftAndPreview { d -> d.copy(fogB = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_fog_density), draft.waterFogDensity, 0f..10f, fmt2(draft.waterFogDensity), "eep_water_den") {
+        onUpdateDraftAndPreview { d -> d.copy(waterFogDensity = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_underwater_fog_mod), draft.underwaterFogMod, 0.05f..2f, fmt2(draft.underwaterFogMod), "eep_underwater_mod") {
+        onUpdateDraftAndPreview { d -> d.copy(underwaterFogMod = it) }
+    }
+
+    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_surface_reflections))
+    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_scale), draft.fresnelScale, 0f..1f, fmt2(draft.fresnelScale), "eep_fresnel_scale") {
+        onUpdateDraftAndPreview { d -> d.copy(fresnelScale = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_fresnel_offset), draft.fresnelOffset, 0f..1f, fmt2(draft.fresnelOffset), "eep_fresnel_off") {
+        onUpdateDraftAndPreview { d -> d.copy(fresnelOffset = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_blur_multiplier), draft.blurMultiplier, 0f..0.25f, fmt2(draft.blurMultiplier), "eep_blur_mult") {
+        onUpdateDraftAndPreview { d -> d.copy(blurMultiplier = it) }
+    }
+    EepSliderRow(stringResource(R.string.world_eep_slider_wave_speed), draft.waveSpeed, -3f..3f, fmt2(draft.waveSpeed), "eep_wave_speed") {
+        onUpdateDraftAndPreview { d -> d.copy(waveSpeed = it) }
+    }
+}
+
+@Composable
+private fun EepDayCycleTabContent(
+    draft: EepDraftState,
+    onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
+    onDayLengthChange: (Float) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_eep_section_day_cycle_scrubber))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemedChip(
+            selected = !draft.useFourPhaseCycle,
+            onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = false) } },
+            label = { Text(stringResource(R.string.world_eep_editor_fixed_sky_water)) },
+            modifier = Modifier.testTag("eep_mode_fixed"),
+        )
+        ThemedChip(
+            selected = draft.useFourPhaseCycle,
+            onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = true) } },
+            label = { Text(stringResource(R.string.world_eep_editor_4_phase_day_cycle)) },
+            modifier = Modifier.testTag("eep_mode_daycycle"),
+        )
+    }
+    EepSliderRow(
+        label = stringResource(R.string.world_eep_slider_time_of_day_scrub),
+        value = draft.timeOfDayFraction,
+        range = 0f..1f,
+        display = formatCycleHour(draft.timeOfDayFraction),
+        tag = "eep_day_scrub",
+    ) {
+        onUpdateDraftAndPreview { d ->
+            d.copy(timeOfDayFraction = it, useFourPhaseCycle = true)
+        }
+    }
+    EepSliderRow(
+        label = stringResource(R.string.world_eep_slider_day_length),
+        value = draft.dayLengthHours,
+        range = 1f..24f,
+        display = stringResource(R.string.world_eep_slider_day_length_hours, draft.dayLengthHours.roundToInt()),
+        tag = "eep_day_length",
+        onValueChange = onDayLengthChange,
+    )
 }
 
 @Composable
