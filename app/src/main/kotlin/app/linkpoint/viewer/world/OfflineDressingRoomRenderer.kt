@@ -1387,9 +1387,11 @@ internal class OfflineDressingRoomRenderer(
         onVulkanInitFailed = { t ->
             Log.w(TAG, "Filament Vulkan init failed in OfflineDressingRoomRenderer; falling back to OpenGL ES", t)
         },
+        isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
 
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
