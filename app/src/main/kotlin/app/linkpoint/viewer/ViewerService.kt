@@ -347,6 +347,7 @@ open class ViewerService : Service() {
 
     override fun onDestroy() {
         val keepHostSessionState = isHostSessionActiveOrReconnecting()
+        cancelBackgroundKeepaliveAlarm()
         cancelDisconnectFallback()
         incomingCallRinging = false
         cancelIncomingCallNotification()
@@ -373,6 +374,15 @@ open class ViewerService : Service() {
         }
         fallbackLockManager = null
         super.onDestroy()
+    }
+
+    internal open fun cancelBackgroundKeepaliveAlarm() {
+        val host = resolveHost()
+        if (host != null) {
+            host.cancelBackgroundKeepalive()
+        } else {
+            BackgroundKeepaliveScheduler.cancelPendingAlarm(this)
+        }
     }
 
     internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
