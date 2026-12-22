@@ -355,6 +355,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -4509,6 +4510,16 @@ class ViewerHost(
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+
+    /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
+    val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = {
+            worldInput.textInputFocused || worldInput.captureListener != null
+        },
+    )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
@@ -12821,6 +12832,12 @@ class ViewerHost(
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        prefs.keypadModeOverrideEnabled = enabled
+        keypadModeOverrideEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
