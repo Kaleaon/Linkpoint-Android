@@ -1143,6 +1143,7 @@
     <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Creación cancelada. Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
+        <item quantity="many">Creación cancelada. Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
         <item quantity="other">Creación cancelada. Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_capacity_label">Capacidad de prims: %1$d requeridos / %2$d disponibles</string>
@@ -1151,29 +1152,35 @@
     <string name="world_build_rez_studio_plan_close_button">Cerrar</string>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Se creó y enlazó %1$d prim.</item>
+        <item quantity="many">Se crearon y enlazaron %1$d prims.</item>
         <item quantity="other">Se crearon y enlazaron %1$d prims.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_textures">
         <item quantity="one">Se subió %1$d textura local.</item>
+        <item quantity="many">Se subieron %1$d texturas locales.</item>
         <item quantity="other">Se subieron %1$d texturas locales.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">Se creó %1$d prim.</item>
+        <item quantity="many">Se crearon %1$d prims.</item>
         <item quantity="other">Se crearon %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Error al crear (%2$s). Ya se creó %1$d prim en el mundo.</item>
+        <item quantity="many">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
         <item quantity="other">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">Crear plan de estudio aquí</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Conexión perdida (%2$s). Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
+        <item quantity="many">Conexión perdida (%2$s). Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
         <item quantity="other">Conexión perdida (%2$s). Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_load_error">No se pudo leer el plan .pfs: %1$s</string>
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="one">%1$d textura local referenciada</item>
+        <item quantity="many">%1$d texturas locales referenciadas</item>
         <item quantity="other">%1$d texturas locales referenciadas</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcela: %1$s</string>
@@ -1185,6 +1192,7 @@
     <string name="world_build_rez_studio_plan_pick_file">Elegir plan .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prims</item>
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Paso %1$d de %2$d</string>

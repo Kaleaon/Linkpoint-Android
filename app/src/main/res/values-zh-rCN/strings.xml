@@ -1010,7 +1010,7 @@
     <string name="inventory_tab_all">全部( A)</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
-    <string name="inventory_tab_marketplace">Marketplace</string>
+    <string name="inventory_tab_marketplace">市场</string>
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
