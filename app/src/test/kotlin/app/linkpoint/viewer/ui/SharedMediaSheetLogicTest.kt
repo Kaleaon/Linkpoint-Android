@@ -417,9 +417,10 @@ class SharedMediaSheetLogicTest {
     @Test
     fun sharedMediaSheetMountsOutsideBottomCenterContainerAndGatesOnZenMode() {
         val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val dockedBandSrc = readAppSource("app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt")
         val bottomCenterGate = "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive))"
 
-        val (bottomCenterBlock, afterBottomCenterIdx) = extractBracedBlock(worldScreenSrc, bottomCenterGate)
+        val (bottomCenterBlock, _) = extractBracedBlock(dockedBandSrc, bottomCenterGate)
         assertFalse(
             "SharedMediaSheet must not be nested inside the bottom-center container gate",
             bottomCenterBlock.contains("SharedMediaSheet("),
@@ -429,7 +430,11 @@ class SharedMediaSheetLogicTest {
             bottomCenterBlock.contains("sharedMediaTarget?.let"),
         )
 
-        val afterBottomCenter = worldScreenSrc.substring(afterBottomCenterIdx)
+        val afterBottomCenter = worldScreenSrc.substringAfter("WorldDockedOverlayBand(", missingDelimiterValue = "")
+        assertTrue(
+            "Expected WorldDockedOverlayBand( invocation in WorldScreen.kt",
+            afterBottomCenter.isNotEmpty(),
+        )
 
         val (zenGatedMediaBlock, _) = extractBracedBlock(afterBottomCenter, "if (!zenMode)")
         assertTrue(

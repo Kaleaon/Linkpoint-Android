@@ -367,6 +367,8 @@ data class ResolvedLook(
     val viewportOverlayBorder: BorderStroke?,
     val cardAccentBarWidth: Dp,
     val cardAccentBarColor: Color,
+    val cardAccentOutlineWidth: Dp = 0.dp,
+    val cardAccentOutlineColor: Color = Color.Transparent,
     val cardTopRuleWidth: Dp,
     val cardBottomRuleWidth: Dp,
     val cardTonalElevation: Dp,
@@ -1600,7 +1602,7 @@ object LookResolver {
         val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
             val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = rawBorderColor,
-                bg1 = Color.Black,
+                bg1 = colorScheme.scrim,
                 bg2 = viewportOverlaySurface.copy(alpha = 1f),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
@@ -1617,6 +1619,19 @@ object LookResolver {
         val cardAccentBarColor = when (look.card) {
             CardStyle.CAP -> colorScheme.tertiary
             CardStyle.FLAT -> colorScheme.primary
+            else -> Color.Transparent
+        }
+        val cardAccentOutlineWidth = when (look.card) {
+            CardStyle.TONAL -> 2.dp
+            else -> 0.dp
+        }
+        val cardAccentOutlineColor = when (look.card) {
+            CardStyle.TONAL -> ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
             else -> Color.Transparent
         }
         val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
@@ -1936,6 +1951,8 @@ object LookResolver {
             viewportOverlayBorder = viewportOverlayBorder,
             cardAccentBarWidth = cardAccentBarWidth,
             cardAccentBarColor = cardAccentBarColor,
+            cardAccentOutlineWidth = cardAccentOutlineWidth,
+            cardAccentOutlineColor = cardAccentOutlineColor,
             cardTopRuleWidth = cardTopRuleWidth,
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardTonalElevation = cardTonalElevation,

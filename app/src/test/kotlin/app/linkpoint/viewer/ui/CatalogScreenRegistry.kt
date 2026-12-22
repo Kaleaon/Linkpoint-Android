@@ -2,6 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -9,6 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,9 +28,40 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AvatarPickSummary
+import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
+import app.linkpoint.core.model.GridSearchState
+import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.TelemetryEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.LindenLedgerController
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -28,11 +69,14 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -64,6 +108,7 @@ data class FormFactorMatrixConfig(
     val postureKind: DevicePostureKind = DevicePostureKind.FLAT,
     val fontScale: Float = 1.0f,
     val useSplitHost: Boolean = false,
+    val useShellChrome: Boolean = false,
     val sidePaneVisible: Boolean = true,
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
@@ -77,6 +122,45 @@ data class FormFactorMatrixConfig(
 object CatalogScreenRegistry {
 
     const val HOST_ROOT_TAG_PREFIX = "catalog_matrix_screen_root_"
+    const val TABLETOP_TOP_PANE_TAG = "catalog_tabletop_top_pane"
+    const val TABLETOP_BOTTOM_PANE_TAG = "catalog_tabletop_bottom_pane"
+    private const val OVERFLOW_TOLERANCE_DP = 1.5f
+    private const val VERTICAL_CLIP_TOLERANCE_DP = 2.0f
+    private const val MIN_TOUCH_TARGET_DP = 48.0f
+    private const val TOUCH_TARGET_TOLERANCE_DP = 0.5f
+
+    private const val FIXTURE_BASE_EPOCH_MS = 1_700_000_000_000L
+    private val FIXTURE_SELF_ID: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
+    private val FIXTURE_PEER_ELENA_ID: UUID = UUID.fromString("22222222-3333-4444-5555-666666666666")
+    private val FIXTURE_PEER_MARCUS_ID: UUID = UUID.fromString("33333333-4444-5555-6666-777777777777")
+    private val FIXTURE_PEER_SORA_ID: UUID = UUID.fromString("44444444-5555-6666-7777-888888888888")
+    private val FIXTURE_GROUP_BUILDERS_ID: UUID = UUID.fromString("55555555-6666-7777-8888-999999999999")
+    private val FIXTURE_GROUP_EXPLORERS_ID: UUID = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+    private val FIXTURE_INV_ROOT_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000001")
+    private val FIXTURE_INV_CURRENT_OUTFIT_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000002")
+    private val FIXTURE_INV_MY_OUTFITS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000003")
+    private val FIXTURE_INV_OUTFIT_CASUAL_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000004")
+    private val FIXTURE_INV_OUTFIT_EXPLORER_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000005")
+    private val FIXTURE_INV_LANDMARKS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000006")
+    private val FIXTURE_INV_NOTECARDS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000007")
+    private val FIXTURE_INV_OBJECTS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000008")
+    private val FIXTURE_PICK_ID: UUID = UUID.fromString("88888888-1111-2222-3333-444444444444")
+
+    private val FIXTURE_PROFILE = AvatarProfile(
+        id = FIXTURE_SELF_ID,
+        about = "Exploring open-grid regions, building courtyard pavilions, and testing mobile viewer layouts.",
+        bornOn = "04/12/2018",
+        partnerId = null,
+        profileUrl = "https://example.org/linkpoint",
+        flags = 0L,
+    )
+
+    private val FIXTURE_PICKS = listOf(
+        AvatarPickSummary(
+            pickId = FIXTURE_PICK_ID,
+            name = "Ahern Courtyard Pavilion",
+        ),
+    )
 
     val ENTRIES: List<CatalogScreenEntry> = listOf(
         CatalogScreenEntry(
@@ -88,6 +172,8 @@ object CatalogScreenRegistry {
             primaryControlTags = listOf("chat_composer_input", "chat_composer_send"),
             splitDestination = NavDestination.CHAT,
             setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedChatFixture(app)
                 app.host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
             },
             content = { host -> ChatScreen(host = host) },
@@ -100,6 +186,10 @@ object CatalogScreenRegistry {
             primaryRootTag = "friends_search_input",
             primaryControlTags = listOf("friends_add_friend_button"),
             splitDestination = NavDestination.FRIENDS,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedFriendsFixture(app)
+            },
             content = { host -> FriendsScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -111,6 +201,8 @@ object CatalogScreenRegistry {
             primaryControlTags = listOf("radar_filter_all"),
             splitDestination = NavDestination.RADAR,
             setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
                 app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
             },
             content = { host -> RadarScreen(host = host) },
@@ -122,7 +214,10 @@ object CatalogScreenRegistry {
             composableName = "MapScreen",
             primaryRootTag = "map_jump_grid_button",
             splitDestination = NavDestination.MAP,
-            setup = { app -> seedRegionFixture(app) },
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
+            },
             content = { host -> MapScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -134,7 +229,10 @@ object CatalogScreenRegistry {
             primaryControlTags = listOf("world_surface_view"),
             splitDestination = null,
             consolidationNote = "Maps 3D View (WorldScreen) to WorldScreenHudTestHost backed by FakeWorldRenderEngine so Robolectric verifies real WorldScreen HUD and chrome without native GPU or Filament surfaces.",
-            setup = { app -> seedRegionFixture(app) },
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
+            },
             content = { host ->
                 val selection = remember {
                     FakeWorldRenderEngine() to RenderBackendStatus()
@@ -152,6 +250,10 @@ object CatalogScreenRegistry {
             composableName = "InventoryScreen",
             primaryRootTag = "inventory_screen_content",
             splitDestination = NavDestination.INVENTORY,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+            },
             content = { host -> InventoryScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -161,15 +263,30 @@ object CatalogScreenRegistry {
             composableName = "ProfileScreen",
             primaryRootTag = "profile_screen",
             splitDestination = NavDestination.MORE,
-            content = { host -> ProfileScreen(host = host) },
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+            },
+            content = { host ->
+                ProfileScreen(
+                    host = host,
+                    selfIdOverride = FIXTURE_SELF_ID,
+                    loadProfile = { FIXTURE_PROFILE },
+                    loadPicks = { FIXTURE_PICKS },
+                )
+            },
         ),
         CatalogScreenEntry(
             id = "groups",
             displayName = "Groups",
             tier = "secondary",
             composableName = "GroupsScreen",
-            primaryRootTag = "groups_screen_content",
+            primaryRootTag = "groups_screen",
             splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGroupsFixture(app)
+            },
             content = { host -> GroupsScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -179,6 +296,11 @@ object CatalogScreenRegistry {
             composableName = "NoticesScreen",
             primaryRootTag = "notices_screen",
             splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGroupsFixture(app)
+                seedNoticesFixture(app)
+            },
             content = { host -> NoticesScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -189,6 +311,11 @@ object CatalogScreenRegistry {
             primaryRootTag = "places_drawer",
             primaryControlTags = listOf("places_tab_strip"),
             splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+                seedPlacesFixture(app)
+            },
             content = { host ->
                 PlacesDrawer(
                     host = host,
@@ -204,6 +331,10 @@ object CatalogScreenRegistry {
             composableName = "OutfitsAppearanceScreen",
             primaryRootTag = "outfits_screen_content",
             splitDestination = NavDestination.OUTFITS,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+            },
             content = { host -> OutfitsAppearanceScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -216,6 +347,8 @@ object CatalogScreenRegistry {
             splitDestination = NavDestination.OBJECTS,
             consolidationNote = "Consolidated ObjectsScreen into RadarScreen (object mode) and AreaSearchPanel per MoreNavigationAndConsolidationTest.",
             setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
                 app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
             },
             content = { host -> RadarScreen(host = host) },
@@ -228,7 +361,7 @@ object CatalogScreenRegistry {
             primaryRootTag = "parcel_admin_screen",
             splitDestination = NavDestination.PARCEL,
             setup = { app ->
-                seedRegionFixture(app)
+                seedConnectedSessionBaseline(app)
                 seedParcelFixture(app)
             },
             content = { host -> ParcelAdminScreen(host = host) },
@@ -240,6 +373,10 @@ object CatalogScreenRegistry {
             composableName = "TransactionsScreen",
             primaryRootTag = "transactions_screen_content",
             splitDestination = NavDestination.TRANSACTIONS,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedTransactionsFixture(app)
+            },
             content = { host -> TransactionsScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -249,6 +386,10 @@ object CatalogScreenRegistry {
             composableName = "BlockedListScreen",
             primaryRootTag = "blocked_list_screen_content",
             splitDestination = NavDestination.MUTE_LIST,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedMuteListFixture(app)
+            },
             content = { host -> BlockedListScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -258,6 +399,7 @@ object CatalogScreenRegistry {
             composableName = "SettingsScreen",
             primaryRootTag = "settings_screen_content",
             splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> SettingsScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -267,6 +409,7 @@ object CatalogScreenRegistry {
             composableName = "CacheScreen",
             primaryRootTag = "cache_screen",
             splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> CacheScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -276,6 +419,7 @@ object CatalogScreenRegistry {
             composableName = "DiagnosticsScreen",
             primaryRootTag = "diagnostics_bug_list",
             splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> DiagnosticsScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -285,6 +429,7 @@ object CatalogScreenRegistry {
             composableName = "OfflineGridScreen",
             primaryRootTag = "offline_grid_screen",
             splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> OfflineGridScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -294,6 +439,10 @@ object CatalogScreenRegistry {
             composableName = "GridConsoleScreen",
             primaryRootTag = "grid_console_screen",
             splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGridConsoleFixture(app)
+            },
             content = { host -> GridConsoleScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -304,6 +453,9 @@ object CatalogScreenRegistry {
             primaryRootTag = "login_scroll_container",
             primaryControlTags = listOf("login_name_input", "login_grid_selector"),
             splitDestination = null,
+            setup = { app ->
+                setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+            },
             content = { host -> LoginScreen(host = host) },
         ),
         CatalogScreenEntry(
@@ -315,6 +467,8 @@ object CatalogScreenRegistry {
             primaryControlTags = listOf("grid_search_submit"),
             splitDestination = NavDestination.MORE,
             setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGridSearchFixture(app)
                 app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
             },
             content = { host -> GridSearchScreen(host = host) },
@@ -326,11 +480,517 @@ object CatalogScreenRegistry {
             composableName = "MoreScreen",
             primaryRootTag = "more_menu_list",
             splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> MoreScreen(host = host) },
         ),
     )
 
     val BY_ID: Map<String, CatalogScreenEntry> = ENTRIES.associateBy { it.id }
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    fun setSessionSelfId(session: ViewerSession, selfId: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
+    }
+
+    fun seedConnectedSessionBaseline(app: TestLinkpointApp) {
+        val session = app.host.session
+        setSessionSelfId(session, FIXTURE_SELF_ID)
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_balance", 1250)
+        setSessionFlow(session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            session,
+            "_knownNames",
+            mapOf(
+                FIXTURE_SELF_ID to "Aria Linkpoint",
+                FIXTURE_PEER_ELENA_ID to "Elena Vance",
+                FIXTURE_PEER_MARCUS_ID to "Marcus Thorne",
+                FIXTURE_PEER_SORA_ID to "Sora Takahashi",
+            ),
+        )
+        seedRegionFixture(app)
+    }
+
+    fun seedChatFixture(app: TestLinkpointApp) {
+        app.host.setChatLogsEnabled(false)
+        setSessionFlow(
+            app.host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = FIXTURE_PEER_ELENA_ID,
+                    fromName = "Elena Vance",
+                    text = "Welcome to Ahern Courtyard. Meet near the central fountain.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.LOCAL,
+                    fromId = FIXTURE_SELF_ID,
+                    fromName = "You",
+                    text = "On my way with the updated terrain textures.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS + 60_000L,
+                    outgoing = true,
+                ),
+                ChatEntry(
+                    id = 3L,
+                    kind = ChatKind.LOCAL,
+                    fromId = FIXTURE_PEER_MARCUS_ID,
+                    fromName = "Marcus Thorne",
+                    text = "Landmarks are pinned at secondlife://Ahern/128/128/25",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS + 120_000L,
+                ),
+            ),
+        )
+    }
+
+    fun seedFriendsFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = FIXTURE_PEER_ELENA_ID,
+                    name = "Elena Vance",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE or FriendRights.MAP,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP,
+                ),
+                Friend(
+                    id = FIXTURE_PEER_MARCUS_ID,
+                    name = "Marcus Thorne",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+                Friend(
+                    id = FIXTURE_PEER_SORA_ID,
+                    name = "Sora Takahashi",
+                    online = false,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+    }
+
+    fun seedNearbyFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = FIXTURE_PEER_ELENA_ID,
+                    name = "Elena Vance",
+                    x = 134,
+                    y = 132,
+                    z = 25,
+                    distance = 7.2,
+                ),
+                NearbyAvatar(
+                    id = FIXTURE_PEER_MARCUS_ID,
+                    name = "Marcus Thorne",
+                    x = 148,
+                    y = 140,
+                    z = 26,
+                    distance = 23.4,
+                ),
+                NearbyAvatar(
+                    id = FIXTURE_PEER_SORA_ID,
+                    name = "Sora Takahashi",
+                    x = 165,
+                    y = 110,
+                    z = 25,
+                    distance = 41.1,
+                ),
+            ),
+        )
+    }
+
+    fun seedInventoryAndOutfitsFixture(app: TestLinkpointApp) {
+        val rootFolder = InventoryFolder(
+            id = FIXTURE_INV_ROOT_ID,
+            parentId = null,
+            name = "My Inventory",
+            typeDefault = 8,
+            version = 1,
+            descendents = 5,
+        )
+        val currentOutfitFolder = InventoryFolder(
+            id = FIXTURE_INV_CURRENT_OUTFIT_ID,
+            parentId = FIXTURE_INV_ROOT_ID,
+            name = "Current Outfit",
+            typeDefault = 46,
+            version = 1,
+            descendents = 2,
+        )
+        val myOutfitsFolder = InventoryFolder(
+            id = FIXTURE_INV_MY_OUTFITS_ID,
+            parentId = FIXTURE_INV_ROOT_ID,
+            name = "My Outfits",
+            typeDefault = 48,
+            version = 1,
+            descendents = 2,
+        )
+        val casualOutfitFolder = InventoryFolder(
+            id = FIXTURE_INV_OUTFIT_CASUAL_ID,
+            parentId = FIXTURE_INV_MY_OUTFITS_ID,
+            name = "Ahern Casual",
+            typeDefault = 47,
+            version = 1,
+            descendents = 1,
+        )
+        val explorerOutfitFolder = InventoryFolder(
+            id = FIXTURE_INV_OUTFIT_EXPLORER_ID,
+            parentId = FIXTURE_INV_MY_OUTFITS_ID,
+            name = "Grid Explorer",
+            typeDefault = 47,
+            version = 1,
+            descendents = 1,
+        )
+        val landmarksFolder = InventoryFolder(
+            id = FIXTURE_INV_LANDMARKS_ID,
+            parentId = FIXTURE_INV_ROOT_ID,
+            name = "Landmarks",
+            typeDefault = 3,
+            version = 1,
+            descendents = 2,
+        )
+        val notecardsFolder = InventoryFolder(
+            id = FIXTURE_INV_NOTECARDS_ID,
+            parentId = FIXTURE_INV_ROOT_ID,
+            name = "Notecards",
+            typeDefault = 7,
+            version = 1,
+            descendents = 1,
+        )
+        val objectsFolder = InventoryFolder(
+            id = FIXTURE_INV_OBJECTS_ID,
+            parentId = FIXTURE_INV_ROOT_ID,
+            name = "Objects",
+            typeDefault = 6,
+            version = 1,
+            descendents = 1,
+        )
+
+        val jacketItem = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000001"),
+            parentId = FIXTURE_INV_CURRENT_OUTFIT_ID,
+            name = "Canvas Field Jacket",
+            assetType = 5,
+            invType = 18,
+            description = "Everyday explorer jacket",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000001"),
+        )
+        val landmarkAhern = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000002"),
+            parentId = FIXTURE_INV_LANDMARKS_ID,
+            name = "Ahern Welcome Plaza",
+            assetType = 3,
+            invType = 3,
+            description = "Public sandbox hub",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000002"),
+        )
+        val landmarkCordova = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000003"),
+            parentId = FIXTURE_INV_LANDMARKS_ID,
+            name = "Sandbox Cordova Courtyard",
+            assetType = 3,
+            invType = 3,
+            description = "Open building plaza",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000003"),
+        )
+        val welcomeNote = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000004"),
+            parentId = FIXTURE_INV_NOTECARDS_ID,
+            name = "Region Builder Guide",
+            assetType = 7,
+            invType = 7,
+            description = "Parcel rules and tips",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000004"),
+        )
+        val lanternObject = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000005"),
+            parentId = FIXTURE_INV_OBJECTS_ID,
+            name = "Brass Courtyard Lantern",
+            assetType = 6,
+            invType = 6,
+            description = "Low-LI mesh lantern",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000005"),
+        )
+
+        val folders = listOf(
+            rootFolder,
+            currentOutfitFolder,
+            myOutfitsFolder,
+            casualOutfitFolder,
+            explorerOutfitFolder,
+            landmarksFolder,
+            notecardsFolder,
+            objectsFolder,
+        ).associateBy { it.id }
+
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = FIXTURE_INV_ROOT_ID,
+                folders = folders,
+                items = mapOf(
+                    FIXTURE_INV_CURRENT_OUTFIT_ID to listOf(jacketItem),
+                    FIXTURE_INV_OUTFIT_CASUAL_ID to listOf(jacketItem.copy(parentId = FIXTURE_INV_OUTFIT_CASUAL_ID)),
+                    FIXTURE_INV_OUTFIT_EXPLORER_ID to listOf(jacketItem.copy(parentId = FIXTURE_INV_OUTFIT_EXPLORER_ID)),
+                    FIXTURE_INV_LANDMARKS_ID to listOf(landmarkAhern, landmarkCordova),
+                    FIXTURE_INV_NOTECARDS_ID to listOf(welcomeNote),
+                    FIXTURE_INV_OBJECTS_ID to listOf(lanternObject),
+                ),
+                loaded = folders.keys,
+            ),
+        )
+    }
+
+    fun seedGroupsFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = FIXTURE_GROUP_BUILDERS_ID,
+                    name = "Linkpoint Builders Guild",
+                    acceptNotices = true,
+                    contribution = 512,
+                ),
+                GroupInfo(
+                    id = FIXTURE_GROUP_EXPLORERS_ID,
+                    name = "OpenGrid Explorers",
+                    acceptNotices = true,
+                    contribution = 0,
+                ),
+            ),
+        )
+    }
+
+    fun seedNoticesFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = UUID.fromString("99999999-1111-2222-3333-444444444441"),
+                    groupId = FIXTURE_GROUP_BUILDERS_ID,
+                    groupName = "Linkpoint Builders Guild",
+                    senderName = "Elena Vance",
+                    subject = "Weekend Courtyard Showcase",
+                    body = "Bring your latest PBR builds to Ahern Courtyard at 18:00 UTC.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS,
+                ),
+                GroupNotice(
+                    id = UUID.fromString("99999999-1111-2222-3333-444444444442"),
+                    groupId = FIXTURE_GROUP_EXPLORERS_ID,
+                    groupName = "OpenGrid Explorers",
+                    senderName = "Marcus Thorne",
+                    subject = "New Sailing Route Open",
+                    body = "Four connected water regions are now open south of Cordova.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS - 3_600_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = "fixture-notice-1",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.GROUP_NOTICE,
+                    title = "Weekend Courtyard Showcase",
+                    subtitle = "Linkpoint Builders Guild",
+                    body = "Bring your latest PBR builds to Ahern Courtyard at 18:00 UTC.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS,
+                ),
+                NotificationRecord(
+                    id = "fixture-notice-2",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Maintenance Complete",
+                    subtitle = "Ahern",
+                    body = "Simulator rolling restart completed with zero packet loss.",
+                    timestampMs = FIXTURE_BASE_EPOCH_MS - 1_800_000L,
+                ),
+            ),
+        )
+    }
+
+    fun seedPlacesFixture(app: TestLinkpointApp) {
+        val fav1 = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000002"),
+            parentId = FIXTURE_INV_LANDMARKS_ID,
+            name = "Ahern Welcome Plaza",
+            assetType = 3,
+            invType = 3,
+            description = "Public sandbox hub",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000002"),
+        )
+        val fav2 = InventoryItem(
+            id = UUID.fromString("77777777-1111-0000-0000-000000000003"),
+            parentId = FIXTURE_INV_LANDMARKS_ID,
+            name = "Sandbox Cordova Courtyard",
+            assetType = 3,
+            invType = 3,
+            description = "Open building plaza",
+            assetId = UUID.fromString("77777777-2222-0000-0000-000000000003"),
+        )
+        app.host.placesDrawerTab.value = PlacesTab.FAVORITES
+        setSessionFlow(app.host.session, "_favoriteLandmarks", listOf(fav1, fav2))
+        setSessionFlow(app.host.session, "_allLandmarks", listOf(fav1, fav2))
+        val history = listOf(
+            TeleportHistoryEntry(
+                regionName = "Ahern",
+                regionHandle = MapTiles.regionHandle(1000, 1000),
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                timestampMs = FIXTURE_BASE_EPOCH_MS,
+            ),
+            TeleportHistoryEntry(
+                regionName = "Sandbox Cordova",
+                regionHandle = MapTiles.regionHandle(1001, 1000),
+                x = 140f,
+                y = 96f,
+                z = 24f,
+                timestampMs = FIXTURE_BASE_EPOCH_MS - 900_000L,
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_teleportHistory",
+            TeleportHistoryState(
+                backStack = history,
+                recentLocations = history,
+            ),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun seedTransactionsFixture(app: TestLinkpointApp) {
+        val entries = listOf(
+            PaymentNotice(
+                id = 101L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = FIXTURE_PEER_ELENA_ID,
+                targetName = "Elena Vance",
+                isResident = true,
+                amount = 250,
+                description = "Mesh lantern commission",
+                balanceAfter = 1250,
+                timestampMs = FIXTURE_BASE_EPOCH_MS,
+            ),
+            PaymentNotice(
+                id = 102L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = FIXTURE_PEER_MARCUS_ID,
+                targetName = "Marcus Thorne",
+                isResident = true,
+                amount = 75,
+                description = "Parcel music stream share",
+                balanceAfter = 1000,
+                timestampMs = FIXTURE_BASE_EPOCH_MS - 7_200_000L,
+            ),
+        )
+        val field = LindenLedgerController::class.java.getDeclaredField("_ledgerEntries")
+        field.isAccessible = true
+        (field.get(app.host.lindenLedger) as MutableStateFlow<List<PaymentNotice>>).value = entries
+    }
+
+    fun seedMuteListFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_muteList",
+            listOf(
+                MuteEntry(
+                    id = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444441"),
+                    name = "Noisy Greeter Bot",
+                    type = MuteType.OBJECT,
+                ),
+                MuteEntry(
+                    id = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444442"),
+                    name = "Spammer Resident",
+                    type = MuteType.AGENT,
+                ),
+            ),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun seedGridConsoleFixture(app: TestLinkpointApp) {
+        val logs = listOf(
+            TelemetryEntry(
+                id = "telemetry-1",
+                timestamp = "2023-11-14T22:13:20Z",
+                category = "SESSION",
+                code = "INFO",
+                message = "Connected to simulator Ahern (1000, 1000) via UDP circuit",
+            ),
+            TelemetryEntry(
+                id = "telemetry-2",
+                timestamp = "2023-11-14T22:13:25Z",
+                category = "CAPS",
+                code = "WARN",
+                message = "EventQueueGet poll retried once after transient 502",
+            ),
+            TelemetryEntry(
+                id = "telemetry-3",
+                timestamp = "2023-11-14T22:13:30Z",
+                category = "ASSETS",
+                code = "INFO",
+                message = "Loaded 14 textures and 6 mesh LODs from disk cache",
+            ),
+        )
+        val field = ErrorRecoveryManager::class.java.getDeclaredField("_telemetryLogs")
+        field.isAccessible = true
+        (field.get(app.host.errorRecoveryManager) as MutableStateFlow<List<TelemetryEntry>>).value = logs
+    }
+
+    fun seedGridSearchFixture(app: TestLinkpointApp) {
+        setSessionFlow(
+            app.host.session,
+            "_gridSearch",
+            GridSearchState(
+                queryId = UUID.fromString("cccccccc-1111-2222-3333-444444444441"),
+                tab = GridSearchTab.PLACES,
+                query = "Sandbox",
+                hasSearched = true,
+                places = listOf(
+                    DirPlaceResult(
+                        parcelId = UUID.fromString("cccccccc-2222-3333-4444-555555555551"),
+                        name = "Ahern Welcome Courtyard",
+                        forSale = false,
+                        auction = false,
+                        dwell = 428.5f,
+                    ),
+                    DirPlaceResult(
+                        parcelId = UUID.fromString("cccccccc-2222-3333-4444-555555555552"),
+                        name = "Sandbox Cordova Plaza",
+                        forSale = false,
+                        auction = false,
+                        dwell = 215.0f,
+                    ),
+                ),
+            ),
+        )
+    }
 
     @Suppress("UNCHECKED_CAST")
     fun seedRegionFixture(app: TestLinkpointApp) {
@@ -518,7 +1178,40 @@ object CatalogScreenRegistry {
                             }
                         }
 
-                        else -> entry.content(host)
+                        config.useShellChrome && entry.id != "login" -> {
+                            val layout = LocalLinkpointLayout.current
+                            val look = LocalLinkpointLook.current
+                            val selectedDestination = entry.splitDestination ?: NavDestination.WORLD
+                            LinkpointNavChromeShell(
+                                navChrome = layout.navChrome,
+                                state = ShellChromeState(
+                                    title = entry.displayName,
+                                    subtitle = "Ahern · 128,128",
+                                    balance = "L$1,250",
+                                    isWide = config.viewportWidthDp >= 600f,
+                                    isCompactHeight = config.viewportHeightDp < 480f,
+                                    snack = remember { SnackbarHostState() },
+                                    host = host,
+                                    onOpenBalance = {},
+                                    onOpenMyProfile = {},
+                                    onOpenAppearance = {},
+                                    onLogout = {},
+                                    selectedDestination = selectedDestination,
+                                    onSelectDestination = {},
+                                    layout = layout,
+                                    look = look,
+                                ),
+                            ) {
+                                entry.content(host)
+                            }
+                        }
+
+                        else -> Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            entry.content(host)
+                        }
                     }
                 }
             }
@@ -616,8 +1309,173 @@ object CatalogScreenRegistry {
             }
         }
 
+        val hostNode = hostNodes.first()
+        val pxPerDp = if (hostBounds.width.value > 0f && hostNode.size.width > 0) {
+            hostNode.size.width / hostBounds.width.value
+        } else {
+            1f
+        }
+        collectSemanticsTreeInvariantFailures(
+            node = hostNode,
+            cellLabel = cellLabel,
+            config = config,
+            pxPerDp = pxPerDp,
+            inHorizontalScroll = false,
+            inVerticalScroll = false,
+            inPannableViewport = false,
+            hasSatisfiedClickableAncestor = false,
+            failures = failures,
+        )
+
         return failures
     }
+
+    private fun collectSemanticsTreeInvariantFailures(
+        node: SemanticsNode,
+        cellLabel: String,
+        config: FormFactorMatrixConfig,
+        pxPerDp: Float,
+        inHorizontalScroll: Boolean,
+        inVerticalScroll: Boolean,
+        inPannableViewport: Boolean,
+        hasSatisfiedClickableAncestor: Boolean,
+        failures: MutableList<String>,
+    ) {
+        val nodeConfig = node.config
+        val nodeTag = nodeConfig.getOrNull(SemanticsProperties.TestTag)
+        val isPannable = inPannableViewport ||
+            (nodeTag != null && nodeTag.startsWith("map_tile_"))
+        val hasHScroll = inHorizontalScroll ||
+            isPannable ||
+            nodeConfig.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+        val hasVScroll = inVerticalScroll ||
+            isPannable ||
+            nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
+            nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
+
+        val widthDp = node.size.width / pxPerDp
+        val heightDp = node.size.height / pxPerDp
+        val layoutWidthDp = node.layoutInfo.width / pxPerDp
+        val layoutHeightDp = node.layoutInfo.height / pxPerDp
+        val effectiveTouchWidthDp = maxOf(widthDp, layoutWidthDp)
+        val effectiveTouchHeightDp = maxOf(heightDp, layoutHeightDp)
+        val isClickable = nodeConfig.contains(SemanticsActions.OnClick)
+        val role = nodeConfig.getOrNull(SemanticsProperties.Role)
+        val isInteractiveRole = role == Role.Button ||
+            role == Role.Checkbox ||
+            role == Role.RadioButton ||
+            role == Role.Switch ||
+            role == Role.Tab
+        val isInlineTextLink = node.parent?.config?.getOrNull(SemanticsProperties.Text) != null &&
+            role == null &&
+            nodeTag == null
+        val isInteractive = (isClickable || isInteractiveRole) &&
+            !isInlineTextLink &&
+            !nodeConfig.contains(SemanticsProperties.Disabled)
+        val meetsMinTouchTarget = effectiveTouchWidthDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP &&
+            effectiveTouchHeightDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP
+
+        val visibleBounds = node.boundsInRoot
+        val isVisible = widthDp > 0f && heightDp > 0f &&
+            visibleBounds.width > 0f && visibleBounds.height > 0f
+
+        if (isVisible && node.parent != null) {
+            val unclippedLeftDp = node.positionInRoot.x / pxPerDp
+            val unclippedTopDp = node.positionInRoot.y / pxPerDp
+            val unclippedRightDp = unclippedLeftDp + widthDp
+            val unclippedBottomDp = unclippedTopDp + heightDp
+
+            if (!hasHScroll) {
+                if (unclippedLeftDp < -OVERFLOW_TOLERANCE_DP ||
+                    unclippedRightDp > config.viewportWidthDp + OVERFLOW_TOLERANCE_DP
+                ) {
+                    failures += "$cellLabel: child horizontal overflow on ${describeSemanticsNode(node)} " +
+                        "(unclipped=[${formatDp(unclippedLeftDp)}..${formatDp(unclippedRightDp)}]dp, " +
+                        "viewportWidth=${config.viewportWidthDp.toInt()}dp)"
+                }
+            }
+
+            val isLeafOrContentControl = node.children.isEmpty() ||
+                isInteractive ||
+                nodeConfig.getOrNull(SemanticsProperties.Text) != null ||
+                nodeConfig.getOrNull(SemanticsProperties.EditableText) != null
+            if (!hasVScroll && isLeafOrContentControl) {
+                val visibleTopDp = visibleBounds.top / pxPerDp
+                val visibleBottomDp = visibleBounds.bottom / pxPerDp
+                val clippedTopDp = (visibleTopDp - unclippedTopDp).coerceAtLeast(0f)
+                val clippedBottomDp = (unclippedBottomDp - visibleBottomDp).coerceAtLeast(0f)
+                if (unclippedTopDp < -OVERFLOW_TOLERANCE_DP ||
+                    unclippedBottomDp > config.viewportHeightDp + OVERFLOW_TOLERANCE_DP ||
+                    clippedTopDp > VERTICAL_CLIP_TOLERANCE_DP ||
+                    clippedBottomDp > VERTICAL_CLIP_TOLERANCE_DP
+                ) {
+                    failures += "$cellLabel: vertical clipping on non-scrollable ${describeSemanticsNode(node)} " +
+                        "(unclipped=[${formatDp(unclippedTopDp)}..${formatDp(unclippedBottomDp)}]dp, " +
+                        "visible=[${formatDp(visibleTopDp)}..${formatDp(visibleBottomDp)}]dp, " +
+                        "viewportHeight=${config.viewportHeightDp.toInt()}dp)"
+                }
+            }
+
+            if (isInteractive && !hasSatisfiedClickableAncestor && !meetsMinTouchTarget) {
+                failures += "$cellLabel: interactive node smaller than 48dp on ${describeSemanticsNode(node)} " +
+                    "(touchSize=${formatDp(effectiveTouchWidthDp)}x${formatDp(effectiveTouchHeightDp)}dp, min=48x48dp)"
+            }
+        }
+
+        val childHasSatisfiedClickableAncestor = hasSatisfiedClickableAncestor ||
+            (isInteractive && meetsMinTouchTarget)
+        for (child in node.children) {
+            collectSemanticsTreeInvariantFailures(
+                node = child,
+                cellLabel = cellLabel,
+                config = config,
+                pxPerDp = pxPerDp,
+                inHorizontalScroll = hasHScroll,
+                inVerticalScroll = hasVScroll,
+                inPannableViewport = isPannable,
+                hasSatisfiedClickableAncestor = childHasSatisfiedClickableAncestor,
+                failures = failures,
+            )
+        }
+    }
+
+    private fun describeSemanticsNode(node: SemanticsNode): String {
+        val cfg = node.config
+        val tag = cfg.getOrNull(SemanticsProperties.TestTag)
+        if (!tag.isNullOrBlank()) return "tag='$tag'"
+        val desc = cfg.getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(separator = ", ")
+            ?.trim()
+        if (!desc.isNullOrBlank()) return "desc='$desc'"
+        val text = cfg.getOrNull(SemanticsProperties.Text)
+            ?.joinToString(separator = " ") { it.text }
+            ?.trim()
+        if (!text.isNullOrBlank()) return "text='${text.take(40)}'"
+        val childDesc = node.children
+            .firstNotNullOfOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.TestTag)?.takeIf { it.isNotBlank() }
+                    ?: child.config.getOrNull(SemanticsProperties.ContentDescription)
+                        ?.joinToString(", ")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: child.config.getOrNull(SemanticsProperties.Text)
+                        ?.joinToString(" ") { it.text }?.trim()?.takeIf { it.isNotBlank() }
+            }
+        var ancestor = node.parent
+        var ancestorTag: String? = null
+        while (ancestor != null && ancestorTag == null) {
+            ancestorTag = ancestor.config.getOrNull(SemanticsProperties.TestTag)?.takeIf { it.isNotBlank() }
+            ancestor = ancestor.parent
+        }
+        val role = cfg.getOrNull(SemanticsProperties.Role)
+        val details = buildList {
+            if (!childDesc.isNullOrBlank()) add("child='${childDesc.take(40)}'")
+            if (!ancestorTag.isNullOrBlank()) add("ancestor='$ancestorTag'")
+        }.joinToString(", ")
+        val suffix = if (details.isNotEmpty()) " ($details)" else ""
+        if (role != null) return "role=$role#id=${node.id}$suffix"
+        return "node#${node.id}$suffix"
+    }
+
+    private fun formatDp(value: Float): String = String.format(Locale.US, "%.1f", value)
 
     private fun verifyBookHingeInvariants(
         composeRule: ComposeContentTestRule,
