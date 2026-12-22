@@ -224,8 +224,12 @@ data class WorldStats(
     val gpuDurationP50Ms: Float? = null,
     /** Rolling 95th-percentile (p95) GPU duration in milliseconds (`null` when unmeasured). */
     val gpuDurationP95Ms: Float? = null,
+    /** Number of GPU duration samples in the active rolling telemetry window. */
+    val gpuDurationSampleCount: Int = 0,
     /** Explicit GPU duration measurement source (`null` when unmeasured). */
     val gpuDurationSource: String? = null,
+    /** Separated Compose/Activity HWUI `FrameMetrics` telemetry snapshot (`null` when unmeasured). */
+    val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
     /** Live simulator FPS (`null` when unmeasured). */
     val simFps: Float? = null,
     /** Live simulator time dilation in `[0f, 1f]` (`null` when unmeasured). */
@@ -4739,20 +4743,14 @@ class WorldRenderer(
         return bytes
     }
 
-    private fun publishFrameTelemetryStats(
-        frameCount: Int,
-        avgFrameMs: Float,
-        nowNanos: Long,
-    ) {
+    private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         val snap = frameTelemetry.snapshot(nowNanos)
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
         val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
         val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
-        val thermalGov = framePacing.buildThermalGovernorTelemetry(
-            displayPowerMonitor.telemetry.value.powerState,
-        )
+        val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
@@ -4788,7 +4786,9 @@ class WorldRenderer(
             gpuDurationMeanMs = snap.gpuDurationMeanMs,
             gpuDurationP50Ms = snap.gpuDurationP50Ms,
             gpuDurationP95Ms = snap.gpuDurationP95Ms,
+            gpuDurationSampleCount = snap.gpuDurationSampleCount,
             gpuDurationSource = snap.gpuDurationSource,
+            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(snapshot = snap),
             simFps = sim.simFps,
             timeDilation = sim.timeDilation,
             pingRttMs = liveRtt,
@@ -6275,76 +6275,27 @@ class WorldRenderer(
         } else {
             baseFilter
         }
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-        val drawDist = effectiveDrawDistanceMeters()
-        val maxObjects = effectiveMaxDrawnObjects()
-        val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = RenderTierPolicy.forTier(deviceTier),
-            budget = currentBudget,
-        )
-        val sceneVersion = session.scene.structuralVersion
-        val blVer = blacklistVersion.get()
-        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
-            deviceTier = deviceTier,
-            thermalTier = appliedThermalTier,
-            batterySaverEnabled = effectiveBatterySaver,
-        )
-        val vpHeight = cullingParams.viewportHeightPx
-        val currentFov = cullingParams.fovYDegrees
-        val exemptIds = selectedLocalIds
-        val meshDecodeVer = meshes.decodeCompletionVersion
-        val jellyStateVer = avatarRenderer.jellyDollStateVersion
-        if (bgPrepWorker.hasFreshOrInFlight(
-                sceneVersion = sceneVersion,
-                camPos = cullingParams.camPos,
-                drawDistanceMeters = drawDist,
-                isMouselook = isMouselook,
-                filter = filter,
-                selfLocalId = selfLocalId,
-                blacklistVersion = blVer,
-                camForward = cullingParams.camForward,
-                minScreenSizePx = minScreenSizePx,
-                viewportHeightPx = vpHeight,
-                fovYDegrees = currentFov,
-                exemptLocalIds = exemptIds,
-                meshDecodeVersion = meshDecodeVer,
-                jellyDollStateVersion = jellyStateVer,
-                cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                maxDrawnObjects = maxObjects,
-                minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            )
-        ) {
-            return
-        }
-        val jellySnapshot = HashSet<Long>()
-        for (av in session.scene.avatars()) {
-            if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
-        }
-        bgPrepWorker.schedule(
+        bgPrepWorker.scheduleIfStale(
+            cullingParams = cullingParams,
             scene = session.scene,
-            camPos = cullingParams.camPos,
-            drawDistanceMeters = drawDist,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
             waterHiddenLocalIds = emptySet(),
-            isJellyDolledSnapshot = jellySnapshot,
+            isAvatarJellyDolled = avatarRenderer::isJellyDolled,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             selfAvatarId = me,
-            blacklistVersion = blVer,
-            camForward = cullingParams.camForward,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
+            blacklistVersion = blacklistVersion.get(),
+            minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(deviceTier, appliedThermalTier, effectiveBatterySaver),
+            exemptLocalIds = selectedLocalIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshDecodeVer,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            jellyDollStateVersion = jellyStateVer,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            maxDrawnObjects = maxObjects,
-            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
+            crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+            maxDrawnObjects = effectiveMaxDrawnObjects(),
         )
     }
 
@@ -15199,9 +15150,7 @@ internal fun cullingLocalHalfExtentsFromBox(
     )
 }
 
-/**
- * Pure-Kotlin geometry key resolver backing [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool] batch grouping.
- */
+/** Resolves static geometry keys for [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool]. */
 internal fun resolveStaticGeometryKey(
     o: SimObject,
     meshLod: String?,
@@ -15947,62 +15896,3 @@ internal fun runBoundedCloseAction(
     }
     return completed
 }
-
-internal fun resolveWorldVideoRecordingPolicy(
-    deviceTier: DeviceTier,
-    graphicsPresetLevel: Int,
-    budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    powerState: DevicePowerState,
-    batterySaverEnabled: Boolean = false,
-    gpuOverloaded: Boolean = false,
-    availableStorageBytes: Long? = null,
-): VideoRecordingDecision {
-    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
-        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
-        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-        gpuOverloaded = gpuOverloaded,
-    )
-    return VideoRecordingPolicy.evaluate(
-        deviceTier = deviceTier,
-        graphicsPresetLevel = graphicsPresetLevel,
-        powerPolicy = videoPowerPolicy,
-        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-        budgetTier = budget.tier.toVideoBudgetTier(),
-        availableStorageBytes = availableStorageBytes,
-    )
-}
-
-internal fun resolveWorldReplayBufferPolicy(
-    deviceTier: DeviceTier,
-    graphicsPresetLevel: Int,
-    budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    powerState: DevicePowerState,
-    batterySaverEnabled: Boolean = false,
-    gpuOverloaded: Boolean = false,
-    availableStorageBytes: Long? = null,
-): app.linkpoint.core.scene.ReplayBufferDecision {
-    val videoPowerPolicy = budget.toFilamentPowerLoadPolicy(
-        batterySaverEnabled = powerState.isEffectiveBatterySaver(batterySaverEnabled),
-        thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
-        gpuOverloaded = gpuOverloaded,
-    )
-    return VideoRecordingPolicy.evaluateReplay(
-        deviceTier = deviceTier,
-        graphicsPresetLevel = graphicsPresetLevel,
-        powerPolicy = videoPowerPolicy,
-        thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
-        budgetTier = budget.tier.toVideoBudgetTier(),
-        availableStorageBytes = availableStorageBytes,
-    )
-}
-
-/**
- * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
- * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
- * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
- */
-internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatArray = floatArrayOf(
-    DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
-    DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
-    DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
-)
