@@ -370,6 +370,13 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             secondary = secondary,
         )
 
+        NavChrome.TOP_PIVOT -> drawTopPivotRadarTicks(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            primary = primary,
+            reticleStroke = reticleStroke,
+        )
+
         else -> Unit
     }
 }

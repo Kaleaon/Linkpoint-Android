@@ -3288,6 +3288,9 @@
     <string name="world_places_tab_history">التاريخ</string>
     <string name="world_places_tab_landmarks">علامات أرضية</string>
     <string name="world_places_unpin_from_favorites">إلغاء التثبيت من المفضلة</string>
+    <string name="world_places_view_mode_list">قائمة</string>
+    <string name="world_places_view_mode_tiles">مربعات</string>
+    <string name="world_places_view_mode_toggle_cd">التبديل بين عرض المربعات والقائمة للأماكن</string>
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
