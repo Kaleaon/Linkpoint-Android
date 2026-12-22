@@ -174,7 +174,10 @@ class ProfileIntegrationTest {
         assertTrue("FriendsScreen must expose My Profile button", peopleSrc.contains("people_my_profile_button"))
         assertTrue("FriendsScreen My Profile button must call host::openOwnProfile", peopleSrc.contains("host::openOwnProfile"))
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
+        val chatSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val chatRichSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))

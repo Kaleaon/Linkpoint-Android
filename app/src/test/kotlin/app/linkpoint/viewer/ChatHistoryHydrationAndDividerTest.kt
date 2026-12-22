@@ -273,7 +273,11 @@ class ChatHistoryHydrationAndDividerTest {
             bgNotif.contains("filterNot { it.isHistorical }"),
         )
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
+        val chatScreen = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(
             "ChatScreen must render PreviousSessionDivider with string resources",
             chatScreen.contains("PreviousSessionDivider(") &&
