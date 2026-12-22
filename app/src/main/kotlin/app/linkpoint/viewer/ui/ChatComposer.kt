@@ -1,0 +1,384 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.DictationState
+
+@Composable
+internal fun Composer(
+    host: ViewerHost,
+    text: String,
+    onText: (String) -> Unit,
+    hint: String,
+    accessibilityLabel: String = hint,
+    errorMessage: String? = null,
+    onFocusChange: (Boolean) -> Unit = {},
+    dictationKey: Any = Unit,
+    isLocalChat: Boolean = false,
+    canAutoSend: Boolean = true,
+    onDictationError: ((String) -> Unit)? = null,
+    leadingControl: (@Composable () -> Unit)? = null,
+    leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
+    replyTranslateEnabled: Boolean = false,
+    onToggleReplyTranslate: (() -> Unit)? = null,
+    smartReplyBanner: (@Composable () -> Unit)? = null,
+    previewBanner: (@Composable () -> Unit)? = null,
+    onSend: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val performHaptic = rememberHapticPerformer()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val autoReplace = rememberChatAutoReplaceController(
+        host = host,
+        text = text,
+        onTextChange = onText,
+        isLocalChat = isLocalChat,
+        resetKey = dictationKey,
+    )
+    val composerAssist = rememberChatComposerAssistController(
+        host = host,
+        threadKey = (dictationKey as? ChatDraftKey) ?: ChatDraftKey.Local,
+        autoReplace = autoReplace,
+    )
+    val testHooks = LocalComposerDictationTestHooks.current
+    val speechRecognitionAvailable = remember(context, testHooks) {
+        testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
+    }
+    val dictationController = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+        testHooks,
+    ) {
+        testHooks?.controllerFactory?.invoke()
+            ?: ChatVoiceDictationController(
+                context = context,
+                voiceController = host.session.voice,
+                onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+                audioFocusCoordinator = host.audioFocusCoordinator,
+                systemAudioPolicyGate = host.systemAudioPolicyGate,
+            )
+    }
+    val dictationState by dictationController.state.collectAsStateWithLifecycle()
+    var dictationBaseText by rememberSaveable { mutableStateOf("") }
+    var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
+    val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
+    val dictateMicRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.DICTATION,
+    )
+
+    DisposableEffect(lifecycleOwner, dictationController) {
+        lifecycleOwner.lifecycle.addObserver(dictationController)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(dictationController)
+            dictationController.release()
+        }
+    }
+    DisposableEffect(dictationKey, dictationController) {
+        onDispose {
+            dictationController.cancel()
+        }
+    }
+
+    fun startDictation() {
+        dictationBaseText = text
+        performHaptic(HapticEffect.TOGGLE_ON)
+        dictationController.startListening()
+    }
+
+    fun sendWithText(outgoingText: String) {
+        if (dictationState is DictationState.Listening) {
+            dictationController.cancel()
+        }
+        val expanded = autoReplace.expandForSend(outgoingText)
+        autoReplace.resetTransientState()
+        onSend(expanded)
+    }
+
+    LaunchedEffect(dictationState) {
+        when (val ds = dictationState) {
+            is DictationState.Listening -> {
+                if (ds.partialText.isNotEmpty()) {
+                    onText(mergeDictatedText(dictationBaseText, ds.partialText))
+                }
+            }
+
+            is DictationState.Result -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    val merged = mergeDictatedText(dictationBaseText, ds.finalText)
+                    onText(merged)
+                    dictationController.acknowledgeOutcome()
+                    if (autoSendDictatedChat && canAutoSend && merged.isNotBlank()) {
+                        val expanded = autoReplace.expandForSend(merged)
+                        autoReplace.resetTransientState()
+                        onSend(expanded)
+                    } else {
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                }
+            }
+
+            is DictationState.Error -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    performHaptic(HapticEffect.REJECT)
+                    onDictationError?.invoke(ds.message.asString(context))
+                    dictationController.acknowledgeOutcome()
+                }
+            }
+
+            DictationState.Idle -> Unit
+        }
+    }
+
+    var isFocused by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isFocused) onFocusChange(false)
+        }
+    }
+    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val look = LocalLinkpointLook.current
+    val readingMeasure = look.measure
+    val composerBarModifier = if (isPipBoy) {
+        Modifier
+            .fillMaxWidth()
+            .shellOverlayBottomPadding()
+            .pipBoyCornerBrackets(color = cs.primary)
+            .testTag("chat_composer_bar")
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .shellOverlayBottomPadding()
+            .testTag("chat_composer_bar")
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = if (isPipBoy) cs.background else cs.surfaceContainerLow,
+        border = if (isPipBoy) look.borderStroke(color = cs.primary.copy(alpha = 0.65f)) else null,
+        useDefaultBorder = false,
+        modifier = composerBarModifier,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ThemedHorizontalDivider()
+            Column(
+                modifier = Modifier
+                    .then(if (readingMeasure != null) Modifier.widthIn(max = readingMeasure) else Modifier)
+                    .fillMaxWidth(),
+            ) {
+                val listeningState = dictationState as? DictationState.Listening
+                if (listeningState != null) {
+                    ChatComposerDictationBanner(listeningState = listeningState)
+                }
+                ChatAutoReplaceUndoBanner(
+                    edit = autoReplace.pendingUndo,
+                    onUndo = autoReplace.onUndo,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                smartReplyBanner?.invoke()
+                previewBanner?.invoke()
+                ChatComposerAssistStrip(
+                    controller = composerAssist,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                val isListening = dictationState is DictationState.Listening
+                val dictateStateLabel = if (isListening) {
+                    stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                } else {
+                    stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                }
+                val dictateActionLabel = if (isListening) {
+                    stringResource(R.string.world_world_chat_bar_dictate_stop)
+                } else {
+                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                }
+                val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
+                val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+                val composerSecondaryActions = buildList {
+                    if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
+                        add(
+                            AdaptiveActionItem(
+                                label = historyRecallLabel,
+                                icon = Icons.Filled.KeyboardArrowUp,
+                                iconTint = cs.onSurfaceVariant,
+                                onClick = composerAssist.onRecallPrevious,
+                                testTag = "chat_composer_history_recall",
+                            ),
+                        )
+                    }
+                    if (speechRecognitionAvailable) {
+                        add(
+                            AdaptiveActionItem(
+                                label = dictateActionLabel,
+                                icon = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                stateDescription = dictateStateLabel,
+                                playInteractionSound = false,
+                                onClick = {
+                                    if (isListening) {
+                                        performHaptic(HapticEffect.TOGGLE_OFF)
+                                        dictationController.stopListening()
+                                    } else {
+                                        dictateMicRequester.request(
+                                            onGranted = { startDictation() },
+                                            onDenied = {
+                                                performHaptic(HapticEffect.REJECT)
+                                                onDictationError?.invoke(micPermissionDeniedMsg)
+                                            },
+                                        )
+                                    }
+                                },
+                                testTag = "chat_composer_dictate",
+                            ),
+                        )
+                    }
+                    if (onToggleReplyTranslate != null) {
+                        add(
+                            AdaptiveActionItem(
+                                label = replyTranslateLabel,
+                                icon = Icons.Filled.Translate,
+                                selected = replyTranslateEnabled,
+                                iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                                onClick = onToggleReplyTranslate,
+                                testTag = "chat_composer_translate_toggle",
+                            ),
+                        )
+                    }
+                }
+                AdaptiveComposerInputBar(
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalSpacing = 6.dp,
+                    leadingContent = leadingControl,
+                    leadingOverflowActions = leadingOverflowActions,
+                    secondaryActions = composerSecondaryActions,
+                    overflowButtonTestTag = "chat_composer_more_button",
+                    overflowMenuTestTag = "chat_composer_more_menu",
+                    input = {
+                        ThemedTextField(
+                            value = autoReplace.fieldValue,
+                            onValueChange = composerAssist.onFieldValueChange,
+                            textStyle = if (isPipBoy) {
+                                MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
+                            leadingIcon = if (isPipBoy) {
+                                { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
+                            } else {
+                                null
+                            },
+                            placeholder = {
+                                Text(
+                                    text = hint,
+                                    style = if (isPipBoy) {
+                                        MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                                    } else {
+                                        MaterialTheme.typography.bodyLarge
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            accessibilityLabel = accessibilityLabel,
+                            isError = errorMessage != null,
+                            supportingText = errorMessage?.let { msg ->
+                                {
+                                    Text(
+                                        text = msg,
+                                        modifier = Modifier
+                                            .testTag("chat_composer_error")
+                                            .linkpointAssertiveAlert(),
+                                    )
+                                }
+                            },
+                            shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (text.isNotBlank()) sendWithText(text)
+                                },
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp)
+                                .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                    onFocusChange(it.isFocused)
+                                }
+                                .linkpointFieldError(errorMessage)
+                                .testTag("chat_composer_input"),
+                            maxLines = 4,
+                        )
+                    },
+                    primarySubmit = {
+                        ThemedIconButton(
+                            onClick = { sendWithText(text) },
+                            enabled = text.isNotBlank(),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("chat_composer_send"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
+                        }
+                    },
+                )
+            }
+        }
+    }
+}

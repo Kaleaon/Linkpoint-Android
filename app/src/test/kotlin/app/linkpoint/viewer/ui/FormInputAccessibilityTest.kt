@@ -242,7 +242,7 @@ class FormInputAccessibilityTest {
         assertTrue(profileSrc.contains(".linkpointFieldError(flImageUuidError)"))
         assertTrue(profileSrc.contains(".linkpointFieldError(adFeeError)"))
 
-        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() + "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt").readText()
         assertTrue(chatSrc.contains(".linkpointFieldError(errorMessage)"))
 
         val lslSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt").readText()
