@@ -20,7 +20,7 @@ import org.junit.Test
 
 /**
  * JVM microbenchmark comparing baseline un-gated light sync against dirty-gated + scratch-buffer
- * light sync over 100 region lights and 1,000 stationary and active frames.
+ * light sync over 100 region lights and 1,500 stationary and active frames (15 x 100-frame samples).
  *
  * Run via: `./gradlew :core:benchmarkTest --tests "*LightSyncBenchmarkTest*"`
  */
@@ -59,7 +59,7 @@ class LightSyncBenchmarkTest {
     fun benchmarkLightSyncBaselineVsGatedAndReusedScratch() {
         val lightCount = 100
         val warmupFrames = 200
-        val measureFrames = 1_000
+        val measureFrames = 1_500
         val store = buildLitScene(lightCount)
         val baseCam = Vec3(128f, 128f, 25f)
 
@@ -181,7 +181,7 @@ class LightSyncBenchmarkTest {
         val _ = runBaseline(warmupFrames, movingCamera = true)
         val _ = runOptimized(warmupFrames, movingCamera = true)
 
-        val sampleCount = 10
+        val sampleCount = 15
         val framesPerSample = measureFrames / sampleCount
         val optStationarySamplesNs = LongArray(sampleCount)
         val optActiveSamplesNs = LongArray(sampleCount)
