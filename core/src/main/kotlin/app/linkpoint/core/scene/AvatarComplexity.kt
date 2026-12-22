@@ -27,6 +27,21 @@ data class AttachmentComplexity(
     val isMesh: Boolean,
 )
 
+/** Visual severity tier for an avatar's evaluated rendering cost (ARC). */
+enum class AvatarComplexitySeverity {
+    /** Under budget (below 75% of ceiling, or unlimited with no crasher spike). */
+    LOW,
+
+    /** Approaching the configured max complexity ceiling (75%–100%). */
+    NEAR_LIMIT,
+
+    /** Exceeds the configured max complexity ceiling or triggers a crasher spike. */
+    OVER_LIMIT,
+
+    /** Currently rendered as a simplified JellyDoll impostor. */
+    JELLYDOLL,
+}
+
 /** Evaluated complexity report for one avatar in the region. */
 data class AvatarComplexityReport(
     val avatarId: UUID,
@@ -53,6 +68,31 @@ object AvatarComplexity {
     const val DEFAULT_CRASHER_COMPLEXITY_THRESHOLD = 350_000
     const val BASE_SYSTEM_AVATAR_COST = 1_500
     const val JELLYDOLL_RELEASE_MARGIN_RATIO = 0.85f
+    const val NEAR_LIMIT_THRESHOLD_RATIO = 0.75f
+
+    /**
+     * Returns true when [report] exceeds [maxComplexity] (when positive) or triggers a crasher
+     * spike, matching the Nearby Radar `HEAVY` filter criteria.
+     */
+    fun isHeavy(
+        report: AvatarComplexityReport,
+        maxComplexity: Int = DEFAULT_MAX_COMPLEXITY,
+    ): Boolean = report.isCrasherSpike || (maxComplexity > 0 && report.score > maxComplexity)
+
+    /** Classifies [report] into a display severity tier against [maxComplexity]. */
+    fun classifySeverity(
+        report: AvatarComplexityReport,
+        maxComplexity: Int = DEFAULT_MAX_COMPLEXITY,
+    ): AvatarComplexitySeverity = when {
+        report.isJellyDoll -> AvatarComplexitySeverity.JELLYDOLL
+
+        isHeavy(report, maxComplexity) -> AvatarComplexitySeverity.OVER_LIMIT
+
+        maxComplexity > 0 && report.score >= (maxComplexity * NEAR_LIMIT_THRESHOLD_RATIO).roundToInt() ->
+            AvatarComplexitySeverity.NEAR_LIMIT
+
+        else -> AvatarComplexitySeverity.LOW
+    }
 
     private class AttachmentAccumulator(
         val root: SimObject,

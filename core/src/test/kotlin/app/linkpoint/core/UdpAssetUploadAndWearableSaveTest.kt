@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -728,7 +729,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 var handledCached = 0
                 val cachedResponder = scope.launch {
                     while (true) {
-                        val pkt = sim.awaitState(what = "AgentCachedTexture #$handledCached") { f ->
+                        val pkt = sim.awaitStateUntilCancelled { f ->
                             f.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
                         }
                         handledCached++
@@ -991,7 +992,7 @@ class UdpAssetUploadAndWearableSaveTest {
                     assertEquals(expectedCopySize.y, copyApp.size[1], 1e-4f)
                     assertEquals(expectedCopySize.z, copyApp.size[2], 1e-4f)
                 } finally {
-                    cachedResponder.cancel()
+                    cachedResponder.cancelAndJoin()
                 }
             } finally {
                 session.logout()
@@ -1177,7 +1178,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 var handledCached = 0
                 val cachedResponder = scope.launch {
                     while (true) {
-                        val pkt = sim.awaitState(what = "AgentCachedTexture #$handledCached") { f ->
+                        val pkt = sim.awaitStateUntilCancelled { f ->
                             f.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
                         }
                         handledCached++
@@ -1219,7 +1220,7 @@ class UdpAssetUploadAndWearableSaveTest {
                     assertTrue(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
                     shapeResponder.join()
                 } finally {
-                    cachedResponder.cancel()
+                    cachedResponder.cancelAndJoin()
                 }
                 assertTrue("FetchInventory2 must have been called for shape", shapeItemId in fetchCalls)
                 assertTrue(session.canModifyWornShape())
