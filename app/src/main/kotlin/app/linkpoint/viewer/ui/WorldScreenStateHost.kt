@@ -1040,6 +1040,27 @@ internal class WorldScreenState(
         }
     }
 
+    fun releaseViewportFocusToHud() {
+        haltWorldInputs()
+        composeHudFocused = true
+        surfaceHasViewFocus = false
+        host.worldInput.viewportFocused = false
+        val focusedPrimary = runCatching {
+            quickPrefsTriggerFocusRequester.requestFocus()
+            true
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+        if (!focusedPrimary) {
+            val focusedTools = runCatching {
+                toolsMenuTriggerFocusRequester.requestFocus()
+                true
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            if (!focusedTools) {
+                val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+    }
+
     fun haltWorldInputs() {
         fwdStepJob?.cancel()
         fwdStepJob = null

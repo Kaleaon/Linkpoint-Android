@@ -166,6 +166,39 @@ class ResponsiveLayoutsVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldable600dpTabletopPostureBothHorizontalSplitHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.FRIENDS,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Text("Friends Primary Tabletop")
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h900dp-port")
     fun foldable720dpTabletopPostureCockpitPane() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

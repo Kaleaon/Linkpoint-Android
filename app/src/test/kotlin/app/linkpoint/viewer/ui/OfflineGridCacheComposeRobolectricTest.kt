@@ -8,12 +8,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
@@ -115,9 +117,13 @@ class OfflineGridCacheComposeRobolectricTest {
             val _ = emptyBucketBtn.performScrollTo()
             val _ = emptyBucketBtn.assertIsNotEnabled()
 
-            val clearAllBtn = composeRule.onNodeWithTag("offline_grid_clear_all_caches_button")
-            val _ = clearAllBtn.performScrollTo()
-            val _ = clearAllBtn.assertIsNotEnabled()
+            val clearCurrentBtn = composeRule.onNodeWithTag("offline_grid_clear_current_grid_button")
+            val _ = clearCurrentBtn.performScrollTo()
+            val _ = clearCurrentBtn.assertIsNotEnabled()
+
+            val clearAllGridsBtn = composeRule.onNodeWithTag("offline_grid_clear_all_grids_button")
+            val _ = clearAllGridsBtn.performScrollTo()
+            val _ = clearAllGridsBtn.assertIsNotEnabled()
 
             val perGridBtn = composeRule.onNodeWithTag("offline_grid_clear_grid_agni")
             val _ = perGridBtn.performScrollTo()
@@ -136,8 +142,10 @@ class OfflineGridCacheComposeRobolectricTest {
             val _ = textureBucketBtn.assertIsEnabled()
             val _ = emptyBucketBtn.performScrollTo()
             val _ = emptyBucketBtn.assertIsNotEnabled()
-            val _ = clearAllBtn.performScrollTo()
-            val _ = clearAllBtn.assertIsEnabled()
+            val _ = clearCurrentBtn.performScrollTo()
+            val _ = clearCurrentBtn.assertIsEnabled()
+            val _ = clearAllGridsBtn.performScrollTo()
+            val _ = clearAllGridsBtn.assertIsEnabled()
             val _ = perGridBtn.performScrollTo()
             val _ = perGridBtn.assertIsEnabled()
 
@@ -160,8 +168,10 @@ class OfflineGridCacheComposeRobolectricTest {
             val _ = banner.assert(
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive),
             )
-            val _ = clearAllBtn.performScrollTo()
-            val _ = clearAllBtn.assertIsEnabled()
+            val _ = clearCurrentBtn.performScrollTo()
+            val _ = clearCurrentBtn.assertIsEnabled()
+            val _ = clearAllGridsBtn.performScrollTo()
+            val _ = clearAllGridsBtn.assertIsEnabled()
         } finally {
             host.caches.clearBucket(CacheBucket.TEXTURES)
             host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
@@ -232,35 +242,67 @@ class OfflineGridCacheComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("settings_cache_operation_banner").performScrollTo().assertIsDisplayed()
 
-            // Reset to Idle and restore sample overview so clear-all button is rendered.
+            // Reset to Idle and restore sample overview so purge action buttons are rendered.
             composeRule.runOnUiThread {
                 host.setCacheOverviewForTest(sampleOverview())
                 host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
             }
             composeRule.waitForIdle()
 
-            // Tapping clear-all opens ConfirmDestructiveDialog without immediate clearing.
-            val clearAllBtn = composeRule.onNodeWithTag("offline_grid_clear_all_caches_button")
-            val _ = clearAllBtn.performScrollTo()
-            val _ = clearAllBtn.assertIsEnabled()
-            val _ = clearAllBtn.performClick()
+            // Tapping clear-current-grid opens SharedClearCurrentGridDialog without immediate clearing.
+            val clearCurrentBtn = composeRule.onNodeWithTag("offline_grid_clear_current_grid_button")
+            val _ = clearCurrentBtn.performScrollTo()
+            val _ = clearCurrentBtn.assertIsEnabled()
+            val _ = clearCurrentBtn.performClick()
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm").assertIsDisplayed()
             composeRule.onNodeWithTag("settings_cache_operation_banner").assertDoesNotExist()
             composeRule.onNodeWithText("Cleared all active grid caches.").assertDoesNotExist()
 
-            // Dismissing cancels clear-all.
-            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_dismiss").performClick()
+            // Dismissing cancels clear-current-grid.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_dismiss").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("offline_grid_clear_all_confirm").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm").assertDoesNotExist()
             composeRule.onNodeWithTag("settings_cache_operation_banner").assertDoesNotExist()
 
             // Re-open and confirm -> invokes clearAllCaches via CacheOperationCoordinator.
-            val _ = clearAllBtn.performScrollTo()
-            val _ = clearAllBtn.performClick()
+            val _ = clearCurrentBtn.performScrollTo()
+            val _ = clearCurrentBtn.performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_confirm").performClick()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                host.cacheOperationState.value is CacheOperationState.Succeeded ||
+                    host.cacheOperationState.value is CacheOperationState.Failed
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_cache_operation_banner").performScrollTo().assertIsDisplayed()
+
+            // Reset to Idle and verify Clear All Grids requires confirmation before invoking clearAllGridCaches.
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(sampleOverview())
+                host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            }
+            composeRule.waitForIdle()
+
+            val clearAllGridsBtn = composeRule.onNodeWithTag("offline_grid_clear_all_grids_button")
+            val _ = clearAllGridsBtn.performScrollTo()
+            val _ = clearAllGridsBtn.assertIsEnabled()
+            val _ = clearAllGridsBtn.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_cache_operation_banner").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_dismiss").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm").assertDoesNotExist()
+
+            val _ = clearAllGridsBtn.performScrollTo()
+            val _ = clearAllGridsBtn.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 ShadowLooper.idleMainLooper()
                 host.cacheOperationState.value is CacheOperationState.Succeeded ||
@@ -322,6 +364,147 @@ class OfflineGridCacheComposeRobolectricTest {
         } finally {
             host.prefs.cacheLocationExternal = originalPref
             host.cacheOverview.value = originalOverview
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun offlineGridCacheReportsMultiGridGaugeAndSeparatesReclaimableFromPreservedData() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val originalLimitMb = host.cacheTotalLimitMb.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val localReclaimable = 5L * mib
+        val localPreserved = 3L * mib
+        val agniReclaimable = 40L * mib
+        val agniPreserved = 12L * mib
+        val osgridReclaimable = 10L * mib
+        val allGridsTotal = localReclaimable + localPreserved + agniReclaimable + agniPreserved + osgridReclaimable
+        val clearAllReclaimable = localReclaimable + agniReclaimable + osgridReclaimable + 10L * mib
+
+        val multiGridOverview = CacheOverview(
+            totalBytesUsed = localReclaimable + localPreserved,
+            totalLimitBytes = 256L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/test-cache",
+            buckets = listOf(
+                BucketStats(
+                    bucket = CacheBucket.TEXTURES,
+                    bytesUsed = localReclaimable,
+                    limitBytes = 128L * mib,
+                    entryCount = 4,
+                    hits = 2L,
+                    misses = 1L,
+                    enabled = true,
+                ),
+            ),
+            activeGridKey = "local",
+            allGridsBytesUsed = allGridsTotal,
+            cachedGridCount = 3,
+            gridEntries = listOf(
+                GridCacheSummary(
+                    gridKey = "local",
+                    bytesUsed = localReclaimable + localPreserved,
+                    isActive = true,
+                    reclaimableBytes = localReclaimable,
+                    preservedBytes = localPreserved,
+                ),
+                GridCacheSummary(
+                    gridKey = "agni",
+                    bytesUsed = agniReclaimable + agniPreserved,
+                    isActive = false,
+                    reclaimableBytes = agniReclaimable,
+                    preservedBytes = agniPreserved,
+                ),
+                GridCacheSummary(
+                    gridKey = "osgrid",
+                    bytesUsed = osgridReclaimable,
+                    isActive = false,
+                    reclaimableBytes = osgridReclaimable,
+                    preservedBytes = 0L,
+                ),
+            ),
+            activeGridBytesUsed = localReclaimable + localPreserved,
+            activeGridReclaimableBytes = localReclaimable,
+            clearAllReclaimableBytes = clearAllReclaimable,
+        )
+
+        host.setCacheTotalLimitMb(256)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+        host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(multiGridOverview)
+            }
+            composeRule.waitForIdle()
+
+            // Capacity gauge plots allGridsBytesUsed (70.0 MB) against global 256 MB budget (~27%),
+            // not active-grid totalBytesUsed (8.0 MB / 3%).
+            val expectedGaugeSummary = app.getString(
+                R.string.offline_grid_cache_gauge_summary,
+                AssetCacheManager.formatBytes(allGridsTotal),
+                AssetCacheManager.formatMbBudget(256),
+            )
+            val _ = composeRule.onNodeWithText(expectedGaugeSummary).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("27%").assertIsDisplayed()
+
+            // Per-grid rows show reclaimableBytes separately from preservedBytes.
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_row_local").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_active_badge_local").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_size_local")
+                .assertTextContains("5.0 MB")
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_preserved_local")
+                .assertTextContains("3.0 MB preserved", substring = true)
+
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_row_agni").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_size_agni")
+                .assertTextContains("40.0 MB")
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_preserved_agni")
+                .assertTextContains("12.0 MB preserved", substring = true)
+
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_row_osgrid").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_size_osgrid")
+                .assertTextContains("10.0 MB")
+            composeRule.onNodeWithTag("offline_grid_cached_grid_preserved_osgrid").assertDoesNotExist()
+
+            // Per-grid clear dialog for agni matches reclaimableBytes (40.0 MB), not combined 52.0 MB.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_agni").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("(40.0 MB)", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // Current-grid clear dialog reports activeGridReclaimableBytes (5.0 MB).
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("(5.0 MB)", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // All-grids clear dialog reports clearAllReclaimableBytes (65.0 MB total).
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("65.0 MB total", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_dismiss").performClick()
+            composeRule.waitForIdle()
+        } finally {
+            host.setCacheTotalLimitMb(originalLimitMb)
+            host.setCacheOverviewForTest(originalOverview)
             host.subViews.reset()
         }
     }
