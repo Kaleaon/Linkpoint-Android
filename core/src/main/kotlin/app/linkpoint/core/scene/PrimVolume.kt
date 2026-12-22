@@ -107,10 +107,14 @@ class PrimMesh(val faces: List<MeshFace>) {
  * shear and revolutions. Face indices follow Second Life `LLVolume` contiguous numbering:
  * linear paths emit path end, outer sides, path begin, inner side, and profile cuts; circular
  * paths emit outer sides, inner side, profile cuts, path end, and path begin.
- *
- * The circular-path hole-size mapping remains an approximation.
  */
 object PrimVolume {
+    const val MIN_CIRCULAR_HOLE_SIZE_X: Float = 0.05f
+    const val MAX_CIRCULAR_HOLE_SIZE_X: Float = 1.0f
+    const val MIN_CIRCULAR_HOLE_SIZE_Y: Float = 0.05f
+    const val MAX_CIRCULAR_HOLE_SIZE_Y: Float = 0.5f
+    const val DEFAULT_CIRCULAR_HOLE_SIZE_Y: Float = 0.25f
+
     private enum class FaceRole {
         PATH_END,
         OUTER_SIDE_0,
@@ -400,18 +404,34 @@ object PrimVolume {
         val tubeX: Float
         val tubeY: Float
         val r0: Float
+        val clampedHoleX: Float
         if (halfCircle) {
             tubeX = p.pathScaleX
             tubeY = p.pathScaleY
             r0 = 0f
+            clampedHoleX = p.pathScaleX
         } else {
-            // Torus proportion: default hole size (1.0, 0.25) gives a ring of outer radius 0.5 and tube radius 0.16.
-            tubeX = (0.32f * p.pathScaleX).coerceIn(0.02f, 1f)
-            tubeY = (1.28f * p.pathScaleY).coerceIn(0.02f, 1f)
-            r0 = 0.5f - tubeX / 2f
+            // Exact Second Life LLPath::genNGon circular-path hole-size mapping:
+            // ObjectDecoder decodes wire bytes as (200 - wire) * 0.01f = 2 - slPathScale, giving
+            // holeX in [0.05, 1.0] (axial width along Z) and holeY in [0.05, 0.5] (radial tube
+            // diameter in XY). With unit profile radius 0.5:
+            //   outerRadius = r0 + tubeX / 2 = 0.5
+            //   innerRadius = r0 - tubeX / 2 = 0.5 - holeY
+            //   zExtent     = [-holeX / 2, +holeX / 2]
+            clampedHoleX = (if (p.pathScaleX.isFinite()) p.pathScaleX else 1f).coerceIn(MIN_CIRCULAR_HOLE_SIZE_X, MAX_CIRCULAR_HOLE_SIZE_X)
+            val clampedHoleY = (if (p.pathScaleY.isFinite()) p.pathScaleY else DEFAULT_CIRCULAR_HOLE_SIZE_Y).coerceIn(MIN_CIRCULAR_HOLE_SIZE_Y, MAX_CIRCULAR_HOLE_SIZE_Y)
+            tubeX = clampedHoleY
+            tubeY = clampedHoleX
+            r0 = 0.5f - tubeX * 0.5f
         }
-        val radiusStart = r0 * if (p.radiusOffset < 0f) 1f + p.radiusOffset else 1f
-        val radiusEnd = r0 * if (p.radiusOffset > 0f) 1f - p.radiusOffset else 1f
+        val radiusOffset = if (p.radiusOffset.isFinite()) p.radiusOffset else 0f
+        val skew = if (p.skew.isFinite()) p.skew else 0f
+        val taperX = if (p.taperX.isFinite()) p.taperX else 0f
+        val taperY = if (p.taperY.isFinite()) p.taperY else 0f
+        val shearX = if (p.shearX.isFinite()) p.shearX else 0f
+        val shearY = if (p.shearY.isFinite()) p.shearY else 0f
+        val radiusStart = r0 * if (radiusOffset < 0f) 1f + radiusOffset else 1f
+        val radiusEnd = r0 * if (radiusOffset > 0f) 1f - radiusOffset else 1f
         val steps = (0 until n).map { k ->
             val t = b + (e - b) * k / (n - 1)
             val a = (2.0 * PI * rev * t).toFloat()
@@ -426,19 +446,19 @@ object PrimVolume {
                 0f
             }
             Step(
-                radius * c + p.shearY * radius * s,
+                radius * c + shearY * radius * s,
                 radius * s,
-                (t - 0.5f) * p.skew + p.shearX * radius * s + alternateOffset,
+                (t - 0.5f) * skew + shearX * radius * s + alternateOffset,
                 c, s, 0f, 0f, 0f, 1f,
-                tubeX * taperScale(p.taperX, t), tubeY * taperScale(p.taperY, t),
+                tubeX * taperScale(taperX, t), tubeY * taperScale(taperY, t),
                 (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
             )
         }
         val closedRing =
             b <= 1e-4f && e >= 0.9999f && abs(rev - 1f) < 1e-3f &&
-                abs(p.radiusOffset) < 1e-3f && abs(p.skew) < 1e-3f &&
-                abs(p.taperX) < 1e-3f && abs(p.taperY) < 1e-3f &&
-                abs(p.twist - p.twistBegin) < 1e-3f && (!circle2 || p.pathScaleX >= 0.99f)
+                abs(radiusOffset) < 1e-3f && abs(skew) < 1e-3f &&
+                abs(taperX) < 1e-3f && abs(taperY) < 1e-3f &&
+                abs(p.twist - p.twistBegin) < 1e-3f && (!circle2 || clampedHoleX >= 0.99f)
         return Triple(steps, closedRing, true)
     }
 

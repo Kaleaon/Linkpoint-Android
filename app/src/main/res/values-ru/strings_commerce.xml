@@ -426,8 +426,12 @@
     <string name="transactions_30d_outflow">Расход за 30 дней</string>
     <string name="transactions_7d_inflow">Доход за 7 дней</string>
     <string name="transactions_7d_outflow">Расход за 7 дней</string>
+    <string name="transactions_action_profile">Профиль</string>
+    <string name="transactions_action_view_profile">Открыть профиль</string>
+    <string name="transactions_action_view_receipt">Показать чек</string>
     <string name="transactions_all_inflow">Общий доход</string>
     <string name="transactions_all_outflow">Общий расход</string>
+    <string name="transactions_approx_usd_format">≈ $%1$s USD (прибл.)</string>
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
     <string name="transactions_clear_history">Очистить историю</string>
     <string name="transactions_clear_history_confirm">Очистить</string>
@@ -437,6 +441,10 @@
     <string name="transactions_daily_budget_over">Дневной лимит достигнут (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d сегодня</string>
     <string name="transactions_daily_budget_title">Дневной бюджет L$</string>
+    <string name="transactions_direction_failed_cd">Ошибка перевода</string>
+    <string name="transactions_direction_incoming_cd">Входящее зачисление</string>
+    <string name="transactions_direction_outgoing_cd">Исходящий платёж</string>
+    <string name="transactions_direction_system_cd">Системное уведомление</string>
     <string name="transactions_export_csv">Экспорт CSV</string>
     <string name="transactions_export_csv_failed">Ошибка экспорта CSV: %1$s</string>
     <string name="transactions_export_csv_open_error">Не удалось открыть место сохранения CSV</string>
@@ -461,6 +469,7 @@
     <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (прибл., ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">Аналитика и лимиты</string>
     <string name="transactions_net_flow">Чистый поток</string>
     <string name="transactions_today_inflow">Доход сегодня</string>
