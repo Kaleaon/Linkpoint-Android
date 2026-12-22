@@ -212,7 +212,9 @@ internal fun rememberShapeXmlTransferState(
                     exportXmlOverride(xmlPayload)
                     onStatusMessage(ctx.getString(R.string.settings_outfits_appearance_xml_export_success))
                 } else {
-                    exportXmlLauncher.launch(BodyShapeEditorLogic.defaultExportFileName(baseShapeName))
+                    val _ = exportXmlLauncher.safeLaunch(BodyShapeEditorLogic.defaultExportFileName(baseShapeName)) {
+                        xmlError = ctx.getString(R.string.picker_file_unavailable)
+                    }
                 }
             }
         },
@@ -223,7 +225,9 @@ internal fun rememberShapeXmlTransferState(
                 if (importXmlOverride != null) {
                     importXmlOverride(::handleImportedXmlBytes)
                 } else {
-                    importXmlLauncher.launch(arrayOf("application/xml", "text/xml", "*/*"))
+                    val _ = importXmlLauncher.safeLaunch(arrayOf("application/xml", "text/xml", "*/*")) {
+                        xmlError = ctx.getString(R.string.picker_file_unavailable)
+                    }
                 }
             }
         },
@@ -516,6 +520,13 @@ internal fun ShapeXmlImportPreviewSheet(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("shape_import_cat_toggle_$category"),
+                                        stateDescription = stringResource(
+                                            if (isExpanded) {
+                                                R.string.world_action_accordion_expanded
+                                            } else {
+                                                R.string.world_action_accordion_collapsed
+                                            },
+                                        ),
                                     ) {
                                         Icon(
                                             imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,

@@ -382,6 +382,7 @@ internal fun OfflineGridServerHeroCard(
                     )
                 },
                 variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                selected = isRunning,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)

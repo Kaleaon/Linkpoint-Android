@@ -237,19 +237,19 @@ class AdaptiveSplitCockpitTest {
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
-        val imEffect = rootSrc.substringAfter("LaunchedEffect(imTarget)").substringBefore("val groupTarget")
-        assertTrue(imEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
-        assertTrue(imEffect.contains("resolveDeepLinkNavigation("))
-        assertTrue(imEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(imEffect.contains("SplitCockpitPane.CHAT"))
-        assertTrue(imEffect.contains("destination = nav.destination"))
+        val deepLinkHelper = rootSrc.substringAfter("private fun DeepLinkNavigationEffect(").substringBefore("private fun Main(")
+        assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
+        assertTrue(deepLinkHelper.contains("resolveDeepLinkNavigation("))
 
-        val groupEffect = rootSrc.substringAfter("LaunchedEffect(groupTarget)").substringBefore("val debugTab")
-        assertTrue(groupEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
-        assertTrue(groupEffect.contains("resolveDeepLinkNavigation("))
-        assertTrue(groupEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(groupEffect.contains("SplitCockpitPane.CHAT"))
-        assertTrue(groupEffect.contains("destination = nav.destination"))
+        val imEffect = rootSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
+        assertTrue(imEffect.contains("DeepLinkNavigationEffect("))
+        assertTrue(imEffect.contains("target = imTarget"))
+        assertTrue(imEffect.contains("onNavigate = applyDeepLinkNavigation"))
+
+        val groupEffect = rootSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
+        assertTrue(groupEffect.contains("DeepLinkNavigationEffect("))
+        assertTrue(groupEffect.contains("target = groupTarget"))
+        assertTrue(groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
         val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))

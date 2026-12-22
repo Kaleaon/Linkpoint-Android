@@ -23,7 +23,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * Behavioral Compose Robolectric tests verifying:
@@ -35,7 +34,6 @@ import org.robolectric.annotation.Config
  *   filters, expanding the panel, scrolling to it, and clearing [app.linkpoint.viewer.ViewerHost.openSettingsTargetKey].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest {
 
     @get:Rule

@@ -316,8 +316,12 @@ class LiveDeviceTierPropagationTest {
             // AssetCacheManager accounts for bytes from all four stores.
             val overview = host.caches.overview()
             assertTrue(
-                "snapshot_journal must be accounted in externalContributorBytes",
-                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL] ?: 0L) >= 2_048L,
+                "snapshot_journal_thumbnails must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS] ?: 0L) >= 2_048L,
+            )
+            assertTrue(
+                "snapshot_journal_index must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX] ?: 0L) > 0L,
             )
             assertTrue(
                 "linden_ledger must be accounted in externalContributorBytes",
