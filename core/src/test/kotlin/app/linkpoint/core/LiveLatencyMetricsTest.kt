@@ -146,6 +146,7 @@ class LiveLatencyMetricsTest {
         var fakeClock = 1_000L
         var calls = 0
         val pollObservations = ArrayList<Pair<Long, Int>>()
+        val errorPollObservations = ArrayList<Pair<Long, Int>>()
         val transientFailures = ArrayList<Int>()
         val deliveredEvents = ArrayList<String>()
 
@@ -200,13 +201,15 @@ class LiveLatencyMetricsTest {
                 },
                 onTransientFailure = { count, _ -> transientFailures += count },
                 onPollElapsed = { elapsedMs, status -> pollObservations += elapsedMs to status },
+                onErrorPoll = { elapsedMs, status -> errorPollObservations += elapsedMs to status },
             )
         }
         job.join()
 
         assertEquals(listOf(1), transientFailures)
         assertEquals(listOf("TeleportFinish"), deliveredEvents)
-        assertEquals(listOf(40L to 503, 125L to 200), pollObservations)
+        assertEquals(listOf(40L to 503), errorPollObservations)
+        assertEquals(listOf(125L to 200), pollObservations)
         assertTrue(exit == null || exit == EventQueueExit.CANCELLED)
 
         val outDir = tempFolder.newFolder("eq-metrics")

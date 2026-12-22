@@ -2057,6 +2057,7 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
         movementPadRevealed = movementPadRevealed,
         joystickDiameterDp = joystickDiameter,
         isTabletViewport = isTabletViewport,
+        movementPadScale = hudOverlayLayout.movementPadScale,
     )
     val fallbackActionWidth = (
         computeActionClusterFallbackWidthDp(

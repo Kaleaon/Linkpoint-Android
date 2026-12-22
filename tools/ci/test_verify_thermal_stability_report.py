@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -861,31 +863,42 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             out_path = root / "candidate.json"
 
             # Without --no-fail-on-regression, CLI must exit 1.
-            rc_strict = verifier.main([
-                "--results-dir",
-                str(root),
-                "--baseline",
-                str(tight_baseline_path),
-            ])
+            strict_out, strict_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(strict_out), contextlib.redirect_stderr(strict_err):
+                rc_strict = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    str(tight_baseline_path),
+                ])
             self.assertEqual(rc_strict, 1)
+            self.assertIn("::error::Hard thermal pacing regression", strict_err.getvalue())
 
             # With --no-fail-on-regression, CLI exits 0 and writes a validated candidate baseline.
-            rc_relaxed = verifier.main([
-                "--results-dir",
-                str(root),
-                "--baseline",
-                str(tight_baseline_path),
-                "--write-baseline",
-                str(out_path),
-                "--provenance-commit-sha",
-                "1234567890abcdef1234567890abcdef12345678",
-                "--provenance-timestamp-utc",
-                "2026-12-21T21:00:00Z",
-                "--no-fail-on-regression",
-            ])
+            relaxed_out, relaxed_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(relaxed_out), contextlib.redirect_stderr(relaxed_err):
+                rc_relaxed = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    str(tight_baseline_path),
+                    "--write-baseline",
+                    str(out_path),
+                    "--provenance-commit-sha",
+                    "1234567890abcdef1234567890abcdef12345678",
+                    "--provenance-timestamp-utc",
+                    "2026-12-21T21:00:00Z",
+                    "--no-fail-on-regression",
+                ])
             self.assertEqual(rc_relaxed, 0)
+            self.assertIn("::warning::Hard thermal pacing regression", relaxed_err.getvalue())
+            self.assertNotIn("::error::", relaxed_err.getvalue())
             self.assertTrue(out_path.is_file())
-            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+            validate_out, validate_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(validate_out), contextlib.redirect_stderr(validate_err):
+                rc_validate = verifier.main(["--validate-baseline", str(out_path)])
+            self.assertEqual(rc_validate, 0)
+            self.assertEqual(validate_err.getvalue(), "")
             parsed = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(parsed["provenance"]["commitSha"], "1234567890abcdef1234567890abcdef12345678")
             self.assertEqual(parsed["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"], 22.0)
@@ -902,16 +915,18 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(_valid_report("filament", oscillation_count=12)),
                 encoding="utf-8",
             )
-            self.assertEqual(
-                verifier.main([
+            osc_out, osc_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(osc_out), contextlib.redirect_stderr(osc_err):
+                rc_osc = verifier.main([
                     "--results-dir",
                     str(osc_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
-            )
+                ])
+            self.assertEqual(rc_osc, 1)
+            self.assertIn("::error::", osc_err.getvalue())
+            self.assertIn("oscillationCount 12 exceeds maxAllowedOscillations", osc_err.getvalue())
 
             # Invalid SceneDiagnostics snapshot must still fail under --no-fail-on-regression.
             diag_dir = root / "diag"
@@ -926,31 +941,36 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(broken_diag),
                 encoding="utf-8",
             )
-            self.assertEqual(
-                verifier.main([
+            diag_out, diag_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(diag_out), contextlib.redirect_stderr(diag_err):
+                rc_diag = verifier.main([
                     "--results-dir",
                     str(diag_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
-            )
+                ])
+            self.assertEqual(rc_diag, 1)
+            self.assertIn("::error::", diag_err.getvalue())
+            self.assertIn("missing required field 'budgetTier'", diag_err.getvalue())
+            self.assertIn("invalid budgetTier", diag_err.getvalue())
 
             # Malformed JSON must still fail under --no-fail-on-regression.
             bad_json_dir = root / "bad_json"
             bad_json_dir.mkdir()
             (bad_json_dir / "thermal-stability-report-filament.json").write_text("{not-json", encoding="utf-8")
-            self.assertEqual(
-                verifier.main([
+            bad_json_out, bad_json_err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(bad_json_out), contextlib.redirect_stderr(bad_json_err):
+                rc_bad_json = verifier.main([
                     "--results-dir",
                     str(bad_json_dir),
                     "--baseline",
                     baseline_path,
                     "--no-fail-on-regression",
-                ]),
-                1,
-            )
+                ])
+            self.assertEqual(rc_bad_json, 1)
+            self.assertIn("::error::", bad_json_err.getvalue())
+            self.assertIn("failed to parse JSON", bad_json_err.getvalue())
 
 
 if __name__ == "__main__":
