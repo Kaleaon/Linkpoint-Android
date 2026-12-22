@@ -196,6 +196,12 @@ object EventReminderStore {
     @Volatile
     internal var bootReconcileDispatcher: CoroutineDispatcher = Dispatchers.IO
 
+    internal var bootReceiverReconcileDispatcher: CoroutineDispatcher
+        get() = bootReconcileDispatcher
+        set(value) {
+            bootReconcileDispatcher = value
+        }
+
     private val _reminders = MutableStateFlow<List<ScheduledEventReminder>>(emptyList())
     private val scopedFlows = HashMap<String, MutableStateFlow<List<ScheduledEventReminder>>>()
 
@@ -209,17 +215,19 @@ object EventReminderStore {
     }
 
     /**
-     * Dispatches [reconcileBootReceiverOnce] onto [bootReconcileDispatcher] (default
-     * [Dispatchers.IO]) using [Context.getApplicationContext] so [MainActivity.onCreate]
-     * never performs reminder [SharedPreferences] or [PackageManager] IPCs on the Main thread.
+     * Dispatches [reconcileBootReceiverOnce] onto [dispatcher] (default [bootReconcileDispatcher],
+     * which defaults to [Dispatchers.IO]) using [Context.getApplicationContext] so
+     * [app.linkpoint.viewer.MainActivity.onCreate] never performs reminder [SharedPreferences] or
+     * [PackageManager] IPCs on the Main thread.
      */
     fun reconcileBootReceiverOnceAsync(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
+        dispatcher: CoroutineDispatcher = bootReconcileDispatcher,
     ): Job? {
         if (bootReceiverReconciled.get()) return null
         val appContext = context.applicationContext ?: context
-        val job = bootReconcileScope.launch(bootReconcileDispatcher, CoroutineStart.LAZY) {
+        val job = bootReconcileScope.launch(dispatcher, CoroutineStart.LAZY) {
             try {
                 reconcileBootReceiverOnce(appContext, nowMs = nowMs)
             } catch (t: Throwable) {
@@ -242,6 +250,10 @@ object EventReminderStore {
                 job.join()
             }
         }
+    }
+
+    internal suspend fun awaitPendingBootReceiverReconcileForTesting() {
+        awaitPendingBootReconcileForTesting()
     }
 
     /**
