@@ -10,6 +10,9 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
+import app.linkpoint.core.inventory.DirectDeliveryClient
+import app.linkpoint.core.inventory.DirectDeliveryError
+import app.linkpoint.core.inventory.DirectDeliveryHttpException
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
@@ -421,6 +424,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaShareRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_share_restricted)
 
+    SessionNoticeReason.TemporaryAttachmentCannotBeDropped ->
+        LocalizedStringSpec(R.string.core_notice_temp_attachment_cannot_drop)
+
     SessionNoticeReason.TeleportTimedOut ->
         LocalizedStringSpec(R.string.core_notice_teleport_timed_out)
 
@@ -575,6 +581,18 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.SystemFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_system_folder_cannot_empty, listOf(folderName))
 
+    is SessionNoticeReason.UserFolderProtected ->
+        LocalizedStringSpec(R.string.core_notice_user_folder_protected, listOf(folderName))
+
+    is SessionNoticeReason.AncestorContainsProtectedFolder ->
+        LocalizedStringSpec(
+            R.string.core_notice_ancestor_contains_protected_folder,
+            listOf(folderName, protectedChildName),
+        )
+
+    is SessionNoticeReason.UserFolderCannotEmpty ->
+        LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
+
     SessionNoticeReason.CurrentOutfitFoldersProtected ->
         LocalizedStringSpec(R.string.core_notice_cof_folders_protected)
 
@@ -721,6 +739,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.BrokenOutfitLinksSkipped ->
         LocalizedPluralSpec(R.plurals.core_notice_broken_outfit_links_skipped, count, listOf(count))
 
+    is SessionNoticeReason.LibraryOutfitItemsSkipped ->
+        LocalizedPluralSpec(R.plurals.core_notice_library_outfit_items_skipped, count, listOf(count))
+
     is SessionNoticeReason.LinkedItemLoadFailed ->
         LocalizedStringSpec(R.string.core_notice_linked_item_load_failed, listOf(itemName))
 
@@ -849,6 +870,78 @@ internal fun LinkBulkOperationError.formatLocalized(context: Context): String = 
 
 @Composable
 internal fun LinkBulkOperationError.formatLocalized(): String = toSpec(stringResource(R.string.link_manager_error_unknown_folder)).resolveComposable()
+
+private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
+    is DirectDeliveryError.UnsupportedGrid ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_unsupported_grid)
+
+    DirectDeliveryError.MissingCapability ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_missing_capability)
+
+    is DirectDeliveryError.HttpFailure -> {
+        val detail = serverDetail
+            ?.trim()
+            ?.take(DirectDeliveryClient.MAX_ERROR_SNIPPET_CHARS)
+            ?.takeIf { it.isNotEmpty() }
+        if (detail != null) {
+            LocalizedStringSpec(
+                R.string.inventory_marketplace_error_http_detail,
+                listOf(statusCode, detail),
+            )
+        } else {
+            LocalizedStringSpec(
+                R.string.inventory_marketplace_error_http,
+                listOf(statusCode),
+            )
+        }
+    }
+
+    DirectDeliveryError.InvalidResponse ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_invalid_response)
+
+    DirectDeliveryError.LoadFailed ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_load_failed)
+}
+
+internal fun DirectDeliveryError.toUiText(): UiText = toSpec().toUiText()
+
+internal fun DirectDeliveryError.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun DirectDeliveryError.formatLocalized(): String = toSpec().resolveComposable()
+
+/**
+ * Logs [this] exception internally and maps it to a locale-independent [UiText] for
+ * `MarketplaceErrorBanner`, preserving typed [DirectDeliveryError] metadata when present and
+ * never exposing raw `Exception.message` prose.
+ */
+internal fun Throwable.toDirectDeliveryErrorUiText(
+    logTag: String = "MarketplaceListings",
+): UiText {
+    try {
+        val _ = Log.w(logTag, "Marketplace action error (${this::class.java.simpleName}): ${message.orEmpty()}", this)
+    } catch (_: Throwable) {
+        // Non-Android unit tests without android.util.Log stubbing.
+    }
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is DirectDeliveryHttpException) {
+            return current.error.toUiText()
+        }
+        current = current.cause
+        depth++
+    }
+    return UiText.StringResource(
+        classifyUserFacingErrorResId(fallbackResId = R.string.inventory_marketplace_error_load_failed),
+    )
+}
+
+internal fun Throwable.formatDirectDeliveryError(
+    context: Context,
+    logTag: String = "MarketplaceListings",
+): String = toDirectDeliveryErrorUiText(logTag = logTag).asString(context)
 
 private fun AutoReplaceImportFailureReason.toSpec(): LocalizedStringSpec = when (this) {
     AutoReplaceImportFailureReason.EmptyInput ->
@@ -1437,6 +1530,71 @@ internal fun SaveOutfitResult.Failed.formatLocalized(context: Context): String =
 internal fun SaveOutfitResult.Failed.formatLocalized(): String = failureReason.formatLocalized()
 
 internal fun SaveOutfitResult.Failed.toUiText(): UiText = failureReason.toSpec().toUiText()
+
+/** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
+internal fun formatSaveOutfitResultMessage(result: SaveOutfitResult): UiText = when (result) {
+    is SaveOutfitResult.Success -> {
+        val saved = UiText.PluralResource(
+            R.plurals.social_inventory_saved_outfit,
+            result.linkedItemCount,
+            result.outfitName,
+            result.linkedItemCount,
+        )
+        val notes = buildList {
+            if (result.skippedBrokenLinkCount > 0) {
+                add(
+                    UiText.PluralResource(
+                        R.plurals.core_notice_broken_outfit_links_skipped,
+                        result.skippedBrokenLinkCount,
+                        result.skippedBrokenLinkCount,
+                    ),
+                )
+            }
+            if (result.skippedLibraryItemCount > 0) {
+                add(
+                    UiText.PluralResource(
+                        R.plurals.core_notice_library_outfit_items_skipped,
+                        result.skippedLibraryItemCount,
+                        result.skippedLibraryItemCount,
+                    ),
+                )
+            }
+        }
+        notes.fold<UiText, UiText>(saved) { acc, note ->
+            UiText.StringResource(
+                R.string.social_inventory_saved_outfit_with_note,
+                acc,
+                note,
+            )
+        }
+    }
+
+    is SaveOutfitResult.PartialFailure -> {
+        val detail = result.reason?.takeIf { it.isNotBlank() }
+        if (detail != null) {
+            UiText.PluralResource(
+                R.plurals.social_inventory_saved_outfit_partial_detail,
+                result.linkedItemCount,
+                result.outfitName,
+                result.linkedItemCount,
+                result.failedItemCount,
+                detail,
+            )
+        } else {
+            UiText.PluralResource(
+                R.plurals.social_inventory_saved_outfit_partial,
+                result.linkedItemCount,
+                result.outfitName,
+                result.linkedItemCount,
+                result.failedItemCount,
+            )
+        }
+    }
+
+    is SaveOutfitResult.Failed -> result.toUiText()
+
+    SaveOutfitResult.NotConnected -> UiText.StringResource(R.string.social_inventory_save_outfit_not_connected)
+}
 
 private fun InvalidObjectSaleReason.toSpec(): LocalizedStringSpec = when (this) {
     InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE ->

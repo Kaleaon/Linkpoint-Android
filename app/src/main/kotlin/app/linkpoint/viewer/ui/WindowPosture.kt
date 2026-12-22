@@ -8,6 +8,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -69,11 +71,88 @@ data class HingeSplitGeometry(
     val trailingSizePx: Float,
 )
 
+/**
+ * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
+ * overlays (dialogs, bottom/side sheets, and system dialog sheets).
+ *
+ * When [isConstrained] is `false` (flat posture or unusable hinge geometry), the rectangle spans
+ * the full container `[0, 0, widthPx, heightPx]`.
+ */
+data class ModalSafePanePx(
+    val leftPx: Float,
+    val topPx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+    val isConstrained: Boolean,
+    val postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+) {
+    val rightPx: Float get() = leftPx + widthPx
+    val bottomPx: Float get() = topPx + heightPx
+}
+
+internal const val TWO_PANE_MIN_WIDTH_DP = 600f
 internal const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 
+/**
+ * Shared window-level adaptive layout classification combining window width, window height,
+ * and physical foldable [WindowPostureState].
+ *
+ * Height classification is derived from the top-level window container (`LocalWindowInfo`),
+ * never inner `BoxWithConstraints.maxHeight`, so opening the soft keyboard on a tablet does
+ * not collapse multi-pane screens mid-edit.
+ */
+data class WindowLayoutClass(
+    val widthDp: Float,
+    val heightDp: Float,
+    val posture: WindowPostureState = WindowPostureState.FLAT,
+) {
+    val isCompactHeight: Boolean
+        get() = heightDp < COMPACT_HEIGHT_MIN_DP
+
+    val supportsTwoPane: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    val supportsWideSplit: Boolean
+        get() = posture.isTabletop ||
+            posture.isBook ||
+            (!isCompactHeight && widthDp >= WIDE_SPLIT_MIN_WIDTH_DP)
+
+    val supportsSideSheet: Boolean
+        get() = !isCompactHeight && widthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    /**
+     * Evaluates two-pane eligibility for a screen or panel with [containerWidthDp], combining
+     * the window-level compact-height guard with the container's available width.
+     */
+    fun supportsTwoPaneForContainer(containerWidthDp: Dp): Boolean = !isCompactHeight && containerWidthDp.value >= TWO_PANE_MIN_WIDTH_DP
+
+    companion object {
+        /** Safe flat-portrait phone default for isolated Compose tests that do not mount `Root`. */
+        val DEFAULT = WindowLayoutClass(
+            widthDp = 412f,
+            heightDp = 915f,
+            posture = WindowPostureState.FLAT,
+        )
+    }
+}
+
+/** Classifies window dimensions and [posture] into a shared [WindowLayoutClass]. */
+internal fun classifyWindowLayout(
+    widthDp: Float,
+    heightDp: Float,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+): WindowLayoutClass = WindowLayoutClass(
+    widthDp = widthDp,
+    heightDp = heightDp,
+    posture = posture,
+)
+
 val LocalWindowPosture = compositionLocalOf { WindowPostureState.FLAT }
+
+val LocalWindowLayoutClass = compositionLocalOf { WindowLayoutClass.DEFAULT }
 
 /**
  * Pure classification helper mapping folding-feature flags and window-coordinate hinge bounds
@@ -119,18 +198,25 @@ internal fun classifyWindowLayoutInfo(layoutInfo: WindowLayoutInfo): WindowPostu
 }
 
 /**
- * Resolves the active [SplitCockpitMode] from the container width and current [WindowPostureState].
+ * Resolves the active [SplitCockpitMode] from the available viewport width, window height, and
+ * current [WindowPostureState].
  *
- * Non-foldable devices and flat unfolded devices preserve the existing 840dp wide horizontal split.
- * Separating tabletop and book postures activate split mode regardless of the 840dp threshold.
+ * Non-foldable devices and flat unfolded devices activate `WIDE_HORIZONTAL` only when both
+ * `availWidthDp >= 840dp` and `availHeightDp >= 480dp`, keeping landscape phones single-pane.
+ * Separating tabletop and book postures activate split mode regardless of flat-screen thresholds.
  */
 internal fun resolveSplitCockpitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
+    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): SplitCockpitMode = when {
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
+        SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
@@ -175,6 +261,95 @@ internal fun computeHingeSplitGeometry(
         hingeGapPx = (containerSizePx - leading - trailing).coerceAtLeast(0f),
         trailingSizePx = trailing,
     )
+}
+
+/**
+ * Pure, JVM-testable resolver mapping [posture], window dimensions, and [layoutDirection] to the
+ * hinge-safe modal pane rectangle in container-local pixels.
+ *
+ * - In [DevicePostureKind.BOOK] posture, targets the trailing half-pane (physical right in
+ *   [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]) clear of the vertical hinge.
+ * - In [DevicePostureKind.TABLETOP] posture, targets the lower half-pane below the horizontal
+ *   hinge.
+ * - In [DevicePostureKind.FLAT] posture, or whenever [computeHingeSplitGeometry] returns `null`
+ *   (out-of-bounds hinge, zero container size, or insufficient pane size), returns an unconstrained
+ *   full-window rectangle with [ModalSafePanePx.isConstrained] set to `false`.
+ */
+internal fun resolveHingeSafeModalPane(
+    posture: WindowPostureState,
+    windowWidthPx: Float,
+    windowHeightPx: Float,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    minHingeGapPx: Float = 0f,
+    minPaneSizePx: Float = 0f,
+    containerOriginX: Float = 0f,
+    containerOriginY: Float = 0f,
+): ModalSafePanePx {
+    val safeWidth = windowWidthPx.coerceAtLeast(0f)
+    val safeHeight = windowHeightPx.coerceAtLeast(0f)
+    val unconstrained = ModalSafePanePx(
+        leftPx = 0f,
+        topPx = 0f,
+        widthPx = safeWidth,
+        heightPx = safeHeight,
+        isConstrained = false,
+        postureKind = DevicePostureKind.FLAT,
+    )
+    if (safeWidth <= 0f || safeHeight <= 0f) return unconstrained
+    val bounds = posture.hingeBoundsPx ?: return unconstrained
+
+    return when {
+        posture.isBook -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginX,
+                containerSizePx = safeWidth,
+                hingeStartPx = bounds.left.toFloat(),
+                hingeEndPx = bounds.right.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = minPaneSizePx,
+            ) ?: return unconstrained
+            if (layoutDirection == LayoutDirection.Rtl) {
+                ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = 0f,
+                    widthPx = geometry.leadingSizePx,
+                    heightPx = safeHeight,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            } else {
+                ModalSafePanePx(
+                    leftPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                    topPx = 0f,
+                    widthPx = geometry.trailingSizePx,
+                    heightPx = safeHeight,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            }
+        }
+
+        posture.isTabletop -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginY,
+                containerSizePx = safeHeight,
+                hingeStartPx = bounds.top.toFloat(),
+                hingeEndPx = bounds.bottom.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = minPaneSizePx,
+            ) ?: return unconstrained
+            ModalSafePanePx(
+                leftPx = 0f,
+                topPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                widthPx = safeWidth,
+                heightPx = geometry.trailingSizePx,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+            )
+        }
+
+        else -> unconstrained
+    }
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

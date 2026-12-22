@@ -608,6 +608,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -706,6 +707,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
+    <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
     <string name="settings_chat_translation_manage_packs_action">Manage Offline Language Packs</string>
@@ -1015,7 +1017,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Invalid RAW file size (%1$d byte). Expected %2$d bytes for a 256×256 region.</item>
+        <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
@@ -1607,6 +1612,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Renders your full avatar body and all body attachments during Mouselook.</string>
     <string name="settings_mouselook_self_visibility_title">Mouselook Self Visibility</string>
+    <string name="settings_music_beat_haptics_intensity_label">Beat Haptics Intensity</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Scales the strength of rhythmic bass pulses on your phone or Bluetooth gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
+    <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
+    <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
@@ -1739,13 +1749,13 @@
     <string name="settings_outfits_appearance_xml_export_failed">Could not export shape XML: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Exported Firestorm-compatible shape XML</string>
     <string name="settings_outfits_appearance_xml_import">Import XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">Applied %1$d imported shape sliders to draft</string>
+    <string name="settings_outfits_appearance_xml_import_applied" tools:ignore="PluralsCandidate">Applied %1$d imported shape sliders to draft</string>
     <string name="settings_outfits_appearance_xml_import_apply_button">Apply to Draft (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancel</string>
-    <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d changed)</string>
+    <string name="settings_outfits_appearance_xml_import_category_header" tools:ignore="PluralsCandidate">%1$s (%2$d changed)</string>
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d changed · %2$d unchanged sliders</string>
+    <string name="settings_outfits_appearance_xml_import_counts" tools:ignore="PluralsCandidate">%1$d changed · %2$d unchanged sliders</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -1779,7 +1789,10 @@
     <string name="settings_outfits_group_clothing_layers">Clothing &amp; Layers</string>
     <string name="settings_outfits_hero_active_badge">ACTIVE</string>
     <string name="settings_outfits_hero_custom_look">Custom Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>
@@ -2119,6 +2132,8 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Music stream</string>
@@ -2128,6 +2143,13 @@
     <string name="settings_tactile_haptic_feedback">Tactile Haptic Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Glossy wet-glass sheen, aurora glow &amp; Vista/7 luminous dock</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero Aurora Glass</string>
+    <string name="settings_theme_palette_aero_aurora_note">aero-aurora, luminous Vista/7 aurora cyan and spring-leaf highlights over midnight glass</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">frutiger-aero, sky and nature, light-first</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>

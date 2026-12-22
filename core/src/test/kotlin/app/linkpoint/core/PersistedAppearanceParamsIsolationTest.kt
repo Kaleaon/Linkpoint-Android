@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -94,7 +95,7 @@ class PersistedAppearanceParamsIsolationTest {
         val uploadJob = scope.launch {
             var nextXferId = 9501L
             while (true) {
-                val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                val req = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                 }
                 val idx = handledUploads++
@@ -147,7 +148,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledCreates = 0
         val createJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                 }
                 handledCreates++
@@ -179,7 +180,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledCached = 0
         val cachedJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "AgentCachedTexture #$handledCached") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
                 }
                 handledCached++
@@ -207,7 +208,7 @@ class PersistedAppearanceParamsIsolationTest {
         var handledLinks = 0
         val linkJob = scope.launch {
             while (true) {
-                val pkt = sim.awaitState(what = "LinkInventoryItem #$handledLinks") { s ->
+                val pkt = sim.awaitStateUntilCancelled { s ->
                     s.packets.filter { it.first == Msg.LinkInventoryItem }.getOrNull(handledLinks)
                 }
                 handledLinks++
@@ -539,7 +540,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals(220, stateAfterCopy.visualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -628,7 +629,7 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals("Legacy rebake must transmit persisted SHAPE height", 105, rebakeSent[shapeIdx].toInt() and 0xFF)
                 assertEquals("Legacy rebake must transmit persisted SKIN byte", 65, rebakeSent[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }
@@ -805,7 +806,275 @@ class PersistedAppearanceParamsIsolationTest {
                 assertEquals(60, afterSaveShapeAs.persistedVisualParams[skinIdx].toInt() and 0xFF)
                 assertEquals(220, afterSaveShapeAs.visualParams[skinIdx].toInt() and 0xFF)
             } finally {
-                responders.forEach { it.cancel() }
+                responders.forEach { it.cancelAndJoin() }
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakeUpdatesCleanSlotPreviewWhilePreservingDirtySlotDraft(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+        val initialShapeItemId = UUID.randomUUID()
+        val initialShapeAssetId = UUID.randomUUID()
+        val updatedShapeItemId = UUID.randomUUID()
+        val updatedShapeAssetId = UUID.randomUUID()
+
+        val skinIdx = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }.paramIndex
+        val shapeIdx = VisualParams.IDX_HEIGHT
+
+        val initialShape = LLWearable.createDefault(
+            wearableType = WearableType.SHAPE,
+            name = "Initial Shape",
+            seedVisualParams = VisualParams.defaultParams().also { it[shapeIdx] = 100.toByte() },
+        )
+        val updatedShape = LLWearable.createDefault(
+            wearableType = WearableType.SHAPE,
+            name = "Tall Shape",
+            seedVisualParams = VisualParams.defaultParams().also { it[shapeIdx] = 190.toByte() },
+        )
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$initialShapeAssetId") -> HttpResponse(200, initialShape.serializeBytes())
+                url.contains("bodypart_id=$updatedShapeAssetId") -> HttpResponse(200, updatedShape.serializeBytes())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(fakeHttp, scope)
+            val responders = launchLegacyResponders(sim, scope, secureId)
+            try {
+                session.connect(buildNonSsaLogin(sim, rootId, cofId, bodyPartsId, secureId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                val initialWearables = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(initialShapeItemId).uuid(initialShapeAssetId).u8(WearableType.SHAPE.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, initialWearables.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "initial shape") {
+                    it[WearableType.SHAPE]?.any { w -> w.itemId == initialShapeItemId } == true
+                }
+                val _ = sim.awaitState(what = "initial AgentSetAppearance") { s ->
+                    s.packets.firstOrNull { it.first == Msg.AgentSetAppearance }
+                }
+
+                val persistedBaseline = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 100.toByte()
+                    it[skinIdx] = 60.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = persistedBaseline,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
+                )
+
+                val localPreview = persistedBaseline.copyOf().also {
+                    it[shapeIdx] = 140.toByte()
+                    it[skinIdx] = 220.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = localPreview,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = false,
+                )
+                session.setDirtyAppearanceSlots(setOf(WearableType.SKIN))
+
+                val updatedWearables = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(2L)
+                    .u8(1)
+                    .uuid(updatedShapeItemId).uuid(updatedShapeAssetId).u8(WearableType.SHAPE.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, updatedWearables.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "updated shape") {
+                    it[WearableType.SHAPE]?.any { w -> w.itemId == updatedShapeItemId } == true
+                }
+
+                val beforeBake = sim.packets.count { it.first == Msg.AgentSetAppearance }
+                session.rebakeAvatarTextures()
+                val bakePkt = sim.awaitState(timeoutMs = 4_000, what = "legacy bake AgentSetAppearance") { s ->
+                    s.packets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeBake)
+                }
+
+                val sent = decodeAgentSetAppearanceVisualParams(bakePkt.second)
+                assertEquals("Wire AgentSetAppearance must transmit updated clean SHAPE height", 190, sent[shapeIdx].toInt() and 0xFF)
+                assertEquals("Wire AgentSetAppearance must not leak dirty SKIN draft", 60, sent[skinIdx].toInt() and 0xFF)
+
+                val afterBake = session.scene.avatarAppearance(sim.agent)!!
+                assertEquals("Persisted SHAPE height must update", 190, afterBake.persistedVisualParams[shapeIdx].toInt() and 0xFF)
+                assertEquals("Persisted SKIN byte must remain unchanged", 60, afterBake.persistedVisualParams[skinIdx].toInt() and 0xFF)
+                assertEquals("Preview must update clean SHAPE slot", 190, afterBake.visualParams[shapeIdx].toInt() and 0xFF)
+                assertEquals("Preview must preserve dirty SKIN draft", 220, afterBake.visualParams[skinIdx].toInt() and 0xFF)
+            } finally {
+                responders.forEach { it.cancelAndJoin() }
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakePreservesFullPreviewWhenAllSlotsLegacyDirty(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+        val initialShapeItemId = UUID.randomUUID()
+        val initialShapeAssetId = UUID.randomUUID()
+        val updatedShapeItemId = UUID.randomUUID()
+        val updatedShapeAssetId = UUID.randomUUID()
+
+        val skinIdx = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }.paramIndex
+        val shapeIdx = VisualParams.IDX_HEIGHT
+
+        val initialShape = LLWearable.createDefault(
+            wearableType = WearableType.SHAPE,
+            name = "Initial Shape",
+            seedVisualParams = VisualParams.defaultParams().also { it[shapeIdx] = 100.toByte() },
+        )
+        val updatedShape = LLWearable.createDefault(
+            wearableType = WearableType.SHAPE,
+            name = "Tall Shape",
+            seedVisualParams = VisualParams.defaultParams().also { it[shapeIdx] = 190.toByte() },
+        )
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$initialShapeAssetId") -> HttpResponse(200, initialShape.serializeBytes())
+                url.contains("bodypart_id=$updatedShapeAssetId") -> HttpResponse(200, updatedShape.serializeBytes())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(fakeHttp, scope)
+            val responders = launchLegacyResponders(sim, scope, secureId)
+            try {
+                session.connect(buildNonSsaLogin(sim, rootId, cofId, bodyPartsId, secureId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                val initialWearables = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(initialShapeItemId).uuid(initialShapeAssetId).u8(WearableType.SHAPE.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, initialWearables.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "initial shape") {
+                    it[WearableType.SHAPE]?.any { w -> w.itemId == initialShapeItemId } == true
+                }
+                val _ = sim.awaitState(what = "initial AgentSetAppearance") { s ->
+                    s.packets.firstOrNull { it.first == Msg.AgentSetAppearance }
+                }
+
+                val persistedBaseline = VisualParams.defaultParams().also {
+                    it[shapeIdx] = 100.toByte()
+                    it[skinIdx] = 60.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = persistedBaseline,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
+                )
+
+                val localPreview = persistedBaseline.copyOf().also {
+                    it[shapeIdx] = 140.toByte()
+                    it[skinIdx] = 220.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = localPreview,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = false,
+                )
+                session.setAppearanceEditingDirty(true)
+
+                val updatedWearables = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(2L)
+                    .u8(1)
+                    .uuid(updatedShapeItemId).uuid(updatedShapeAssetId).u8(WearableType.SHAPE.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, updatedWearables.toByteArray(), true))
+                val _ = session.wornWearables.awaitState(what = "updated shape") {
+                    it[WearableType.SHAPE]?.any { w -> w.itemId == updatedShapeItemId } == true
+                }
+
+                val beforeBake = sim.packets.count { it.first == Msg.AgentSetAppearance }
+                session.rebakeAvatarTextures()
+                val bakePkt = sim.awaitState(timeoutMs = 4_000, what = "allSlotsLegacy bake AgentSetAppearance") { s ->
+                    s.packets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeBake)
+                }
+
+                val sent = decodeAgentSetAppearanceVisualParams(bakePkt.second)
+                assertEquals("Wire AgentSetAppearance must transmit updated SHAPE height", 190, sent[shapeIdx].toInt() and 0xFF)
+                assertEquals("Wire AgentSetAppearance must transmit persisted SKIN byte", 60, sent[skinIdx].toInt() and 0xFF)
+
+                val afterBake = session.scene.avatarAppearance(sim.agent)!!
+                assertEquals("Persisted SHAPE height must update", 190, afterBake.persistedVisualParams[shapeIdx].toInt() and 0xFF)
+                assertEquals("Persisted SKIN byte must remain unchanged", 60, afterBake.persistedVisualParams[skinIdx].toInt() and 0xFF)
+                assertEquals("Full preview SHAPE must remain preserved under allSlotsLegacy", 140, afterBake.visualParams[shapeIdx].toInt() and 0xFF)
+                assertEquals("Full preview SKIN must remain preserved under allSlotsLegacy", 220, afterBake.visualParams[skinIdx].toInt() and 0xFF)
+            } finally {
+                responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
             }

@@ -106,6 +106,10 @@ class DeveloperSettingsTest {
         return File("app/$relativePath")
     }
 
+    private fun readAppSources(vararg relativePaths: String): String = relativePaths.joinToString("\n") {
+        resolveAppFile(it).readText()
+    }
+
     @Test
     fun `developer settings preferences default safely and persist updates`() {
         val sp = InMemorySharedPreferences()
@@ -197,6 +201,33 @@ class DeveloperSettingsTest {
     }
 
     @Test
+    fun `showHudsInMouselook defaults to false, persists, and round-trips through settings backup`() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+        assertFalse(prefs.showHudsInMouselook)
+
+        prefs.showHudsInMouselook = true
+        val reloaded = Prefs(sp)
+        assertTrue(reloaded.showHudsInMouselook)
+
+        val exportedDoc = reloaded.exportSettingsBackup(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            appVersion = "test",
+        )
+        val encodedJson = SettingsBackupCodec.encode(exportedDoc)
+        val parsed = SettingsBackupCodec.decode(encodedJson)
+        assertTrue("Expected backup JSON to decode cleanly", parsed is SettingsBackupParseResult.Success)
+
+        val restoredPrefs = Prefs(InMemorySharedPreferences())
+        assertFalse(restoredPrefs.showHudsInMouselook)
+        val _ = restoredPrefs.importSettingsBackup(
+            document = (parsed as SettingsBackupParseResult.Success).document,
+            selectedCategories = setOf(SettingsCategory.CONTROLS_AUDIO),
+        )
+        assertTrue(restoredPrefs.showHudsInMouselook)
+    }
+
+    @Test
     fun `session log export redacts credentials and writes markdown to Downloads exporter`() {
         val reportsDir = Files.createTempDirectory("linkpoint-dev-log-export").toFile()
         try {
@@ -245,12 +276,17 @@ class DeveloperSettingsTest {
 
     @Test
     fun `developer settings screen, navigation wiring, and overlay follow theme and accessibility guardrails`() {
-        val devScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt").readText()
-        val perfOverlaySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt").readText()
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
-        val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val devScreenSrc = readAppSources("src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt")
+        val perfOverlaySrc = readAppSources("src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt")
+        val moreSrc = readAppSources(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
+        )
+        val loginSrc = readAppSources("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val worldSrc = readAppSources(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt",
+        )
 
         // Material 3 palette discipline: zero hardcoded Color(...) literals
         assertFalse("DeveloperSettingsScreen must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(devScreenSrc))

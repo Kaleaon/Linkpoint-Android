@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.*
 import org.junit.Test
@@ -510,6 +511,17 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         check: (FakeSim) -> R?,
     ): R = activityVersion.awaitStateValue(timeoutMs = timeoutMs, what = what) { check(this) }
 
+    /**
+     * Awaits [check] returning a non-null result without a timeout, waking immediately on each
+     * inbound packet/client event until the calling coroutine is cancelled.
+     *
+     * Intended for long-lived background test responders that wait indefinitely for future
+     * requests and are cancelled during test teardown.
+     */
+    suspend fun <R : Any> awaitStateUntilCancelled(
+        check: (FakeSim) -> R?,
+    ): R = activityVersion.mapNotNull { check(this) }.first()
+
     /** Awaits [predicate] becoming true, waking immediately on each inbound packet/client event. */
     suspend fun awaitCondition(
         timeoutMs: Long = DEFAULT_AWAIT_TIMEOUT_MS,
@@ -692,6 +704,14 @@ class SessionTest {
         session.wornWearablesStore.setSerialForTest(42L)
         (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).set(9)
         (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(15L)
+        session.eventQueueTelemetry.seedForTest(
+            pollCount = 7L,
+            totalMs = 350L,
+            lastMs = 50L,
+            maxMs = 100L,
+            idleTimeouts = 4L,
+            errorPolls = 3L,
+        )
         field("eventQueueRecoveryAttempts").setInt(session, 3)
         field("lastEventQueueUrl").set(session, "https://sim.example/eq")
         field("currentSeedCapability").set(session, "https://sim.example/seed")
@@ -726,6 +746,12 @@ class SessionTest {
         assertEquals(1L, session.wornWearablesStore.currentSerial())
         assertEquals(1, (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).get())
         assertEquals(0L, (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
+        assertEquals(0L, session.eventQueueTelemetry.pollCountForTest())
+        assertEquals(0L, session.eventQueueTelemetry.totalMsForTest())
+        assertEquals(-1L, session.eventQueueTelemetry.lastMsForTest())
+        assertEquals(-1L, session.eventQueueTelemetry.maxMsForTest())
+        assertEquals(0L, session.eventQueueTelemetry.idleTimeoutCountForTest())
+        assertEquals(0L, session.eventQueueTelemetry.errorPollCountForTest())
         assertEquals(0, field("eventQueueRecoveryAttempts").getInt(session))
         assertEquals("", field("lastEventQueueUrl").get(session))
         assertEquals("", field("currentSeedCapability").get(session))

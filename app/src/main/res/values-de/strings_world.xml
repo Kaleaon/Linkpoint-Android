@@ -370,7 +370,6 @@
     <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
-    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
@@ -646,6 +645,11 @@
         <item quantity="one">ARC %1$d · %2$d Anhang (JellyDoll)</item>
         <item quantity="other">ARC %1$d · %2$d Anhänge (JellyDoll)</item>
     </plurals>
+    <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
+    <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
+    <string name="world_action_arc_triage_over_limit">Über Limit</string>
+    <string name="world_action_arc_triage_title">Render-Komplexität (ARC)</string>
+    <string name="world_action_arc_triage_within_limit">Im Budget</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -654,6 +658,7 @@
     <string name="world_action_creator_fallback">Ersteller</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
+    <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
@@ -774,7 +779,10 @@
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD-Konflikt (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Im Mouselook pausiert</string>
     <string name="world_ao_subtitle_no_override">Aktiv · %1$s (keine Überschreibung zugewiesen)</string>
-    <string name="world_ao_subtitle_off">Aus · %1$s (%2$d Anim.)</string>
+    <plurals name="world_ao_subtitle_off">
+        <item quantity="one">Aus · %1$s (%2$d Anim.)</item>
+        <item quantity="other">Aus · %1$s (%2$d Anim.)</item>
+    </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
     <string name="world_ao_subtitle_yielded">Abgegeben an %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Geskripteten Möbeln überlassen</string>
@@ -783,12 +791,10 @@
     <string name="world_ao_transport_off">Client-AO aus</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
-    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
     <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
     <string name="world_area_search_action_derez">Entfernen</string>
     <string name="world_area_search_action_deselect">Auswahl aufheben</string>
     <string name="world_area_search_action_focus">Fokussieren</string>
-    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
     <string name="world_area_search_action_inspect_short">Prüfen</string>
     <string name="world_area_search_action_more">Weitere Aktionen</string>
     <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
@@ -900,8 +906,14 @@
     <string name="world_area_search_inspector_subtitle_empty">Objekt aus „In der Nähe“ zum Prüfen auswählen</string>
     <string name="world_area_search_land_impact_short">LA %1$d</string>
     <string name="world_area_search_lights">Lichter</string>
-    <string name="world_area_search_matches_in_region">%1$d Treffer in der Region</string>
-    <string name="world_area_search_matches_within">%1$d Treffer innerhalb von %2$d m</string>
+    <plurals name="world_area_search_matches_in_region">
+        <item quantity="one">%1$d Treffer in der Region</item>
+        <item quantity="other">%1$d Treffer in der Region</item>
+    </plurals>
+    <plurals name="world_area_search_matches_within">
+        <item quantity="one">%1$d Treffer innerhalb von %2$d m</item>
+        <item quantity="other">%1$d Treffer innerhalb von %2$d m</item>
+    </plurals>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
     <string name="world_area_search_object_inspector_title">Objektinspektor</string>
     <string name="world_area_search_objects">Objekte</string>
@@ -1163,7 +1175,6 @@
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
     <string name="world_build_studio_blank">Rohling</string>
     <string name="world_build_studio_blank_texture_name">Leere Textur</string>
-    <string name="world_build_studio_blue">Blau</string>
     <string name="world_build_studio_browse">Browsen</string>
     <string name="world_build_studio_bumpiness">Holprigkeit</string>
     <string name="world_build_studio_bumpiness_bark">Rinde</string>
@@ -1185,6 +1196,18 @@
     <string name="world_build_studio_bumpiness_suction">Saugnäpfe</string>
     <string name="world_build_studio_bumpiness_weave">Gewebe</string>
     <string name="world_build_studio_bumpiness_woodgrain">Holzmaserung</string>
+    <string name="world_build_studio_camera_eyedropper_cd">Farbe mit der Telefonkamera aufnehmen</string>
+    <string name="world_build_studio_camera_eyedropper_freeze">Bild fixieren</string>
+    <string name="world_build_studio_camera_eyedropper_grant_permission">Kamera erlauben</string>
+    <string name="world_build_studio_camera_eyedropper_label">Kamera</string>
+    <string name="world_build_studio_camera_eyedropper_no_hardware">Auf diesem Gerät ist keine Kamera verfügbar. Verwende stattdessen die Ansicht-Pipette oder RGB-Regler.</string>
+    <string name="world_build_studio_camera_eyedropper_palette_title">Dominante Palette</string>
+    <string name="world_build_studio_camera_eyedropper_permission_denied">Kameraberechtigung verweigert. Du kannst weiterhin Farben aus der 3D-Ansicht aufnehmen oder RGB-Regler nutzen.</string>
+    <string name="world_build_studio_camera_eyedropper_permission_required">Kameraberechtigung wird benötigt, um Farben live aus der Umgebung aufzunehmen.</string>
+    <string name="world_build_studio_camera_eyedropper_switch_camera">Kamera wechseln</string>
+    <string name="world_build_studio_camera_eyedropper_title">Kamera-Farbpipette</string>
+    <string name="world_build_studio_camera_eyedropper_torch">Licht</string>
+    <string name="world_build_studio_camera_eyedropper_unfreeze">Live fortsetzen</string>
     <string name="world_build_studio_clear_selection">klar</string>
     <string name="world_build_studio_click_action_buy">Kaufen</string>
     <string name="world_build_studio_click_action_ignore">Ignorieren</string>
@@ -1221,6 +1244,9 @@
     <string name="world_build_studio_edit">Bearbeiten</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_edit_permissions">Berechtigungen bearbeiten</string>
+    <string name="world_build_studio_eyedropper_apply_color">Farbe anwenden</string>
+    <string name="world_build_studio_eyedropper_live_readout_desc">Aufgenommene Farbe %1$s, Rot %2$d, Grün %3$d, Blau %4$d</string>
+    <string name="world_build_studio_eyedropper_swatch_cd">Farbfeld %1$s anwenden</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Flächenparameter kopiert</string>
     <string name="world_build_studio_face_indexed">Fläche F%1$d</string>
@@ -1282,8 +1308,8 @@
     <string name="world_build_studio_flag_temporary">Temporär</string>
     <string name="world_build_studio_fullbright">Vollhell</string>
     <string name="world_build_studio_glow">Leuchten</string>
-    <string name="world_build_studio_green">Grün</string>
     <string name="world_build_studio_grid_decimal_precision_label">Dezimalstellen</string>
+    <string name="world_build_studio_grid_frame_cd">Koordinatensystem</string>
     <string name="world_build_studio_grid_frame_local">Lokal</string>
     <string name="world_build_studio_grid_frame_reference">Referenz</string>
     <string name="world_build_studio_grid_frame_title">Raster &amp; Rahmen</string>
@@ -1307,6 +1333,7 @@
     <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
+    <string name="world_build_studio_legacy_tint_color">Farbton</string>
     <string name="world_build_studio_link">Verknüpfen</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d Prim verknüpft (Wurzel #%2$d)</item>
@@ -1499,7 +1526,6 @@
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
     <string name="world_build_studio_read">Lesen</string>
-    <string name="world_build_studio_red">Rot</string>
     <string name="world_build_studio_region_pos_section">Regionsposition (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Regionsposition %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Entfernen Sie \"%1$s\" dauerhaft aus dem Inhalt dieses Objekts?</string>
@@ -1526,6 +1552,37 @@
     <string name="world_build_studio_script_status_unknown_cd">Skriptstatus unbekannt</string>
     <string name="world_build_studio_script_stop">Skript stoppen</string>
     <string name="world_build_studio_script_stopped_status">%1$s gestoppt</string>
+    <string name="world_build_studio_scripts_recompile_all">Neu kompilieren</string>
+    <string name="world_build_studio_scripts_recompile_cancel">Abbrechen</string>
+    <plurals name="world_build_studio_scripts_recompile_cancelled_summary">
+        <item quantity="one">Abgebrochen · %1$d von %2$d Skript kompiliert</item>
+        <item quantity="other">Abgebrochen · %1$d von %2$d Skripten kompiliert</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_close_cd">Neukompilierungsansicht schließen</string>
+    <string name="world_build_studio_scripts_recompile_done">Fertig</string>
+    <string name="world_build_studio_scripts_recompile_percent">%1$d%%</string>
+    <plurals name="world_build_studio_scripts_recompile_progress">
+        <item quantity="one">Kompiliere %1$d von %2$d Skript…</item>
+        <item quantity="other">Kompiliere %1$d von %2$d Skripten…</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_progress_cd">Fortschritt der Skript-Neukompilierung</string>
+    <string name="world_build_studio_scripts_recompile_start">Neukompilierung starten</string>
+    <string name="world_build_studio_scripts_recompile_status_compiled">Kompiliert (%1$s)</string>
+    <string name="world_build_studio_scripts_recompile_status_compiling">Kompiliert…</string>
+    <string name="world_build_studio_scripts_recompile_status_failed">Fehlgeschlagen</string>
+    <string name="world_build_studio_scripts_recompile_status_failed_fallback">Kompilierung fehlgeschlagen</string>
+    <string name="world_build_studio_scripts_recompile_status_queued">In Warteschlange</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_language">Übersprungen · Zielsprache stimmt nicht überein</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Übersprungen · Keine Änderungsberechtigung</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Übersprungen · Unzureichende Berechtigungen</string>
+    <plurals name="world_build_studio_scripts_recompile_subtitle">
+        <item quantity="one">%1$s · %2$d Skript</item>
+        <item quantity="other">%1$s · %2$d Skripte</item>
+    </plurals>
+    <string name="world_build_studio_scripts_recompile_summary">Kompiliert: %1$d · Übersprungen: %2$d · Fehlgeschlagen: %3$d</string>
+    <string name="world_build_studio_scripts_recompile_target_label">Ziel-Laufzeit</string>
+    <string name="world_build_studio_scripts_recompile_target_lsl2">Klassisches LSL (LSO)</string>
+    <string name="world_build_studio_scripts_recompile_title">Skripte neu kompilieren</string>
     <string name="world_build_studio_scripts_reset_all">Alle zurücksetzen</string>
     <plurals name="world_build_studio_scripts_reset_all_confirm_message">
         <item quantity="one">%1$d Skript in %2$s zurücksetzen?</item>
@@ -1629,6 +1686,12 @@
     <string name="world_build_studio_twist_begin">Verdrehung Beginn</string>
     <string name="world_build_studio_unlocked_status">Objekt entsperrt</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
+    <string name="world_build_studio_viewport_eyedropper_cd">Farbe aus der 3D-Ansicht aufnehmen</string>
+    <string name="world_build_studio_viewport_eyedropper_label">Ansicht</string>
+    <string name="world_build_studio_viewport_eyedropper_unavailable">Ansichtsaufnahme ist derzeit nicht verfügbar.</string>
+    <string name="world_build_studio_viewport_loupe_hint">Über das eingefrorene Ansichtsbild ziehen und zum Anwenden loslassen.</string>
+    <string name="world_build_studio_viewport_loupe_surface_desc">Eingefrorene 3D-Ansicht zur Farbaufnahme</string>
+    <string name="world_build_studio_viewport_loupe_title">Ansicht-Farbpipette</string>
     <string name="world_build_undo_kind_applied">Bearbeitung (%1$s) rückgängig gemacht</string>
     <string name="world_build_undo_kind_cd">Rückgängig: %1$s</string>
     <string name="world_cam_pitch_down_cd">Tonhöhenkamera nach unten</string>
@@ -1775,8 +1838,19 @@
     <string name="world_eep_error_parcel_denied">EEP-Aktualisierung der Parzelle abgelehnt.</string>
     <string name="world_eep_error_region_estate_manager">Regions-EEP-Aktualisierung erfordert Estate-Verwalterrechte.</string>
     <string name="world_eep_error_save_settings">Einstellungs-Asset konnte nicht gespeichert werden.</string>
+    <string name="world_eep_match_analyzing">Wird analysiert…</string>
+    <string name="world_eep_match_camera_capture">Licht erfassen</string>
+    <string name="world_eep_match_camera_dialog_title">Himmel per Kamera abgleichen</string>
+    <string name="world_eep_match_camera_hint">Himmel und Horizont erfassen und auf Licht erfassen tippen, um alle 17 EEP-Himmelsparameter abzugleichen.</string>
+    <string name="world_eep_match_camera_permission_denied">Für den Lichtabgleich ist die Kameraberechtigung erforderlich.</string>
+    <string name="world_eep_match_error_unreadable">Bild konnte für den Lichtabgleich nicht dekodiert werden.</string>
+    <string name="world_eep_match_finetune_eep_studio">Im EEP Studio feinjustieren</string>
+    <string name="world_eep_match_from_camera">Von Kamera abgleichen</string>
+    <string name="world_eep_match_from_photo">Von Foto abgleichen</string>
+    <string name="world_eep_match_status_applied">Abgeglichene EEP-Himmelsbeleuchtung angewendet.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosphäre, Wolken &amp; IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Tageszyklus-Modus &amp; Zeitregler</string>
+    <string name="world_eep_section_match_lighting">Licht von Foto oder Kamera abgleichen</string>
     <string name="world_eep_section_save_settings_asset">Einstellungs-Asset im Inventar speichern</string>
     <string name="world_eep_section_sun_moon_geometry">Sonnen- &amp; Mondgeometrie</string>
     <string name="world_eep_section_sunlight_horizon">Sonnenlicht- &amp; Horizontfarben</string>
@@ -1806,6 +1880,8 @@
     <string name="world_fire_button_state_firing">Verfeuerung</string>
     <string name="world_fire_button_state_ready">Fertig</string>
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
+    <string name="world_focus_mode_hint_hud">HUD-Modus · Menü zum Bewegen</string>
+    <string name="world_focus_mode_hint_move">Bewegungsmodus · Menü/Zurück für HUD</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>
@@ -2018,12 +2094,18 @@
     <string name="world_highlight_transparent_title">Transparentes hervorheben</string>
     <string name="world_hud_action_adjust">Anpassen</string>
     <string name="world_hud_action_detach">Ablösung</string>
+    <string name="world_hud_action_drop">Ablegen</string>
     <string name="world_hud_action_front">Vordergrund</string>
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
+    <string name="world_hud_complexity_xray_cd">Live-ARC-Komplexitätsabzeichen umschalten</string>
+    <string name="world_hud_complexity_xray_chip">ARC-Röntgen</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
+    <string name="world_hud_drop_confirm_action">HUD ablegen</string>
+    <string name="world_hud_drop_confirm_body">„%1$s“ auf dem Boden ablegen? Du kannst es in der Welt wieder aufnehmen oder anlegen, falls die Parzelle das Bauen erlaubt.</string>
+    <string name="world_hud_drop_confirm_title">HUD auf dem Boden ablegen?</string>
     <string name="world_hud_empty_attached">Derzeit keine HUDs angelegt</string>
     <string name="world_hud_exit_stereo_chip">Stereo beenden</string>
     <string name="world_hud_front_badge">Vordergrund</string>
@@ -2035,6 +2117,7 @@
     <string name="world_hud_live_face_inactive_cd">Live-Gesichtssteuerung per Kamera starten</string>
     <string name="world_hud_live_face_on">Live-Gesicht · KAM</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_hud_mouselook_hidden_notice">Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen.</string>
     <string name="world_hud_pan_down_cd">HUD nach unten bewegen</string>
     <string name="world_hud_pan_left_cd">HUD nach links</string>
     <string name="world_hud_pan_right_cd">HUD nach rechts bewegen</string>
@@ -2057,8 +2140,12 @@
     <string name="world_hud_shown_badge">Gezeigt</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d Anh</string>
     <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d vereinfacht)</string>
-    <string name="world_hud_stats_particles">%1$d Partikel</string>
+    <plurals name="world_hud_stats_particles">
+        <item quantity="one">%1$d Partikel</item>
+        <item quantity="other">%1$d Partikel</item>
+    </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
+    <string name="world_hud_status_drop_requested">Ablegen für %1$s angefordert.</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
@@ -2307,6 +2394,7 @@
         <item quantity="other">Minimap · Nord nach oben · %1$d-Bewohner in der Nähe</item>
     </plurals>
     <string name="world_map_mini_title">Minikarte · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation aktiv</string>
     <string name="world_map_no_regions_found">Keine Online-Regionen gefunden passend \"%1$s\".</string>
     <string name="world_map_offline_water">Offline/Wasser</string>
     <string name="world_map_offline_water_unavailable">Offline / Wasser (%1$d, %2$d) — Teleport nicht verfügbar</string>
@@ -2345,6 +2433,7 @@
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
+    <string name="world_map_reticle_cd">Karten-Auswahlfadenkreuz</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>
@@ -2560,7 +2649,7 @@
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s akt)</string>
     <string name="world_perf_overlay_asset_decode">Dekod.: Tex %1$s · Mesh %2$s · Mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: Tex %1$s · Mesh %2$s · Mat %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: Textur %1$s · Netz %2$s · Mat. %3$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s W · %2$s akt · %3$s GPU (%4$sMB) · %5$s fehl</string>
     <string name="world_perf_overlay_hide_cd">Leistungsmonitor-Overlay ausblenden</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (Ø %3$s, max %4$s)</string>
@@ -3249,8 +3338,11 @@
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_world_map">Weltkarte</string>
+    <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>
+    <string name="world_touch_cockpit_exit_mouselook">Mouselook beenden</string>
+    <string name="world_touch_cockpit_exit_mouselook_cd">Mouselook beenden und zur Verfolgerkamera zurückkehren</string>
     <string name="world_touch_cockpit_external_display_fallback">Externes Display</string>
     <string name="world_touch_cockpit_hud_free_badge">Projektion ohne HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD-Projektion aktiv</string>
@@ -3262,6 +3354,7 @@
     <string name="world_touch_cockpit_preset_front">Vorne</string>
     <string name="world_touch_cockpit_preset_overhead">Oben</string>
     <string name="world_touch_cockpit_preset_reset">Zurücksetzen</string>
+    <string name="world_touch_cockpit_release_keys_active_state">Steuerung von Skript übernommen</string>
     <string name="world_touch_cockpit_show_hud">Externes HUD</string>
     <string name="world_touch_cockpit_show_hud_cd">Getragene Second-Life-HUDs auf dem externen Display anzeigen</string>
     <string name="world_touch_cockpit_tab_chat">Chat</string>
@@ -3421,6 +3514,12 @@
     <string name="world_world_up">Aufwärts</string>
     <string name="world_xr_head_track_off">Head Track: Aus</string>
     <string name="world_xr_head_track_on">Head Track: Auf</string>
+    <string name="world_xray_badge_arc_anon_cd">Bewohner in der Nähe, ARC %1$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_anon_jellydoll_cd">Bewohner in der Nähe, ARC %1$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_cd">%1$s, ARC %2$s, zum Anpassen tippen</string>
+    <string name="world_xray_badge_arc_jellydoll_cd">%1$s, ARC %2$s, JellyDoll aktiv, zum Anpassen tippen</string>
+    <string name="world_xray_pill_arc">ARC %1$s</string>
+    <string name="world_xray_pill_arc_jellydoll">ARC %1$s · JD</string>
     <string name="world_zen_mode_enter_cd">Zen-3D-Modus aktivieren</string>
     <string name="world_zen_mode_exit_cd">Zen-3D-Modus beenden</string>
 </resources>

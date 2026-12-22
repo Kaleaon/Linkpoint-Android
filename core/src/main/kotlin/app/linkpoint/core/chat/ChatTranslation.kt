@@ -145,34 +145,6 @@ interface ChatTranslationEngine {
 }
 
 /**
- * Pure-JVM no-op implementation used as a fallback and test baseline.
- */
-object NoOpChatTranslationEngine : ChatTranslationEngine {
-    override suspend fun identifyLanguage(text: String): String? = null
-
-    override suspend fun translate(
-        text: String,
-        targetLanguage: String,
-        sourceLanguageHint: String?,
-        allowDownload: Boolean,
-        requireWifi: Boolean,
-    ): TranslationResult = TranslationResult.Error("On-device translation is unavailable")
-
-    override suspend fun isModelDownloaded(languageCode: String): Boolean = false
-
-    override suspend fun listDownloadedModels(): Set<String> = emptySet()
-
-    override suspend fun downloadModel(
-        languageCode: String,
-        requireWifi: Boolean,
-    ): Result<Unit> = Result.failure(UnsupportedOperationException("On-device translation is unavailable"))
-
-    override suspend fun deleteModel(languageCode: String): Result<Unit> = Result.success(Unit)
-
-    override fun close() = Unit
-}
-
-/**
  * Canonical catalog of the 59 languages supported by Google ML Kit On-Device Translation.
  */
 object SupportedTranslationLanguages {

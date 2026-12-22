@@ -600,6 +600,31 @@ class SceneStore(
         }
     }
 
+    /**
+     * Remove [localId] and any descendants directly from the local scene (used by offline build
+     * studio and local scene editing) and bump [version] / [structuralVersion].
+     */
+    fun removeObjectLocal(localId: Long): Boolean {
+        val existing = objects[localId] ?: return false
+        val rootWorldTransform = worldTransform(existing)
+        val wasAttached = isAttachedObject(existing)
+        val removed = objects.remove(localId) ?: return false
+        val _ = motionStates.remove(localId)
+        val _ = activeMovingIds.remove(localId)
+        val _ = overrides.remove(localId)
+        val cleanup = removeObjectAndDescendants(
+            removed = removed,
+            rootWorldTransform = rootWorldTransform,
+            nowNanos = clockNanos(),
+            wasAttached = wasAttached,
+        )
+        if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (cleanup.lightChanged) lightVersion++
+        bumpStructuralVersion()
+        version++
+        return true
+    }
+
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
@@ -2152,6 +2177,23 @@ class SceneStore(
         }
     }
 
+    private fun collectDescendantFullIds(rootLocalId: Long): Set<java.util.UUID> {
+        val initial = childrenByParent[rootLocalId] ?: return emptySet()
+        if (initial.isEmpty()) return emptySet()
+        val result = LinkedHashSet<java.util.UUID>()
+        var frontier = initial.toList()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                objects[cid]?.fullId?.let { result.add(it) }
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+        return result
+    }
+
     private fun emitAttachmentLifecycleEvents(prev: SimObject?, incoming: SimObject) {
         val prevAttachItemId = prev?.attachItemId
         if (
@@ -2173,6 +2215,7 @@ class SceneStore(
                     attachmentPoint = prev.attachmentPoint,
                     attachItemId = prevAttachItemId,
                     isTemporary = prev.isTemporaryOnRez,
+                    descendantFullIds = collectDescendantFullIds(prev.localId),
                 ),
             )
         }

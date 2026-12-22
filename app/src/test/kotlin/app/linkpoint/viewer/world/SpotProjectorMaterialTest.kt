@@ -91,8 +91,11 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: shadow", src.contains("{ type : float,  name : uProjShadow }"))
             assertTrue("$name: use shadow map", src.contains("{ type : float,  name : uUseProjShadowMap }"))
             assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"))
+            assertTrue("$name: slot 1 light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix1 }"))
+            assertTrue("$name: shadow texel size", src.contains("{ type : float4, name : uProjShadowTexelSize }"))
             assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
+            assertTrue("$name: slot 1 use flag", src.contains("{ type : float,  name : uUseProjector1 }"))
         }
     }
 
@@ -130,8 +133,28 @@ class SpotProjectorMaterialTest {
         for ((name, src) in listOf("prim_lit_blend.mat" to blend, "prim_lit_blend_2pass.mat" to blend2Pass)) {
             assertTrue("$name: defines PBR_LIT_ALPHA_SCALE_POST_ADD", src.contains("#define PBR_LIT_ALPHA_SCALE_POST_ADD 1"))
             assertTrue(
+                "$name: derives projF0 from unpremultiplied c.rgb under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains(
+                    "#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n" +
+                        "                    vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);\n" +
+                        "#else\n" +
+                        "                    vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);\n" +
+                        "#endif",
+                ),
+            )
+            assertTrue(
                 "$name: alpha-scales projSpec under PBR_LIT_ALPHA_SCALE_POST_ADD",
                 src.contains("#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n                    projSpec *= material.baseColor.a;\n#endif"),
+            )
+            assertTrue(
+                "$name: derives probeF0 from unpremultiplied c.rgb under PBR_LIT_ALPHA_SCALE_POST_ADD",
+                src.contains(
+                    "#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD\n" +
+                        "                vec3 probeF0 = mix(vec3(probeDielectricF0), c.rgb, material.metallic);\n" +
+                        "#else\n" +
+                        "                vec3 probeF0 = mix(vec3(probeDielectricF0), material.baseColor.rgb, material.metallic);\n" +
+                        "#endif",
+                ),
             )
             assertTrue(
                 "$name: alpha-scales local box-probe contribution under PBR_LIT_ALPHA_SCALE_POST_ADD",
@@ -248,7 +271,19 @@ class SpotProjectorMaterialTest {
         assertTrue("shadow fallback to uProjShadow", term.contains("float projShadow = materialParams.uProjShadow;"))
         assertTrue("shadow map gate", term.contains("if (materialParams.uUseProjShadowMap > 0.5) {"))
         assertTrue("light-space transform", term.contains("vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);"))
-        assertTrue("2x2 PCF shadow map average", term.contains("projShadow = projPcf * 0.25;"))
+        assertTrue(
+            "manual bilinear PCF shadow map interpolation",
+            term.contains("projShadow = mix(mix(projS00, projS10, projFrac.x), mix(projS01, projS11, projFrac.x), projFrac.y);"),
+        )
+        assertTrue(
+            "dynamic atlas texel size uniform without hardcoded 1/512 offset",
+            term.contains("materialParams.uProjShadowTexelSize") && !term.contains("1.0 / 512.0"),
+        )
+        assertTrue(
+            "strict per-tile atlas UV clamping for slot 0",
+            term.contains("vec2 projTileMin = vec2(0.5 * projTexel.x, 0.5 * projTexel.y);") &&
+                term.contains("vec2 projTileMax = vec2(0.5 - 0.5 * projTexel.x, 1.0 - 0.5 * projTexel.y);"),
+        )
         assertTrue(
             "radiance 3.25 × shadow × NdotL",
             term.contains("vec3 projRadiance = projDlit * 3.25 * projDistAtten * projShadow * projNl;"),
@@ -267,7 +302,7 @@ class SpotProjectorMaterialTest {
         val occlusionAssignPattern = Regex("""\bmaterial\.ambientOcclusion\s*[-+*/]?=""")
         assertTrue("camera view vector", term.contains("vec3 projToCam = getWorldCameraPosition() - projPos;"))
         assertTrue("clamped roughness floor", term.contains("float projRoughness = clamp(material.roughness, 0.04, 1.0);"))
-        assertTrue("metallic F0", term.contains("vec3 projF0 = mix(vec3(0.04), material.baseColor.rgb, material.metallic);"))
+        assertTrue("metallic F0", term.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"))
         assertTrue("Schlick Fresnel", term.contains("vec3 projF = projF0 + (vec3(1.0) - projF0) * pow(1.0 - projHdotV, 5.0);"))
         assertTrue("NdotV safe floor", term.contains("float projNdotV = max(dot(worldNormal, projV), 0.001);"))
         assertTrue("a2 safe floor", term.contains("float projA2 = max(projA * projA, 0.0001);"))

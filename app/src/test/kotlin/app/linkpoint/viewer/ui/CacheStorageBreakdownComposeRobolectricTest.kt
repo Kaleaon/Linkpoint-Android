@@ -406,7 +406,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             ),
         )
         try {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "prefs")
+            host.subViews.reset()
             composeRule.setContent {
                 CompositionLocalProvider(LocalReduceMotionPreference provides true) {
                     LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -420,7 +420,29 @@ class CacheStorageBreakdownComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Prefs tab shows policy & limit controls and excludes usage breakdowns & purge buttons.
+            // Default Cache tab shows usage overview, purge controls, itemized bucket cards, and saved passwords panel.
+            val _ = composeRule.onNodeWithTag("cache_subview_cache").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_all").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_cached_grids_panel").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_storage_panel").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_bucket_card_textures").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_textures").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_saved_passwords_panel").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_clear_saved_passwords").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_cache_budget_slider").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_limit_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_external_switch").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_autopurge_switch").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_purge_now").assertDoesNotExist()
+
+            // Switch to Prefs tab -> policy & limit controls appear; usage breakdowns & purge buttons hide.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "prefs")
+            }
+            composeRule.waitForIdle()
+
             val _ = composeRule.onNodeWithTag("cache_subview_prefs").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("settings_cache_budget_slider").performScrollTo().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("settings_cache_limit_input").performScrollTo().assertIsDisplayed()
@@ -431,27 +453,11 @@ class CacheStorageBreakdownComposeRobolectricTest {
             composeRule.onNodeWithTag("settings_cache_clear_all").assertDoesNotExist()
             composeRule.onNodeWithTag("settings_cache_cached_grids_panel").assertDoesNotExist()
             composeRule.onNodeWithTag("settings_cache_shared_storage_panel").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_bucket_card_textures").assertDoesNotExist()
             composeRule.onNodeWithTag("settings_cache_toggle_textures").assertDoesNotExist()
-
-            // Switch to Cache tab -> usage overview, breakdowns, and purge controls appear; policy controls hide.
-            composeRule.runOnUiThread {
-                host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "cache")
-            }
-            composeRule.waitForIdle()
-
-            val _ = composeRule.onNodeWithTag("cache_subview_cache").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("settings_cache_clear_all").performScrollTo().assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("settings_cache_cached_grids_panel").performScrollTo().assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("settings_cache_shared_storage_panel").performScrollTo().assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("settings_cache_budget_slider").assertDoesNotExist()
-            composeRule.onNodeWithTag("settings_cache_limit_input").assertDoesNotExist()
-            composeRule.onNodeWithTag("settings_cache_external_switch").assertDoesNotExist()
-            composeRule.onNodeWithTag("settings_cache_autopurge_switch").assertDoesNotExist()
-            composeRule.onNodeWithTag("settings_cache_purge_now").assertDoesNotExist()
         } finally {
             host.cacheOverview.value = originalOverview
+            host.subViews.reset()
         }
     }
 }

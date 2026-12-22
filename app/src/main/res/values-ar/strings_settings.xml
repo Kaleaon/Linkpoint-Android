@@ -669,6 +669,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
     <string name="settings_cache_shared_appsearch_index_label">فهرس البحث القديم</string>
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
+    <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات L$</string>
@@ -779,6 +780,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
+    <string name="settings_chat_translation_follow_app_language_summary">اتباع لغة التطبيق (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
     <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
@@ -1100,7 +1102,14 @@
     <string name="settings_estate_admin_terrain_status_download_failed">فشل تنزيل ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">تم حفظ تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">جارٍ تنزيل تضاريس RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="zero">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">حجم ملف RAW غير صالح (بايت واحد، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="two">حجم ملف RAW غير صالح (بايتان، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="few">حجم ملف RAW غير صالح (%1$d بايتات). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="many">حجم ملف RAW غير صالح (%1$d بايتًا). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
@@ -1754,6 +1763,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">يخفي الرأس والعينين وملحقات منطقة الرأس مع إبقاء الجسم والملحقات المحمولة مرئية في منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">يعرض جسم الأفاتار بالكامل وجميع الملحقات أثناء منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_title">رؤية الذات في منظور الشخص الأول</string>
+    <string name="settings_music_beat_haptics_intensity_label">شدة اهتزاز الإيقاع</string>
+    <string name="settings_music_beat_haptics_intensity_summary">يضبط قوة نبضات الباص الإيقاعية على الهاتف أو ذراع تحكم بلوتوث</string>
+    <string name="settings_music_beat_haptics_summary_off">متوقف — لن تؤدي تدفقات موسيقى القطعة إلى تشغيل اهتزازات الإيقاع</string>
+    <string name="settings_music_beat_haptics_summary_on">مفعّل — تنبض ضربات الباص المباشرة لموسيقى القطعة على الهاتف أو ذراع التحكم أثناء وجود التطبيق في المقدمة</string>
+    <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
@@ -1938,7 +1952,14 @@
     <string name="settings_outfits_group_clothing_layers">الملابس والطبقات</string>
     <string name="settings_outfits_hero_active_badge">نشط</string>
     <string name="settings_outfits_hero_custom_look">مظهر مخصص</string>
-    <string name="settings_outfits_hero_hud_count">%1$d واجهة HUD</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="zero">%1$d واجهات HUD</item>
+        <item quantity="one">واجهة HUD واحدة (%1$d)</item>
+        <item quantity="two">واجهتا HUD (%1$d)</item>
+        <item quantity="few">%1$d واجهات HUD</item>
+        <item quantity="many">%1$d واجهة HUD</item>
+        <item quantity="other">%1$d واجهة HUD</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
@@ -2224,7 +2245,7 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
     <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
-    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر typing animation indicator</string>
+    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
@@ -2290,10 +2311,12 @@
     </plurals>
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
-    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية وهوائية ومدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
+    <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
+    <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>
     <string name="settings_sound_music_stream_title">بث الموسيقى</string>
@@ -2303,6 +2326,13 @@
     <string name="settings_tactile_haptic_feedback">الاستجابة اللمسية الحسية</string>
     <string name="settings_tactile_haptics_disabled_summary">معطّل — لا يوجد اهتزاز للعرض ثلاثي الأبعاد أو عناصر الإعدادات</string>
     <string name="settings_tactile_haptics_enabled_summary">مفعّل — استجابة لمسية واضحة لاختيار الأجسام ثلاثية الأبعاد وHUD والحركة ومفاتيح الإعدادات (يتبع إعدادات النظام)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">لمعان زجاجي رطب ووهج الشفق القطبي وشريط Vista/7 المضيء</string>
+    <string name="settings_theme_palette_aero_aurora_name">زجاج Aero الشفقي</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero شفق، سيان الشفق القطبي المضيء بأسلوب Vista/7 ولمسات أوراق الربيع فوق زجاج منتصف الليل</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero، السماء والطبيعة، فاتح أولاً</string>
     <string name="settings_world_haptics_intensity_label">شدة اهتزازات العالم</string>
     <string name="settings_world_haptics_intensity_summary">يضبط قوة موجات اهتزاز الهاتف واهتزاز وحدة تحكم Bluetooth لأحداث العالم</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">متوقف — تتبع اهتزازات أحداث العالم شريط الشدة وحالة عدم الإزعاج</string>
