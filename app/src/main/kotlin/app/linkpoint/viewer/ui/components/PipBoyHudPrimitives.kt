@@ -1,0 +1,423 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.JoystickContrastColors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Number of radial compass ticks drawn around Pip-Boy radar scopes (every 22.5 degrees). */
+internal const val PIP_BOY_COMPASS_TICK_COUNT: Int = 16
+
+/** Alpha applied to Pip-Boy cardinal crosshair axes. */
+internal const val PIP_BOY_CROSSHAIR_ALPHA: Float = 0.55f
+
+/** Boosted phosphor alpha for Pip-Boy shout range rings. */
+internal const val PIP_BOY_SHOUT_RING_ALPHA: Float = 0.58f
+
+/** Boosted phosphor alpha for Pip-Boy whisper range rings. */
+internal const val PIP_BOY_WHISPER_RING_ALPHA: Float = 0.85f
+
+/** Dark phosphor scrim alpha applied over minimap terrain tiles in Pip-Boy mode. */
+internal const val PIP_BOY_TERRAIN_SCRIM_ALPHA: Float = 0.72f
+
+/** Number of radial perimeter ticks drawn on the Pip-Boy virtual joystick CRT reticle. */
+internal const val PIP_BOY_JOYSTICK_TICK_COUNT: Int = 8
+
+/**
+ * Draws the shared Vault-Tec Pip-Boy phosphor radar scope overlay: cardinal crosshair axes
+ * centered on [scopeCenter] and [PIP_BOY_COMPASS_TICK_COUNT] radial compass ticks aligned to
+ * [outerRadius]. Allocates no objects per frame.
+ */
+internal fun DrawScope.drawPipBoyRadarScope(
+    scopeCenter: Offset,
+    outerRadius: Float,
+    primary: Color,
+    reticleStroke: Color,
+) {
+    val crosshairColor = reticleStroke.copy(alpha = PIP_BOY_CROSSHAIR_ALPHA)
+    drawLine(
+        color = crosshairColor,
+        start = Offset(scopeCenter.x, 0f),
+        end = Offset(scopeCenter.x, size.height),
+        strokeWidth = 1f,
+    )
+    drawLine(
+        color = crosshairColor,
+        start = Offset(0f, scopeCenter.y),
+        end = Offset(size.width, scopeCenter.y),
+        strokeWidth = 1f,
+    )
+
+    if (outerRadius <= 0f) return
+    val stepDeg = 360.0 / PIP_BOY_COMPASS_TICK_COUNT
+    for (i in 0 until PIP_BOY_COMPASS_TICK_COUNT) {
+        val angleRad = (i * stepDeg) * PI / 180.0
+        val isCardinal = i % 4 == 0
+        val tickLen = if (isCardinal) 9f else 4.5f
+        val innerR = (outerRadius - tickLen).coerceAtLeast(0f)
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        drawLine(
+            color = if (isCardinal) primary else reticleStroke,
+            start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+            end = Offset(scopeCenter.x + cosA * outerRadius, scopeCenter.y + sinA * outerRadius),
+            strokeWidth = if (isCardinal) 2f else 1.2f,
+        )
+    }
+}
+
+/**
+ * Draws the Vault-Tec Pip-Boy CRT targeting reticle for `VirtualTouchJoystick`:
+ * - High-contrast base fill and dual-ring outer perimeter border
+ * - Corner L-bracket framing ticks around the reticle bounding box
+ * - 8-way radial perimeter ticks with contrasting halos
+ * - Dashed phosphor run-detent ring using pre-allocated [runDetentStroke] / [runDetentHaloStroke]
+ * - Hollow crosshair thumbstick knob with contrasting outer halo and center pip
+ *
+ * Accepts pre-`remember`ed [Stroke] instances so no per-frame allocations occur inside `Canvas`.
+ */
+internal fun DrawScope.drawPipBoyJoystickReticle(
+    center: Offset,
+    outerRadius: Float,
+    runRingRadius: Float,
+    knobCenter: Offset,
+    knobRadius: Float,
+    strokePx: Float,
+    colors: JoystickContrastColors,
+    knobAccentColor: Color,
+    knobFillColor: Color,
+    outerHaloStroke: Stroke,
+    outerBorderStroke: Stroke,
+    runDetentHaloStroke: Stroke,
+    runDetentStroke: Stroke,
+    knobHaloStroke: Stroke,
+    knobRingStroke: Stroke,
+) {
+    // High-opacity themed base fill for strong separation over bright/dark 3D scenes
+    drawCircle(
+        color = colors.baseFill,
+        radius = outerRadius,
+        center = center,
+    )
+
+    // Dual-ring outer halo + border
+    drawCircle(
+        color = colors.outerHalo,
+        radius = outerRadius,
+        center = center,
+        style = outerHaloStroke,
+    )
+    drawCircle(
+        color = colors.outerBorder,
+        radius = outerRadius,
+        center = center,
+        style = outerBorderStroke,
+    )
+
+    // Corner L-bracket framing ticks around the reticle square bounds
+    val inset = strokePx * 1.5f
+    val arm = (size.minDimension * 0.14f).coerceAtLeast(8f)
+    val left = inset
+    val top = inset
+    val right = size.width - inset
+    val bottom = size.height - inset
+    val bracketHaloWidth = strokePx * 3.0f
+    val bracketWidth = strokePx * 1.5f
+    // Top-left
+    drawLine(colors.outerHalo, Offset(left, top), Offset(left + arm, top), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerHalo, Offset(left, top), Offset(left, top + arm), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerBorder, Offset(left, top), Offset(left + arm, top), strokeWidth = bracketWidth)
+    drawLine(colors.outerBorder, Offset(left, top), Offset(left, top + arm), strokeWidth = bracketWidth)
+    // Top-right
+    drawLine(colors.outerHalo, Offset(right - arm, top), Offset(right, top), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerHalo, Offset(right, top), Offset(right, top + arm), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerBorder, Offset(right - arm, top), Offset(right, top), strokeWidth = bracketWidth)
+    drawLine(colors.outerBorder, Offset(right, top), Offset(right, top + arm), strokeWidth = bracketWidth)
+    // Bottom-left
+    drawLine(colors.outerHalo, Offset(left, bottom), Offset(left + arm, bottom), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerHalo, Offset(left, bottom - arm), Offset(left, bottom), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerBorder, Offset(left, bottom), Offset(left + arm, bottom), strokeWidth = bracketWidth)
+    drawLine(colors.outerBorder, Offset(left, bottom - arm), Offset(left, bottom), strokeWidth = bracketWidth)
+    // Bottom-right
+    drawLine(colors.outerHalo, Offset(right - arm, bottom), Offset(right, bottom), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerHalo, Offset(right, bottom - arm), Offset(right, bottom), strokeWidth = bracketHaloWidth)
+    drawLine(colors.outerBorder, Offset(right - arm, bottom), Offset(right, bottom), strokeWidth = bracketWidth)
+    drawLine(colors.outerBorder, Offset(right, bottom - arm), Offset(right, bottom), strokeWidth = bracketWidth)
+
+    // Dashed phosphor run-detent ring with contrasting halo
+    drawCircle(
+        color = colors.guideHalo,
+        radius = runRingRadius,
+        center = center,
+        style = runDetentHaloStroke,
+    )
+    drawCircle(
+        color = colors.runGuideRing,
+        radius = runRingRadius,
+        center = center,
+        style = runDetentStroke,
+    )
+
+    // 8-way radial perimeter ticks (cardinals longer than diagonals)
+    val cardinalInner = outerRadius * 0.72f
+    val diagonalInner = outerRadius * 0.80f
+    val tickOuter = outerRadius * 0.90f
+    val tickHaloWidth = strokePx * 2.8f
+    val cardinalTickWidth = strokePx * 1.6f
+    val diagonalTickWidth = strokePx * 1.15f
+    val stepDeg = 360.0 / PIP_BOY_JOYSTICK_TICK_COUNT
+    for (i in 0 until PIP_BOY_JOYSTICK_TICK_COUNT) {
+        val angleRad = (i * stepDeg) * PI / 180.0
+        val isCardinal = i % 2 == 0
+        val innerR = if (isCardinal) cardinalInner else diagonalInner
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        val start = Offset(center.x + cosA * innerR, center.y + sinA * innerR)
+        val end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter)
+        drawLine(colors.tickHalo, start, end, strokeWidth = tickHaloWidth)
+        drawLine(
+            colors.directionTick,
+            start,
+            end,
+            strokeWidth = if (isCardinal) cardinalTickWidth else diagonalTickWidth,
+        )
+    }
+
+    // Hollow crosshair thumbstick knob
+    drawCircle(
+        color = knobFillColor,
+        radius = knobRadius,
+        center = knobCenter,
+    )
+    drawCircle(
+        color = colors.outerHalo,
+        radius = knobRadius,
+        center = knobCenter,
+        style = knobHaloStroke,
+    )
+    drawCircle(
+        color = knobAccentColor,
+        radius = knobRadius,
+        center = knobCenter,
+        style = knobRingStroke,
+    )
+    val crossOuter = knobRadius * 0.72f
+    val crossGap = knobRadius * 0.24f
+    val crossWidth = strokePx * 1.35f
+    drawLine(
+        color = knobAccentColor,
+        start = Offset(knobCenter.x - crossOuter, knobCenter.y),
+        end = Offset(knobCenter.x - crossGap, knobCenter.y),
+        strokeWidth = crossWidth,
+    )
+    drawLine(
+        color = knobAccentColor,
+        start = Offset(knobCenter.x + crossGap, knobCenter.y),
+        end = Offset(knobCenter.x + crossOuter, knobCenter.y),
+        strokeWidth = crossWidth,
+    )
+    drawLine(
+        color = knobAccentColor,
+        start = Offset(knobCenter.x, knobCenter.y - crossOuter),
+        end = Offset(knobCenter.x, knobCenter.y - crossGap),
+        strokeWidth = crossWidth,
+    )
+    drawLine(
+        color = knobAccentColor,
+        start = Offset(knobCenter.x, knobCenter.y + crossGap),
+        end = Offset(knobCenter.x, knobCenter.y + crossOuter),
+        strokeWidth = crossWidth,
+    )
+    drawCircle(
+        color = knobAccentColor,
+        radius = (knobRadius * 0.14f).coerceAtLeast(2f),
+        center = knobCenter,
+    )
+}
+
+/**
+ * Monospace `>` command prompt prefix used beside Pip-Boy terminal chat inputs.
+ * Cleared from TalkBack semantics so screen readers announce only the input label,
+ * while optionally exposing [testTagValue] for automated UI assertions.
+ */
+@Composable
+internal fun PipBoyTerminalPromptPrefix(
+    modifier: Modifier = Modifier,
+    testTagValue: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Text(
+        text = ">",
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = look.monoFontFamily,
+            fontWeight = FontWeight.Bold,
+        ),
+        color = cs.primary,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier.clearAndSetSemantics {
+            if (testTagValue != null) {
+                testTag = testTagValue
+            }
+        },
+    )
+}
+
+/**
+ * Left-aligned monospace terminal log row for `ChatScreen`'s `TranscriptList` when
+ * `NavChrome.PIP_BOY` is active. Replaces rounded left/right chat bubbles with a flat
+ * phosphor terminal stream featuring `[HH:MM]` timestamps, search-highlighted sender names,
+ * optional contact set & keyword alert badges, and crisp phosphor highlights.
+ */
+@Composable
+internal fun PipBoyTerminalLogRow(
+    formattedTime: String,
+    highlightedSender: AnnotatedString,
+    senderColor: Color,
+    isOutgoing: Boolean,
+    isHistorical: Boolean,
+    isKeywordMatch: Boolean,
+    isActiveSearchMessage: Boolean,
+    containerColor: Color,
+    borderColor: Color,
+    keywordAlertStateA11y: String,
+    messageActionLabel: String,
+    rowTestTag: String,
+    actionsRowTestTag: String,
+    onOpenActions: () -> Unit,
+    modifier: Modifier = Modifier,
+    badges: (@Composable RowScope.() -> Unit)? = null,
+    bodyContent: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val effectiveContainerColor = when {
+        isKeywordMatch -> containerColor
+        isOutgoing && isHistorical -> cs.primaryContainer.copy(alpha = 0.08f)
+        isOutgoing -> cs.primaryContainer.copy(alpha = 0.14f)
+        isHistorical -> cs.surfaceContainerLow.copy(alpha = 0.55f)
+        else -> cs.background
+    }
+    val effectiveBorderColor = when {
+        isActiveSearchMessage -> cs.secondary
+        isKeywordMatch -> borderColor
+        isOutgoing -> cs.primary.copy(alpha = if (isHistorical) 0.35f else 0.65f)
+        else -> cs.primary.copy(alpha = 0.22f)
+    }
+    val borderWidth = if (isActiveSearchMessage || isKeywordMatch) {
+        look.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        look.controlBorderWidth.coerceAtLeast(1.dp)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = RectangleShape,
+        containerColor = effectiveContainerColor,
+        border = look.borderStroke(color = effectiveBorderColor, width = borderWidth),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RectangleShape)
+            .semantics {
+                if (isKeywordMatch) {
+                    stateDescription = keywordAlertStateA11y
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction(label = messageActionLabel) {
+                        onOpenActions()
+                        true
+                    },
+                )
+            }
+            .testTag(rowTestTag),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.Transparent)
+                .padding(
+                    horizontal = densityTokens.controlHorizontalPadding.coerceAtMost(10.dp),
+                    vertical = densityTokens.rowVerticalPadding.coerceAtMost(8.dp),
+                ),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(6.dp)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioCombinedClickable(
+                            role = Role.Button,
+                            onClickLabel = messageActionLabel,
+                            onLongClickLabel = messageActionLabel,
+                            onClick = onOpenActions,
+                            onLongClick = onOpenActions,
+                        )
+                        .testTag(actionsRowTestTag),
+                ) {
+                    Text(
+                        text = "[$formattedTime]",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                        ),
+                        color = cs.primary.copy(alpha = if (isHistorical) 0.65f else 0.90f),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = highlightedSender,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = senderColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    badges?.invoke(this)
+                }
+                bodyContent()
+            }
+        }
+    }
+}

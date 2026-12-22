@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -188,6 +189,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -535,7 +537,10 @@ fun MoreScreen(
                     }
 
                     else -> {
-                        backStack = MoreRouteStack.encode(listOf(target))
+                        val shouldPush = host.pendingMorePush.value == req.first && returnDestination == null
+                        backStack = MoreRouteStack.encode(
+                            if (shouldPush) MoreRouteStack.push(routeStack, target) else listOf(target),
+                        )
                     }
                 }
             }
@@ -547,6 +552,9 @@ fun MoreScreen(
     }
     val s = screen
     val navigateBack: () -> Unit = {
+        if (s == MoreScreen.PROFILE) {
+            host.dismissProfile()
+        }
         val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredDestination?.let(onReturnToDestination)
@@ -568,9 +576,22 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+
                 MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
+
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+                MoreScreen.PROFILE -> {
+                    if (host.session.selfId != null) {
+                        host.openOwnProfile()
+                    } else {
+                        host.dismissProfile()
+                        openRoute(MoreScreen.PROFILE)
+                    }
+                }
+
                 else -> openRoute(target)
             }
         }
@@ -641,6 +662,13 @@ fun MoreScreen(
                             }
                         }
 
+                        PreviewCardChrome.ART_DECO_STEPPED -> {
+                            Modifier.artDecoSteppedFrame(
+                                metallic = LocalLinkpoint.current.metallic,
+                                fallbackAccent = cs.primary,
+                            )
+                        }
+
                         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
@@ -662,6 +690,7 @@ fun MoreScreen(
                 val avatarBorder = when (look.previewCardChrome) {
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
+                    PreviewCardChrome.ART_DECO_STEPPED,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
                     PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
@@ -689,7 +718,14 @@ fun MoreScreen(
                         .fillMaxWidth()
                         .then(profileDecor)
                         .clip(profileShape)
-                        .audioClickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
+                        .audioClickable(role = Role.Button) {
+                            if (host.session.selfId != null) {
+                                host.openOwnProfile()
+                            } else {
+                                host.dismissProfile()
+                                openRoute(MoreScreen.PROFILE)
+                            }
+                        }
                         .testTag("more_item_my_profile"),
                 ) {
                     Row(
@@ -972,54 +1008,12 @@ fun MoreScreen(
                                 }
                                 if (sectionExpanded) {
                                     sectionItems.forEachIndexed { idx, m ->
-                                        Row(
-                                            modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 56.dp)
-                                                .audioClickable(role = Role.Button) { openItem(m) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                                .testTag("more_item_${m.name.lowercase()}"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = m.icon,
-                                                contentDescription = null,
-                                                tint = cs.primary,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(m.labelRes),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val sub = stringResource(m.subtitleRes)
-                                                if (sub.isNotBlank()) {
-                                                    Text(
-                                                        text = sub,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = cs.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                            if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
-                                                MoreCountBadge(unreadNotifications, "more_item_notices_badge")
-                                            }
-                                            if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
-                                                MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
-                                            }
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
+                                        MoreMenuSectionItemRow(
+                                            item = m,
+                                            unreadNotifications = unreadNotifications,
+                                            unreadGroupNotices = unreadGroupNotices,
+                                            onOpen = { openItem(m) },
+                                        )
                                         if (idx < sectionItems.lastIndex) {
                                             ThemedHorizontalDivider(
                                                 modifier = Modifier.padding(start = 48.dp),
@@ -1080,6 +1074,64 @@ fun MoreScreen(
 }
 
 @Composable
+private fun MoreMenuSectionItemRow(
+    item: MoreScreen,
+    unreadNotifications: Int,
+    unreadGroupNotices: Int,
+    onOpen: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .audioClickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("more_item_${item.name.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(item.labelRes),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = stringResource(item.subtitleRes)
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (item == MoreScreen.NOTICES && unreadNotifications > 0) {
+            MoreCountBadge(unreadNotifications, "more_item_notices_badge")
+        }
+        if (item == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+            MoreCountBadge(unreadGroupNotices, "more_item_groups_badge")
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
 private fun MoreSubscreenContent(
     host: ViewerHost,
     screen: MoreScreen,
@@ -1103,7 +1155,14 @@ private fun MoreSubscreenContent(
 
         MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
-        MoreScreen.PROFILE -> ProfileScreen(host)
+        MoreScreen.PROFILE -> {
+            val activeProfileTarget by host.profileTarget.collectAsStateWithLifecycle()
+            ProfileScreen(
+                host = host,
+                targetId = activeProfileTarget?.first,
+                targetName = activeProfileTarget?.second,
+            )
+        }
 
         MoreScreen.NOTICES -> NoticesScreen(host)
 
