@@ -70,12 +70,14 @@ class AnimationPlayer {
     private val posTouched = IntArray(jointCount)
 
     private var rotPri = IntArray(INITIAL_ROT_POOL_CAPACITY)
+    private var rotSynth = BooleanArray(INITIAL_ROT_POOL_CAPACITY)
     private var rotSeq = IntArray(INITIAL_ROT_POOL_CAPACITY)
     private var rotWeight = FloatArray(INITIAL_ROT_POOL_CAPACITY)
     private var rotQuat = FloatArray(INITIAL_ROT_POOL_CAPACITY * 4)
     private var rotNext = IntArray(INITIAL_ROT_POOL_CAPACITY)
 
     private var posPri = IntArray(INITIAL_POS_POOL_CAPACITY)
+    private var posSynth = BooleanArray(INITIAL_POS_POOL_CAPACITY)
     private var posSeq = IntArray(INITIAL_POS_POOL_CAPACITY)
     private var posWeight = FloatArray(INITIAL_POS_POOL_CAPACITY)
     private var posVec = FloatArray(INITIAL_POS_POOL_CAPACITY * 3)
@@ -368,21 +370,20 @@ class AnimationPlayer {
                 if (jt.rotations.isNotEmpty()) {
                     ensureRotPoolCapacity(rotPoolSize + 1)
                     if (anim.sampleRotationInto(jt, sampleTime, rotQuat, rotPoolSize * 4)) {
-                        linkRotPoolNode(jIdx, pri, seqId, weight)
+                        linkRotPoolNode(jIdx, pri, synthesized = false, seqId, weight)
                     }
                 }
 
                 if (jt.positions.isNotEmpty()) {
                     ensurePosPoolCapacity(posPoolSize + 1)
                     if (anim.samplePositionInto(jt, sampleTime, posVec, posPoolSize * 3)) {
-                        linkPosPoolNode(jIdx, pri, seqId, weight)
+                        linkPosPoolNode(jIdx, pri, synthesized = false, seqId, weight)
                     }
                 }
             }
 
-            val synthPri = synthesizedPriority(basePriority)
-            anim.resolvedHandPose?.let { addSynthesizedPoseIntoPools(it, synthPri, seqId, weight) }
-            anim.resolvedEmotePose?.let { addSynthesizedPoseIntoPools(it, synthPri, seqId, weight) }
+            anim.resolvedHandPose?.let { addSynthesizedPoseIntoPools(it, basePriority, seqId, weight) }
+            anim.resolvedEmotePose?.let { addSynthesizedPoseIntoPools(it, basePriority, seqId, weight) }
         }
 
         var anyApplied = false
@@ -554,9 +555,24 @@ class AnimationPlayer {
         return anyApplied
     }
 
-    private fun linkRotPoolNode(jIdx: Int, pri: Int, seqId: Int, weight: Float) {
+    private fun comesBeforeOrTies(
+        curPri: Int,
+        curSynth: Boolean,
+        curSeq: Int,
+        newPri: Int,
+        newSynth: Boolean,
+        newSeq: Int,
+    ): Boolean = curPri > newPri || (
+        curPri == newPri && (
+            (!curSynth && newSynth) ||
+                (curSynth == newSynth && curSeq >= newSeq)
+            )
+        )
+
+    private fun linkRotPoolNode(jIdx: Int, pri: Int, synthesized: Boolean, seqId: Int, weight: Float) {
         val node = rotPoolSize++
         rotPri[node] = pri
+        rotSynth[node] = synthesized
         rotSeq[node] = seqId
         rotWeight[node] = weight
         val head = rotHead[jIdx]
@@ -565,10 +581,10 @@ class AnimationPlayer {
             rotNext[node] = -1
             rotTouched[rotTouchedCount++] = jIdx
         } else {
-            // Insert in stable descending `(priority, sequenceId)` order.
+            // Insert in stable descending priority, explicit-before-synthesized, descending sequenceId order.
             var prev = -1
             var cur = head
-            while (cur != -1 && (rotPri[cur] > pri || (rotPri[cur] == pri && rotSeq[cur] >= seqId))) {
+            while (cur != -1 && comesBeforeOrTies(rotPri[cur], rotSynth[cur], rotSeq[cur], pri, synthesized, seqId)) {
                 prev = cur
                 cur = rotNext[cur]
             }
@@ -581,9 +597,10 @@ class AnimationPlayer {
         }
     }
 
-    private fun linkPosPoolNode(jIdx: Int, pri: Int, seqId: Int, weight: Float) {
+    private fun linkPosPoolNode(jIdx: Int, pri: Int, synthesized: Boolean, seqId: Int, weight: Float) {
         val node = posPoolSize++
         posPri[node] = pri
+        posSynth[node] = synthesized
         posSeq[node] = seqId
         posWeight[node] = weight
         val head = posHead[jIdx]
@@ -592,10 +609,10 @@ class AnimationPlayer {
             posNext[node] = -1
             posTouched[posTouchedCount++] = jIdx
         } else {
-            // Insert in stable descending `(priority, sequenceId)` order.
+            // Insert in stable descending priority, explicit-before-synthesized, descending sequenceId order.
             var prev = -1
             var cur = head
-            while (cur != -1 && (posPri[cur] > pri || (posPri[cur] == pri && posSeq[cur] >= seqId))) {
+            while (cur != -1 && comesBeforeOrTies(posPri[cur], posSynth[cur], posSeq[cur], pri, synthesized, seqId)) {
                 prev = cur
                 cur = posNext[cur]
             }
@@ -625,7 +642,7 @@ class AnimationPlayer {
             rotQuat[dst + 1] = rotQuats[src + 1]
             rotQuat[dst + 2] = rotQuats[src + 2]
             rotQuat[dst + 3] = rotQuats[src + 3]
-            linkRotPoolNode(jIdx, pri, seqId, weight)
+            linkRotPoolNode(jIdx, pri, synthesized = true, seqId, weight)
         }
         val posIndices = pose.posJointIndices
         val posVecs = pose.posVecs
@@ -637,7 +654,7 @@ class AnimationPlayer {
             posVec[dst] = posVecs[src]
             posVec[dst + 1] = posVecs[src + 1]
             posVec[dst + 2] = posVecs[src + 2]
-            linkPosPoolNode(jIdx, pri, seqId, weight)
+            linkPosPoolNode(jIdx, pri, synthesized = true, seqId, weight)
         }
     }
 
@@ -654,6 +671,7 @@ class AnimationPlayer {
         if (needed <= rotPri.size) return
         val newCap = maxOf(rotPri.size * 2, needed)
         rotPri = rotPri.copyOf(newCap)
+        rotSynth = rotSynth.copyOf(newCap)
         rotSeq = rotSeq.copyOf(newCap)
         rotWeight = rotWeight.copyOf(newCap)
         rotQuat = rotQuat.copyOf(newCap * 4)
@@ -664,6 +682,7 @@ class AnimationPlayer {
         if (needed <= posPri.size) return
         val newCap = maxOf(posPri.size * 2, needed)
         posPri = posPri.copyOf(newCap)
+        posSynth = posSynth.copyOf(newCap)
         posSeq = posSeq.copyOf(newCap)
         posWeight = posWeight.copyOf(newCap)
         posVec = posVec.copyOf(newCap * 3)
@@ -700,9 +719,9 @@ class AnimationPlayer {
 
         if (live.isEmpty()) return BlendedPose()
 
-        // Sort highest joint priority first, then highest AnimSequenceID so newer overrides older.
-        data class JointRotContrib(val priority: Int, val sequenceId: Int, val weight: Float, val rot: Quat)
-        data class JointPosContrib(val priority: Int, val sequenceId: Int, val weight: Float, val pos: Vec3)
+        // Sort highest joint priority first, explicit before synthesized, then highest AnimSequenceID so newer overrides older.
+        data class JointRotContrib(val priority: Int, val synthesized: Boolean, val sequenceId: Int, val weight: Float, val rot: Quat)
+        data class JointPosContrib(val priority: Int, val synthesized: Boolean, val sequenceId: Int, val weight: Float, val pos: Vec3)
 
         val rotContribs = HashMap<String, ArrayList<JointRotContrib>>()
         val posContribs = HashMap<String, ArrayList<JointPosContrib>>()
@@ -712,28 +731,28 @@ class AnimationPlayer {
                 val pri = if (jt.priority >= 0) jt.priority else s.anim.basePriority
                 s.anim.sampleRotation(jt, s.sampleTime)?.let { q ->
                     rotContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointRotContrib(pri, s.sequenceId, s.weight, q))
+                        .add(JointRotContrib(pri, synthesized = false, s.sequenceId, s.weight, q))
                 }
                 s.anim.samplePosition(jt, s.sampleTime)?.let { p ->
                     posContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointPosContrib(pri, s.sequenceId, s.weight, p))
+                        .add(JointPosContrib(pri, synthesized = false, s.sequenceId, s.weight, p))
                 }
             }
-            val synthPri = synthesizedPriority(s.anim.basePriority)
+            val synthPri = s.anim.basePriority
             fun appendSynth(pose: SynthesizedPose) {
                 val rotNames = pose.rotJointNames
                 val rotQuats = pose.rotQuats
                 for (i in rotNames.indices) {
                     val o = i * 4
                     rotContribs.getOrPut(rotNames[i]) { ArrayList(2) }
-                        .add(JointRotContrib(synthPri, s.sequenceId, s.weight, Quat(rotQuats[o], rotQuats[o + 1], rotQuats[o + 2], rotQuats[o + 3])))
+                        .add(JointRotContrib(synthPri, synthesized = true, s.sequenceId, s.weight, Quat(rotQuats[o], rotQuats[o + 1], rotQuats[o + 2], rotQuats[o + 3])))
                 }
                 val posNames = pose.posJointNames
                 val posVecs = pose.posVecs
                 for (i in posNames.indices) {
                     val o = i * 3
                     posContribs.getOrPut(posNames[i]) { ArrayList(2) }
-                        .add(JointPosContrib(synthPri, s.sequenceId, s.weight, Vec3(posVecs[o], posVecs[o + 1], posVecs[o + 2])))
+                        .add(JointPosContrib(synthPri, synthesized = true, s.sequenceId, s.weight, Vec3(posVecs[o], posVecs[o + 1], posVecs[o + 2])))
                 }
             }
             s.anim.resolvedHandPose?.let(::appendSynth)
@@ -758,7 +777,11 @@ class AnimationPlayer {
         }
 
         for ((joint, list) in rotContribs) {
-            list.sortWith(compareByDescending<JointRotContrib> { it.priority }.thenByDescending { it.sequenceId })
+            list.sortWith(
+                compareByDescending<JointRotContrib> { it.priority }
+                    .thenBy { it.synthesized }
+                    .thenByDescending { it.sequenceId },
+            )
             var acc = Quat.IDENTITY
             var remaining = 1f
             var totalApplied = 0f
@@ -796,7 +819,11 @@ class AnimationPlayer {
         val finalPos = HashMap<String, Vec3>(posContribs.size)
         val finalPosWeights = HashMap<String, Float>(posContribs.size)
         for ((joint, list) in posContribs) {
-            list.sortWith(compareByDescending<JointPosContrib> { it.priority }.thenByDescending { it.sequenceId })
+            list.sortWith(
+                compareByDescending<JointPosContrib> { it.priority }
+                    .thenBy { it.synthesized }
+                    .thenByDescending { it.sequenceId },
+            )
             var rx = 0f
             var ry = 0f
             var rz = 0f
@@ -865,12 +892,5 @@ class AnimationPlayer {
         private const val INITIAL_TRACK_CAPACITY = 8
         private const val INITIAL_ROT_POOL_CAPACITY = 128
         private const val INITIAL_POS_POOL_CAPACITY = 32
-        private const val SYNTH_PRIORITY_OFFSET = 1024
-
-        private fun synthesizedPriority(basePriority: Int): Int = if (basePriority > Int.MIN_VALUE + SYNTH_PRIORITY_OFFSET) {
-            basePriority - SYNTH_PRIORITY_OFFSET
-        } else {
-            Int.MIN_VALUE + 1
-        }
     }
 }

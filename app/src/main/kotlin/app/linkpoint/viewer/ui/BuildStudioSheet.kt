@@ -4508,6 +4508,9 @@ internal fun BuildStudioContentsTab(
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
+    var showRecompileSheet by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
     val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
@@ -4691,6 +4694,27 @@ internal fun BuildStudioContentsTab(
                             modifier = Modifier.padding(end = 6.dp),
                         )
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else if (!isConnected) {
+                                onStatus(disconnectedMsg, true)
+                            } else {
+                                showRecompileSheet = true
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_recompile_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
                     }
                 }
             }
@@ -5158,6 +5182,18 @@ internal fun BuildStudioContentsTab(
         disconnectedMsg = disconnectedMsg,
         onStatus = onStatus,
     )
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+        BuildStudioBulkScriptRecompileSheet(
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            session = session,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+            onDismiss = { showRecompileSheet = false },
+        )
+    }
 }
 
 @Composable
