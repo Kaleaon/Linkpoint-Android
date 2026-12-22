@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:c0536cd2af3092d715a1d660d3236703a6a3f68c53813008f312e83af083920a",
+  "contentHash": "sha256:162bc27bd3bb584c639ed44337fcd38cb9a778010d3ca87aa74f44b887d20b19",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -143,8 +143,12 @@
       "derivedBounds": {
         "horizonBaseY": 0.46,
         "horizonCurveAmplitude": 0.05,
-        "upperGlossPeak": 0.34,
-        "bottomAuroraPeak": 0.22
+        "upperGlossPeak": 0.22,
+        "upperGlossPeakDark": 0.14,
+        "upperGlossPeakLight": 0.22,
+        "bottomAuroraPeak": 0.16,
+        "bottomAuroraPeakDark": 0.12,
+        "bottomAuroraPeakLight": 0.16
       }
     }
   },
