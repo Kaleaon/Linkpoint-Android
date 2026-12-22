@@ -494,6 +494,8 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> PaddingValues(horizontal = 8.dp, vertical = 5.dp)
 
+            pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+
             look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
 
             look.card in setOf(
