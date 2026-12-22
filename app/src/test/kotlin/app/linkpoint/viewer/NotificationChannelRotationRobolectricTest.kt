@@ -822,6 +822,7 @@ class RadarImportanceMigrationRobolectricTest {
         RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, results)
 
         ChatDirectReplyReceiver().onReceive(app, intent)
+        kotlinx.coroutines.runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
 
         val posted = shadowNm.getNotification(2201)
         assertNotNull("Blocked notification should be posted to clear RemoteInput spinner", posted)
@@ -868,6 +869,7 @@ class RadarImportanceMigrationRobolectricTest {
         RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, results)
 
         ChatDirectReplyReceiver().onReceive(app, intent)
+        kotlinx.coroutines.runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
 
         val posted = shadowNm.getNotification(2202)
         assertNotNull("Blocked notification should be posted to clear RemoteInput spinner", posted)
@@ -921,6 +923,7 @@ class ChatDirectReplyReceiverFallbackRobolectricTest {
 
         // Application is plain android.app.Application (not LinkpointApp), so host is unavailable
         ChatDirectReplyReceiver().onReceive(app as Context, intent)
+        kotlinx.coroutines.runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
 
         val posted = shadowNm.getNotification(2199)
         assertNotNull("Disconnected fallback notification should be posted", posted)

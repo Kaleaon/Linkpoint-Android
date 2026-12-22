@@ -127,6 +127,7 @@ class BackgroundNotificationManagerTest {
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
             isGroupMuted = isGroupMuted,
+            ioDispatcher = Dispatchers.Unconfined,
             chatFlow = chatFlow ?: session.chat,
             reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
         )

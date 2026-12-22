@@ -328,6 +328,7 @@ class LocaleLifecycleHardeningRobolectricTest {
 
         // MY_PACKAGE_REPLACED triggers refresh with active locale without initializing ViewerHost.
         receiver.onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
         assertEquals(listOf("ja"), observedTags)
         assertNull(
             "LocalePackageReplacedReceiver must not initialize ViewerHost",
@@ -339,6 +340,7 @@ class LocaleLifecycleHardeningRobolectricTest {
             error("simulated refresh failure")
         }
         receiver.onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
         assertNull(app.hostOrNull)
     }
 
@@ -353,6 +355,7 @@ class LocaleLifecycleHardeningRobolectricTest {
             }
 
             LocalePackageReplacedReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            kotlinx.coroutines.runBlocking { LocalePackageReplacedReceiver.awaitPendingWorkForTesting() }
 
             assertEquals(listOf("de"), observedConfigLanguages)
             assertNull(

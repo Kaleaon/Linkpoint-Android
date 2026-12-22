@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import androidx.tracing.Trace
@@ -20,6 +21,13 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
@@ -64,6 +72,23 @@ open class LinkpointApp : Application() {
     private var _host: ViewerHost? = null
 
     private lateinit var appPrefs: Prefs
+
+    private val appIoScope = CoroutineScope(SupervisorJob())
+    private val localeRefreshLock = Any()
+    private var localeRefreshJob: Job? = null
+    private var pendingLocaleRefreshContext: Context? = null
+
+    @Volatile
+    internal var localeRefreshDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    internal suspend fun awaitPendingLocaleRefreshForTesting() {
+        while (true) {
+            val job = synchronized(localeRefreshLock) { localeRefreshJob } ?: return
+            job.join()
+            val latest = synchronized(localeRefreshLock) { localeRefreshJob }
+            if (latest == null || latest === job) return
+        }
+    }
 
     /**
      * Non-initializing accessor for opportunistic background callers (widgets, Quick Settings tiles,
@@ -221,7 +246,8 @@ open class LinkpointApp : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val syncedTag = AppLocaleController.syncFromPlatform(this, Prefs(this))
+        val prefs = if (::appPrefs.isInitialized) appPrefs else Prefs(this, deviceTierDefaults)
+        val syncedTag = AppLocaleController.syncFromPlatform(this, prefs)
         hostOrNull?.syncAppLanguageTagFromPlatform(syncedTag)
         val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
             createConfigurationContext(newConfig)
@@ -232,7 +258,42 @@ open class LinkpointApp : Application() {
         val pendingRefresh = AppLocaleController.consumePendingConfigRefresh()
         if (pendingRefresh || currentTag != lastObservedLocaleTag) {
             lastObservedLocaleTag = currentTag
-            LocaleRefreshCoordinator.refresh(refreshContext)
+            scheduleLocaleRefresh(refreshContext)
+        }
+    }
+
+    private fun scheduleLocaleRefresh(refreshContext: Context) {
+        synchronized(localeRefreshLock) {
+            pendingLocaleRefreshContext = refreshContext
+            val existing = localeRefreshJob
+            if (existing != null && existing.isActive) {
+                return
+            }
+            val job = appIoScope.launch(localeRefreshDispatcher, CoroutineStart.LAZY) {
+                while (true) {
+                    val nextContext = synchronized(localeRefreshLock) {
+                        val ctx = pendingLocaleRefreshContext
+                        pendingLocaleRefreshContext = null
+                        ctx
+                    } ?: break
+                    val _ = runCatching {
+                        LocaleRefreshCoordinator.refresh(nextContext)
+                    }
+                }
+            }
+            localeRefreshJob = job
+            val _ = job.invokeOnCompletion {
+                synchronized(localeRefreshLock) {
+                    if (localeRefreshJob === job) {
+                        localeRefreshJob = null
+                    }
+                    pendingLocaleRefreshContext?.let { pending ->
+                        pendingLocaleRefreshContext = null
+                        scheduleLocaleRefresh(pending)
+                    }
+                }
+            }
+            val _ = job.start()
         }
     }
 

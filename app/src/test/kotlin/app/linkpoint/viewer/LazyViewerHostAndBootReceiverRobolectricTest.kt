@@ -234,10 +234,12 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
         LocaleRefreshCoordinator.refresh(app)
         AppLocaleController.setAppLocale(app, "fr")
         app.onConfigurationChanged(Configuration(app.resources.configuration))
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         app.onLowMemory()
 
         ChatDirectReplyReceiver().onReceive(app, Intent("app.linkpoint.viewer.action.DIRECT_REPLY"))
+        kotlinx.coroutines.runBlocking { ChatDirectReplyReceiver.awaitPendingWorkForTesting() }
         McpApprovalActionReceiver().onReceive(
             app,
             Intent(McpApprovalNotificationActions.ACTION_DENY).apply {
@@ -413,6 +415,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
 
         assertNull(app.hostOrNull)
         app.onConfigurationChanged(frConfig)
+        kotlinx.coroutines.runBlocking { app.awaitPendingLocaleRefreshForTesting() }
 
         assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1)))
         assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.GROUP_CHAT.versionedChannelId(1)))
@@ -495,6 +498,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
         assertNull(app.hostOrNull)
         val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         try {
+            kotlinx.coroutines.runBlocking { EventReminderStore.awaitPendingBootReceiverReconcileForTesting() }
             assertNotNull("MainActivity must trigger lazy ViewerHost initialization", app.hostOrNull)
             assertEquals(1, app.j2kInstallCalls.get())
             assertEquals(

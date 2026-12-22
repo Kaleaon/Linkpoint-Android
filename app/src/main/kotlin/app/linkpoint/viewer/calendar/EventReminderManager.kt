@@ -19,14 +19,22 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lead-time options offered when scheduling a local event teleport reminder. */
@@ -190,6 +198,49 @@ object EventReminderStore {
         _reminders.value = all
         for ((scope, flow) in scopedFlows) {
             flow.value = all.filter { it.gridScope == scope }
+        }
+    }
+
+    private val bootReceiverReconcileScope = CoroutineScope(SupervisorJob())
+    private val activeBootReceiverReconcileJobs = CopyOnWriteArrayList<Job>()
+
+    @Volatile
+    internal var bootReceiverReconcileDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    /**
+     * Dispatches [reconcileBootReceiverOnce] onto [dispatcher] (default [Dispatchers.IO]) using
+     * `applicationContext` so callers such as [app.linkpoint.viewer.MainActivity.onCreate] never
+     * perform `SharedPreferences` or `PackageManager` IPCs on the main thread.
+     */
+    fun reconcileBootReceiverOnceAsync(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        dispatcher: CoroutineDispatcher = bootReceiverReconcileDispatcher,
+    ): Job? {
+        if (bootReceiverReconciled.get()) return null
+        val appContext = context.applicationContext ?: context
+        val job = bootReceiverReconcileScope.launch(dispatcher, CoroutineStart.LAZY) {
+            try {
+                reconcileBootReceiverOnce(appContext, nowMs)
+            } catch (_: Throwable) {
+                // Best-effort startup reconciliation; never crash the process.
+            }
+        }
+        val _ = activeBootReceiverReconcileJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = activeBootReceiverReconcileJobs.remove(job)
+        }
+        val _ = job.start()
+        return job
+    }
+
+    internal suspend fun awaitPendingBootReceiverReconcileForTesting() {
+        while (true) {
+            val snapshot = buildList { for (job in activeBootReceiverReconcileJobs) add(job) }
+            if (snapshot.isEmpty()) return
+            for (job in snapshot) {
+                job.join()
+            }
         }
     }
 

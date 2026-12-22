@@ -51,8 +51,10 @@ import app.linkpoint.viewer.ui.NotecardReaderLogic
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -2281,8 +2283,23 @@ class BackgroundNotificationManager internal constructor(
     @Volatile
     private var initialChannelRegistrationJob: Job? = null
 
+    @Volatile
+    internal var beforeInitialChannelRegistration: (() -> Unit)? = null
+
+    private val foregroundCleanupLock = Any()
+    private var foregroundCleanupJob: Job? = null
+
     internal suspend fun awaitInitialChannelRegistration() {
         initialChannelRegistrationJob?.join()
+    }
+
+    internal suspend fun awaitPendingForegroundCleanup() {
+        while (true) {
+            val job = synchronized(foregroundCleanupLock) { foregroundCleanupJob } ?: return
+            job.join()
+            val latest = synchronized(foregroundCleanupLock) { foregroundCleanupJob }
+            if (latest == null || latest === job) return
+        }
     }
 
     fun ensureChannelsRegistered() {
@@ -2332,6 +2349,7 @@ class BackgroundNotificationManager internal constructor(
         if (started) return
         started = true
         initialChannelRegistrationJob = scope.launch(ioDispatcher) {
+            beforeInitialChannelRegistration?.invoke()
             poster.ensureChannelsRegistered()
         }
         observeChat()
@@ -2378,25 +2396,44 @@ class BackgroundNotificationManager internal constructor(
 
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() {
-        val activeBubbleIds = poster.activeBubbleNotificationIds()
-        val openBubbleKeys = openBubbleConversationKeys()
-        val cancelledIds = store.clearAllExcept(
-            preservedNotificationIds = activeBubbleIds,
-            preservedConversationKeys = openBubbleKeys,
-        )
-        for (id in cancelledIds) {
-            if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
-                poster.cancel(id)
+        synchronized(foregroundCleanupLock) {
+            val previous = foregroundCleanupJob
+            previous?.cancel()
+            val job = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
+                previous?.join()
+                coroutineContext.ensureActive()
+                val activeBubbleIds = poster.activeBubbleNotificationIds()
+                coroutineContext.ensureActive()
+                val openBubbleKeys = openBubbleConversationKeys()
+                val cancelledIds = store.clearAllExcept(
+                    preservedNotificationIds = activeBubbleIds,
+                    preservedConversationKeys = openBubbleKeys,
+                )
+                for (id in cancelledIds) {
+                    if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                        poster.cancel(id)
+                    }
+                }
+                synchronized(seenWorldAlertKeys) {
+                    seenWorldAlertKeys.clear()
+                }
+                val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
+                synchronized(lastAlertTimeByConversation) {
+                    val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
+                }
+                coroutineContext.ensureActive()
+                syncSummary()
             }
+            foregroundCleanupJob = job
+            val _ = job.invokeOnCompletion {
+                synchronized(foregroundCleanupLock) {
+                    if (foregroundCleanupJob === job) {
+                        foregroundCleanupJob = null
+                    }
+                }
+            }
+            val _ = job.start()
         }
-        synchronized(seenWorldAlertKeys) {
-            seenWorldAlertKeys.clear()
-        }
-        val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
-        synchronized(lastAlertTimeByConversation) {
-            val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
-        }
-        syncSummary()
     }
 
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
