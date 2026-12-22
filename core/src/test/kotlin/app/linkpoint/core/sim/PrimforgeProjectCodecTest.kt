@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -477,6 +478,69 @@ class PrimforgeProjectCodecTest {
                 limits = PfsReadLimits(maxEntries = 3),
             )
         }
+    }
+
+    @Test
+    fun writeStreamsDirectlyWithoutClosingCallerStreamAndReportsExactByteCount() {
+        val assetId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val assetPayload = ByteArray(16_384) { idx -> (idx * 31).toByte() }
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Streaming Parity"),
+            regionName = "Streaming Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 42L,
+                    name = "Streamed Box",
+                    x = 128f,
+                    y = 128f,
+                    z = 24f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            assets = mapOf(
+                assetId to PfsBundledAsset(
+                    id = assetId,
+                    extension = "j2k",
+                    bytes = assetPayload,
+                    kind = PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        var closed = false
+        var flushed = false
+        val sink = ByteArrayOutputStream()
+        val nonClosingProbe = object : java.io.OutputStream() {
+            override fun write(b: Int) = sink.write(b)
+            override fun write(b: ByteArray, off: Int, len: Int) = sink.write(b, off, len)
+            override fun flush() {
+                flushed = true
+                sink.flush()
+            }
+
+            override fun close() {
+                closed = true
+            }
+        }
+
+        val exportResult = PrimforgeProjectCodec.write(project, nonClosingProbe)
+        assertTrue("Expected write() to flush caller stream", flushed)
+        assertFalse("write() must not close caller OutputStream", closed)
+
+        val zipBytes = sink.toByteArray()
+        assertEquals(zipBytes.size.toLong(), exportResult.bytesWritten)
+        assertEquals(1, exportResult.primCount)
+        assertEquals(1, exportResult.assetCount)
+
+        val imported = PrimforgeProjectCodec.read(
+            input = ByteArrayInputStream(zipBytes),
+            limits = app.linkpoint.core.DeviceTierDefaults.CONSTRAINED.pfsReadLimits,
+        )
+        assertEquals("Streaming Parity", imported.project.manifest.projectName)
+        assertEquals(1, imported.project.prims.size)
+        assertTrue(assetPayload.contentEquals(imported.project.assets.getValue(assetId).bytes))
     }
 
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {

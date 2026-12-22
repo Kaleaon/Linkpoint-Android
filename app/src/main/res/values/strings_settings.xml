@@ -608,6 +608,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -1607,6 +1608,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Renders your full avatar body and all body attachments during Mouselook.</string>
     <string name="settings_mouselook_self_visibility_title">Mouselook Self Visibility</string>
+    <string name="settings_music_beat_haptics_intensity_label">Beat Haptics Intensity</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Scales the strength of rhythmic bass pulses on your phone or Bluetooth gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
+    <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
+    <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
