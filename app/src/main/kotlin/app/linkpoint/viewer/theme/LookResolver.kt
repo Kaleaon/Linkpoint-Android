@@ -261,6 +261,23 @@ data class ResolvedDensityTokens(
 }
 
 /**
+ * Canonical control bevel tokens for Retro OS (`NavChrome.WIN95_CLASSIC`) controls,
+ * matching `linkpoint-design/docs/retro-os.json` (2dp raised bevels for idle buttons/chips/tabs
+ * and 2dp sunken bevels for pressed/selected controls and inset input wells) and
+ * `linkpoint-design/docs/react/src/__tests__/pipboyRetroOs.test.jsx` (28dp × 28dp 0dp-radius
+ * floater close buttons).
+ */
+@Immutable
+data class RetroControlBevelTokens(
+    val enabled: Boolean,
+    val thickness: Dp,
+    val raisedPolarity: Boolean = true,
+    val sunkenPolarity: Boolean = false,
+    val closeButtonSize: Dp = 28.dp,
+    val closeButtonCornerRadius: Dp = 0.dp,
+)
+
+/**
  * Immutable geometry, shape, and alpha tokens for LCARS split-frame chrome, concave elbows,
  * sweep bars, panel spines, pill caps, and bottom-sheet handles.
  */
@@ -388,6 +405,7 @@ data class ResolvedLook(
     val radioShape: Shape,
     val sliderTrackStyle: SliderTrackStyle,
     val controlProfile: SkinControlProfile,
+    val retroControlBevel: RetroControlBevelTokens,
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
@@ -460,6 +478,30 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
         -> SurfaceTreatment.STANDARD
+    }
+
+    /**
+     * Resolves canonical Retro OS control bevel tokens for [NavChrome.WIN95_CLASSIC]
+     * (2dp bevel thickness, raised/sunken polarities, and 28dp × 28dp 0dp-radius close button).
+     */
+    fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = if (layout.navChrome == NavChrome.WIN95_CLASSIC) {
+        RetroControlBevelTokens(
+            enabled = true,
+            thickness = 2.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
+    } else {
+        RetroControlBevelTokens(
+            enabled = false,
+            thickness = 0.dp,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
     }
 
     /**
@@ -633,8 +675,7 @@ object LookResolver {
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE, CardStyle.QUIET ->
-            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -1217,7 +1258,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1235,7 +1276,7 @@ object LookResolver {
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+            CardStyle.RULE, CardStyle.QUIET -> RectangleShape
 
             CardStyle.BEVEL ->
                 if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1574,6 +1615,7 @@ object LookResolver {
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
             controlProfile = controlProfileFor(layout),
+            retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
             focusRingStyle = focusRingStyleFor(layout),
