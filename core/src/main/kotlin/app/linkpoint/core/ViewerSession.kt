@@ -5251,7 +5251,7 @@ class ViewerSession(
                     putIfAbsent(folder.id, folder)
                 }
             }
-            updateInventoryState { _, index ->
+            updateInventoryState { st, index ->
                 index.clear()
                 folderAccessOrder.clear()
                 activeSubtreePrefetchPinCounts.clear()
@@ -5261,6 +5261,7 @@ class ViewerSession(
                     folders = initialFolders,
                     libraryRootId = libraryRootFolderId,
                     libraryOwnerId = libraryOwnerUuid,
+                    userProtectedFolderIds = st.userProtectedFolderIds,
                 )
             }
             recordKnownInventoryIds(
@@ -8263,7 +8264,7 @@ class ViewerSession(
                     message = m.message,
                     channel = m.channel,
                     imageId = m.imageId,
-                    buttons = m.buttons,
+                    buttons = m.buttons.ifEmpty { listOf(ScriptDialog.DEFAULT_OK_BUTTON) },
                     ownerId = m.ownerId,
                     receivedAt = now,
                     isFromWornHud = isWornHudObject(m.objectId),
@@ -11712,13 +11713,25 @@ class ViewerSession(
         }
     }
 
+    /** Applies the active account's persisted set of user-protected custom inventory folder UUIDs. */
+    fun setUserProtectedFolderIds(ids: Set<UUID>) {
+        val snapshot = ids.toSet()
+        updateInventoryState(folderIndexMaintained = true) { st, _ ->
+            if (st.userProtectedFolderIds == snapshot) {
+                st
+            } else {
+                st.copy(userProtectedFolderIds = snapshot)
+            }
+        }
+    }
+
     private fun requireMutableFolder(folderId: UUID): InventoryFolder {
         val state = _inventory.value
         val existing = state.folders[folderId]
             ?: throw IllegalArgumentException("Folder not found: $folderId")
         if (state.isLibraryFolder(folderId)) {
             val msg = "Library folder \"${existing.name}\" is read-only and cannot be modified."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.LibraryFolderReadOnly(existing.name),
@@ -11726,9 +11739,9 @@ class ViewerSession(
             )
             throw IllegalArgumentException(msg)
         }
-        if (state.isProtectedFolder(folderId)) {
+        if (state.isSystemProtectedFolder(folderId)) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.SystemFolderProtected(existing.name),
@@ -11738,10 +11751,34 @@ class ViewerSession(
         }
         if (state.isCurrentOutfitFolder(folderId)) {
             val msg = "Folders inside Current Outfit cannot be renamed, moved, or deleted."
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
                     typedReason = SessionNoticeReason.CurrentOutfitFoldersProtected,
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        if (state.isUserProtectedFolder(folderId)) {
+            val msg = "Protected folder \"${existing.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.UserFolderProtected(existing.name),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+        val protectedDescendant = state.firstProtectedDescendant(folderId)
+        if (protectedDescendant != null) {
+            val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                        folderName = existing.name,
+                        protectedChildName = protectedDescendant.name,
+                    ),
                 ),
             )
             throw IllegalArgumentException(msg)
@@ -12047,7 +12084,7 @@ class ViewerSession(
         return inv.rootId ?: UUID(0, 0)
     }
 
-    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean = id == UUID(0, 0) || inv.isProtectedFolder(id)
+    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean = id == UUID(0, 0) || inv.isSystemProtectedFolder(id)
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
@@ -13310,8 +13347,32 @@ class ViewerSession(
             folderAction = { folderId ->
                 val state = _inventory.value
                 val folder = state.folders[folderId]
-                if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
+                if (folder == null || state.isSystemProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
                     throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
+                }
+                if (state.isUserProtectedFolder(folderId)) {
+                    val msg = "Protected folder \"${folder.name}\" cannot be moved to Trash. Unprotect it first."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = msg,
+                            typedReason = SessionNoticeReason.UserFolderProtected(folder.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+                val protectedDescendant = state.firstProtectedDescendant(folderId)
+                if (protectedDescendant != null) {
+                    val msg = "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be moved to Trash."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = msg,
+                            typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                                folderName = folder.name,
+                                protectedChildName = protectedDescendant.name,
+                            ),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
                 }
                 moveInventoryFolderInternal(folderId, trash, allowTrash = true)
             },
@@ -13618,9 +13679,28 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
-        if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
+        if (state.isSystemProtectedFolder(folderId) && !isPurgeableSystemFolder) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SystemFolderCannotEmpty(existing.name)))
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SystemFolderCannotEmpty(existing.name)))
+            throw IllegalArgumentException(msg)
+        }
+        if (state.isUserProtectedFolder(folderId)) {
+            val msg = "Protected folder \"${existing.name}\" cannot be emptied. Unprotect it first."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UserFolderCannotEmpty(existing.name)))
+            throw IllegalArgumentException(msg)
+        }
+        val protectedDescendant = state.firstProtectedDescendant(folderId)
+        if (protectedDescendant != null) {
+            val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be emptied."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                        folderName = existing.name,
+                        protectedChildName = protectedDescendant.name,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().purgeFolder(folderId.toString())
@@ -24100,6 +24180,132 @@ class ViewerSession(
         return detachWornObjectResult(localId, attachmentPointName).isSuccess
     }
 
+    /**
+     * Drop a worn scene attachment onto land by [localId] via `ObjectDrop` (Low 114).
+     * Resolves linkset child prims to their attachment root, rejects temporary attachments, and
+     * enforces RLVa `@detach` and `@rez` restrictions without optimistically mutating outfit state.
+     */
+    fun dropSceneObject(localId: Long): Boolean {
+        requireConnected()
+        return dropWornObjectResult(localId, attachmentPointName = "").isSuccess
+    }
+
+    /**
+     * Drop a worn attachment onto land by [localId] via `ObjectDrop` (Low 114), returning a typed
+     * [OutfitActionResult]. Resolves linkset child prims to their attachment root, rejects
+     * temporary attachments, enforces connection state, outfit mutation busy guard, and RLVa
+     * `@detach` / `@rez` rules, and defers worn tracking, RLVa lock release, and Current Outfit
+     * Folder cleanup until the simulator confirms reparenting to ground.
+     */
+    fun dropWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        return dropSceneObjectInternal(localId, attachmentPointName)
+    }
+
+    /**
+     * Drop a worn attachment identified by inventory [itemId] (or Current Outfit Folder link ID)
+     * onto land via `ObjectDrop` (Low 114), returning a typed [OutfitActionResult].
+     * Rejects wearables, gestures, non-worn items, temporary attachments, and RLVa `@detach` /
+     * `@rez` restrictions, and waits for simulator confirmation before clearing outfit state.
+     */
+    fun dropInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val inv = _inventory.value
+        val wornMatch = allWornWearables().firstOrNull { it.itemId == itemId }
+            ?: run {
+                val cofId = currentOutfitFolderId()
+                val cofLink = cofId?.let { inv.items[it] }?.firstOrNull { it.id == itemId }
+                val targetId = cofLink?.assetId
+                if (targetId != null) allWornWearables().firstOrNull { it.itemId == targetId } else null
+            }
+        if (wornMatch != null) {
+            return OutfitActionResult.UnsupportedItem(
+                detail = "Clothing and body parts cannot be dropped onto land.",
+            )
+        }
+        val cofId = currentOutfitFolderId()
+        val cofLink = cofId
+            ?.let { inv.items[it] }
+            ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
+        val targetId = cofLink?.assetId
+            ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
+            ?: itemId
+        val knownItem = cofLink
+            ?: inv.findItem(itemId)
+            ?: (if (targetId != itemId) inv.findItem(targetId) else null)
+            ?: cofId?.let { inv.items[it] }?.firstOrNull { it.id == itemId || it.assetId == itemId || it.assetId == targetId }
+        if (knownItem != null && inv.effectiveAssetType(knownItem) == AT_GESTURE) {
+            val gestureName = inv.resolveItem(knownItem).name.ifBlank { knownItem.name }
+            val detail = if (gestureName.isNotBlank()) {
+                "\"$gestureName\" is a gesture and cannot be dropped onto land."
+            } else {
+                "Gestures cannot be dropped onto land."
+            }
+            return OutfitActionResult.UnsupportedItem(
+                assetType = AT_GESTURE,
+                detail = detail,
+            )
+        }
+        val selfLocalId = scene.findByFullId(agentId)?.localId
+        val liveSceneObj =
+            if (selfLocalId != null) {
+                scene.findByAttachItemId(targetId, selfLocalId)
+                    ?: (if (itemId != targetId) scene.findByAttachItemId(itemId, selfLocalId) else null)
+            } else {
+                null
+            }
+        if (liveSceneObj == null) {
+            return OutfitActionResult.NotWorn("Attachment is not currently worn in this region.")
+        }
+        return dropSceneObjectInternal(liveSceneObj.localId, attachmentPointName)
+    }
+
+    private fun dropSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val obj = scene.get(localId)
+        val root = obj?.let { scene.attachmentRoot(it) } ?: obj
+        val selfLocalId = scene.findByFullId(agentId)?.localId
+        if (
+            root == null ||
+            root.parentId == 0L ||
+            root.attachmentPoint <= 0 ||
+            (selfLocalId != null && root.parentId != selfLocalId)
+        ) {
+            return OutfitActionResult.NotWorn("Attachment is not currently worn in this region.")
+        }
+        val targetLocalId = root.localId
+        val isTemporary = root.isTemporaryOnRez || obj?.isTemporaryOnRez == true
+        if (isTemporary) {
+            val msg = "Temporary attachments cannot be dropped onto land."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.TemporaryAttachmentCannotBeDropped))
+            return OutfitActionResult.UnsupportedItem(detail = msg)
+        }
+        val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
+        }
+        if (!rlva.canRez()) {
+            val msg = "Rezzing objects is blocked by RLVa restrictions."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRezRestricted))
+            return OutfitActionResult.BlockedByRlva(msg)
+        }
+        circuit!!.send(Messages.objectDrop(agentId, sessionId, listOf(targetLocalId)))
+        system("Dropping scene object #$targetLocalId…")
+        return OutfitActionResult.Success(itemCount = 1, detail = "Drop requested for worn object #$targetLocalId")
+    }
+
     private fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
@@ -34297,7 +34503,7 @@ class ViewerSession(
     fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
         requireConnected()
         if (dialog.isTextBox) return false
-        val label = dialog.buttons.getOrNull(buttonIndex) ?: return false
+        val label = dialog.effectiveButtons.getOrNull(buttonIndex) ?: return false
         if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
         _dialogs.update { list -> list - dialog }

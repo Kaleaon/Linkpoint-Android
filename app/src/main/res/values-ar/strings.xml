@@ -418,6 +418,7 @@
     <string name="core_notice_teleport_failed">فشل الانتقال الفوري</string>
     <string name="core_notice_teleport_failed_detail">فشل الانتقال الفوري: %1$s</string>
     <string name="core_notice_teleport_timed_out">انتهت مهلة الانتقال الفوري</string>
+    <string name="core_notice_temp_attachment_cannot_drop">لا يمكن إسقاط الملحقات المؤقتة على الأرض.</string>
     <string name="core_notice_trash_folder_cannot_remove">لا يمكن إزالة الأزياء أثناء وجودها في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_update">لا يمكن تحديث زي أثناء وجوده في سلة المهملات.</string>
     <string name="core_notice_trash_folder_cannot_wear">لا يمكن ارتداء زي أثناء وجوده في سلة المهملات.</string>
