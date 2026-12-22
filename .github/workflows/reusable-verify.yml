@@ -56,8 +56,52 @@ jobs:
       - name: Detect changed files
         id: changes
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_EVENT_STATE: ${{ github.event.pull_request.state }}
+          PR_EVENT_MERGED: ${{ github.event.pull_request.merged }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            PR_CLOSED="false"
+            if [ "${PR_EVENT_STATE:-}" = "closed" ] || [ "${PR_EVENT_MERGED:-false}" = "true" ]; then
+              PR_CLOSED="true"
+            elif [ -n "${PR_NUMBER:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && command -v gh >/dev/null 2>&1; then
+              PR_LIVE_INFO="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.state // "", ((.merged // false) | tostring)] | @tsv' 2>/dev/null || true)"
+              if [ -n "${PR_LIVE_INFO}" ]; then
+                IFS=$'\t' read -r PR_LIVE_STATE PR_LIVE_MERGED <<< "${PR_LIVE_INFO}"
+                if [ "${PR_LIVE_STATE:-}" = "closed" ] || [ "${PR_LIVE_MERGED:-false}" = "true" ]; then
+                  PR_CLOSED="true"
+                fi
+              fi
+            fi
+            if [ "${PR_CLOSED}" = "true" ]; then
+              echo "Pull request #${PR_NUMBER:-unknown} is already closed or merged; skipping downstream verification jobs."
+              if [ -n "${GITHUB_OUTPUT:-}" ]; then
+                {
+                  echo "code=false"
+                  echo "ci_helpers=false"
+                  echo "spotless=false"
+                  echo "spotless_full=false"
+                  echo "core=false"
+                  echo "mockgrid=false"
+                  echo "jvm_gradle=false"
+                  echo "jvm_tests=false"
+                  echo "app=false"
+                  echo "wear=false"
+                  echo "filament_matc=false"
+                  echo "app_build=false"
+                  echo "app_instrumentation=false"
+                  echo "import_build=false"
+                  echo "benchmarks=false"
+                  echo "sensitive=false"
+                  echo "sensitive_categories="
+                  echo "automerge_eligible=false"
+                } >> "${GITHUB_OUTPUT}"
+              fi
+              exit 0
+            fi
+          fi
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ] && [ "${MERGE_GROUP_BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
             if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
               git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}" || true
@@ -929,6 +973,19 @@ jobs:
             ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
             ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
+      - name: Verify macrobenchmark AAR metadata and assemble APK
+        id: app-macrobenchmark-check
+        run: >-
+          ./gradlew
+          :macrobenchmark:checkBenchmarkAarMetadata
+          :macrobenchmark:assembleBenchmark
+          -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
       # Same contract as app-instrumentation: the step timeout (80) fires
       # before the 90-minute job timeout, so a hang is a step failure the
       # manual-Publish override can absorb (warn step fires, reports still
@@ -1303,16 +1360,105 @@ jobs:
           --stacktrace
 
       - name: Compare benchmark results against baseline
+        id: compare-benchmarks
         if: ${{ !cancelled() && steps.run-benchmarks.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.run-benchmarks.outcome }}
         run: |
+          set -euo pipefail
+          RERUN_FILE="build/reports/p95_rerun_suites.txt"
+          SUMMARY_PASS1="build/reports/benchmark_summary_pass1.md"
+          STDOUT_PASS1="build/reports/benchmark_stdout_pass1.txt"
+          mkdir -p build/reports
+          rm -f "${RERUN_FILE}" "${SUMMARY_PASS1}" "${STDOUT_PASS1}"
+
+          set +e
           python3 tools/ci/report_benchmarks.py \
             --title "JVM Benchmarks" \
             --results-dir core/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
-            --step-outcome "$STEP_OUTCOME"
+            --step-outcome "$STEP_OUTCOME" \
+            --write-p95-rerun-suites "${RERUN_FILE}" \
+            --summary-file "${SUMMARY_PASS1}" \
+            > "${STDOUT_PASS1}"
+          PASS1_RC=$?
+          set -e
+
+          if [ "${PASS1_RC}" -eq 0 ] || [ ! -s "${RERUN_FILE}" ]; then
+            cat "${STDOUT_PASS1}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${SUMMARY_PASS1}" ]; then
+              cat "${SUMMARY_PASS1}" >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            echo "needs_confirm=false" >> "${GITHUB_OUTPUT}"
+            exit "${PASS1_RC}"
+          fi
+
+          rm -rf build/reports/benchmarks-pass1
+          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/app
+          cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/core/ 2>/dev/null || true
+          cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
+
+          echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
+          echo "p95-only hard threshold breach detected; scheduling single targeted confirmation rerun for:"
+          cat "${RERUN_FILE}"
+
+      - name: Confirm p95-only benchmark failures
+        if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_confirm == 'true' }}
+        run: |
+          set -euo pipefail
+          RERUN_FILE="build/reports/p95_rerun_suites.txt"
+          CORE_TESTS=()
+          APP_TESTS=()
+          while IFS= read -r suite; do
+            [ -z "${suite}" ] && continue
+            if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
+              CORE_TESTS+=(--tests "*${suite}")
+            elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
+              APP_TESTS+=(--tests "*${suite}")
+            elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+              CORE_TESTS+=(--tests "*${suite}")
+            elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+              APP_TESTS+=(--tests "*${suite}")
+            else
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core or :app for p95 confirmation rerun."
+              exit 1
+            fi
+          done < "${RERUN_FILE}"
+
+          GRADLE_ARGS=()
+          if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+          fi
+          if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+          fi
+
+          ./gradlew \
+            "${GRADLE_ARGS[@]}" \
+            --rerun-tasks \
+            --continue \
+            --dependency-verification=strict \
+            --max-workers=1 \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
+
+          rm -rf build/reports/benchmarks-confirm
+          mkdir -p build/reports/benchmarks-confirm
+          if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
+            cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
+          fi
+          if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+            cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
+          fi
+
+          python3 tools/ci/report_benchmarks.py \
+            --title "JVM Benchmarks" \
+            --results-dir build/reports/benchmarks-pass1/core \
+            --results-dir build/reports/benchmarks-pass1/app \
+            --confirm-results-dir build/reports/benchmarks-confirm \
+            --baseline tools/ci/benchmark_baseline.json
 
       - name: Upload benchmark JSON reports
         if: ${{ !cancelled() }}
@@ -1322,6 +1468,8 @@ jobs:
           path: |
             core/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
+            build/reports/benchmarks-pass1/**/*.json
+            build/reports/benchmarks-confirm/**/*.json
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (benchmarks)
