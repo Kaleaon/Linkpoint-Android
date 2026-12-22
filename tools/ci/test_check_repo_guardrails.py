@@ -1713,19 +1713,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
-    def test_fails_when_sync_branches_ruleset_omits_deletion_rule(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        data["rules"] = []
-        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_omits_required_rule(self) -> None:
+        for required_rule in ("deletion", "non_fast_forward"):
+            with self.subTest(required_rule=required_rule):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["rules"] = [
+                    rule for rule in data["rules"] if rule.get("type") != required_rule
+                ]
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            'sync-branches-protection.json: missing required rule "deletion"',
-            result.stderr,
-        )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: missing required rule "{required_rule}"',
+                    result.stderr,
+                )
 
     def test_fails_when_sync_branches_ruleset_has_non_empty_bypass_actors(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1743,21 +1747,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sync_branches_ruleset_includes_pull_request_or_non_fast_forward(self) -> None:
-        for forbidden_rule in ("pull_request", "non_fast_forward"):
-            with self.subTest(forbidden_rule=forbidden_rule):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
-                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
-                data["rules"].append({"type": forbidden_rule})
-                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    def test_fails_when_sync_branches_ruleset_includes_pull_request(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["rules"].append({"type": "pull_request"})
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f'sync-branches-protection.json: must exclude rule "{forbidden_rule}"',
-                    result.stderr,
-                )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'sync-branches-protection.json: must exclude rule "pull_request"',
+            result.stderr,
+        )
 
     def test_fails_when_prune_script_omits_sync_branch_from_base_protected(self) -> None:
         for branch_name in ("import-build", "tests-only"):
@@ -2980,6 +2982,57 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_roborazzi_verify_task(self) -> None:
+        task = ":app:verifyRoborazziDebug"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_agents_md_omits_roborazzi_record_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        self.assertIn(":app:recordRoborazziDebug", content)
+        agents_path.write_text(
+            content.replace(":app:recordRoborazziDebug", "REMOVED_TASK"),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines",
+            result.stderr,
+        )
 
     def test_fails_when_pre_commit_or_agents_md_omits_wear_local_tasks(self) -> None:
         wear_tasks = (

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.layout.LpViewportClass
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -658,7 +661,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.setContent {
             val layout = LayoutPacks.byKey("pipboy")
-            val isWide = viewportWidth >= 680.dp
+            val isWide = viewportWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
             val isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
             val density = LocalDensity.current
             val chromeInsets = safeAreaChromeInsets()
@@ -776,6 +779,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
         val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+    }
+
+    @Test
+    fun polishedGlassShell_switchesFromDockToRailAt720dpAlignedWithLayoutModel() {
+        assertEquals(LpViewportClass.NARROW, LpLayoutModel.viewportClass(LpViewport(719, 800)))
+        assertEquals(LpViewportClass.WIDE, LpLayoutModel.viewportClass(LpViewport(720, 800)))
+
+        var viewportWidthDp by mutableStateOf(719.dp)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.key == "polished" }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.size(width = viewportWidthDp, height = 800.dp)) {
+                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Text("Polished breakpoint body")
+                    }
+                }
+            }
+        }
+
+        // At 719.dp (narrow), PolishedGlassShell renders the floating bottom dock, not the wide rail.
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
+
+        // At 720.dp (wide), PolishedGlassShell switches to the side NavigationRail.
+        composeRule.runOnUiThread {
+            viewportWidthDp = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
     }
 
     @Test
