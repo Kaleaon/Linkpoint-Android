@@ -697,7 +697,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        host.resetHud2dClusterPositions()
+                        resetHud2dClusterPositionsWithUndo(host, ctx, scope, worldSnackbarHost)
                     },
                     onExitHud2dEditLayoutMode = {
                         performHaptic(HapticEffect.CONFIRM)
