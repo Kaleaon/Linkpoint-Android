@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
@@ -60,6 +62,8 @@ fun ProjectedWorldLabelOverlay(
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val typography = MaterialTheme.typography
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -103,8 +107,32 @@ fun ProjectedWorldLabelOverlay(
     val chatBubbleBaseFill = remember(cs, clampedBubbleOpacity) {
         cs.surfaceContainer.copy(alpha = clampedBubbleOpacity)
     }
-    val pillBorderColor = remember(lp) { lp.trackOutline.copy(alpha = 0.90f) }
-    val chatBubbleBorderBaseColor = remember(lp) { lp.trackOutline.copy(alpha = 0.55f) }
+    val cornerMode = resolveWorldHudCanvasCornerMode(layout)
+    val pillBorderColor = remember(lp, look, cornerMode) {
+        when (cornerMode) {
+            WorldHudCanvasCornerMode.CHAMFER -> resolvePanelBorderColor(look, look.controlBorder)
+
+            WorldHudCanvasCornerMode.SHARP,
+            WorldHudCanvasCornerMode.ROUNDED,
+            -> lp.trackOutline.copy(alpha = 0.90f)
+        }
+    }
+    val chatBubbleBorderBaseColor = remember(lp, look, cornerMode) {
+        when (cornerMode) {
+            WorldHudCanvasCornerMode.CHAMFER -> resolvePanelBorderColor(look, look.controlBorder)
+
+            WorldHudCanvasCornerMode.SHARP,
+            WorldHudCanvasCornerMode.ROUNDED,
+            -> lp.trackOutline.copy(alpha = 0.55f)
+        }
+    }
+    val frameBorderWidthDp = when (cornerMode) {
+        WorldHudCanvasCornerMode.CHAMFER -> resolvePanelBorderWidth(look, look.controlBorderWidth)
+
+        WorldHudCanvasCornerMode.SHARP,
+        WorldHudCanvasCornerMode.ROUNDED,
+        -> 1.dp
+    }
     val nameplateTextColor = remember(cs.onSurface, nameplateFill) {
         resolveNameplateTextColor(cs.onSurface, nameplateFill)
     }
@@ -115,6 +143,7 @@ fun ProjectedWorldLabelOverlay(
         resolveNameplateTextColor(cs.onSurface, chatBubbleBaseFill)
     }
     val hoverColorCache = remember(hoverFill) { HoverTextColorCache(hoverFill) }
+    val framePath = remember { Path() }
     val pointerPath = remember { Path() }
     val pointerBorderPath = remember { Path() }
 
@@ -128,7 +157,8 @@ fun ProjectedWorldLabelOverlay(
         val padH = 12.dp.toPx()
         val padV = 6.dp.toPx()
         val lineGap = 1.dp.toPx()
-        val borderWidth = 1.dp.toPx()
+        val borderWidth = frameBorderWidthDp.toPx()
+        val chamferCutCapPx = 6.dp.toPx()
         val edgeInset = 8.dp.toPx()
         val minLeftBound = safeLeftPx + edgeInset
         val minTopBound = safeTopPx + edgeInset
@@ -195,8 +225,13 @@ fun ProjectedWorldLabelOverlay(
                     maxLines = 4,
                     constraints = Constraints(maxWidth = maxBubbleTextWidthPx),
                 )
+                val bubbleEdgeInsetPx = when (cornerMode) {
+                    WorldHudCanvasCornerMode.CHAMFER -> chamferCutCapPx
+                    WorldHudCanvasCornerMode.SHARP -> 0f
+                    WorldHudCanvasCornerMode.ROUNDED -> bubbleCornerPx
+                }
                 val bubbleW = (bubbleLayout.size.width.toFloat() + bubblePadH * 2f)
-                    .coerceAtLeast(pointerWidthPx + bubbleCornerPx * 2f)
+                    .coerceAtLeast(pointerWidthPx + bubbleEdgeInsetPx * 2f)
                 val bubbleH = bubbleLayout.size.height.toFloat() + bubblePadV * 2f
                 val left = (label.screenX - bubbleW * 0.5f)
                     .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - bubbleW).coerceAtLeast(minLeftBound))
@@ -206,27 +241,56 @@ fun ProjectedWorldLabelOverlay(
                 val maxBubbleTop = (size.height - safeBottomPx - edgeInset - bubbleH - pointerHeightPx)
                     .coerceAtLeast(minTopBound)
                 val top = (desiredBottom - pointerHeightPx - bubbleH).coerceIn(minTopBound, maxBubbleTop)
-                val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
                 val fillColor = chatBubbleBaseFill.copy(alpha = chatBubbleBaseFill.alpha * fadeAlpha)
                 val borderColor = chatBubbleBorderBaseColor.copy(alpha = chatBubbleBorderBaseColor.alpha * fadeAlpha)
                 val textColor = chatBubbleTextColor.copy(alpha = chatBubbleTextColor.alpha * fadeAlpha)
 
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = Offset(left, top),
-                    size = Size(bubbleW, bubbleH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset(left, top),
-                    size = Size(bubbleW, bubbleH),
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidth),
-                )
+                when (cornerMode) {
+                    WorldHudCanvasCornerMode.CHAMFER -> {
+                        val cutPx = minOf(chamferCutCapPx, minOf(bubbleW, bubbleH) * 0.25f)
+                        framePath.setChamferedRect(left, top, bubbleW, bubbleH, cutPx)
+                        drawPath(path = framePath, color = fillColor)
+                        drawPath(
+                            path = framePath,
+                            color = borderColor,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
 
-                val minPointerCenter = left + bubbleCornerPx + pointerWidthPx * 0.5f
-                val maxPointerCenter = (left + bubbleW - bubbleCornerPx - pointerWidthPx * 0.5f)
+                    WorldHudCanvasCornerMode.SHARP -> {
+                        drawRect(
+                            color = fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                        )
+                        drawRect(
+                            color = borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+
+                    WorldHudCanvasCornerMode.ROUNDED -> {
+                        val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
+                        drawRoundRect(
+                            color = fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(bubbleW, bubbleH),
+                            cornerRadius = corner,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+                }
+
+                val minPointerCenter = left + bubbleEdgeInsetPx + pointerWidthPx * 0.5f
+                val maxPointerCenter = (left + bubbleW - bubbleEdgeInsetPx - pointerWidthPx * 0.5f)
                     .coerceAtLeast(minPointerCenter)
                 val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
                 val pointerBaseY = top + bubbleH - borderWidth * 0.5f
@@ -285,21 +349,49 @@ fun ProjectedWorldLabelOverlay(
                     .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                 val top = (label.screenY - pillH)
                     .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                when (cornerMode) {
+                    WorldHudCanvasCornerMode.CHAMFER -> {
+                        val cutPx = minOf(chamferCutCapPx, minOf(pillW, pillH) * 0.25f)
+                        framePath.setChamferedRect(left, top, pillW, pillH, cutPx)
+                        drawPath(path = framePath, color = nameplateFill)
+                        drawPath(
+                            path = framePath,
+                            color = pillBorderColor,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
 
-                drawRoundRect(
-                    color = nameplateFill,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = pillBorderColor,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidth),
-                )
+                    WorldHudCanvasCornerMode.SHARP -> {
+                        drawRect(
+                            color = nameplateFill,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                        )
+                        drawRect(
+                            color = pillBorderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+
+                    WorldHudCanvasCornerMode.ROUNDED -> {
+                        val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                        drawRoundRect(
+                            color = nameplateFill,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = pillBorderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+                }
                 drawText(
                     textLayoutResult = titleLayout,
                     color = nameplateTextColor,
@@ -335,26 +427,54 @@ fun ProjectedWorldLabelOverlay(
                     .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                 val top = (label.screenY - pillH)
                     .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                val radius = if (hoverLayout.lineCount <= 2) {
-                    minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
-                } else {
-                    maxHoverCornerPx
-                }
-                val corner = CornerRadius(radius, radius)
+                when (cornerMode) {
+                    WorldHudCanvasCornerMode.CHAMFER -> {
+                        val cutPx = minOf(chamferCutCapPx, minOf(pillW, pillH) * 0.25f)
+                        framePath.setChamferedRect(left, top, pillW, pillH, cutPx)
+                        drawPath(path = framePath, color = hoverFill)
+                        drawPath(
+                            path = framePath,
+                            color = pillBorderColor,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
 
-                drawRoundRect(
-                    color = hoverFill,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = pillBorderColor,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidth),
-                )
+                    WorldHudCanvasCornerMode.SHARP -> {
+                        drawRect(
+                            color = hoverFill,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                        )
+                        drawRect(
+                            color = pillBorderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+
+                    WorldHudCanvasCornerMode.ROUNDED -> {
+                        val radius = if (hoverLayout.lineCount <= 2) {
+                            minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
+                        } else {
+                            maxHoverCornerPx
+                        }
+                        val corner = CornerRadius(radius, radius)
+                        drawRoundRect(
+                            color = hoverFill,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = pillBorderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+                }
                 drawText(
                     textLayoutResult = hoverLayout,
                     color = textColor,

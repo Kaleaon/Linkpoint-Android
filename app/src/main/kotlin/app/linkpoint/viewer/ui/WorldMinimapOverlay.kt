@@ -2391,7 +2391,7 @@ private fun DrawScope.drawPipAltitudeCaret(
 }
 
 @Composable
-private fun MinimapResidentCalloutPill(
+internal fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
     distanceMeters: Int,
     selfPosZ: Float,
@@ -2457,8 +2457,14 @@ private fun MinimapResidentCalloutPill(
             .fillMaxWidth()
             .testTag("minimap_resident_callout"),
         shape = look.tileShape,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        color = resolveMinimapCalloutSurface(
+            look = look,
+            defaultSurface = cs.surfaceContainerHigh.copy(alpha = 0.90f),
+        ),
+        border = resolveMinimapCalloutBorder(
+            look = look,
+            fallbackOutline = cs.outlineVariant,
+        ),
     ) {
         Column(
             modifier = Modifier
