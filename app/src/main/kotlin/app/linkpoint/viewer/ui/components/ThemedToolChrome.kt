@@ -466,7 +466,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(6.dp, 16.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(4.dp, 16.dp)
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
@@ -1062,7 +1062,17 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        ChromeSurfaceDecorationKind.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+        ChromeSurfaceDecorationKind.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
+            bevel3DFrame(raised = true, thickness = 2.dp)
+        } else {
+            val bevelCornerRadius = cornerRadius ?: pack.cornerLarge
+            roundedTactileBevel(
+                cornerRadius = bevelCornerRadius,
+                bottomCornerRadius = bottomCornerRadius ?: bevelCornerRadius,
+                raised = true,
+                drawRim = drawRim,
+            )
+        }
 
         ChromeSurfaceDecorationKind.STANDARD -> this
     }
@@ -1294,6 +1304,7 @@ fun ThemedHudSurface(
         containerColorOverride = containerColorOverride,
         rimBorderColor = borderPolicy.rimBorderColor,
         rimBorderWidth = borderPolicy.rimBorderWidth,
+        drawRim = borderPolicy.surfaceBorder == null,
         glassEnabled = glassEnabled,
     )
 
@@ -1450,6 +1461,7 @@ fun ThemedToolPanel(
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
+        drawRim = style.border == null,
         glassEnabled = glassEnabled,
     )
 
@@ -1883,11 +1895,11 @@ internal data class HudChipBorderPolicy(
 )
 
 internal fun resolveHudChipBorderPolicy(
-    navChrome: NavChrome,
+    pack: LayoutPack,
     isActive: Boolean,
     effectiveBorder: BorderStroke?,
 ): HudChipBorderPolicy {
-    val usesFrostedChipRim = navChrome == NavChrome.LIQUID_GLASS && !isActive
+    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive
     val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
     return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
         HudChipBorderPolicy(
@@ -1938,24 +1950,26 @@ internal fun resolveHudFloatingButtonBorderColor(
 
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 internal fun hudChipUsesShaderBackdrop(
-    navChrome: NavChrome,
+    pack: LayoutPack,
     isActive: Boolean,
 ): Boolean = when {
-    navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
-    navChrome == NavChrome.FRUTIGER_AERO -> true
-    navChrome == NavChrome.MAC_AQUA && isActive -> true
+    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> true
+    pack.navChrome == NavChrome.FRUTIGER_AERO -> true
+    pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
     else -> false
 }
 
+internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+
 internal fun hudChipBackgroundColor(
-    navChrome: NavChrome,
+    pack: LayoutPack,
     isActive: Boolean,
     enabled: Boolean,
     activeBaseBg: Color,
     resolvedLook: ResolvedLook,
     colorScheme: ColorScheme,
 ): Color {
-    if (hudChipUsesShaderBackdrop(navChrome, isActive)) return Color.Transparent
+    if (hudChipUsesShaderBackdrop(pack, isActive)) return Color.Transparent
     val bg = when {
         isActive -> activeBaseBg
         resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
@@ -2004,7 +2018,7 @@ fun ThemedHudChip(
         extra = lp,
     )
     val effectiveBg = hudChipBackgroundColor(
-        navChrome = pack.navChrome,
+        pack = pack,
         isActive = isActive,
         enabled = enabled,
         activeBaseBg = baseBg,
@@ -2124,14 +2138,14 @@ fun ThemedHudChip(
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val chipBorderPolicy = resolveHudChipBorderPolicy(
-        navChrome = pack.navChrome,
+        pack = pack,
         isActive = isActive,
         effectiveBorder = effectiveBorder,
     )
     val skinSurfaceModifier = when {
-        pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
-            alpha = 0.74f,
+            alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
             borderColor = chipBorderPolicy.rimBorderColor,
             rimWidth = chipBorderPolicy.rimBorderWidth,
