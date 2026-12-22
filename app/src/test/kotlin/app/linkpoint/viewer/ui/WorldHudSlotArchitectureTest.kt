@@ -32,6 +32,7 @@ class WorldHudSlotArchitectureTest {
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
+                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCamFlyActionCluster.kt"),
                 File(file.parentFile, "WorldMovementPadOverlay.kt"),
