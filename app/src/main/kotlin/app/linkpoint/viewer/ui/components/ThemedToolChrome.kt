@@ -397,7 +397,14 @@ internal fun panelChromeStyle(
         else -> { s -> s }
     }
     val subtitleColor = when {
-        look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
+        pack.navChrome == NavChrome.WINAMP_CLASSIC -> ColorContrast.ensureMinContrastAgainstBoth(
+            colorScheme.secondary,
+            colorScheme.surfaceContainerHighest,
+            containerColor,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        look.card == CardStyle.CAP -> colorScheme.secondary
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
@@ -674,17 +681,13 @@ internal fun resolveChromeSurfaceDecorationKind(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
 ): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
-    SurfaceTreatment.FROSTED -> if (glassEnabled && !hasContainerColorOverride) {
-        ChromeSurfaceDecorationKind.FROSTED
-    } else {
+    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride || !glassEnabled) {
         ChromeSurfaceDecorationKind.STANDARD
+    } else {
+        ChromeSurfaceDecorationKind.FROSTED
     }
 
-    SurfaceTreatment.GLOSS -> if (glassEnabled) {
-        ChromeSurfaceDecorationKind.GLOSS
-    } else {
-        ChromeSurfaceDecorationKind.STANDARD
-    }
+    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
 
     SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
 
@@ -705,9 +708,9 @@ internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTre
  * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.surfaceTreatmentFor]),
  * returning `true` when an `onDrawBehind` shader owns the container fill.
  *
- * When [glassEnabled] is `false`, or when [hasContainerColorOverride] is `true` on a
- * [SurfaceTreatment.FROSTED] pack, the shader is disabled so the caller's opaque container color
- * owns the fill (`false`).
+ * When [hasContainerColorOverride] is `true` or [glassEnabled] is `false` on a
+ * [SurfaceTreatment.FROSTED] pack, the frosted shader is disabled so the caller's opaque container
+ * color owns the fill (`false`).
  */
 internal fun chromeSurfaceUsesShaderBackdrop(
     pack: LayoutPack,
@@ -726,9 +729,9 @@ internal fun chromeSurfaceUsesShaderBackdrop(
 
 /**
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
- * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill, forcing
- * an opaque `alpha = 1f` fallback when [glassEnabled] is `false` on a [SurfaceTreatment.FROSTED]
- * pack, and falling back to [fallbackContainerColor] otherwise.
+ * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
+ * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
+ * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -743,6 +746,7 @@ internal fun resolveChromeSurfaceContainerColor(
     ) -> Color.Transparent
 
     !glassEnabled &&
+        !hasContainerColorOverride &&
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
         fallbackContainerColor != Color.Transparent ->
         fallbackContainerColor.copy(alpha = 1f)

@@ -997,7 +997,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_crystal_loader_content_description">Carregando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal do Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1488,6 +1488,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Pesquisar</string>
     <string name="shell_split_cockpit_pane_sound">Som</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d de %2$d bloqueado: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Arsenal</string>
+    <string name="shell_stargate_sector_cartography">Cartografia</string>
+    <string name="shell_stargate_sector_command">Comando</string>
+    <string name="shell_stargate_sector_comms">Comunicações</string>
+    <string name="shell_stargate_sector_contacts">Contatos</string>
+    <string name="shell_stargate_sector_gate_room">Sala do Portal</string>
+    <string name="shell_stargate_sector_operations">Operações</string>
     <string name="shell_state_off">DESL.</string>
     <string name="shell_state_on">LIG.</string>
     <plurals name="shell_tab_unread_count">

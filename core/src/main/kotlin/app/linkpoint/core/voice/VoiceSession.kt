@@ -783,9 +783,12 @@ class VoiceChannelSession(
                 return
             }
             if (_state.value != VoiceSessionState.CONNECTED || peer !== pc) return
+            startIceDisconnectGraceTimer(reset = true)
             pc.setRemoteDescription(answerSdp)
             startTrickleFlush()
-            startIceDisconnectGraceTimer(reset = true)
+            if (pc.isIceConnected()) {
+                cancelIceDisconnectGraceTimer()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -803,7 +806,7 @@ class VoiceChannelSession(
             }
             iceDisconnectGraceJob = scope.launch {
                 delay(iceDisconnectGraceMs)
-                if (_state.value == VoiceSessionState.CONNECTED) {
+                if (_state.value == VoiceSessionState.CONNECTED && peer?.isIceConnected() != true) {
                     handleIceFailure("ICE connection timed out after disconnect")
                 }
             }
