@@ -800,7 +800,7 @@ class LocalUiSounds internal constructor(
         policyCoordinator?.abandonFocusOnBackground()
     }
 
-    private fun isAllowedByPolicy(
+    internal fun isAllowedByPolicy(
         effect: UiSoundEffect,
         volume: Float,
         userInitiated: Boolean,
@@ -810,7 +810,7 @@ class LocalUiSounds internal constructor(
         volume > MIN_AUDIBLE_VOLUME
     }
 
-    private fun isInteractionAllowedByPolicy(
+    internal fun isInteractionAllowedByPolicy(
         volume: Float,
         userInitiated: Boolean,
     ): Boolean = if (policyCoordinator != null) {

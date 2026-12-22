@@ -266,16 +266,56 @@ class StreamingCacheControllerTest {
         )
         try {
             val diskCap = manager.downloads.maxBytes()
+            val mapTilesCap = manager.mapTiles.maxBytes()
             val httpCap = controller.httpCacheLimitBytes()
             val coilCap = controller.coilCacheLimitBytes()
             assertTrue("Disk downloads cap must be positive", diskCap > 0L)
+            assertTrue("Map tiles cap must be positive", mapTilesCap > 0L)
             assertTrue("HTTP downloads cap must be positive", httpCap > 0L)
             assertTrue("Coil downloads cap must be positive", coilCap > 0L)
+            assertEquals(downloadsBudget / 4L, mapTilesCap)
+            assertEquals(downloadsBudget / 4L, httpCap)
+            assertEquals(downloadsBudget / 4L, coilCap)
+            val combined = diskCap + mapTilesCap + httpCap + coilCap
             assertTrue(
-                "Combined DOWNLOADS caps ($diskCap + $httpCap + $coilCap) must not exceed $downloadsBudget",
-                diskCap + httpCap + coilCap <= downloadsBudget,
+                "Combined DOWNLOADS caps ($diskCap + $mapTilesCap + $httpCap + $coilCap) must not exceed $downloadsBudget",
+                combined <= downloadsBudget,
             )
-            assertEquals(downloadsBudget, diskCap + httpCap + coilCap)
+            assertEquals(downloadsBudget, combined)
+
+            // Non-divisible-by-4 budget assigns remainder (0..3 bytes) to downloads so total equals exactly 100%.
+            manager.setTotalLimitBytes(100L * AssetCacheManager.BYTES_PER_MIB + 13L)
+            val oddBudget = manager.bucketLimitBytes(CacheBucket.DOWNLOADS)
+            controller.reconfigure(
+                newRootDir = manager.rootDirectory(),
+                newStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = oddBudget,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            val oddCombined = manager.downloads.maxBytes() +
+                manager.mapTiles.maxBytes() +
+                controller.httpCacheLimitBytes() +
+                controller.coilCacheLimitBytes()
+            assertEquals(oddBudget, oddCombined)
+
+            // Below MIN_DOWNLOAD_CACHE_BYTES quarter threshold, http/coil drop to 0 and combined never exceeds 100%.
+            manager.setTotalLimitBytes(32L * AssetCacheManager.BYTES_PER_MIB)
+            val smallBudget = manager.bucketLimitBytes(CacheBucket.DOWNLOADS)
+            controller.reconfigure(
+                newRootDir = manager.rootDirectory(),
+                newStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = smallBudget,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            assertEquals(0L, controller.httpCacheLimitBytes())
+            assertEquals(0L, controller.coilCacheLimitBytes())
+            val smallCombined = manager.downloads.maxBytes() +
+                manager.mapTiles.maxBytes() +
+                controller.httpCacheLimitBytes() +
+                controller.coilCacheLimitBytes()
+            assertTrue("Below-threshold combined caps ($smallCombined) must not exceed $smallBudget", smallCombined <= smallBudget)
         } finally {
             controller.release()
         }
