@@ -424,6 +424,7 @@ internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val isCompactPhone: Boolean,
+    val isCompactHeight: Boolean,
     val isTabletViewport: Boolean,
     val isNarrowActionStack: Boolean,
     val isCompactMinimap: Boolean,
@@ -453,6 +454,7 @@ internal data class WorldHudLayoutMetrics(
     val topStartAvailableWidth: Dp,
     val chatBarVisible: Boolean,
     val hudBottomClearance: Dp,
+    val bottomCenterClearance: Dp,
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
     val imeBottomInsetDp: Dp,
@@ -720,6 +722,7 @@ internal class WorldScreenState(
     var rlvaCanSitGround by mutableStateOf(true)
     var rlvaCanUnsit by mutableStateOf(true)
     var rlvaCanShowHud by mutableStateOf(true)
+    var rlvaMouselookForced by mutableStateOf(false)
     var rlvaVisionSphere by mutableStateOf(host.session.rlvaVisionSphere.value)
     var lovenseConfig by mutableStateOf(host.lovenseConfig.value)
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
@@ -1059,6 +1062,27 @@ internal class WorldScreenState(
         host.session.haltMovement()
     }
 
+    fun setTouchFirePressedWithHaptic(pressed: Boolean) {
+        if (pressed && !touchFirePressed) {
+            performHaptic(HapticEffect.CHIP_TAP)
+        }
+        touchFirePressed = pressed
+    }
+
+    fun releaseScriptControlsWithHaptic() {
+        if (host.session.state.value == ConnectionState.CONNECTED) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            host.session.releaseScriptControls()
+        }
+    }
+
+    fun toggleMouselookWithHaptic() {
+        if (!rlvaMouselookForced && !renderer.cameraRig.isMouselookForced()) {
+            performHaptic(HapticEffect.CHIP_TAP)
+            renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
+        }
+    }
+
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
         fwdStepJob?.cancel()
         stepFwd = dir
@@ -1231,79 +1255,29 @@ internal class WorldScreenState(
     }
 
     fun triggerUploadSnapshotToSl() {
-        if (capturingPhoto || retakingSnapshotPreview) return
-        val sv = surfaceViewRef ?: return
-        scope.launch {
-            capturingPhoto = true
-            val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
-                renderer.suppressAllHudsTemporarily().also {
-                    displayedHud = null
-                }
-            } else {
-                null
-            }
-            try {
-                if (hideHudBeforeSnapshotCapture) {
-                    delay(80)
-                }
-                val bmp = captureViewportSnapshotBitmap(
-                    sv = sv,
-                    renderer = renderer,
-                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
-                    batterySaver = batterySaver,
-                    passthroughCameraBackgroundProvider = if (cameraPassthroughState.active) {
-                        { passthroughPreviewViewRef?.bitmap }
-                    } else {
-                        null
-                    },
-                )
-                if (bmp != null) {
-                    val currentVideoState = renderer.videoRecordingState.value
-                    val motionClip = if (
-                        currentVideoState.isReplayArmed &&
-                        currentVideoState.replayBufferedBytes > 0L &&
-                        SnapshotCapture.isMotionExportSupported(
-                            is360Panorama = false,
-                            deviceTier = host.deviceTierState.value,
-                            batterySaverEnabled = batterySaver,
-                            severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
-                        )
-                    ) {
-                        renderer.extractTrailingReplayMp4()
-                    } else {
-                        null
-                    }
-                    host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
-                    snapshotPreviewIs360 = false
-                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
-                    snapshotPreviewMotionClip = motionClip
-                    snapshotPreviewBitmap = bmp
-                    showSnapshotPreview = true
-                    activeTool = ActiveWorldTool.NONE
-                } else {
-                    performHaptic(HapticEffect.REJECT)
-                    captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                performHaptic(HapticEffect.REJECT)
-                captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
-            } finally {
-                if (hudSnapshot != null) {
-                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
-                    displayedHud = renderer.displayedHudId
-                }
-                capturingPhoto = false
-            }
-        }
+        captureSnapshotPreview(
+            setBusy = { capturingPhoto = it },
+            onCaptureSuccess = {
+                showSnapshotPreview = true
+                activeTool = ActiveWorldTool.NONE
+            },
+        )
     }
 
     fun retakeSnapshotPreview() {
+        captureSnapshotPreview(
+            setBusy = { retakingSnapshotPreview = it },
+        )
+    }
+
+    private fun captureSnapshotPreview(
+        setBusy: (Boolean) -> Unit,
+        onCaptureSuccess: () -> Unit = {},
+    ) {
         if (capturingPhoto || retakingSnapshotPreview) return
         val sv = surfaceViewRef ?: return
         scope.launch {
-            retakingSnapshotPreview = true
+            setBusy(true)
             val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
                 renderer.suppressAllHudsTemporarily().also {
                     displayedHud = null
@@ -1347,6 +1321,7 @@ internal class WorldScreenState(
                     snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
+                    onCaptureSuccess()
                 } else {
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
@@ -1361,7 +1336,7 @@ internal class WorldScreenState(
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
                 }
-                retakingSnapshotPreview = false
+                setBusy(false)
             }
         }
     }
@@ -1757,6 +1732,9 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val rlvaCanShowHud = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
+    val rlvaMouselookForced = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && (host.session.rlva.maxCameraDistanceMeters()?.let { it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE } == true)
+    }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
@@ -1867,6 +1845,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.rlvaCanSitGround = rlvaCanSitGround
     this.rlvaCanUnsit = rlvaCanUnsit
     this.rlvaCanShowHud = rlvaCanShowHud
+    this.rlvaMouselookForced = rlvaMouselookForced
     this.rlvaVisionSphere = rlvaVisionSphere
     this.lovenseConfig = lovenseConfig
     this.lovenseStatus = lovenseStatus
@@ -2021,6 +2000,78 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         }
     }
     this.syncWorldRenderState = syncWorldRenderState
+}
+
+/**
+ * Resolves `(hudBottomClearance, stackedHudBottomClearance)` for [WorldScreenState].
+ * Side clusters may sit inline with the 360dp bottom chat bar on short landscape viewports when
+ * horizontal gutters fit; centered bottom bands always use `stackedHudBottomClearance`.
+ */
+internal fun WorldScreenState.resolveWorldHudBottomClearances(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    isNarrowActionStack: Boolean,
+    isTabletViewport: Boolean,
+    joystickDiameter: Dp,
+    bottomSlots: WorldHudBottomSlots,
+    chatBarVisible: Boolean,
+    chatBarMaxWidth: Dp,
+    chatBarMinHeight: Dp,
+    extraHudPadH: Dp,
+    extraHudPadBottom: Dp,
+    trailingDrawerClearance: Dp,
+): Pair<Dp, Dp> {
+    val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+    val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+    val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+    val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
+        liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
+        chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
+        extraBottomPadding = extraHudPadBottom,
+    )
+    val stackedHudBottomClearance = computeHudBottomClearance(
+        measuredBottomHudHeight = measuredBottomHudHeight,
+        bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+        extraBottomPadding = extraHudPadBottom,
+        minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
+    )
+    val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
+        isNarrowToolbar = isNarrowActionStack,
+        useDpad = movementControlStyle == MovementControlStyle.DPAD,
+        autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+        movementPadRevealed = movementPadRevealed,
+        joystickDiameterDp = joystickDiameter,
+        isTabletViewport = isTabletViewport,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+    )
+    val fallbackActionWidth = (
+        computeActionClusterFallbackWidthDp(
+            compactActionRows = isNarrowActionStack,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            hasWornHud = displayedHud != null && rlvaCanShowHud,
+            hudAdjustActive = hudEditLayoutMode,
+        ).value * hudOverlayLayout.actionClusterScale
+        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
+    val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+    val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
+        viewportWidthDp = maxWidth,
+        viewportHeightDp = maxHeight,
+        chatBarVisible = chatBarVisible,
+        chatBarWidthDp = chatBarMaxWidth,
+        leftClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth,
+        rightClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth,
+        startEdgePaddingDp = 12.dp + extraHudPadH,
+        endEdgePaddingDp = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+    )
+    val hudBottomClearance = if (inlineBottomRow) {
+        HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
+    } else {
+        stackedHudBottomClearance
+    }
+    return hudBottomClearance to stackedHudBottomClearance
 }
 
 internal fun WorldScreenState.solveActive2dClusterPlacements(

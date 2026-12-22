@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.media
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.view.View
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
@@ -22,10 +25,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 
@@ -144,6 +149,121 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             assertTrue(secondBitmap.isRecycled)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun androidOffscreenSurfaceAttachesToActivityHostUsesSoftwareLayerResizesLayoutParamsAndDetachesOnClearAndDispose() {
+        val activityController = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = activityController.get()
+        val hostContainer = FrameLayout(activity)
+        activity.setContentView(hostContainer)
+        assertTrue(hostContainer.isAttachedToWindow)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
+            val hudId = UUID.randomUUID()
+            val entry = MediaEntry(
+                homeUrl = "https://example.com/hud-attached",
+                currentUrl = "https://example.com/hud-attached",
+                autoPlay = true,
+                autoLoop = true,
+                widthPx = 64,
+                heightPx = 32,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 701L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(entry),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(hudId, 0)
+            session.playObjectMedia(hudId, 0)
+
+            val createdWebViews = mutableListOf<WebView>()
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var nowMs = 2_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = activity,
+                        initialWidth = width,
+                        initialHeight = height,
+                        hostContainer = hostContainer,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = { ctx ->
+                            WebViewLocaleGuard.createWebView(ctx).also { createdWebViews += it }
+                        },
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            // Polling attaches WebView to the Activity-backed hostContainer with software rendering.
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdWebViews.size)
+            val firstWebView = createdWebViews.single()
+            val firstSurface = createdSurfaces.single()
+            assertSame(hostContainer, firstWebView.parent)
+            assertEquals(1, hostContainer.childCount)
+            assertTrue(firstWebView.isAttachedToWindow)
+            assertEquals(View.LAYER_TYPE_SOFTWARE, firstWebView.layerType)
+            assertFalse(firstWebView.isFocusable)
+            assertFalse(firstWebView.isFocusableInTouchMode)
+            assertEquals(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                firstWebView.importantForAccessibility,
+            )
+            assertNotNull(firstWebView.layoutParams)
+            assertEquals(64, firstWebView.layoutParams.width)
+            assertEquals(32, firstWebView.layoutParams.height)
+            val _ = session.drainMediaFrames()
+
+            // Resize updates layoutParams so parent layout passes preserve texture dimensions.
+            firstSurface.resize(48, 24)
+            assertEquals(48, firstWebView.layoutParams.width)
+            assertEquals(24, firstWebView.layoutParams.height)
+            assertNotNull(firstSurface.captureRgba(0xFF000000.toInt()))
+
+            // If detached from the host container while hostContainer is set, captureRgba returns null.
+            hostContainer.removeView(firstWebView)
+            assertFalse(firstWebView.isAttachedToWindow)
+            assertNull(firstSurface.captureRgba(0xFF000000.toInt()))
+            hostContainer.addView(firstWebView, firstWebView.layoutParams)
+            assertTrue(firstWebView.isAttachedToWindow)
+            assertNotNull(firstSurface.captureRgba(0xFF000000.toInt()))
+
+            // clear() pauses, detaches from hostContainer, and destroys pooled views.
+            producer.clear()
+            assertTrue(firstSurface.isDestroyed)
+            assertEquals(0, hostContainer.childCount)
+            assertNull(firstWebView.parent)
+
+            // Subsequent poll recreates and attaches a fresh WebView, and dispose() detaches it cleanly.
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(2, createdWebViews.size)
+            val secondWebView = createdWebViews.last()
+            val secondSurface = createdSurfaces.last()
+            assertSame(hostContainer, secondWebView.parent)
+            assertEquals(1, hostContainer.childCount)
+            assertTrue(secondWebView.isAttachedToWindow)
+            val _ = session.drainMediaFrames()
+
+            producer.dispose()
+            assertTrue(secondSurface.isDestroyed)
+            assertEquals(0, hostContainer.childCount)
+            assertNull(secondWebView.parent)
+        } finally {
+            scope.cancel()
+            val _ = activityController.pause().stop().destroy()
         }
     }
 }
