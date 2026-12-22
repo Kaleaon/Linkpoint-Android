@@ -492,6 +492,58 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    fun worldMapLegendRendersAsBottomSheetAt412dp() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapLegendSheet(
+                    layers = WorldMapOverlayLayers(),
+                    onUpdateLayers = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldMapLegendRendersAs340dpTrailingSideSheetAt720dp() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapLegendSheet(
+                    layers = WorldMapOverlayLayers(),
+                    onUpdateLayers = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 340f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldMapLegendRendersAs360dpCenteredModalAt1024dp() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapLegendSheet(
+                    layers = WorldMapOverlayLayers(),
+                    onUpdateLayers = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_centered_modal", 360f)
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun nonWorldSplitHostRenders56To44SplitAndCyclesPersistentRadarMapPane() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

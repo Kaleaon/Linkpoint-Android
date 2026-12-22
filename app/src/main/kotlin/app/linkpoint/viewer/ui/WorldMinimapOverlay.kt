@@ -71,7 +71,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -142,7 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -1065,44 +1064,76 @@ fun WorldMinimapOverlay(
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
                         .background(if (isPipBoy) cs.background else Color(MapTiles.WATER_COLOR))
-                        .linkpointFocusable(shape = look.tileShape)
-                        .onKeyEvent { event ->
-                            MinimapAccessibility.handleMinimapKeyEvent(
-                                key = event.key,
-                                type = event.type,
-                                isShiftPressed = event.isShiftPressed,
-                                onWalk = {
-                                    val target = accessibilitySnapshotState.value.nearestPip
-                                    if (target != null) {
-                                        onTapWalk(target.x, target.y)
-                                    } else {
-                                        onTapWalk(
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                        )
-                                    }
-                                },
-                                onTeleport = {
-                                    val target = accessibilitySnapshotState.value.nearestPip
-                                    if (target != null) {
-                                        if (onTeleportToAvatar != null) {
-                                            onTeleportToAvatar(target)
+                        .linkpointDpadCapture(
+                            shape = look.tileShape,
+                            onNavigationKeyEvent = { event ->
+                                if (event.isShiftPressed &&
+                                    event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.Enter || event.key == Key.Spacebar || event.key == Key.DirectionCenter)
+                                ) {
+                                    MinimapAccessibility.handleMinimapKeyEvent(
+                                        key = event.key,
+                                        type = event.type,
+                                        isShiftPressed = true,
+                                        onWalk = {},
+                                        onTeleport = {
+                                            val target = accessibilitySnapshotState.value.nearestPip
+                                            if (target != null) {
+                                                if (onTeleportToAvatar != null) {
+                                                    onTeleportToAvatar(target)
+                                                } else {
+                                                    onLongPressTeleport(target.x, target.y)
+                                                }
+                                            } else {
+                                                onLongPressTeleport(
+                                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                                )
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    false
+                                }
+                            },
+                            onCapturedKeyEvent = { event ->
+                                MinimapAccessibility.handleMinimapKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    isShiftPressed = event.isShiftPressed,
+                                    onWalk = {
+                                        val target = accessibilitySnapshotState.value.nearestPip
+                                        if (target != null) {
+                                            onTapWalk(target.x, target.y)
                                         } else {
-                                            onLongPressTeleport(target.x, target.y)
+                                            onTapWalk(
+                                                MinimapAccessibility.REGION_CENTER_COORD,
+                                                MinimapAccessibility.REGION_CENTER_COORD,
+                                            )
                                         }
-                                    } else {
-                                        onLongPressTeleport(
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                            MinimapAccessibility.REGION_CENTER_COORD,
-                                        )
-                                    }
-                                },
-                                onPanNorth = onPanNorth,
-                                onPanSouth = onPanSouth,
-                                onPanEast = onPanEast,
-                                onPanWest = onPanWest,
-                            )
-                        }
+                                    },
+                                    onTeleport = {
+                                        val target = accessibilitySnapshotState.value.nearestPip
+                                        if (target != null) {
+                                            if (onTeleportToAvatar != null) {
+                                                onTeleportToAvatar(target)
+                                            } else {
+                                                onLongPressTeleport(target.x, target.y)
+                                            }
+                                        } else {
+                                            onLongPressTeleport(
+                                                MinimapAccessibility.REGION_CENTER_COORD,
+                                                MinimapAccessibility.REGION_CENTER_COORD,
+                                            )
+                                        }
+                                    },
+                                    onPanNorth = onPanNorth,
+                                    onPanSouth = onPanSouth,
+                                    onPanEast = onPanEast,
+                                    onPanWest = onPanWest,
+                                )
+                            },
+                        )
                         .semantics {
                             val snapshot = accessibilitySnapshotState.value
                             MinimapAccessibility.buildMinimapCanvasSemantics(

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
@@ -180,8 +181,9 @@ class WindowFocusMovementComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = joystick.assertIsFocused()
 
-        // Hold Shift + Up without releasing (simulating missed KeyUp when an overlay appears).
+        // Enter D-pad capture mode, then hold Shift + Up without releasing (simulating missed KeyUp when an overlay appears).
         val _ = joystick.performKeyInput {
+            pressKey(Key.DirectionCenter)
             keyDown(Key.ShiftLeft)
             keyDown(Key.DirectionUp)
         }
@@ -191,7 +193,12 @@ class WindowFocusMovementComposeRobolectricTest {
         assertTrue("Joystick must become active on directional key press", activeState.active)
         assertEquals(1, activeState.forwardDir)
         assertTrue("Shift + Up must engage run detent", activeState.runDetent)
-        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+        val _ = joystick.assert(
+            SemanticsMatcher("stateDescription contains $runningDesc") { node ->
+                val stateDesc = node.config.getOrElseNullable(SemanticsProperties.StateDescription) { null }
+                stateDesc != null && stateDesc.contains(runningDesc)
+            },
+        )
 
         // Drop OS window focus while Compose node focus remains unchanged.
         fakeWindowInfo.focusedState = false
@@ -216,8 +223,10 @@ class WindowFocusMovementComposeRobolectricTest {
         )
         assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
 
-        // Fresh press of DirectionRight must NOT include stale DirectionUp from before focus loss.
+        // Fresh press of DirectionRight (after re-entering capture mode) must NOT include stale DirectionUp from before focus loss.
         val _ = joystick.performKeyInput {
+            keyUp(Key.ShiftLeft)
+            pressKey(Key.DirectionCenter)
             keyDown(Key.DirectionRight)
         }
         composeRule.waitForIdle()
@@ -296,6 +305,7 @@ class WindowFocusMovementComposeRobolectricTest {
         val _ = joystick.requestFocus()
         composeRule.waitForIdle()
         val _ = joystick.performKeyInput {
+            pressKey(Key.DirectionCenter)
             keyDown(Key.DirectionUp)
         }
         composeRule.mainClock.advanceTimeBy(64L)
@@ -332,8 +342,9 @@ class WindowFocusMovementComposeRobolectricTest {
             dispatchedForwards.size,
         )
 
-        // Fresh key press resumes movement normally.
+        // Fresh key press resumes movement normally after re-entering capture mode.
         val _ = joystick.performKeyInput {
+            pressKey(Key.DirectionCenter)
             keyDown(Key.DirectionDown)
         }
         composeRule.mainClock.advanceTimeBy(64L)
@@ -462,7 +473,10 @@ class WindowFocusMovementComposeRobolectricTest {
         val fireButton = composeRule.onNodeWithTag("world_fire_button")
         val _ = joystick.requestFocus()
         composeRule.waitForIdle()
-        val _ = joystick.performKeyInput { keyDown(Key.DirectionUp) }
+        val _ = joystick.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            keyDown(Key.DirectionUp)
+        }
         composeRule.runOnIdle {
             triggerStepJobs?.invoke()
             touchFirePressed = true
@@ -523,10 +537,13 @@ class WindowFocusMovementComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Closing overlay must not replay stale movement", movesAtOverlayOpen, dispatchedMoves.size)
 
-        // Fresh input resumes movement normally.
+        // Fresh input resumes movement normally after re-entering capture mode.
         val _ = joystick.requestFocus()
         composeRule.waitForIdle()
-        val _ = joystick.performKeyInput { keyDown(Key.DirectionDown) }
+        val _ = joystick.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            keyDown(Key.DirectionDown)
+        }
         composeRule.mainClock.advanceTimeBy(64L)
         composeRule.waitForIdle()
         assertTrue("Fresh input after overlay closes must dispatch movement", dispatchedMoves.size > movesAtOverlayOpen)

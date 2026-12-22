@@ -120,6 +120,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -754,6 +755,7 @@ fun ChatScreen(host: ViewerHost) {
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Box(
                 modifier = Modifier
@@ -3009,6 +3011,7 @@ internal fun ConferenceConversationView(
             ),
             onClose = { showRoster = false },
             modifier = Modifier.testTag("conference_roster_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             if (participants.isEmpty()) {
                 Text(
@@ -3899,6 +3902,7 @@ private fun GroupsChat(
                                     paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
                                     delegateHeaderFocus = true,
+                                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,

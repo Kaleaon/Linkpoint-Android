@@ -1084,7 +1084,10 @@ class GesturePlaybackSessionTest {
                 session.activateGesture(nullAssetGesture)
                 session.playGestureItem(unresolvedLink)
                 session.playGestureItem(nullAssetGesture)
-                delay(100L)
+                // Flush the outbound UDP circuit deterministically so any unexpected ActivateGestures
+                // packet queued before this sentinel would already have been received by FakeSim.
+                session.sendChat("gesture-guard-flush")
+                val _ = sim.awaitPacket(Msg.ChatFromViewer)
 
                 assertTrue(
                     "activateGesture must not pollute activeGestures for broken links or NULL_UUID",
