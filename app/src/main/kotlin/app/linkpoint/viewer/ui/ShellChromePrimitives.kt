@@ -2489,4 +2489,3 @@ internal fun shouldMountWorldViewport(
     }
     return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
-
