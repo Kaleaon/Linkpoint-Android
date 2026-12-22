@@ -1,0 +1,187 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookCodec
+import app.linkpoint.core.scene.CinematicLookComparisonState
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
+import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.SavedLookPreset
+import app.linkpoint.core.scene.ToneMapperCurve
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.tan
+
+class CinematicLookComparisonTest {
+
+    @Test
+    fun clampSplitRatioEnforcesSafeBoundsAndHandlesNonFiniteInputs() {
+        assertEquals(CinematicLook.MIN_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(0f), 1e-6f)
+        assertEquals(CinematicLook.MIN_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(-0.5f), 1e-6f)
+        assertEquals(CinematicLook.MAX_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(1f), 1e-6f)
+        assertEquals(CinematicLook.MAX_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(2.5f), 1e-6f)
+        assertEquals(0.42f, CinematicLook.clampSplitRatio(0.42f), 1e-6f)
+        assertEquals(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(Float.NaN), 1e-6f)
+        assertEquals(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(Float.POSITIVE_INFINITY), 1e-6f)
+        assertEquals(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO, CinematicLook.clampSplitRatio(Float.NEGATIVE_INFINITY), 1e-6f)
+    }
+
+    @Test
+    fun comparisonStateSanitizedClampsRatioSanitizesReferenceAndDropsOrphanLabel() {
+        val raw = CinematicLookComparisonState(
+            bypassActive = true,
+            splitWipeEnabled = true,
+            splitRatio = 1.4f,
+            referenceLook = CinematicLookSettings(exposureEv = 99f, contrast = -3f),
+            referenceLabel = "  Golden Reference  ",
+        ).sanitized()
+        assertEquals(CinematicLook.MAX_SPLIT_WIPE_RATIO, raw.splitRatio, 1e-6f)
+        val ref = requireNotNull(raw.referenceLook)
+        assertEquals(2.0f, ref.exposureEv, 1e-6f)
+        assertEquals(0.4f, ref.contrast, 1e-6f)
+        assertEquals("Golden Reference", raw.referenceLabel)
+
+        val orphanLabel = CinematicLookComparisonState(
+            referenceLook = null,
+            referenceLabel = "Should Be Cleared",
+        ).sanitized()
+        assertNull(orphanLabel.referenceLook)
+        assertNull(orphanLabel.referenceLabel)
+    }
+
+    @Test
+    fun computeSplitWipeFrustumsDividesFullSymmetricFrustumWithoutSeamGap() {
+        val fovY = 60.0
+        val aspect = 16.0 / 9.0
+        val near = 0.25
+        val far = 512.0
+        val splitRatio = 0.35f
+
+        val frustums = CinematicLook.computeSplitWipeFrustums(
+            fovYDegrees = fovY,
+            aspect = aspect,
+            near = near,
+            far = far,
+            splitRatio = splitRatio,
+        )
+
+        val expectedTop = near * tan((fovY * PI / 180.0) * 0.5)
+        val expectedFullRight = expectedTop * aspect
+        val expectedFullLeft = -expectedFullRight
+
+        assertEquals(splitRatio, frustums.clampedSplitRatio, 1e-6f)
+        assertEquals(expectedFullLeft, frustums.left.left, 1e-9)
+        assertEquals(expectedFullRight, frustums.right.right, 1e-9)
+        assertEquals(frustums.left.right, frustums.right.left, 1e-12)
+        assertEquals(-expectedTop, frustums.left.bottom, 1e-9)
+        assertEquals(expectedTop, frustums.left.top, 1e-9)
+        assertEquals(frustums.left.bottom, frustums.right.bottom, 1e-12)
+        assertEquals(frustums.left.top, frustums.right.top, 1e-12)
+        assertEquals(near, frustums.left.near, 1e-9)
+        assertEquals(far, frustums.left.far, 1e-9)
+
+        val leftWidth = frustums.left.right - frustums.left.left
+        val totalWidth = frustums.right.right - frustums.left.left
+        assertEquals(splitRatio.toDouble(), leftWidth / totalWidth, 1e-6)
+    }
+
+    @Test
+    fun computeSplitWipeFrustumsHandlesNonFiniteInputsSafely() {
+        val frustums = CinematicLook.computeSplitWipeFrustums(
+            fovYDegrees = Double.NaN,
+            aspect = Double.POSITIVE_INFINITY,
+            near = -1.0,
+            far = Double.NaN,
+            splitRatio = Float.NaN,
+        )
+        assertTrue(frustums.left.left.isFinite())
+        assertTrue(frustums.left.right.isFinite())
+        assertTrue(frustums.right.right.isFinite())
+        assertEquals(0.0, frustums.left.right, 1e-9)
+        assertEquals(0.0, frustums.right.left, 1e-9)
+        assertTrue(frustums.left.far > frustums.left.near)
+    }
+
+    @Test
+    fun resolveLiveSplitWipeAvailabilityEnforcesGuardrailFallbacks() {
+        val normal = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            capturingPanorama = false,
+        )
+        assertTrue(normal.available)
+        assertNull(normal.fallbackReason)
+
+        val battery = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = true,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+        )
+        assertFalse(battery.available)
+        assertEquals(LiveSplitWipeFallbackReason.BATTERY_SAVER, battery.fallbackReason)
+
+        val thermal = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = true,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+        )
+        assertFalse(thermal.available)
+        assertEquals(LiveSplitWipeFallbackReason.THERMAL_THROTTLING, thermal.fallbackReason)
+
+        val stereo = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = true,
+            isFilamentBackend = true,
+        )
+        assertFalse(stereo.available)
+        assertEquals(LiveSplitWipeFallbackReason.STEREO_PREVIEW, stereo.fallbackReason)
+
+        val gles = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+        )
+        assertFalse(gles.available)
+        assertEquals(LiveSplitWipeFallbackReason.GLES_BACKEND, gles.fallbackReason)
+
+        val pano = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            capturingPanorama = true,
+        )
+        assertFalse(pano.available)
+        assertEquals(LiveSplitWipeFallbackReason.PANORAMA_CAPTURE, pano.fallbackReason)
+    }
+
+    @Test
+    fun savedLookPresetSerializationNeverPersistsComparisonState() {
+        val preset = SavedLookPreset(
+            id = "golden-hour",
+            name = "Golden Hour",
+            settings = CinematicLookSettings(
+                lookFilter = PhotoLookFilter.GOLDEN_FILM,
+                toneMapper = ToneMapperCurve.AGX_GOLDEN,
+                exposureEv = 0.4f,
+            ),
+        )
+        val json = CinematicLookCodec.encodePresets(listOf(preset))
+        assertFalse(json.contains("splitRatio"))
+        assertFalse(json.contains("splitWipeEnabled"))
+        assertFalse(json.contains("bypassActive"))
+        assertFalse(json.contains("referenceLook"))
+        val decoded = CinematicLookCodec.decodePresets(json)
+        assertEquals(listOf(preset), decoded)
+    }
+}

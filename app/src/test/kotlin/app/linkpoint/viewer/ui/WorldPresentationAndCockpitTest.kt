@@ -1118,7 +1118,10 @@ class WorldPresentationAndCockpitTest {
         assertFalse("Focusing CameraTrackpadPane must drop WorldInput.viewportFocused", input.viewportFocused)
 
         val yawBeforeTrackpadOrbit = cameraRig.yaw
-        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
         composeRule.waitForIdle()
         assertTrue("Arrow key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
 
@@ -1132,8 +1135,11 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Minus key on focused CameraTrackpadPane must zoom camera out", cameraRig.distance > distanceBeforeZoomOut)
 
-        // Pressing Escape clears Compose focus and restores hardware WASD movement.
-        val _ = trackpad.performKeyInput { pressKey(Key.Escape) }
+        // First Escape exits D-pad capture mode; second Escape clears Compose focus and restores hardware WASD movement.
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.Escape)
+            pressKey(Key.Escape)
+        }
         composeRule.waitForIdle()
         assertFalse("Escape must clear composeHudFocused on TRACKPAD", composeHudFocused)
         assertTrue("Escape must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
@@ -1190,13 +1196,16 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("On-screen Orbit Left button must still orbit camera", cameraRig.yaw > yawBeforeYieldedKey)
 
-        // When worldKeyboardFocusActive=false, trackpad arrow keys orbit the camera directly.
+        // When worldKeyboardFocusActive=false, entering D-pad capture mode allows trackpad arrow keys to orbit the camera.
         worldKeyboardFocusActive = false
         composeRule.waitForIdle()
         val _ = trackpad.requestFocus()
         composeRule.waitForIdle()
         val yawBeforeTrackpadKey = cameraRig.yaw
-        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
         composeRule.waitForIdle()
         assertTrue(
             "Trackpad arrow key should orbit camera when worldKeyboardFocusActive=false",
