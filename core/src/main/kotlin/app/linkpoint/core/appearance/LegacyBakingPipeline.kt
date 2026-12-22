@@ -9,6 +9,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.VisualParams
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
@@ -150,12 +151,25 @@ enum class BakedTextureLayer(
 
 /** Deterministic cache hash computation for legacy `AgentCachedTexture` / `AgentSetAppearance.WearableData`. */
 object LegacyBakeHasher {
-    const val HASH_VERSION_PREFIX = "linkpoint-legacy-bake-v2"
+    const val HASH_VERSION_PREFIX = "linkpoint-legacy-bake-v3"
+
+    private val layerVisualParamIndices: Array<IntArray> by lazy {
+        Array(BakedTextureLayer.entries.size) { ordinal ->
+            BakedTextureLayer.entries[ordinal]
+                .contributingWearables
+                .flatMap { VisualParams.wireIndicesFor(it) }
+                .distinct()
+                .sorted()
+                .toIntArray()
+        }
+    }
 
     /**
      * Compute a deterministic 128-bit UUID cache hash for [layer] from the active [wearables]
-     * and [visualParams]. Identical wearable sets produce identical cache hashes so legacy
-     * simulators can return cache hits in `AgentCachedTextureResponse`.
+     * and the [visualParams] bytes owned by [layer]'s `contributingWearables`. Identical
+     * contributing wearable sets and layer-scoped visual parameters produce identical cache
+     * hashes so legacy simulators can return cache hits in `AgentCachedTextureResponse` across
+     * shape and physics edits.
      */
     fun computeCacheHash(
         layer: BakedTextureLayer,
@@ -176,7 +190,17 @@ object LegacyBakeHasher {
             }
         }
         if (visualParams.isNotEmpty()) {
-            md.update(visualParams)
+            val paramBuf = ByteArray(5)
+            for (wireIndex in layerVisualParamIndices[layer.ordinal]) {
+                if (wireIndex in visualParams.indices) {
+                    paramBuf[0] = (wireIndex ushr 24).toByte()
+                    paramBuf[1] = (wireIndex ushr 16).toByte()
+                    paramBuf[2] = (wireIndex ushr 8).toByte()
+                    paramBuf[3] = wireIndex.toByte()
+                    paramBuf[4] = visualParams[wireIndex]
+                    md.update(paramBuf)
+                }
+            }
         }
         val digest = md.digest()
         val buf = ByteBuffer.wrap(digest)
