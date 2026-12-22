@@ -165,7 +165,7 @@ internal class GlesGpuTimerRing(
         }
 
         val hadPending = pendingCount > 0
-        var newestDurationNs = -1L
+        var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -224,8 +224,8 @@ internal class GlesGpuTimerRing(
 
     /**
      * Starts a `GL_TIME_ELAPSED_EXT` query for the current frame. If all [slotCount] slots are
-     * occupied by uncompleted queries, evicts and deletes the oldest pending query first.
-     * Performs zero heap allocations.
+     * occupied by uncompleted queries, evicts and deletes the oldest pending query first and
+     * clears cached timing state. Performs zero heap allocations.
      */
     fun beginFrameQuery(): Boolean {
         if (!enabled || activeQueryId != 0) return false
@@ -237,6 +237,7 @@ internal class GlesGpuTimerRing(
             if (evictedId > 0) {
                 backend.deleteQuery(evictedId)
             }
+            clearMeasuredState()
         }
         val queryId = acquireQueryId()
         if (queryId <= 0) return false

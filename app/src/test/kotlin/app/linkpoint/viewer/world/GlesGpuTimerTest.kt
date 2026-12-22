@@ -267,4 +267,45 @@ class GlesGpuTimerTest {
             ring.consumeFreshGpuExecutionNanos(),
         )
     }
+
+    @Test
+    fun `GlesGpuTimerRing eviction in beginFrameQuery clears cached state`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 2, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 7.5ms.
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        backend.completedResults[1] = 7_500_000L
+        assertEquals(7_500_000L, ring.pollCompleted())
+        assertEquals(7_500_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(7_500_000L, ring.consumeFreshGpuExecutionNanos())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+
+        // Fill all slots with uncompleted queries and trigger eviction in beginFrameQuery() -> cached state is cleared.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertEquals(2, ring.activePendingCount)
+        assertTrue(ring.beginFrameQuery())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        ring.endFrameQuery()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+    }
 }

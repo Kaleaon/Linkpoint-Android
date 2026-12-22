@@ -631,10 +631,19 @@ internal class FilamentGpuCompletionTracker(
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
         if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
+            if (lastCompletedAtNanos == completedAt) {
+                lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+                lastCompletedAtNanos = 0L
+            }
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
         fresh
     }
+
+    /**
+     * Backward-compatible alias for [consumeFreshGpuExecutionNanos].
+     */
+    fun consumeLatestGpuExecutionNanos(nowNanos: Long): Long = consumeFreshGpuExecutionNanos(nowNanos)
 
     /** Clears all pending submissions and cached GPU duration on swapchain detach, pause, or teardown. */
     fun reset() {

@@ -190,6 +190,7 @@ class FramePacingTelemetry(
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
+        val hasMeasuredGpu = gpuWaitNanos > 0L
         val safeSync = syncNanos.coerceAtLeast(0L)
         val safeSkin = avatarSkinNanos.coerceAtLeast(0L)
         val safeUi = uiNanos.coerceAtLeast(0L)
@@ -204,7 +205,7 @@ class FramePacingTelemetry(
                     loopCount++
                 }
             }
-            if (gpuWaitNanos > 0L) {
+            if (hasMeasuredGpu) {
                 loopGpuWaitNs[loopGpuHead] = gpuWaitNanos
                 loopGpuHead = (loopGpuHead + 1) % capacity
                 if (loopGpuCount < capacity) {
