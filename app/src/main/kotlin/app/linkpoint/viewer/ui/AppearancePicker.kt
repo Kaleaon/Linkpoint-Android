@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -963,6 +964,7 @@ internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome)
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.BRUTALIST_FRAME,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1033,6 +1035,14 @@ private fun LiveDesignPreviewCard(
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
 
+        PreviewCardChrome.ART_DECO_STEPPED ->
+            Modifier
+                .fillMaxWidth()
+                .artDecoSteppedFrame(
+                    metallic = activePalette.effects?.metallic,
+                    fallbackAccent = cs.primary,
+                )
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
@@ -1050,7 +1060,10 @@ private fun LiveDesignPreviewCard(
         cardSurface = previewLook.cardSurface,
     )
     val cardBorder = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
+        PreviewCardChrome.LIQUID_GLASS,
+        PreviewCardChrome.BEVEL_3D,
+        PreviewCardChrome.ART_DECO_STEPPED,
+        -> null
 
         PreviewCardChrome.SWISS_HAIRLINE -> previewLook.borderStroke(previewLook.headerDividerColor, width = 1.dp)
 
@@ -1187,8 +1200,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         crtPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_crt_paused
+
                                                         crtEffectsEnabled ->
                                                             R.string.settings_appearance_badge_crt_on
+
                                                         else -> R.string.settings_appearance_badge_crt_off
                                                     },
                                                 ),
@@ -1204,8 +1219,10 @@ private fun LiveDesignPreviewCard(
                                                     when {
                                                         glassPausedByPowerPolicy ->
                                                             R.string.settings_appearance_badge_glass_paused
+
                                                         glassEffectsEnabled ->
                                                             R.string.settings_appearance_badge_glass_on
+
                                                         else -> R.string.settings_appearance_badge_glass_off
                                                     },
                                                 ),
@@ -1345,20 +1362,43 @@ private fun FeaturedDesignCombosStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (combo in LayoutPacks.FEATURED_COMBOS) {
+                val comboLayout = LayoutPacks.byKey(combo.layoutKey)
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
+                val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
                 val shape = SettingsThemeStyle.buttonShape(layout)
+                val comboAccent = Color(comboPalette.c.getValue("pri"))
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
                     containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                    ),
+                    border = if (isArtDecoStepped) {
+                        null
+                    } else {
+                        LocalLinkpointLook.current.borderStroke(
+                            color = if (isSelected) cs.primary else cs.outlineVariant,
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                        )
+                    },
+                    useDefaultBorder = !isArtDecoStepped,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
+                        .then(
+                            if (isArtDecoStepped) {
+                                Modifier.artDecoSteppedFrame(
+                                    metallic = comboPalette.effects?.metallic,
+                                    fallbackAccent = if (isSelected) cs.primary else comboAccent,
+                                    outerStrokeWidth = if (isSelected) 1.5.dp else 1.dp,
+                                    bracketStrokeWidth = 1.5.dp,
+                                    stepOuterLength = 7.dp,
+                                    stepInnerLength = 3.5.dp,
+                                    stepInset = 2.dp,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onSelectCombo(combo)

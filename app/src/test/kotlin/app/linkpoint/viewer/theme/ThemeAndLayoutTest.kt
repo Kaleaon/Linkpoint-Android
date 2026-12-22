@@ -474,6 +474,21 @@ class ThemeAndLayoutTest {
             assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
             assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
         }
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
+            it.layoutKey == LayoutPacks.RULE_RAIL.key && it.paletteKey == "deco"
+        }
+        assertNotNull("Expected Art Deco (RULE_RAIL + deco) in FEATURED_COMBOS", artDecoCombo)
+        assertEquals("Art Deco", artDecoCombo?.label)
+
+        val decoExtra = buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
+        val decoMetallic = requireNotNull(decoExtra.metallic) {
+            "Expected paletteDeco metallic effect on LinkpointColors"
+        }
+        assertEquals(MetallicVariant.GOLD, decoMetallic.variant)
+        assertEquals(0xFFD4AF37, decoMetallic.gradient.base)
+        assertEquals(0xFFFFD700, decoMetallic.gradient.highlight)
+        assertEquals(0xFFB8860B, decoMetallic.gradient.shadow)
+        assertEquals(0xFFFFF8DC, decoMetallic.gradient.shimmer)
     }
 
     @Test

@@ -1857,7 +1857,15 @@ fun ThemedSectionTitle(
         }
         if (hasDivider) {
             Spacer(Modifier.height(4.dp))
-            ThemedHorizontalDivider()
+            if (pack.navChrome == NavChrome.LEFT_RAIL) {
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                )
+            } else {
+                ThemedHorizontalDivider()
+            }
         }
     }
 }
