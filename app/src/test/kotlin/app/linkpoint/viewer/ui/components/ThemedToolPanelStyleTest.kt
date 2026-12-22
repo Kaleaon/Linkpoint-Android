@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -305,6 +306,7 @@ class ThemedToolPanelStyleTest {
                 SurfaceTreatment.FROSTED -> {
                     assertTrue("${pack.key} must use shader backdrop without override", chromeSurfaceUsesShaderBackdrop(pack))
                     assertEquals("${pack.key} panel containerColor must be Color.Transparent", Color.Transparent, style.containerColor)
+                    assertNull("${pack.key} FROSTED panel must suppress outer Surface border so frosted rim owns border", style.border)
                     assertFalse(
                         "${pack.key} FROSTED must disable shader backdrop when containerColorOverride is set",
                         chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride = true),
@@ -313,6 +315,38 @@ class ThemedToolPanelStyleTest {
                         "${pack.key} FROSTED with override must keep opaque override color",
                         overrideColor,
                         resolveChromeSurfaceContainerColor(pack, overrideColor, hasContainerColorOverride = true),
+                    )
+                    val fallbackBorder = resolved.panelBorder ?: BorderStroke(1.dp, cs.outlineVariant)
+                    val defaultHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                    )
+                    assertNull("${pack.key} frosted HUD surface must not draw outer Surface border", defaultHudBorder.surfaceBorder)
+                    assertNull("${pack.key} frosted HUD surface default rim delegates to WCAG clamped rim", defaultHudBorder.rimBorderColor)
+                    assertEquals(1.dp, defaultHudBorder.rimBorderWidth)
+
+                    val accentOverride = BorderStroke(1.5.dp, cs.error)
+                    val accentHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        borderOverride = accentOverride,
+                    )
+                    assertNull("${pack.key} frosted HUD surface with borderOverride must suppress outer Surface border", accentHudBorder.surfaceBorder)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride color into rim", cs.error, accentHudBorder.rimBorderColor)
+                    assertEquals("${pack.key} frosted HUD surface must route borderOverride width into rim", 1.5.dp, accentHudBorder.rimBorderWidth)
+
+                    val opaqueOverrideHudBorder = resolveHudSurfaceBorderPolicy(
+                        pack = pack,
+                        styleBorder = style.border,
+                        fallbackBorder = fallbackBorder,
+                        hasContainerColorOverride = true,
+                    )
+                    assertEquals(
+                        "${pack.key} frosted HUD surface with containerColorOverride must restore fallback Surface border",
+                        fallbackBorder,
+                        opaqueOverrideHudBorder.surfaceBorder,
                     )
                 }
 
@@ -357,6 +391,36 @@ class ThemedToolPanelStyleTest {
                 }
             }
         }
+
+        // Inactive LIQUID_GLASS HUD chip routes border (including disabled dimming) to frosted rim and skips Modifier.border
+        val glassCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val enabledChipBorder = BorderStroke(1.dp, glassCs.outlineVariant)
+        val inactiveGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = enabledChipBorder,
+        )
+        assertNull("Inactive LIQUID_GLASS chip must skip Modifier.border", inactiveGlassChipPolicy.modifierBorder)
+        assertEquals(glassCs.outlineVariant, inactiveGlassChipPolicy.rimBorderColor)
+        assertEquals(1.dp, inactiveGlassChipPolicy.rimBorderWidth)
+
+        val disabledChipColor = glassCs.outlineVariant.copy(alpha = glassCs.outlineVariant.alpha * 0.38f)
+        val disabledGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = false,
+            effectiveBorder = BorderStroke(1.25.dp, disabledChipColor),
+        )
+        assertNull("Disabled inactive LIQUID_GLASS chip must skip Modifier.border", disabledGlassChipPolicy.modifierBorder)
+        assertEquals(disabledChipColor, disabledGlassChipPolicy.rimBorderColor)
+        assertEquals(1.25.dp, disabledGlassChipPolicy.rimBorderWidth)
+
+        val activeGlassChipPolicy = resolveHudChipBorderPolicy(
+            navChrome = NavChrome.LIQUID_GLASS,
+            isActive = true,
+            effectiveBorder = BorderStroke(2.dp, glassCs.primary),
+        )
+        assertNotNull("Active LIQUID_GLASS chip keeps Modifier.border", activeGlassChipPolicy.modifierBorder)
+        assertNull("Active LIQUID_GLASS chip does not use frosted rim border", activeGlassChipPolicy.rimBorderColor)
 
         // Transparent shader-backed panels zero shadowElevation
         assertEquals(
