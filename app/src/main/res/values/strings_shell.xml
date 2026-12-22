@@ -53,6 +53,9 @@
         <item quantity="one">RESUME (+%1$d new)</item>
         <item quantity="other">RESUME (+%1$d new)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ERROR</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARN</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live telemetry log (%1$d entry)</item>
         <item quantity="other">Live telemetry log (%1$d entries)</item>

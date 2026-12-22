@@ -54,6 +54,9 @@
         <item quantity="one">FORTSETZEN (+%1$d neu)</item>
         <item quantity="other">FORTSETZEN (+%1$d neu)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">FEHLER</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARNUNG</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live-Telemetrieprotokoll (%1$d-Eintrag)</item>
         <item quantity="other">Live-Telemetrieprotokoll (%1$d-Einträge)</item>

@@ -62,6 +62,9 @@
         <item quantity="many">ПРОДОЛЖИТЬ (+%1$d новых)</item>
         <item quantity="other">ПРОДОЛЖИТЬ (+%1$d новых)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">ОШИБКА</string>
+    <string name="dest_grid_console_severity_info">ИНФО</string>
+    <string name="dest_grid_console_severity_warn">ПРЕДУПР.</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Живой журнал телеметрии (%1$d запись)</item>
         <item quantity="few">Живой журнал телеметрии (%1$d записи)</item>

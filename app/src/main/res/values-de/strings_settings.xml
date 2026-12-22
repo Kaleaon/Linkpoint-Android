@@ -1925,6 +1925,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppe · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Eigentümer: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
@@ -2122,6 +2123,13 @@
     <string name="settings_tactile_haptic_feedback">Taktiles haptisches Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Deaktiviert — kein Vibrationsfeedback für 3D-Ansicht oder Einstellungen</string>
     <string name="settings_tactile_haptics_enabled_summary">Aktiviert — klares Tastfeedback für 3D-Objekte, HUD, Bewegungssteuerung und Schalter (folgt System-Haptik)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Glänzender Nassglas-Schimmer, Polarlicht-Glühen &amp; leuchtendes Vista/7-Dock</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero-Aurora-Glas</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero-Aurora, leuchtendes Vista/7-Aurora-Cyan und Frühlingsblatt-Akzente über Mitternachtsglas</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero, Himmel und Natur, hell betont</string>
     <string name="settings_world_haptics_intensity_label">Intensität der Welthaptik</string>
     <string name="settings_world_haptics_intensity_summary">Skaliert die Stärke der Telefon-Wellenformen und des Bluetooth-Gamepad-Rumbles</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Aus — Weltereignis-Vibrationen folgen dem Intensitätsregler und Bitte nicht stören</string>
