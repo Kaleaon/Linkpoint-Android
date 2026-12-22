@@ -55,6 +55,7 @@ class GlesEngineTest {
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(
                 file,
+                File(file.parentFile, "WorldViewportSurface.kt"),
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
