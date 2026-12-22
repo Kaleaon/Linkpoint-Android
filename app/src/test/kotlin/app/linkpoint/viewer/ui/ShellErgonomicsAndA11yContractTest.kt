@@ -1,16 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -299,6 +303,32 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals(2.dp, resolveShellRuleWidth(2.dp))
         assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
         assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
+
+        // Liquid Glass pack: 0dp elevation when translucent glass is active, opaque 6dp elevation when glass is disabled.
+        val palette = Palettes.ALL.first()
+        val liquidPack = LayoutPacks.LIQUID_GLASS
+        val liquidCs = buildLinkpointColorScheme(palette, liquidPack)
+        val liquidExtra = buildLinkpointExtraColors(palette, liquidPack)
+        val liquidLook = LookResolver.resolve(liquidPack, liquidCs, liquidExtra)
+        assertEquals(SurfaceTreatment.FROSTED, liquidLook.surfaceTreatment)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            liquidLook.cardElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = liquidLook.shadowPolicy,
+                cardElevation = liquidLook.cardElevation,
+                surfaceTreatment = liquidLook.surfaceTreatment,
+                glassEnabled = false,
+            ),
+        )
     }
 
     @Test
@@ -827,6 +857,33 @@ class ShellErgonomicsAndA11yContractTest {
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
         )
+
+        // 11. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
+        //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
+        val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")
+        assertFalse(
+            "TerminalWireframeShell must omit border = chromeBorder on ShellBottomBarContainer",
+            "border = chromeBorder" in terminalBody,
+        )
+        assertNull(
+            "TerminalWireframeShell ShellBottomBarContainer must not set a four-sided border",
+            Regex("""ShellBottomBarContainer\([\s\S]*?border\s*=""").find(terminalBody),
+        )
+        assertTrue(
+            "TerminalWireframeShell must keep ThemedHorizontalDivider as the single top border",
+            "ThemedHorizontalDivider(" in terminalBody,
+        )
+        assertTrue(
+            "TerminalWireframeShell must apply toolbarHeightDp to ShellTopBarFrame",
+            Regex("""ShellTopBarFrame\([\s\S]*?\.heightIn\(min\s*=\s*packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(terminalBody) != null,
+        )
+        assertTrue(
+            "TerminalWireframeShell must uppercase the bracketed header title when uppercaseHeaders is true",
+            "state.layout.uppercaseHeaders" in terminalBody &&
+                "\"[ \${state.title.uppercase()} ]\"" in terminalBody,
+        )
     }
 
     @Test
@@ -848,5 +905,65 @@ class ShellErgonomicsAndA11yContractTest {
                 ratioVsBackground >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    fun m3ExpressiveShell_bodySheetShapeIsRectangleForWorldAndRoundedForNonWorld() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val expectedRounded = RoundedCornerShape(topStart = m3Layout.cornerLarge, topEnd = m3Layout.cornerLarge)
+
+        assertEquals(
+            RectangleShape,
+            resolveM3ExpressiveBodySheetShape(NavDestination.WORLD, m3Layout.cornerLarge),
+        )
+        assertEquals(
+            expectedRounded,
+            resolveM3ExpressiveBodySheetShape(NavDestination.CHAT, m3Layout.cornerLarge),
+        )
+        for (dest in NavDestination.ALL_ITEMS) {
+            val resolved = resolveM3ExpressiveBodySheetShape(dest, m3Layout.cornerLarge)
+            if (dest == NavDestination.WORLD) {
+                assertEquals(RectangleShape, resolved)
+            } else {
+                assertEquals(expectedRounded, resolved)
+            }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShell_selectedNavLabelColorMeetsWcagAaAcrossAllPalettes() {
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        val auditedKeys = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            auditedKeys.add(palette.key)
+            val cs = buildLinkpointColorScheme(palette, m3Layout)
+
+            val railLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+            val railRatio = ColorContrast.contrastRatio(railLabel, cs.surfaceContainer)
+            assertTrue(
+                "Palette ${palette.key} rail selected label contrast $railRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                railRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val barLabel = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+            val barRatio = ColorContrast.contrastRatio(barLabel, cs.surfaceContainerHigh)
+            assertTrue(
+                "Palette ${palette.key} bottom bar selected label contrast $barRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                barRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        assertTrue("Expected bauhaus palette in audit", "bauhaus" in auditedKeys)
+        assertTrue("Expected metro_magenta palette in audit", "metro_magenta" in auditedKeys)
+
+        // Synthetic low-contrast custom palette pair must still be lifted to WCAG AA 4.5:1.
+        val syntheticBg = Color(0xFF444444)
+        val syntheticFg = Color(0xFF666666)
+        val guarded = resolveM3ExpressiveSelectedNavLabelColor(syntheticFg, syntheticBg)
+        assertTrue(
+            "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
+            ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
+        )
     }
 }

@@ -88,7 +88,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private enum class ProfileTab(@StringRes val labelRes: Int) {
+internal enum class ProfileTab(@param:StringRes val labelRes: Int) {
     ABOUT(R.string.social_profile_tab_about),
     GROUPS(R.string.social_profile_tab_groups),
     PICKS(R.string.social_profile_tab_picks),
@@ -328,12 +328,43 @@ fun ProfileExtrasDialog(
     onSendIm: (() -> Unit)? = null,
     onPayResident: (() -> Unit)? = null,
     onDismiss: () -> Unit,
+) = ProfileExtrasDialog(
+    host = host,
+    id = id,
+    name = name,
+    loadingLabel = loadingLabel,
+    scopedTabs = null,
+    onSendIm = onSendIm,
+    onPayResident = onPayResident,
+    onDismiss = onDismiss,
+)
+
+@Composable
+internal fun ProfileExtrasDialog(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+    loadingLabel: String = stringResource(R.string.loading_profile),
+    initialTab: ProfileTab = ProfileTab.ABOUT,
+    scopedTabs: Set<ProfileTab>? = null,
+    startEditingBio: Boolean = false,
+    showSocialQuickActions: Boolean = true,
+    onSendIm: (() -> Unit)? = null,
+    onPayResident: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
-    val state = rememberSaveable(id, saver = ProfileExtrasDialogState.Saver) { ProfileExtrasDialogState() }
+    val resolvedInitialTab =
+        if (scopedTabs != null && initialTab !in scopedTabs) scopedTabs.firstOrNull() ?: ProfileTab.ABOUT else initialTab
+    val state = rememberSaveable(id, resolvedInitialTab, startEditingBio, saver = ProfileExtrasDialogState.Saver) {
+        ProfileExtrasDialogState().apply {
+            tab = resolvedInitialTab
+            if (startEditingBio && isOwnProfile && resolvedInitialTab == ProfileTab.ABOUT) editingBio = true
+        }
+    }
     with(state) {
         val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
         val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
@@ -526,61 +557,27 @@ fun ProfileExtrasDialog(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
             ) {
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.ABOUT.labelRes),
-                    icon = Icons.Filled.Person,
-                    selected = tab == ProfileTab.ABOUT,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.ABOUT
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.GROUPS.labelRes),
-                    icon = Icons.Filled.Groups,
-                    selected = tab == ProfileTab.GROUPS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.GROUPS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.PICKS.labelRes),
-                    icon = Icons.Filled.Star,
-                    selected = tab == ProfileTab.PICKS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.PICKS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
-                    icon = Icons.Filled.Campaign,
-                    selected = tab == ProfileTab.CLASSIFIEDS,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.CLASSIFIEDS
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
-                )
-                ThemedHudChip(
-                    label = stringResource(ProfileTab.NOTES.labelRes),
-                    icon = Icons.Filled.EditNote,
-                    selected = tab == ProfileTab.NOTES,
-                    role = Role.Tab,
-                    onClick = {
-                        tab = ProfileTab.NOTES
-                        statusText = null
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
-                )
+                listOf(
+                    Triple(ProfileTab.ABOUT, Icons.Filled.Person, "profile_tab_about"),
+                    Triple(ProfileTab.GROUPS, Icons.Filled.Groups, "profile_tab_groups"),
+                    Triple(ProfileTab.PICKS, Icons.Filled.Star, "profile_tab_picks"),
+                    Triple(ProfileTab.CLASSIFIEDS, Icons.Filled.Campaign, "profile_tab_classifieds"),
+                    Triple(ProfileTab.NOTES, Icons.Filled.EditNote, "profile_tab_notes"),
+                ).forEach { (candidateTab, icon, tag) ->
+                    if (scopedTabs == null || candidateTab in scopedTabs) {
+                        ThemedHudChip(
+                            label = stringResource(candidateTab.labelRes),
+                            icon = icon,
+                            selected = tab == candidateTab,
+                            role = Role.Tab,
+                            onClick = {
+                                tab = candidateTab
+                                statusText = null
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag),
+                        )
+                    }
+                }
             }
 
             statusText?.let { msg ->
@@ -662,6 +659,7 @@ fun ProfileExtrasDialog(
                 host = host,
                 id = id,
                 isOwnProfile = isOwnProfile,
+                showSocialQuickActions = showSocialQuickActions,
                 isConnected = isConnected,
                 isBlocked = isBlocked,
                 friendRecord = friendRecord,
@@ -2191,6 +2189,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     host: ViewerHost,
     id: UUID,
     isOwnProfile: Boolean,
+    showSocialQuickActions: Boolean,
     isConnected: Boolean,
     isBlocked: Boolean,
     friendRecord: Friend?,
@@ -2204,7 +2203,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
     // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedFlowActionRow {
-        if (!isOwnProfile) {
+        if (!isOwnProfile && showSocialQuickActions) {
             onSendIm?.let { imAction ->
                 ThemedButton(
                     onClick = imAction,
