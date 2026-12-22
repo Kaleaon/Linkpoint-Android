@@ -1,0 +1,1093 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupBanListState
+import app.linkpoint.core.model.GroupContributionResult
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMember
+import app.linkpoint.core.model.GroupMembersState
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.model.GroupParcelsState
+import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupTitle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+internal fun LazyListScope.groupDetailOverviewItems(
+    host: ViewerHost,
+    current: GroupInfo,
+    profile: GroupProfile?,
+    groupTitles: List<GroupTitle>,
+    groupRoles: List<GroupRoleData>,
+    groupTitlesLoader: GroupInlineLoaderController,
+    activeRoleTitle: String,
+    totalMembersCount: Int,
+    totalRolesCount: Int,
+    totalContributedTier: Int?,
+    isActive: Boolean,
+    canChangeIdentity: Boolean,
+    canSendNotices: Boolean,
+    canInvite: Boolean,
+    titleUpdateFailedMsg: String,
+    prefUpdateFailedMsg: String,
+    runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
+    modals: GroupsModalState,
+    cs: ColorScheme,
+) {
+    item(key = "grp_role_card") {
+        GroupActiveRoleCard(
+            activeRoleTitle = activeRoleTitle,
+            roleCount = totalRolesCount,
+            canSendNotices = canSendNotices,
+            canInvite = canInvite,
+            onPostNotice = { modals.showPostNoticeFor = current },
+            onInviteMember = {
+                val _ = runCatching {
+                    if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                }
+                modals.showInviteFor = current
+            },
+        )
+    }
+
+    item(key = "grp_titles_picker") {
+        ThemedToolPanel(
+            title = stringResource(R.string.group_role_title_section),
+            subtitle = activeRoleTitle,
+        ) {
+            if (groupTitles.isEmpty()) {
+                GroupInlineLoaderStateView(
+                    state = groupTitlesLoader.state,
+                    loadingText = stringResource(R.string.group_role_title_loading),
+                    onRetry = groupTitlesLoader.retry,
+                    loadingTestTag = "group_detail_titles_loading",
+                    errorTestTag = "group_detail_titles_error",
+                    retryTestTag = "group_detail_titles_retry",
+                )
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    groupTitles.forEach { roleTitle ->
+                        val label = roleTitle.title.ifBlank { "—" }
+                        ThemedHudChip(
+                            label = label,
+                            icon = Icons.Filled.Badge,
+                            selected = roleTitle.selected,
+                            onClick = {
+                                runGroupInlineSessionAction(titleUpdateFailedMsg) {
+                                    host.session.updateGroupTitle(current.id, roleTitle.roleId)
+                                }
+                            },
+                            modifier = Modifier.testTag("group_title_${roleTitle.roleId}"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "grp_preferences") {
+        ThemedToolPanel(
+            title = stringResource(R.string.group_preferences_title),
+            subtitle = stringResource(R.string.group_preferences_subtitle),
+        ) {
+            GroupPreferenceToggleRow(
+                label = stringResource(R.string.group_pref_receive_notices),
+                description = stringResource(R.string.group_pref_receive_notices_desc),
+                checked = current.acceptNotices,
+                onCheckedChange = { enabled ->
+                    runGroupInlineSessionAction(prefUpdateFailedMsg) {
+                        host.session.setGroupAcceptNotices(
+                            groupId = current.id,
+                            acceptNotices = enabled,
+                            listInProfile = current.listInProfile,
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("group_toggle_receive_notices"),
+            )
+            ThemedHorizontalDivider()
+            GroupPreferenceToggleRow(
+                label = stringResource(R.string.group_pref_show_in_profile),
+                description = stringResource(R.string.group_pref_show_in_profile_desc),
+                checked = current.listInProfile,
+                onCheckedChange = { visible ->
+                    runGroupInlineSessionAction(prefUpdateFailedMsg) {
+                        host.session.setGroupAcceptNotices(
+                            groupId = current.id,
+                            acceptNotices = current.acceptNotices,
+                            listInProfile = visible,
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("group_toggle_show_in_profile"),
+            )
+            ThemedHorizontalDivider()
+            val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
+            var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(groupSilenceState, current.id) {
+                while (true) {
+                    val now = System.currentTimeMillis()
+                    silenceClockMs = now
+                    val persistedRule = groupSilenceState.persisted[current.id] as? PersistedGroupSilence.SnoozedUntil
+                        ?: break
+                    val remaining = persistedRule.expiresAtMs - now
+                    if (remaining <= 0L) break
+                    kotlinx.coroutines.delay(minOf(remaining + 50L, 30_000L).coerceAtLeast(1_000L))
+                }
+            }
+            GroupChatSilencePreferenceRow(
+                groupName = current.name.ifBlank { "—" },
+                activeRule = groupSilenceState.activeRuleFor(current.id, silenceClockMs),
+                nowMs = silenceClockMs,
+                onSilence = { duration -> host.silenceGroup(current.id, duration) },
+                onUnmute = { host.unmuteGroup(current.id) },
+            )
+        }
+    }
+
+    if (profile != null && profile.charter.isNotBlank()) {
+        item(key = "grp_charter") {
+            ThemedToolPanel(title = stringResource(R.string.group_charter_section)) {
+                Text(profile.charter, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+
+    if (canChangeIdentity) {
+        item(key = "grp_edit_info_cta") {
+            ThemedButton(
+                onClick = { modals.showEditInfoFor = current },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_edit_info_button"),
+            ) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.group_action_edit_info))
+            }
+        }
+    }
+
+    item(key = "grp_leave_section") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.group_action_leave),
+                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                accent = cs.error,
+                onClick = { modals.confirmLeave = current },
+                modifier = Modifier.testTag("group_leave_button"),
+            )
+        }
+    }
+}
+
+internal fun LazyListScope.groupDetailNoticesItems(
+    host: ViewerHost,
+    current: GroupInfo,
+    canSendNotices: Boolean,
+    noticeSearch: String,
+    onNoticeSearchChange: (String) -> Unit,
+    noticeAttachmentsOnly: Boolean,
+    onNoticeAttachmentsOnlyChange: (Boolean) -> Unit,
+    noticeSortMode: GroupNoticeSortMode,
+    onNoticeSortModeChange: (GroupNoticeSortMode) -> Unit,
+    noticeSortMenuExpanded: Boolean,
+    onNoticeSortMenuExpandedChange: (Boolean) -> Unit,
+    noticesRefreshing: Boolean,
+    onRefreshNotices: () -> Unit,
+    topLiveNotices: List<GroupNotice>,
+    archivedNotices: List<GroupNoticeSummary>,
+    filteredArchivedNotices: List<GroupNoticeSummary>,
+    liveNoticesById: Map<UUID, GroupNotice>,
+    expandedNoticeId: UUID?,
+    onExpandedNoticeIdChange: (UUID?) -> Unit,
+    loadingNoticeId: UUID?,
+    onLoadingNoticeIdChange: (UUID?) -> Unit,
+    noticeLoadError: Pair<UUID, String>?,
+    onNoticeLoadErrorChange: (Pair<UUID, String>?) -> Unit,
+    requestNoticeBodySafe: (UUID) -> Unit,
+    modals: GroupsModalState,
+    uiScope: CoroutineScope,
+    cs: ColorScheme,
+) {
+    if (canSendNotices) {
+        item(key = "grp_post_notice_cta") {
+            ThemedButton(
+                onClick = { modals.showPostNoticeFor = current },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_button"),
+            ) {
+                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.group_action_post_notice))
+            }
+        }
+    }
+
+    if (topLiveNotices.isNotEmpty()) {
+        item(key = "grp_live_notice_cards_hdr") {
+            ThemedSectionTitle(stringResource(R.string.social_info_received_notices_count, topLiveNotices.size))
+        }
+        items(topLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
+            GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = false)
+        }
+    }
+
+    item(key = "grp_notices_hdr") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(
+                    R.string.social_info_group_notices_count,
+                    filteredArchivedNotices.size,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            ThemedIconButton(
+                onClick = { onRefreshNotices() },
+                enabled = !noticesRefreshing,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("group_notices_refresh_button"),
+            ) {
+                if (noticesRefreshing) {
+                    CrystalLoader(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("group_notices_refresh_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        contentDescription = null,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.group_notices_refresh_cd),
+                    )
+                }
+            }
+        }
+    }
+
+    item(key = "grp_notices_controls") {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = noticeSearch,
+                onValueChange = { onNoticeSearchChange(it) },
+                placeholder = {
+                    Text(stringResource(R.string.group_notices_search_placeholder))
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (noticeSearch.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { onNoticeSearchChange("") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("group_notices_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(
+                                    R.string.group_notices_search_clear_cd,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_notices_search_input"),
+            )
+            ThemedFlowActionRow {
+                ThemedChip(
+                    selected = noticeAttachmentsOnly,
+                    onClick = { onNoticeAttachmentsOnlyChange(!noticeAttachmentsOnly) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.AttachFile,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = {
+                        Text(stringResource(R.string.group_notices_filter_attachments))
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_notices_attachments_filter_chip"),
+                )
+                Box {
+                    val sortLabelRes = when (noticeSortMode) {
+                        GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
+                        GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
+                        GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
+                        GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                    }
+                    ThemedChip(
+                        selected = noticeSortMode != GroupNoticeSortMode.DATE_DESC,
+                        onClick = { onNoticeSortMenuExpandedChange(true) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.SortByAlpha,
+                                contentDescription = stringResource(
+                                    R.string.group_notices_sort_cd,
+                                ),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(stringResource(sortLabelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_notices_sort_button"),
+                    )
+                    ThemedDropdownMenu(
+                        expanded = noticeSortMenuExpanded,
+                        onDismissRequest = { onNoticeSortMenuExpandedChange(false) },
+                    ) {
+                        GroupNoticeSortMode.entries.forEach { mode ->
+                            val modeLabelRes = when (mode) {
+                                GroupNoticeSortMode.DATE_DESC ->
+                                    R.string.group_notices_sort_date_desc
+
+                                GroupNoticeSortMode.DATE_ASC ->
+                                    R.string.group_notices_sort_date_asc
+
+                                GroupNoticeSortMode.SUBJECT_ASC ->
+                                    R.string.group_notices_sort_subject_asc
+
+                                GroupNoticeSortMode.SENDER_ASC ->
+                                    R.string.group_notices_sort_sender_asc
+                            }
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(modeLabelRes)) },
+                                trailingIcon = if (noticeSortMode == mode) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
+                                selected = noticeSortMode == mode,
+                                onClick = {
+                                    onNoticeSortModeChange(mode)
+                                    onNoticeSortMenuExpandedChange(false)
+                                },
+                                modifier = Modifier.testTag(
+                                    "group_notices_sort_option_${mode.name.lowercase(Locale.ROOT)}",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (archivedNotices.isEmpty()) {
+        item(key = "grp_no_notices") {
+            Text(
+                stringResource(R.string.social_info_no_archived_notices_returned_by),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    } else if (filteredArchivedNotices.isEmpty()) {
+        item(key = "grp_no_filtered_notices") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp)
+                    .testTag("group_notices_empty_filter_state"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.group_notices_empty_filter),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedButton(
+                    onClick = {
+                        onNoticeSearchChange("")
+                        onNoticeAttachmentsOnlyChange(false)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_notices_filter_reset_button"),
+                ) {
+                    Text(stringResource(R.string.group_notices_filter_reset))
+                }
+            }
+        }
+    } else {
+        items(filteredArchivedNotices, key = { it.noticeId }) { n ->
+            val isExpanded = expandedNoticeId == n.noticeId
+            val isLoading = loadingNoticeId == n.noticeId
+            val loadedNotice = liveNoticesById[n.noticeId]
+            val noticeError = noticeLoadError?.takeIf { it.first == n.noticeId }?.second
+            val formattedDate = remember(n.timestamp) {
+                GroupNoticeSortFilter.formatTimestamp(n.timestamp)
+            }
+            val attachmentLabel = if (n.hasAttachment) {
+                n.attachmentTypeLabel
+                    ?: stringResource(R.string.group_notice_attachment_generic)
+            } else {
+                null
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = if (isExpanded) {
+                        cs.primary.copy(alpha = 0.65f)
+                    } else {
+                        cs.outlineVariant.copy(alpha = 0.45f)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_notice_row_${n.noticeId}")
+                        .audioClickable(role = Role.Button) {
+                            if (isExpanded) {
+                                onExpandedNoticeIdChange(null)
+                                if (loadingNoticeId == n.noticeId) {
+                                    onLoadingNoticeIdChange(null)
+                                }
+                                if (noticeLoadError?.first == n.noticeId) {
+                                    onNoticeLoadErrorChange(null)
+                                }
+                            } else {
+                                onExpandedNoticeIdChange(n.noticeId)
+                                if (loadedNotice == null) {
+                                    requestNoticeBodySafe(n.noticeId)
+                                } else {
+                                    onLoadingNoticeIdChange(null)
+                                    if (noticeLoadError?.first == n.noticeId) {
+                                        onNoticeLoadErrorChange(null)
+                                    }
+                                }
+                            }
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Icon(
+                            Icons.Filled.Campaign,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = n.subject.ifBlank {
+                                    stringResource(R.string.group_notice_no_subject)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            val senderText = stringResource(
+                                R.string.social_info_by_sender,
+                                LocaleFormatters.isolateBidi(n.fromName.ifBlank { "—" }),
+                            )
+                            val metaText = if (formattedDate != null) {
+                                "$senderText · $formattedDate"
+                            } else {
+                                senderText
+                            }
+                            Text(
+                                text = metaText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("group_notice_meta_${n.noticeId}"),
+                            )
+                            if (attachmentLabel != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AttachFile,
+                                        contentDescription = null,
+                                        tint = cs.secondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = attachmentLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.secondary,
+                                        modifier = Modifier.testTag(
+                                            "group_notice_attachment_${n.noticeId}",
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        if (isLoading) {
+                            CrystalLoader(
+                                modifier = Modifier.size(16.dp),
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(
+                                    if (isExpanded) {
+                                        R.string.group_notice_hide
+                                    } else {
+                                        R.string.social_info_read
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                            )
+                        }
+                    }
+                }
+                if (isExpanded) {
+                    if (loadedNotice != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("group_notice_inline_body_${n.noticeId}"),
+                        ) {
+                            GroupNoticeCard(
+                                notice = loadedNotice,
+                                host = host,
+                                exportScope = uiScope,
+                                showGroupName = false,
+                            )
+                        }
+                    } else if (isLoading) {
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.group_notice_loading),
+                            labelStyle = MaterialTheme.typography.bodySmall,
+                            labelColor = cs.onSurfaceVariant,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("group_notice_loading_${n.noticeId}"),
+                        )
+                    } else if (noticeError != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("group_notice_error_${n.noticeId}"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            ThemedInlineStatusText(
+                                text = noticeError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
+                            )
+                            ThemedButton(
+                                onClick = { requestNoticeBodySafe(n.noticeId) },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_notice_retry_${n.noticeId}"),
+                            ) {
+                                Text(stringResource(R.string.action_retry))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.groupDetailMembersItems(
+    host: ViewerHost,
+    current: GroupInfo,
+    membersState: GroupMembersState,
+    groupRoles: List<GroupRoleData>,
+    knownNames: Map<UUID, String>,
+    friendIds: Set<UUID>,
+    activeRoleTitle: String,
+    totalRolesCount: Int,
+    totalMembersCount: Int,
+    canSendNotices: Boolean,
+    banListState: GroupBanListState,
+    isConnected: Boolean,
+    canInvite: Boolean,
+    canEject: Boolean,
+    canBanAccess: Boolean,
+    canManageMemberRoles: Boolean,
+    memberSearch: String,
+    onMemberSearchChange: (String) -> Unit,
+    selectedRoleFilter: String?,
+    onSelectedRoleFilterChange: (String?) -> Unit,
+    roleFilterExpanded: Boolean,
+    onRoleFilterExpandedChange: (Boolean) -> Unit,
+    visibleMemberLimit: Int,
+    onVisibleMemberLimitChange: (Int) -> Unit,
+    filteredMembers: List<GroupMember>,
+    displayedMembers: List<GroupMember>,
+    disconnectedMsg: String,
+    showMemberSnackbar: (String) -> Unit,
+    modals: GroupsModalState,
+    ctx: android.content.Context,
+    cs: ColorScheme,
+) {
+    item(key = "grp_members_role_card") {
+        GroupActiveRoleCard(
+            activeRoleTitle = activeRoleTitle,
+            roleCount = totalRolesCount,
+            canSendNotices = canSendNotices,
+            canInvite = canInvite,
+            onPostNotice = { modals.showPostNoticeFor = current },
+            onInviteMember = { modals.showInviteFor = current },
+        )
+    }
+
+    item(key = "grp_members_search") {
+        val searchHint = if (totalMembersCount > 0) {
+            pluralStringResource(R.plurals.group_search_members_hint, totalMembersCount, totalMembersCount)
+        } else {
+            stringResource(R.string.group_search_members_generic)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = memberSearch,
+                onValueChange = { onMemberSearchChange(it) },
+                placeholder = { Text(searchHint) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    Box {
+                        val activeRoleFilter = selectedRoleFilter
+                        val roleFilterStateDescription = if (activeRoleFilter != null) {
+                            stringResource(R.string.group_filter_roles_state_active, activeRoleFilter)
+                        } else {
+                            stringResource(R.string.group_filter_role_all)
+                        }
+                        ThemedIconButton(
+                            onClick = { onRoleFilterExpandedChange(true) },
+                            stateDescription = roleFilterStateDescription,
+                            activeContainer = activeRoleFilter != null,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = stringResource(R.string.group_filter_roles_cd),
+                                tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = roleFilterExpanded,
+                            onDismissRequest = { onRoleFilterExpandedChange(false) },
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_filter_role_all)) },
+                                onClick = {
+                                    onSelectedRoleFilterChange(null)
+                                    onRoleFilterExpandedChange(false)
+                                },
+                            )
+                            val roleTitles = (
+                                groupRoles.map { it.title.ifBlank { it.name } } +
+                                    membersState.members.map { it.title }
+                                ).filter { it.isNotBlank() }.distinct().sorted()
+                            roleTitles.forEach { roleLabel ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(roleLabel) },
+                                    onClick = {
+                                        onSelectedRoleFilterChange(roleLabel)
+                                        onRoleFilterExpandedChange(false)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_member_search_input"),
+            )
+        }
+    }
+
+    if (modals.ejectError != null) {
+        item(key = "grp_eject_error") {
+            ThemedInlineStatusText(
+                text = modals.ejectError.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_eject_error"),
+            )
+        }
+    }
+
+    if (membersState.loading && membersState.members.isEmpty()) {
+        item(key = "grp_members_loading") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 20.dp,
+                    label = stringResource(R.string.group_members_loading),
+                )
+            }
+        }
+    } else if (filteredMembers.isEmpty()) {
+        item(key = "grp_members_empty") {
+            Text(
+                text = stringResource(R.string.group_members_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+    } else {
+        items(displayedMembers, key = { "member_${it.agentId}" }) { member ->
+            val (resolvedName, profileNameArg) = resolveGroupMemberTargetNames(
+                knownNames[member.agentId],
+            )
+            val roleDisplay = member.title.ifBlank {
+                if (member.isOwner) stringResource(R.string.group_member_owner_badge) else "—"
+            }
+            val statusDisplay = member.onlineStatus.ifBlank {
+                stringResource(R.string.group_member_status_unknown)
+            }
+            val isSelfMember = member.agentId == host.session.selfId
+            val isFriendMember = member.agentId in friendIds
+            val canEjectThisMember = canEject && !member.isOwner && member.agentId != host.session.selfId
+            val canBanThisMember = canBanAccess &&
+                banListState.capAvailable &&
+                !member.isOwner &&
+                member.agentId != host.session.selfId
+            val canAssignRolesToMember = canManageMemberRoles
+            GroupMemberCard(
+                agentId = member.agentId,
+                displayName = resolvedName,
+                subtitle = "$roleDisplay · $statusDisplay",
+                isSelf = isSelfMember,
+                isFriend = isFriendMember,
+                isConnected = isConnected,
+                canAssignRoles = canAssignRolesToMember,
+                canEject = canEjectThisMember,
+                canBan = canBanThisMember,
+                onOpenProfile = { host.openProfile(member.agentId, profileNameArg) },
+                onSendIm = { host.imTarget.value = member.agentId to resolvedName },
+                onOfferTeleport = {
+                    val prompt = PendingTeleportPrompt(
+                        targetId = member.agentId,
+                        recipientName = resolvedName,
+                        mode = TeleportMessageMode.OFFER,
+                        isFriend = isFriendMember,
+                    )
+                    modals.pendingTeleportOffer = prompt to { msg ->
+                        var failed = false
+                        val dispatched = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = showMemberSnackbar,
+                        ) {
+                            val _ = runCatching { host.session.offerTeleport(member.agentId, msg) }
+                                .onFailure { err ->
+                                    if (err is CancellationException || err is IllegalStateException) {
+                                        throw err
+                                    }
+                                    failed = true
+                                    val errorText = err.toUserFacingError(
+                                        ctx,
+                                        fallbackResId = R.string.group_member_teleport_offer_failed,
+                                    )
+                                    showMemberSnackbar(errorText)
+                                }
+                        }
+                        if (dispatched && !failed) {
+                            showMemberSnackbar(
+                                ctx.getString(R.string.group_member_teleport_offer_sent, LocaleFormatters.isolateBidi(resolvedName)),
+                            )
+                        }
+                    }
+                },
+                onAddFriend = {
+                    var failed = false
+                    val dispatched = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = showMemberSnackbar,
+                    ) {
+                        val _ = runCatching { host.session.sendFriendRequest(member.agentId) }
+                            .onFailure { err ->
+                                if (err is CancellationException || err is IllegalStateException) {
+                                    throw err
+                                }
+                                failed = true
+                                val msg = err.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.group_member_friend_request_failed,
+                                )
+                                showMemberSnackbar(msg)
+                            }
+                    }
+                    if (dispatched && !failed) {
+                        showMemberSnackbar(
+                            ctx.getString(R.string.group_member_friend_request_sent, LocaleFormatters.isolateBidi(resolvedName)),
+                        )
+                    }
+                },
+                onAssignRoles = {
+                    val _ = runCatching {
+                        if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                        host.session.requestGroupRoleMembers(current.id)
+                    }
+                    modals.assignRolesTarget = current to member
+                },
+                onEject = { modals.confirmEject = current to member },
+                onBan = { modals.confirmBanTarget = Triple(current, member.agentId, resolvedName) },
+            )
+        }
+
+        val remainingTotal = maxOf(filteredMembers.size, totalMembersCount)
+        if (displayedMembers.size < filteredMembers.size || membersState.loading) {
+            item(key = "grp_members_load_more") {
+                ThemedButton(
+                    onClick = { onVisibleMemberLimitChange(visibleMemberLimit + 20) },
+                    enabled = displayedMembers.size < filteredMembers.size,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.group_members_load_more,
+                            displayedMembers.size,
+                            remainingTotal,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.groupDetailAdminTabItems(
+    activeTab: GroupDetailTab,
+    host: ViewerHost,
+    current: GroupInfo,
+    groupRoles: List<GroupRoleData>,
+    roleMembersMap: Map<UUID, Map<UUID, Set<UUID>>>,
+    effectivePowers: Long,
+    ownerRoleId: UUID,
+    banListState: GroupBanListState,
+    canBanAccess: Boolean,
+    knownNames: Map<UUID, String>,
+    unbanFailedMsg: String,
+    parcelsState: GroupParcelsState,
+    accountingState: GroupAccountingState,
+    totalContributedTier: Int?,
+    canViewAccounting: Boolean,
+    accountingSubView: GroupAccountingSubView,
+    onAccountingSubViewChange: (GroupAccountingSubView) -> Unit,
+    accountingInterval: Int,
+    onAccountingIntervalChange: (Int) -> Unit,
+    landTeleportError: String?,
+    onLandTeleportErrorChange: (String?) -> Unit,
+    teleportFailedMsg: String,
+    landOfflineMsg: String,
+    isConnected: Boolean,
+    uiScope: CoroutineScope,
+    modals: GroupsModalState,
+    requestGroupParcelsSafe: () -> Unit,
+    requestGroupAccountingSafe: (GroupAccountingSubView, Int) -> Unit,
+    rolesLoadState: GroupInlineLoadState,
+    onRetryRoles: () -> Unit,
+) {
+    when (activeTab) {
+        GroupDetailTab.ROLES -> {
+            groupRolesTabContent(
+                roles = groupRoles,
+                ownerRoleId = ownerRoleId,
+                effectivePowers = effectivePowers,
+                onCreateRole = { modals.roleEditorState = current to null },
+                onEditRole = { role -> modals.roleEditorState = current to role },
+                onDeleteRole = { role -> modals.confirmDeleteRole = current to role },
+                rolesLoadState = rolesLoadState,
+                onRetryRoles = onRetryRoles,
+            )
+        }
+
+        GroupDetailTab.BANS -> {
+            groupBansTabContent(
+                banListState = banListState,
+                canBanAccess = canBanAccess,
+                knownNames = knownNames,
+                actionError = modals.banActionError,
+                onRefresh = {
+                    modals.banActionError = null
+                    val _ = uiScope.launch {
+                        val _ = host.session.fetchGroupBanList(current.id)
+                    }
+                },
+                onAddBan = { modals.showAddBanFor = current },
+                onUnban = { entry ->
+                    modals.banActionError = null
+                    val _ = uiScope.launch {
+                        val ok = host.session.unbanGroupMembers(current.id, listOf(entry.agentId))
+                        if (!ok) modals.banActionError = unbanFailedMsg
+                    }
+                },
+            )
+        }
+
+        GroupDetailTab.LAND_AND_MONEY -> {
+            groupLandAndMoneyTabContent(
+                groupId = current.id,
+                personalContribution = current.contribution,
+                totalContributed = totalContributedTier,
+                parcelsState = parcelsState,
+                accountingState = accountingState.copy(currentInterval = accountingInterval),
+                canViewAccounting = canViewAccounting,
+                activeSubView = accountingSubView,
+                onSelectSubView = { subView ->
+                    onAccountingSubViewChange(subView)
+                    requestGroupAccountingSafe(subView, accountingInterval)
+                },
+                onSelectInterval = { newInterval ->
+                    val clamped = newInterval.coerceAtLeast(0)
+                    onAccountingIntervalChange(clamped)
+                    requestGroupAccountingSafe(accountingSubView, clamped)
+                },
+                onApplyContribution = { amount ->
+                    var result: GroupContributionResult = GroupContributionResult.NotConnected
+                    val dispatched = runConnectedSessionAction(host.session) {
+                        result = host.session.setGroupContribution(current.id, amount)
+                    }
+                    if (dispatched) result else GroupContributionResult.NotConnected
+                },
+                onTeleportToParcel = { parcel ->
+                    onLandTeleportErrorChange(null)
+                    val _ = uiScope.launch {
+                        val ok = try {
+                            host.session.teleportToParcel(parcel)
+                        } catch (err: kotlinx.coroutines.CancellationException) {
+                            throw err
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!ok) onLandTeleportErrorChange(teleportFailedMsg)
+                    }
+                },
+                onRefreshParcels = {
+                    requestGroupParcelsSafe()
+                },
+                onRefreshAccounting = {
+                    requestGroupAccountingSafe(accountingSubView, accountingInterval)
+                },
+                teleportError = landTeleportError,
+            )
+        }
+
+        else -> Unit
+    }
+}
