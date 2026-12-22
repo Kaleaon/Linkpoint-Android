@@ -3100,7 +3100,7 @@ object GlesShaderCatalog {
                 ${d.vIn} vec2 vSeed;
                 ${d.vIn} ${d.highp} vec3 vWorldPos;
                 uniform ${d.highp} vec3 uCameraPos;
-                uniform float uDensity;
+                uniform ${d.highp} float uDensity;
                 uniform float uKind;
                 uniform vec3 uTint;
                 uniform float uLightningBoost;

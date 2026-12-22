@@ -397,8 +397,13 @@ class GlesPostProcessWeatherParityTest {
             }
 
             val weather = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3)
+            val expectedDensityDecl = if (useEs3) "uniform highp float uDensity;" else "uniform HIGHP float uDensity;"
             assertTrue("$label WEATHER_PRECIP VS must read aSeed", weather.vertexSource.contains("aSeed"))
             assertTrue("$label WEATHER_PRECIP VS must apply wind drift", weather.vertexSource.contains("uWindDrift"))
+            assertTrue(
+                "$label WEATHER_PRECIP FS must qualify uDensity as $expectedDensityDecl",
+                weather.fragmentSource.contains(expectedDensityDecl),
+            )
             assertTrue(
                 "$label WEATHER_PRECIP FS must modulate lightning boost",
                 weather.fragmentSource.contains("uLightningBoost"),
