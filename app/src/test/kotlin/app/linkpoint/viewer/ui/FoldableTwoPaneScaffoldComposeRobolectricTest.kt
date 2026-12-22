@@ -225,7 +225,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                         host = app.host,
                         splitMode = splitMode,
                         currentPosture = posture,
-                        currentWindowWidthDp = 1024.dp,
                         containerOriginInWindow = Offset.Zero,
                         containerMaxWidthPx = 1024f,
                         containerMaxHeightPx = 768f,

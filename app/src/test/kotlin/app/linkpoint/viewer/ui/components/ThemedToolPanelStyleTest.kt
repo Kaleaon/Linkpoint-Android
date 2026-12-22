@@ -657,6 +657,91 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun themedHudChipIsBorderlessForTonalInactiveWhilePreservingStatefulActiveAndNonM3Borders() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val chipBorderColor = hudChipBorderColor(
+                active = false,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+            )
+            val activeCueColor = hudChipActiveBorderColor(
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = extra,
+            )
+
+            val inactiveBorder = hudChipBorder(
+                showStatefulActiveCue = false,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            when {
+                pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+                    pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                    pack.look.card == CardStyle.TONAL -> assertNull(
+                    "${pack.key} inactive HUD chip must be borderless",
+                    inactiveBorder,
+                )
+
+                pack.look.card == CardStyle.CAP -> assertEquals(
+                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
+                    BorderStroke(1.5.dp, chipBorderColor),
+                    inactiveBorder,
+                )
+
+                else -> assertEquals(
+                    "${pack.key} non-M3 inactive HUD chip must keep resolved control border",
+                    BorderStroke(resolved.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor),
+                    inactiveBorder,
+                )
+            }
+
+            val activeBorder = hudChipBorder(
+                showStatefulActiveCue = true,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = chipBorderColor,
+                activeCueColor = activeCueColor,
+            )
+            val expectedActiveBorder = if (pack.navChrome == NavChrome.TOP_PIVOT) {
+                BorderStroke(1.dp, chipBorderColor)
+            } else {
+                BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            }
+            assertEquals(
+                "${pack.key} stateful active HUD chip must preserve its active cue border",
+                expectedActiveBorder,
+                activeBorder,
+            )
+        }
+
+        // WCAG 2.2 SC 1.4.11 contrast for floating HUD buttons on M3 Expressive remains >= 3.0:1
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+        for (active in listOf(false, true)) {
+            val floatingBorder = resolveHudFloatingButtonBorderColor(
+                active = active,
+                accent = m3Cs.primary,
+                navChrome = m3Pack.navChrome,
+                colorScheme = m3Cs,
+            )
+            val ratio = ColorContrast.contrastRatio(floatingBorder, m3Cs.surface)
+            assertTrue(
+                "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
+                ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
     fun pressEditorialPanelChromeStyleUsesSerifMastheadWithNegativeTracking() {
         val palette = Palettes.ALL.first()
         val press = LayoutPacks.PRESS
