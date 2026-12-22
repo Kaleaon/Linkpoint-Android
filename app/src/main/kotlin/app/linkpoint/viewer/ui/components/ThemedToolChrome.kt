@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -527,7 +530,13 @@ internal fun ToolPanelCloseButton(
         }
 
         PanelCloseStyle.BEVELED_SQUARE -> {
+            val look = LocalLinkpointLook.current
+            val retroBevel = look.retroControlBevel
             val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val squareSize = if (retroBevel.enabled) retroBevel.closeButtonSize else 28.dp
+            val bevelThickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp
+            val raised = resolveRetroCloseBevelRaised(isPressed = isPressed, tokens = retroBevel)
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -545,10 +554,12 @@ internal fun ToolPanelCloseButton(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(squareSize)
+                        .clip(RectangleShape)
                         .themedEnabledState(closeEnabled)
-                        .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                        .background(cs.surfaceContainer),
+                        .bevel3DFrame(raised = raised, thickness = bevelThickness)
+                        .background(cs.surfaceContainer)
+                        .testTag("tool_panel_close_bevel_square"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -562,6 +573,11 @@ internal fun ToolPanelCloseButton(
         }
     }
 }
+
+internal fun resolveRetroCloseBevelRaised(
+    isPressed: Boolean,
+    tokens: RetroControlBevelTokens,
+): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
 @Composable
 internal fun PanelSpineDecoration(
@@ -858,20 +874,37 @@ internal fun hudSurfaceColors(
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val refBg = when {
+    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val baseBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
+        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
+    val refBg = if (isGloss) {
+        ColorContrast.aeroGlossCompositedSurface(base = baseBg, highlight = glossHighlight)
+    } else {
+        baseBg
+    }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
-    val fg = ColorContrast.bestOnColor(
-        container = refBg,
-        preferred = preferredFg,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val fg = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
+            base = baseBg,
+            highlight = glossHighlight,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = refBg,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
     return fg to refBg
 }
 
