@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+
 /**
  * Coordinates Filament `SwapChain` creation, bounded-flush teardown, and deferred reclamation
  * so `SurfaceHolder.Callback.surfaceDestroyed` never blocks the Android main thread past the
@@ -494,4 +496,164 @@ internal inline fun destroyFilamentRendererBounded(
         destroyEngineAndCoreHandles = destroyEngineAndCoreHandles,
         onAbandonStalledBackend = onAbandonStalledBackend,
     )
+}
+
+/**
+ * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
+ *
+ * Pairs `renderer.endFrame()` submission timestamps (recorded on the render thread) with
+ * `SwapChain.setFrameCompletedCallback` completion timestamps (recorded directly on Filament's
+ * backend thread via an inline [java.util.concurrent.Executor]). Pending submissions are capped at
+ * [maxSlots] (default 4) so dropped or uncompleted callbacks cannot leak or desynchronize timing,
+ * and stale samples older than [maxSampleAgeNanos] are evicted so frame pacing never reuses
+ * outdated GPU durations.
+ */
+internal class FilamentGpuCompletionTracker(
+    maxSlots: Int = DEFAULT_MAX_SLOTS,
+    private val maxSampleAgeNanos: Long = DEFAULT_MAX_SAMPLE_AGE_NANOS,
+) {
+    private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
+    private val lock = Any()
+    private val pendingSubmittedNanos = LongArray(slotCount)
+    private var head: Int = 0
+    private var pendingCount: Int = 0
+    private var lastCompletedAtNanos: Long = 0L
+    private var lastCompletedGpuDurationNanosField: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+    private var freshCompletedAtNanos: Long = 0L
+    private var freshCompletedGpuDurationNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+
+    val lastCompletedGpuDurationNanos: Long
+        get() = synchronized(lock) { lastCompletedGpuDurationNanosField }
+
+    val activeSubmissionCount: Int
+        get() = synchronized(lock) { pendingCount }
+
+    /**
+     * Records a frame submission timestamp at [submittedAtNanos] immediately before
+     * `renderer.endFrame()`. When all [slotCount] slots are occupied, evicts the oldest pending
+     * submission first. Performs zero heap allocations.
+     */
+    fun recordSubmission(submittedAtNanos: Long): Boolean {
+        if (submittedAtNanos <= 0L) return false
+        synchronized(lock) {
+            if (pendingCount >= slotCount) {
+                pendingSubmittedNanos[head] = 0L
+                head = (head + 1) % slotCount
+                pendingCount--
+            }
+            val tail = (head + pendingCount) % slotCount
+            pendingSubmittedNanos[tail] = submittedAtNanos
+            pendingCount++
+        }
+        return true
+    }
+
+    /**
+     * Rolls back the most recently queued submission matching [submittedAtNanos] if
+     * `renderer.endFrame()` throws before the backend consumes it. Performs zero heap allocations.
+     */
+    fun rollbackLastSubmission(submittedAtNanos: Long): Boolean {
+        if (submittedAtNanos <= 0L) return false
+        synchronized(lock) {
+            if (pendingCount <= 0) return false
+            val lastIdx = (head + pendingCount - 1) % slotCount
+            if (pendingSubmittedNanos[lastIdx] != submittedAtNanos) return false
+            pendingSubmittedNanos[lastIdx] = 0L
+            pendingCount--
+            return true
+        }
+    }
+
+    /**
+     * Records a backend frame completion timestamp at [completedAtNanos] from
+     * `SwapChain.setFrameCompletedCallback`. Matches the oldest pending submission in FIFO order
+     * and returns the measured GPU duration in nanoseconds, or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no matching submission
+     * existed or the elapsed duration was invalid/stale. Performs zero heap allocations.
+     */
+    fun onFrameCompleted(completedAtNanos: Long): Long {
+        if (completedAtNanos <= 0L) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        synchronized(lock) {
+            if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            val submittedNs = pendingSubmittedNanos[head]
+            pendingSubmittedNanos[head] = 0L
+            head = (head + 1) % slotCount
+            pendingCount--
+            if (submittedNs <= 0L || completedAtNanos <= submittedNs) {
+                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+            val durationNs = completedAtNanos - submittedNs
+            if (maxSampleAgeNanos > 0L && durationNs > maxSampleAgeNanos) {
+                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+            lastCompletedGpuDurationNanosField = durationNs
+            lastCompletedAtNanos = completedAtNanos
+            freshCompletedGpuDurationNanos = durationNs
+            freshCompletedAtNanos = completedAtNanos
+            return durationNs
+        }
+    }
+
+    /**
+     * Returns the latest bounded-age callback-measured GPU execution duration in nanoseconds for
+     * ADPF and frame pacing, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when
+     * no completion has been observed yet or the last completion is older than [maxSampleAgeNanos].
+     * Performs zero heap allocations.
+     */
+    fun latestGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
+        val measured = lastCompletedGpuDurationNanosField
+        if (measured <= 0L || lastCompletedAtNanos <= 0L) {
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        if (maxSampleAgeNanos > 0L && nowNanos > lastCompletedAtNanos && (nowNanos - lastCompletedAtNanos) > maxSampleAgeNanos) {
+            lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            lastCompletedAtNanos = 0L
+            freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            freshCompletedAtNanos = 0L
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        measured
+    }
+
+    /**
+     * Consumes and returns the latest unconsumed callback-measured GPU execution duration for
+     * telemetry so each completion is recorded at most once. Returns
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when no fresh completion has
+     * arrived since the previous consume or when the completion is older than [maxSampleAgeNanos].
+     * Performs zero heap allocations.
+     */
+    fun consumeFreshGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
+        val fresh = freshCompletedGpuDurationNanos
+        val completedAt = freshCompletedAtNanos
+        freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        freshCompletedAtNanos = 0L
+        if (fresh <= 0L || completedAt <= 0L) {
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+        fresh
+    }
+
+    /** Clears all pending submissions and cached GPU duration on swapchain detach, pause, or teardown. */
+    fun reset() {
+        synchronized(lock) {
+            for (i in 0 until slotCount) {
+                pendingSubmittedNanos[i] = 0L
+            }
+            head = 0
+            pendingCount = 0
+            lastCompletedAtNanos = 0L
+            lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            freshCompletedAtNanos = 0L
+            freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_SLOTS: Int = 4
+        const val DEFAULT_MAX_SAMPLE_AGE_NANOS: Long = 500_000_000L
+        private const val MAX_SLOTS: Int = 8
+    }
 }
