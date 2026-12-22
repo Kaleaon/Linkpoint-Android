@@ -1643,8 +1643,19 @@
     <string name="world_eep_error_parcel_denied">土地のEEP更新が拒否されました。</string>
     <string name="world_eep_error_region_estate_manager">リージョンEEPの更新にはエステート管理者権限が必要です。</string>
     <string name="world_eep_error_save_settings">設定アセットを保存できませんでした。</string>
+    <string name="world_eep_match_analyzing">解析中…</string>
+    <string name="world_eep_match_camera_capture">光をサンプル</string>
+    <string name="world_eep_match_camera_dialog_title">カメラから空を一致</string>
+    <string name="world_eep_match_camera_hint">空と地平線を写し、「光をサンプル」をタップして17個の EEP スカイ設定を一致させます。</string>
+    <string name="world_eep_match_camera_permission_denied">照明をサンプルするにはカメラ権限が必要です。</string>
+    <string name="world_eep_match_error_unreadable">照明一致用の画像をデコードできませんでした。</string>
+    <string name="world_eep_match_finetune_eep_studio">EEP スタジオで微調整</string>
+    <string name="world_eep_match_from_camera">カメラから一致</string>
+    <string name="world_eep_match_from_photo">写真から一致</string>
+    <string name="world_eep_match_status_applied">一致した EEP スカイ照明を適用しました。</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大気・雲・IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">デイサイクルモードと時間スライダー</string>
+    <string name="world_eep_section_match_lighting">写真またはカメラから照明を一致</string>
     <string name="world_eep_section_save_settings_asset">環境設定アセットをインベントリに保存</string>
     <string name="world_eep_section_sun_moon_geometry">太陽と月の配置</string>
     <string name="world_eep_section_sunlight_horizon">太陽光と地平線の色</string>
@@ -3253,15 +3264,4 @@
     <string name="world_xr_head_track_on">ヘッド トラック: オン</string>
     <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
     <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
-    <string name="world_eep_match_analyzing">解析中…</string>
-    <string name="world_eep_match_camera_capture">光をサンプル</string>
-    <string name="world_eep_match_camera_dialog_title">カメラから空を一致</string>
-    <string name="world_eep_match_camera_hint">空と地平線を写し、「光をサンプル」をタップして17個の EEP スカイ設定を一致させます。</string>
-    <string name="world_eep_match_camera_permission_denied">照明をサンプルするにはカメラ権限が必要です。</string>
-    <string name="world_eep_match_error_unreadable">照明一致用の画像をデコードできませんでした。</string>
-    <string name="world_eep_match_finetune_eep_studio">EEP スタジオで微調整</string>
-    <string name="world_eep_match_from_camera">カメラから一致</string>
-    <string name="world_eep_match_from_photo">写真から一致</string>
-    <string name="world_eep_match_status_applied">一致した EEP スカイ照明を適用しました。</string>
-    <string name="world_eep_section_match_lighting">写真またはカメラから照明を一致</string>
 </resources>

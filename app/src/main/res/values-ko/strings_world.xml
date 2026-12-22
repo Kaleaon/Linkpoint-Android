@@ -1643,8 +1643,19 @@
     <string name="world_eep_error_parcel_denied">토지 EEP 업데이트가 거부되었습니다.</string>
     <string name="world_eep_error_region_estate_manager">리전 EEP 업데이트에는 에스테이트 관리자 권한이 필요합니다.</string>
     <string name="world_eep_error_save_settings">설정 애셋을 저장할 수 없습니다.</string>
+    <string name="world_eep_match_analyzing">분석 중…</string>
+    <string name="world_eep_match_camera_capture">조명 샘플링</string>
+    <string name="world_eep_match_camera_dialog_title">카메라로 하늘 일치</string>
+    <string name="world_eep_match_camera_hint">하늘과 지평선을 맞춘 뒤 조명 샘플링을 탭해 17개 EEP 하늘 매개변수를 일치시키세요.</string>
+    <string name="world_eep_match_camera_permission_denied">조명을 샘플링하려면 카메라 권한이 필요합니다.</string>
+    <string name="world_eep_match_error_unreadable">조명 일치를 위해 이미지를 디코딩할 수 없습니다.</string>
+    <string name="world_eep_match_finetune_eep_studio">EEP 스튜디오에서 미세 조정</string>
+    <string name="world_eep_match_from_camera">카메라에서 일치</string>
+    <string name="world_eep_match_from_photo">사진에서 일치</string>
+    <string name="world_eep_match_status_applied">일치된 EEP 하늘 조명이 적용되었습니다.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">대기, 구름 및 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">낮/밤 주기 모드 및 스크러버</string>
+    <string name="world_eep_section_match_lighting">사진 또는 카메라로 조명 일치</string>
     <string name="world_eep_section_save_settings_asset">설정 애셋을 인벤토리에 저장</string>
     <string name="world_eep_section_sun_moon_geometry">태양 및 달 기하학</string>
     <string name="world_eep_section_sunlight_horizon">햇빛 및 지평선 색상</string>
@@ -3253,15 +3264,4 @@
     <string name="world_xr_head_track_on">맨 위 궤도:에</string>
     <string name="world_zen_mode_enter_cd">Zen 3D 모드 시작</string>
     <string name="world_zen_mode_exit_cd">Zen 3D 모드 종료</string>
-    <string name="world_eep_match_analyzing">분석 중…</string>
-    <string name="world_eep_match_camera_capture">조명 샘플링</string>
-    <string name="world_eep_match_camera_dialog_title">카메라로 하늘 일치</string>
-    <string name="world_eep_match_camera_hint">하늘과 지평선을 맞춘 뒤 조명 샘플링을 탭해 17개 EEP 하늘 매개변수를 일치시키세요.</string>
-    <string name="world_eep_match_camera_permission_denied">조명을 샘플링하려면 카메라 권한이 필요합니다.</string>
-    <string name="world_eep_match_error_unreadable">조명 일치를 위해 이미지를 디코딩할 수 없습니다.</string>
-    <string name="world_eep_match_finetune_eep_studio">EEP 스튜디오에서 미세 조정</string>
-    <string name="world_eep_match_from_camera">카메라에서 일치</string>
-    <string name="world_eep_match_from_photo">사진에서 일치</string>
-    <string name="world_eep_match_status_applied">일치된 EEP 하늘 조명이 적용되었습니다.</string>
-    <string name="world_eep_section_match_lighting">사진 또는 카메라로 조명 일치</string>
 </resources>

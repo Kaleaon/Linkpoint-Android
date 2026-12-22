@@ -1933,8 +1933,19 @@
     <string name="world_eep_error_parcel_denied">تم رفض تحديث بيئة EEP للقطعة.</string>
     <string name="world_eep_error_region_estate_manager">يتطلب تحديث بيئة EEP للمنطقة صلاحية مدير العقار.</string>
     <string name="world_eep_error_save_settings">تعذر حفظ أصل الإعدادات.</string>
+    <string name="world_eep_match_analyzing">جارٍ التحليل…</string>
+    <string name="world_eep_match_camera_capture">أخذ عينة الإضاءة</string>
+    <string name="world_eep_match_camera_dialog_title">مطابقة السماء من الكاميرا</string>
+    <string name="world_eep_match_camera_hint">وجّه الكاميرا نحو السماء والأفق ثم اضغط أخذ عينة الإضاءة لمطابقة معلمات سماء EEP.</string>
+    <string name="world_eep_match_camera_permission_denied">إذن الكاميرا مطلوب لأخذ عينة الإضاءة.</string>
+    <string name="world_eep_match_error_unreadable">تعذّر فك ترميز الصورة لمطابقة الإضاءة.</string>
+    <string name="world_eep_match_finetune_eep_studio">ضبط دقيق في استوديو EEP</string>
+    <string name="world_eep_match_from_camera">مطابقة من الكاميرا</string>
+    <string name="world_eep_match_from_photo">مطابقة من صورة</string>
+    <string name="world_eep_match_status_applied">تم تطبيق إضاءة سماء EEP المطابقة.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">الغلاف الجوي والسحب وIBL</string>
     <string name="world_eep_section_day_cycle_scrubber">وضع دورة اليوم وشريط التمرير</string>
+    <string name="world_eep_section_match_lighting">مطابقة الإضاءة من صورة أو كاميرا</string>
     <string name="world_eep_section_save_settings_asset">حفظ أصل الإعدادات في المخزون</string>
     <string name="world_eep_section_sun_moon_geometry">هندسة الشمس والقمر</string>
     <string name="world_eep_section_sunlight_horizon">ألوان ضوء الشمس والأفق</string>
@@ -3733,15 +3744,4 @@
     <string name="world_xr_head_track_on">المسار الرئيسي:</string>
     <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
     <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
-    <string name="world_eep_match_analyzing">جارٍ التحليل…</string>
-    <string name="world_eep_match_camera_capture">أخذ عينة الإضاءة</string>
-    <string name="world_eep_match_camera_dialog_title">مطابقة السماء من الكاميرا</string>
-    <string name="world_eep_match_camera_hint">وجّه الكاميرا نحو السماء والأفق ثم اضغط أخذ عينة الإضاءة لمطابقة معلمات سماء EEP.</string>
-    <string name="world_eep_match_camera_permission_denied">إذن الكاميرا مطلوب لأخذ عينة الإضاءة.</string>
-    <string name="world_eep_match_error_unreadable">تعذّر فك ترميز الصورة لمطابقة الإضاءة.</string>
-    <string name="world_eep_match_finetune_eep_studio">ضبط دقيق في استوديو EEP</string>
-    <string name="world_eep_match_from_camera">مطابقة من الكاميرا</string>
-    <string name="world_eep_match_from_photo">مطابقة من صورة</string>
-    <string name="world_eep_match_status_applied">تم تطبيق إضاءة سماء EEP المطابقة.</string>
-    <string name="world_eep_section_match_lighting">مطابقة الإضاءة من صورة أو كاميرا</string>
 </resources>

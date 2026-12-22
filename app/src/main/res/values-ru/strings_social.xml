@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
+    <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
     <string name="camera_permission_recovery_live_face_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы передавать мимику аватару в реальном времени.</string>
     <string name="camera_permission_recovery_live_face_title">Доступ к камере для живой мимики</string>
     <string name="camera_permission_recovery_passthrough_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы использовать сквозной режим камеры в фотоинструментах.</string>
@@ -1655,6 +1657,4 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 ИЗ %1$d</string>
     <string name="system_dialog_script_owner">Владелец: %1$s</string>
-    <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
-    <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
 </resources>

@@ -1759,8 +1759,19 @@
     <string name="world_eep_error_parcel_denied">Aggiornamento EEP del terreno negato.</string>
     <string name="world_eep_error_region_estate_manager">L\'aggiornamento EEP della regione richiede un gestore della tenuta.</string>
     <string name="world_eep_error_save_settings">Impossibile salvare la risorsa impostazioni.</string>
+    <string name="world_eep_match_analyzing">Analisi…</string>
+    <string name="world_eep_match_camera_capture">Campiona luce</string>
+    <string name="world_eep_match_camera_dialog_title">Abbina cielo da fotocamera</string>
+    <string name="world_eep_match_camera_hint">Inquadra cielo e orizzonte, poi tocca Campiona luce per abbinare tutti i 17 parametri del cielo EEP.</string>
+    <string name="world_eep_match_camera_permission_denied">Serve l\'autorizzazione fotocamera per campionare la luce.</string>
+    <string name="world_eep_match_error_unreadable">Impossibile decodificare l\'immagine per la luce.</string>
+    <string name="world_eep_match_finetune_eep_studio">Rifinisci in EEP Studio</string>
+    <string name="world_eep_match_from_camera">Abbina da fotocamera</string>
+    <string name="world_eep_match_from_photo">Abbina da foto</string>
+    <string name="world_eep_match_status_applied">Illuminazione cielo EEP applicata.</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">Atmosfera, nuvole e IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">Modalità ciclo giorno e cursore</string>
+    <string name="world_eep_section_match_lighting">Abbina luce da foto o fotocamera</string>
     <string name="world_eep_section_save_settings_asset">Salva asset impostazioni nell\'inventario</string>
     <string name="world_eep_section_sun_moon_geometry">Geometria sole e luna</string>
     <string name="world_eep_section_sunlight_horizon">Colori luce solare e orizzonte</string>
@@ -3445,15 +3456,4 @@
     <string name="world_xr_head_track_on">Tracciam. testa: On</string>
     <string name="world_zen_mode_enter_cd">Attiva la modalità Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Esci dalla modalità Zen 3D</string>
-    <string name="world_eep_match_analyzing">Analisi…</string>
-    <string name="world_eep_match_camera_capture">Campiona luce</string>
-    <string name="world_eep_match_camera_dialog_title">Abbina cielo da fotocamera</string>
-    <string name="world_eep_match_camera_hint">Inquadra cielo e orizzonte, poi tocca Campiona luce per abbinare tutti i 17 parametri del cielo EEP.</string>
-    <string name="world_eep_match_camera_permission_denied">Serve l\'autorizzazione fotocamera per campionare la luce.</string>
-    <string name="world_eep_match_error_unreadable">Impossibile decodificare l\'immagine per la luce.</string>
-    <string name="world_eep_match_finetune_eep_studio">Rifinisci in EEP Studio</string>
-    <string name="world_eep_match_from_camera">Abbina da fotocamera</string>
-    <string name="world_eep_match_from_photo">Abbina da foto</string>
-    <string name="world_eep_match_status_applied">Illuminazione cielo EEP applicata.</string>
-    <string name="world_eep_section_match_lighting">Abbina luce da foto o fotocamera</string>
 </resources>
