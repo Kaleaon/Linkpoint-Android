@@ -414,8 +414,12 @@
     <string name="transactions_30d_outflow">30일 지출</string>
     <string name="transactions_7d_inflow">7일 수입</string>
     <string name="transactions_7d_outflow">7일 지출</string>
+    <string name="transactions_action_profile">프로필</string>
+    <string name="transactions_action_view_profile">프로필 보기</string>
+    <string name="transactions_action_view_receipt">영수증 보기</string>
     <string name="transactions_all_inflow">전체 수입</string>
     <string name="transactions_all_outflow">전체 지출</string>
+    <string name="transactions_approx_usd_format">약 $%1$s USD (추정)</string>
     <string name="transactions_budget_over_pill">한도 초과 +%1$s</string>
     <string name="transactions_clear_history">기록 지우기</string>
     <string name="transactions_clear_history_confirm">지우기</string>
@@ -425,6 +429,10 @@
     <string name="transactions_daily_budget_over">일일 한도 도달 (+L$ %1$d 초과)</string>
     <string name="transactions_daily_budget_progress">오늘 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">일일 L$ 예산</string>
+    <string name="transactions_direction_failed_cd">송금 실패</string>
+    <string name="transactions_direction_incoming_cd">입금</string>
+    <string name="transactions_direction_outgoing_cd">결제</string>
+    <string name="transactions_direction_system_cd">시스템 알림</string>
     <string name="transactions_export_csv">CSV 내보내기</string>
     <string name="transactions_export_csv_failed">CSV 내보내기 실패: %1$s</string>
     <string name="transactions_export_csv_open_error">CSV 대상을 열 수 없습니다</string>
@@ -446,6 +454,7 @@
     <string name="transactions_guardrails_saved">지출 가드레일이 저장되었습니다.</string>
     <string name="transactions_guardrails_single_limit_label">단일 결제 경고 기준 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_title">L$ 지출 가드레일</string>
+    <string name="transactions_hero_approx_usd_format">약 $%1$s USD (추정, ~%2$s L$/USD)</string>
     <string name="transactions_insights_title">인사이트 및 지출 한도</string>
     <string name="transactions_net_flow">순흐름</string>
     <string name="transactions_today_inflow">오늘 수입</string>
