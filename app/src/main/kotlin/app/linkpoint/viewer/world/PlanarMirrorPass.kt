@@ -30,11 +30,17 @@ class PlanarMirrorPass(
     private val engine: Engine,
     scene: Scene,
     textureDestroyer: FilamentTextureDestroyer? = null,
+    private val gpuMipmapsSupported: Boolean = true,
 ) {
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private val view: View = engine.createView()
-    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer)
+    private val target = OffscreenRenderTarget2D(
+        engine = engine,
+        view = view,
+        textureDestroyer = textureDestroyer,
+        mipmapped = gpuMipmapsSupported,
+    )
     private val standardProjMatrixBuf = DoubleArray(16)
     private val obliqueProjMatrixBuf = DoubleArray(16)
     private val projMatrixBuf = DoubleArray(16)
@@ -49,6 +55,12 @@ class PlanarMirrorPass(
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = target.hasViewportSize
+
+    /** Maximum valid `textureLod` mip index for [texture] (`0f` on single-level fallback). */
+    val maxLod: Float get() = target.maxLod
+
+    /** True when [texture] has a hardware-generated mipmap chain (`mipLevels > 1`). */
+    val isMipmapped: Boolean get() = target.isMipmapped
 
     init {
         view.scene = scene
@@ -154,6 +166,9 @@ class PlanarMirrorPass(
             reflected.up.z.toDouble(),
         )
         renderer.render(view)
+        if (gpuMipmapsSupported && target.isMipmapped) {
+            target.texture?.generateMipmaps(engine)
+        }
         val proj = camera.getProjectionMatrix(projMatrixBuf)
         val viewMat = camera.getViewMatrix(viewMatrixBuf)
         return ProjectorShadowPass.multiplyMatrices4x4(proj, viewMat, mirrorMatrixBuf)
