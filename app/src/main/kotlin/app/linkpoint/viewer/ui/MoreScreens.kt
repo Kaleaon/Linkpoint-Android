@@ -738,7 +738,7 @@ fun MoreScreen(
                                             when {
                                                 isFrostedPreview -> {
                                                     Modifier.themedLiquidGlass(
-                                                        cornerRadius = 20.dp,
+                                                        cornerRadius = layout.cornerMedium,
                                                         alpha = 0.76f,
                                                         refractionStrength = 0.85f,
                                                     )
@@ -1567,7 +1567,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.LIQUID_GLASS -> {
                 if (glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerLarge,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
