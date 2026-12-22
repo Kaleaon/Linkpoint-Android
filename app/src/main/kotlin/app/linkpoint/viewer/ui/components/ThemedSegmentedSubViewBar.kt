@@ -42,8 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +68,7 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
@@ -135,7 +138,9 @@ fun ThemedSegmentedSubViewBar(
     compact: Boolean = false,
     rowTestTag: String? = null,
     enabledProvider: (SubViewEntry) -> Boolean = { true },
-    labelProvider: @Composable (SubViewEntry) -> String = { it.label },
+    labelProvider: @Composable (SubViewEntry) -> String = { entry ->
+        entry.labelRes?.let { stringResource(it) } ?: entry.label
+    },
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
@@ -152,6 +157,7 @@ fun ThemedSegmentedSubViewBar(
     val segStyle = look.look.seg
     val isFrostedFill = segStyle == SegStyle.FILL && look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedFill && glassEnabled
+    val isMacAquaFill = segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
     val isCompactMetroPivot = segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = look.segShape
     val isRetroBevel = look.usesRetroBevelChrome()
@@ -314,12 +320,13 @@ fun ThemedSegmentedSubViewBar(
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
+                    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                     val rawLabel = labelProvider(entry)
                     val displayLabel = when (segStyle) {
-                        SegStyle.PIVOT -> rawLabel.lowercase()
+                        SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
 
                         SegStyle.FILL, SegStyle.TEXT ->
-                            if (look.uppercaseLabels) rawLabel.uppercase() else rawLabel
+                            if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                     }
                     val segBg = if (selected) {
                         if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
@@ -417,7 +424,7 @@ fun ThemedSegmentedSubViewBar(
                     val useAeroSegmentGloss = segStyle == SegStyle.FILL &&
                         selected &&
                         look.navChrome == NavChrome.FRUTIGER_AERO
-                    val segBgModifier = when {
+                    val segmentFillModifier = when {
                         useFrostedGlass && selected -> Modifier.liquidGlassSurface(
                             tint = activeContainer.copy(alpha = 0.78f),
                             accent = cs.primary,
@@ -433,6 +440,8 @@ fun ThemedSegmentedSubViewBar(
 
                         isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
 
+                        isMacAquaFill && selected -> Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+
                         useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
                             cornerRadius = layout.cornerSmall,
                             tint = segBg,
@@ -444,7 +453,7 @@ fun ThemedSegmentedSubViewBar(
                         Box(
                             modifier = itemBaseModifier
                                 .clip(segShape)
-                                .then(segBgModifier)
+                                .then(segmentFillModifier)
                                 .retroBevelChrome(
                                     look = look,
                                     polarity = segmentBevelPolarity,
