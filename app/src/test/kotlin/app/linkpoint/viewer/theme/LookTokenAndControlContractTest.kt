@@ -394,6 +394,30 @@ class LookTokenAndControlContractTest {
     fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
         val root = loadSkinContractsRoot()
 
+        // 0. Verify sourceCommit, contentHash, and sourceContentHash provenance fields
+        val gitShaRegex = Regex("^[0-9a-f]{40}$")
+        val sha256Regex = Regex("^sha256:[0-9a-f]{64}$")
+        val sourceCommit = root.getValue("sourceCommit").jsonPrimitive.content
+        val contentHash = root.getValue("contentHash").jsonPrimitive.content
+        val sourceContentHash = root.getValue("sourceContentHash").jsonPrimitive.content
+        assertTrue(
+            "skin-contracts.v1.json sourceCommit must be a 40-char lowercase hex SHA (found '$sourceCommit')",
+            gitShaRegex.matches(sourceCommit),
+        )
+        assertTrue(
+            "skin-contracts.v1.json contentHash must be a sha256 digest (found '$contentHash')",
+            sha256Regex.matches(contentHash),
+        )
+        assertTrue(
+            "skin-contracts.v1.json sourceContentHash must be a sha256 digest (found '$sourceContentHash')",
+            sha256Regex.matches(sourceContentHash),
+        )
+        assertEquals(
+            "skin-contracts.v1.json sourceContentHash must match contentHash",
+            contentHash,
+            sourceContentHash,
+        )
+
         // 1. Parse surfaceTreatments -> webCardLooks and verify coverage
         val surfaceTreatmentsArray = root.getValue("surfaceTreatments").jsonArray
         val looksByTreatment = linkedMapOf<SurfaceTreatment, Set<String>>()
