@@ -4,6 +4,7 @@ import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.env.WaterNormalBind
 import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.scene.DisplacerCut
@@ -642,10 +643,19 @@ class WaterMaterialDriver(
 
     /** Readiness-gated normal-map bind via [resolveWaterNormalBind] (supports both cross-fades and single-map prims). */
     private fun bindNormalMaps(currentId: UUID, nextId: UUID) {
-        val curFetched = gpuTextures.get(currentId)
-        val nxt = if (nextId != currentId) gpuTextures.get(nextId) else curFetched
-        val cur = if (nextId != currentId) gpuTextures.peekResident(currentId) else nxt
-        val bind = resolveWaterNormalBind(currentId, nextId, cur != null, nxt != null)
+        val resolved = resolveWaterNormalTextures(
+            currentId = currentId,
+            nextId = nextId,
+            getTexture = { id, allowCompactRgb565 ->
+                gpuTextures.get(id, allowCompactRgb565 = allowCompactRgb565)
+            },
+            peekResidentTexture = { id, allowCompactRgb565 ->
+                gpuTextures.peekResident(id, allowCompactRgb565 = allowCompactRgb565)
+            },
+        )
+        val cur = resolved.currentTexture
+        val nxt = resolved.nextTexture
+        val bind = resolved.bind
         if (bind.useNormalMap) {
             val curTex = cur!!.texture
             val nxtTex = (nxt ?: cur).texture
@@ -841,6 +851,33 @@ internal fun <T : Any> resolveRefractionTextureBind(
         depthChanged = depthBind.changed,
         depthTexture = effectiveDepth,
         useRefractionDepth = effectiveDepth != null,
+    )
+}
+
+internal data class ResolvedWaterNormalTextures<T : Any>(
+    val bind: WaterNormalBind,
+    val currentTexture: T?,
+    val nextTexture: T?,
+)
+
+/**
+ * Fetch and readiness-resolve water normal-map textures with RGB565 compaction disabled so
+ * 5-6-5 quantization never corrupts tangent-space wave normals under adaptive memory pressure.
+ */
+internal fun <T : Any> resolveWaterNormalTextures(
+    currentId: UUID,
+    nextId: UUID,
+    getTexture: (id: UUID, allowCompactRgb565: Boolean) -> T?,
+    peekResidentTexture: (id: UUID, allowCompactRgb565: Boolean) -> T?,
+): ResolvedWaterNormalTextures<T> {
+    val curFetched = getTexture(currentId, false)
+    val nxt = if (nextId != currentId) getTexture(nextId, false) else curFetched
+    val cur = if (nextId != currentId) peekResidentTexture(currentId, false) else nxt
+    val bind = resolveWaterNormalBind(currentId, nextId, cur != null, nxt != null)
+    return ResolvedWaterNormalTextures(
+        bind = bind,
+        currentTexture = cur,
+        nextTexture = nxt,
     )
 }
 

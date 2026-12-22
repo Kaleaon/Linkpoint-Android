@@ -1537,6 +1537,8 @@ object WorldHudSlotLayout {
         viewportHeightDp: Float,
         layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
         minEdgeMarginDp: Float = 8f,
+        trailingDrawerClearanceDp: Float = 0f,
+        imeBottomInsetDp: Float = 0f,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -1544,11 +1546,13 @@ object WorldHudSlotLayout {
         val padH = (minEdgeMarginDp + n.overlayExtraHorizontalInsetDp.toFloat()).coerceAtMost(safeW * 0.4f)
         val padTop = (minEdgeMarginDp + n.overlayExtraTopInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
         val padBottom = (minEdgeMarginDp + n.overlayExtraBottomInsetDp.toFloat()).coerceAtMost(safeH * 0.4f)
+        val sanitizedTrailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val sanitizedImeBottom = imeBottomInsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         return HudRect(
             left = padH,
             top = padTop,
-            right = (safeW - padH).coerceAtLeast(padH + 1f),
-            bottom = (safeH - padBottom).coerceAtLeast(padTop + 1f),
+            right = (safeW - padH - sanitizedTrailingClearance).coerceAtLeast(padH + 1f),
+            bottom = (safeH - padBottom - sanitizedImeBottom).coerceAtLeast(padTop + 1f),
         )
     }
 
@@ -1668,11 +1672,15 @@ object WorldHudSlotLayout {
         thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
         protectedTopEndBounds: HudRect? = null,
         gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
+        trailingDrawerClearanceDp: Float = 0f,
+        imeBottomInsetDp: Float = 0f,
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
         val safeArea = compute2dSafeArea(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
             layoutSettings = layoutSettings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            imeBottomInsetDp = imeBottomInsetDp,
         )
         val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
         val placedRects = ArrayList<HudRect>(clusters.size)
