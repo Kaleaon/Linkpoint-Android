@@ -8908,14 +8908,26 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
 
             is Incoming.RequestXfer -> {
-                udpAssetUploader.onRequestXfer(m)
+                if (!terrainRawXferManager.onRequestXfer(m)) {
+                    val _ = udpAssetUploader.onRequestXfer(m)
+                }
             }
 
             is Incoming.ConfirmXferPacket -> {
-                udpAssetUploader.onConfirmXferPacket(m)
+                if (!terrainRawXferManager.onConfirmXferPacket(m)) {
+                    val _ = udpAssetUploader.onConfirmXferPacket(m)
+                }
             }
 
-            is Incoming.SendXferPacket -> onSendXferPacket(m)
+            is Incoming.SendXferPacket -> {
+                if (!terrainRawXferManager.onSendXferPacket(m)) {
+                    onSendXferPacket(m)
+                }
+            }
+
+            is Incoming.InitiateDownload -> {
+                val _ = terrainRawXferManager.onInitiateDownload(m)
+            }
 
             is Incoming.TransferInfo -> onTransferInfo(m)
 
@@ -8930,6 +8942,7 @@ class ViewerSession(
             is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
+                val _ = terrainRawXferManager.onAbortXfer(m)
                 udpAssetUploader.onAbortXfer(m)
                 activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
@@ -21094,6 +21107,13 @@ class ViewerSession(
         xferMaxRetries = udpXferMaxRetries,
     )
 
+    internal val terrainRawXferManager = TerrainRawXferManager(
+        scope = scope,
+        sendPacket = { packet -> circuit?.send(packet) },
+        xferRetryIntervalMs = udpXferRetryIntervalMs,
+        xferMaxRetries = udpXferMaxRetries,
+    )
+
     @Volatile private var hoverPreferencesJob: Job? = null
 
     private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
@@ -31561,6 +31581,38 @@ class ViewerSession(
         )
     }
 
+    fun hasModifyRegionCapability(): Boolean = !_capabilities.value["ModifyRegion"].isNullOrBlank()
+
+    fun setRegionTerrainTextures(textureIds: List<UUID>) = setRegionTerrainTexturesInternal(textureIds)
+
+    fun setRegionTerrainHeights(startHeights: FloatArray, heightRanges: FloatArray) = setRegionTerrainHeightsInternal(startHeights, heightRanges)
+
+    fun commitRegionTerrainTextures() = sendEstateOwnerMessage(method = "texturecommit", params = emptyList())
+
+    fun applyRegionTerrainTexturesAndHeights(
+        textureIds: List<UUID>,
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        setRegionTerrainTextures(textureIds)
+        setRegionTerrainHeights(startHeights, heightRanges)
+        commitRegionTerrainTextures()
+    }
+
+    fun setRegionTerrain(waterHeight: Float, terrainRaiseLimit: Float, terrainLowerLimit: Float) = setRegionTerrainInternal(waterHeight, terrainRaiseLimit, terrainLowerLimit)
+
+    suspend fun setRegionTerrainMaterials(materialIds: List<UUID?>, transforms: List<TextureTransform>): Boolean = setRegionTerrainMaterialsInternal(materialIds, transforms)
+
+    fun bakeRegionTerrain() = sendEstateOwnerMessage(method = "terrain", params = listOf("bake"))
+
+    suspend fun downloadRawTerrain(filename: String, onProgress: (Float) -> Unit = {}): Result<ByteArray> = downloadRawTerrainInternal(filename, onProgress)
+
+    suspend fun uploadRawTerrain(
+        filename: String,
+        payload: ByteArray,
+        onProgress: (Float) -> Unit = {},
+    ): Result<Unit> = uploadRawTerrainInternal(filename, payload, onProgress)
+
     /**
      * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129) or
      * across every region in the estate (`EstateOwnerMessage("estateobjectreturn", ...)`).
@@ -35663,8 +35715,10 @@ class ViewerSession(
         clearTaskInventoryXfers()
         if (uploadCancelReason != null) {
             udpAssetUploader.cancelAll(uploadCancelReason)
+            terrainRawXferManager.cancelAll(uploadCancelReason)
         } else {
             udpAssetUploader.cancelAll()
+            terrainRawXferManager.cancelAll()
         }
         cancelAllUdpDownloads()
         clearOfferProvenance()
