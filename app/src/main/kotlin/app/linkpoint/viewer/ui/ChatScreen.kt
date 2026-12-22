@@ -173,6 +173,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -1860,7 +1861,7 @@ private fun Messages(
             ) {
                 Row(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1898,7 +1899,7 @@ private fun Messages(
                     query = imInboxSearchQuery,
                     onQueryChange = chatNavigationState::setImInboxSearchQuery,
                     worldInput = host.worldInput,
-                    modifier = Modifier.then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier),
+                    modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
                 )
                 val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
                     conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
@@ -1931,7 +1932,7 @@ private fun Messages(
                 }
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
@@ -3314,7 +3315,7 @@ private fun GroupsChat(
             ) {
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -4720,7 +4721,7 @@ internal fun TranscriptList(
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = Dp.Unspecified,
+            listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -5366,6 +5367,7 @@ private fun Composer(
                             ),
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp)
                                 .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
                                 .onFocusChanged {
                                     isFocused = it.isFocused
