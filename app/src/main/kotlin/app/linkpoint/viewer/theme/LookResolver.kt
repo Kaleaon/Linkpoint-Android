@@ -38,6 +38,7 @@ enum class SwitchControlStyle {
     WINAMP_LED,
     WIN95_BEVEL,
     AQUA_GEL,
+    AERO_GLOSS,
     XMB_LINE,
     SWISS_HAIRLINE,
     BRUTALIST_BLOCK,
@@ -62,6 +63,7 @@ enum class CheckboxControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_GLOW,
     SWISS_HAIRLINE,
@@ -86,6 +88,7 @@ enum class RadioControlStyle {
     WIN95_INSET,
     WINAMP_LED,
     AQUA_GEL,
+    AERO_GLOSS,
     ART_DECO_DIAMOND,
     XMB_RING,
     SWISS_SQUARE,
@@ -533,14 +536,27 @@ object LookResolver {
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(999.dp)
+
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
         CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
         CardStyle.BEVEL -> if (isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
-        CardStyle.GLOSS -> RoundedCornerShape(999.dp)
+
+        CardStyle.GLOSS -> if (layout.navChrome == NavChrome.FRUTIGER_AERO) {
+            RoundedCornerShape(layout.cornerSmall)
+        } else {
+            RoundedCornerShape(999.dp)
+        }
+
         CardStyle.FROSTED -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
+
         CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
+
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
     }
 
@@ -1081,7 +1097,15 @@ object LookResolver {
                 sliderTrackStyle = trackStyle,
             )
 
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
+            NavChrome.FRUTIGER_AERO -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.AERO_GLOSS,
+                checkboxStyle = CheckboxControlStyle.AERO_GLOSS,
+                radioStyle = RadioControlStyle.AERO_GLOSS,
+                sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.AQUA_GEL,
                 checkboxStyle = CheckboxControlStyle.AQUA_GEL,
                 radioStyle = RadioControlStyle.AQUA_GEL,

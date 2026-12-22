@@ -400,8 +400,8 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Active FRUTIGER_AERO chip still paints active background and dims when disabled
-        assertFalse(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
+        // Active FRUTIGER_AERO chip also delegates fill to frutigerAeroGloss (tinted wet glass)
+        assertTrue(hudChipUsesShaderBackdrop(NavChrome.FRUTIGER_AERO, isActive = true))
         val activeEnabledBg = hudChipBackgroundColor(
             navChrome = NavChrome.FRUTIGER_AERO,
             isActive = true,
@@ -418,8 +418,8 @@ class ThemedToolPanelStyleTest {
             resolvedLook = aeroLook,
             colorScheme = aeroCs,
         )
-        assertEquals(aeroCs.primary, activeEnabledBg)
-        assertEquals(aeroCs.primary.alpha * 0.38f, activeDisabledBg.alpha, 0.001f)
+        assertEquals(Color.Transparent, activeEnabledBg)
+        assertEquals(Color.Transparent, activeDisabledBg)
 
         // LIQUID_GLASS inactive and MAC_AQUA active also delegate to shaders
         assertTrue(hudChipUsesShaderBackdrop(NavChrome.LIQUID_GLASS, isActive = false))
