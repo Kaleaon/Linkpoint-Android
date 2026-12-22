@@ -1,16 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -30,11 +24,12 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +64,9 @@ data class FormFactorMatrixConfig(
     val postureKind: DevicePostureKind = DevicePostureKind.FLAT,
     val fontScale: Float = 1.0f,
     val useSplitHost: Boolean = false,
+    val sidePaneVisible: Boolean = true,
+    val densityProfile: DensityProfile? = null,
+    val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
 )
 
 /**
@@ -79,8 +77,6 @@ data class FormFactorMatrixConfig(
 object CatalogScreenRegistry {
 
     const val HOST_ROOT_TAG_PREFIX = "catalog_matrix_screen_root_"
-    const val TABLETOP_TOP_PANE_TAG = "catalog_tabletop_top_pane"
-    const val TABLETOP_BOTTOM_PANE_TAG = "catalog_tabletop_bottom_pane"
 
     val ENTRIES: List<CatalogScreenEntry> = listOf(
         CatalogScreenEntry(
@@ -409,10 +405,21 @@ object CatalogScreenRegistry {
         host: ViewerHost,
         entry: CatalogScreenEntry,
         config: FormFactorMatrixConfig,
+        layoutPackOverride: LayoutPack? = null,
+        densityProfileOverride: DensityProfile? = null,
     ) {
         val baseDensity = LocalDensity.current
         val effectiveDensity = remember(baseDensity, config.fontScale) {
             Density(density = baseDensity.density, fontScale = config.fontScale)
+        }
+        val baseLayout = layoutPackOverride ?: config.layoutPack
+        val targetDensityProfile = densityProfileOverride ?: config.densityProfile
+        val effectiveLayout = remember(baseLayout, targetDensityProfile) {
+            if (targetDensityProfile != null && baseLayout.densityProfile != targetDensityProfile) {
+                baseLayout.copy(densityProfile = targetDensityProfile)
+            } else {
+                baseLayout
+            }
         }
         val viewportWidthPx = with(effectiveDensity) { config.viewportWidthDp.dp.roundToPx() }
         val viewportHeightPx = with(effectiveDensity) { config.viewportHeightDp.dp.roundToPx() }
@@ -440,7 +447,7 @@ object CatalogScreenRegistry {
             LocalWindowLayoutClass provides windowLayoutClass,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = effectiveLayout) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -470,12 +477,21 @@ object CatalogScreenRegistry {
                         config.useSplitHost &&
                             config.postureKind == DevicePostureKind.TABLETOP &&
                             splitDestination != null -> {
-                            TabletopSplitHost(
+                            NonWorldSplitHost(
                                 host = host,
+                                destination = splitDestination,
+                                splitMode = SplitCockpitMode.TABLETOP,
                                 posture = posture,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = viewportWidthPx.toFloat(),
                                 containerHeightPx = viewportHeightPx.toFloat(),
-                                topContent = { entry.content(host) },
-                            )
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                sidePaneVisible = config.sidePaneVisible,
+                            ) {
+                                entry.content(host)
+                            }
                         }
 
                         config.useSplitHost &&
@@ -505,70 +521,6 @@ object CatalogScreenRegistry {
                         else -> entry.content(host)
                     }
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun TabletopSplitHost(
-        host: ViewerHost,
-        posture: WindowPostureState,
-        containerHeightPx: Float,
-        topContent: @Composable () -> Unit,
-    ) {
-        val density = LocalDensity.current
-        val hingeBounds = posture.hingeBoundsPx
-        val geometry = hingeBounds?.let { bounds ->
-            with(density) {
-                computeHingeSplitGeometry(
-                    containerOriginPx = 0f,
-                    containerSizePx = containerHeightPx,
-                    hingeStartPx = bounds.top.toFloat(),
-                    hingeEndPx = bounds.bottom.toFloat(),
-                    minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                    minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                )
-            }
-        }
-        val hingeGapDp = with(density) {
-            geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-        }
-        Column(modifier = Modifier.fillMaxSize()) {
-            val topModifier = if (geometry != null) {
-                Modifier
-                    .fillMaxWidth()
-                    .height(with(density) { geometry.leadingSizePx.toDp() })
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .weight(0.5f)
-            }
-            Box(modifier = topModifier.testTag(TABLETOP_TOP_PANE_TAG)) {
-                topContent()
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(hingeGapDp)
-                    .background(MaterialTheme.colorScheme.background)
-                    .testTag("posture_hinge_spacer"),
-            ) {
-                ThemedHorizontalDivider(modifier = Modifier.align(Alignment.TopCenter))
-                ThemedHorizontalDivider(modifier = Modifier.align(Alignment.BottomCenter))
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag(TABLETOP_BOTTOM_PANE_TAG),
-            ) {
-                PersistentRadarMapPane(
-                    host = host,
-                    paneMode = PersistentSidePaneMode.BOTH,
-                    onCyclePaneMode = {},
-                    onSelectPaneMode = {},
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
         }
     }
@@ -646,7 +598,13 @@ object CatalogScreenRegistry {
         if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
             verifyBookHingeInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
-            verifyTabletopHingeInvariants(composeRule, cellLabel, config.viewportHeightDp, failures)
+            verifyTabletopHingeInvariants(
+                composeRule = composeRule,
+                cellLabel = cellLabel,
+                viewportHeightDp = config.viewportHeightDp,
+                sidePaneVisible = config.sidePaneVisible,
+                failures = failures,
+            )
         } else if (usesSplit && config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && config.viewportHeightDp >= COMPACT_HEIGHT_MIN_DP) {
             verifyWideSplitInvariants(composeRule, cellLabel, config.viewportWidthDp, failures)
         } else if (config.postureKind == DevicePostureKind.FLAT && config.viewportHeightDp < COMPACT_HEIGHT_MIN_DP) {
@@ -703,6 +661,7 @@ object CatalogScreenRegistry {
         composeRule: ComposeContentTestRule,
         cellLabel: String,
         viewportHeightDp: Float,
+        sidePaneVisible: Boolean,
         failures: MutableList<String>,
     ) {
         val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
@@ -710,30 +669,74 @@ object CatalogScreenRegistry {
             failures += "$cellLabel: TABLETOP posture missing 'posture_hinge_spacer'"
             return
         }
-        val topBounds = composeRule
-            .onNodeWithTag(TABLETOP_TOP_PANE_TAG, useUnmergedTree = true)
+        val primaryBounds = composeRule
+            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val hingeBounds = composeRule
             .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        val bottomBounds = composeRule
-            .onNodeWithTag(TABLETOP_BOTTOM_PANE_TAG, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
         if (hingeBounds.height.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
             failures += "$cellLabel: TABLETOP hinge spacer shorter than minimum crease gap ($hingeBounds)"
         }
-        if (topBounds.bottom.value > hingeBounds.top.value + 1.5f) {
-            failures += "$cellLabel: TABLETOP top pane intersects hinge " +
-                "(top=$topBounds, hinge=$hingeBounds)"
+        if (primaryBounds.height.value <= 0f) {
+            failures += "$cellLabel: TABLETOP primary pane has zero height ($primaryBounds)"
         }
-        if (bottomBounds.top.value < hingeBounds.bottom.value - 1.5f) {
-            failures += "$cellLabel: TABLETOP bottom pane intersects hinge " +
-                "(bottom=$bottomBounds, hinge=$hingeBounds)"
+        if (primaryBounds.bottom.value > hingeBounds.top.value + 1.5f) {
+            failures += "$cellLabel: TABLETOP primary pane intersects hinge " +
+                "(primary=$primaryBounds, hinge=$hingeBounds)"
         }
-        if (bottomBounds.bottom.value > viewportHeightDp + 1.5f) {
-            failures += "$cellLabel: TABLETOP bottom pane overflows viewport " +
-                "(bottom=$bottomBounds, viewportHeightDp=$viewportHeightDp)"
+
+        val toggleNodes = composeRule
+            .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        if (toggleNodes.isEmpty()) {
+            failures += "$cellLabel: TABLETOP posture missing 'non_world_side_pane_toggle'"
+            return
+        }
+        val toggleBounds = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        if (toggleBounds.height.value < 48f - 1f) {
+            failures += "$cellLabel: TABLETOP toggle bar shorter than 48dp minimum ($toggleBounds)"
+        }
+        if (toggleBounds.top.value < hingeBounds.bottom.value - 1.5f) {
+            failures += "$cellLabel: TABLETOP toggle bar intersects hinge " +
+                "(toggle=$toggleBounds, hinge=$hingeBounds)"
+        }
+        if (toggleBounds.bottom.value > viewportHeightDp + 1.5f) {
+            failures += "$cellLabel: TABLETOP toggle bar overflows viewport " +
+                "(toggle=$toggleBounds, viewportHeightDp=$viewportHeightDp)"
+        }
+
+        val secondaryNodes = composeRule
+            .onAllNodesWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        if (sidePaneVisible) {
+            if (secondaryNodes.isEmpty()) {
+                failures += "$cellLabel: expanded TABLETOP posture missing 'non_world_split_secondary_pane'"
+                return
+            }
+            val secondaryBounds = composeRule
+                .onNodeWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            if (secondaryBounds.height.value <= 0f) {
+                failures += "$cellLabel: TABLETOP secondary pane has zero height ($secondaryBounds)"
+            }
+            if (secondaryBounds.top.value < hingeBounds.bottom.value - 1.5f) {
+                failures += "$cellLabel: TABLETOP secondary pane intersects hinge " +
+                    "(secondary=$secondaryBounds, hinge=$hingeBounds)"
+            }
+            if (secondaryBounds.bottom.value > toggleBounds.top.value + 1.5f) {
+                failures += "$cellLabel: TABLETOP secondary pane overlaps toggle bar " +
+                    "(secondary=$secondaryBounds, toggle=$toggleBounds)"
+            }
+            if (secondaryBounds.bottom.value > viewportHeightDp + 1.5f) {
+                failures += "$cellLabel: TABLETOP secondary pane overflows viewport " +
+                    "(secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)"
+            }
+        } else if (secondaryNodes.isNotEmpty()) {
+            failures += "$cellLabel: collapsed TABLETOP posture unexpectedly rendered 'non_world_split_secondary_pane'"
         }
     }
 
