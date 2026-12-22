@@ -141,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
@@ -1254,6 +1255,7 @@ private fun DecoratedChromeSurface(
     glassAlpha: Float,
     modifier: Modifier = Modifier,
     cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1269,6 +1271,12 @@ private fun DecoratedChromeSurface(
         applySurfaceTreatment = applySurfaceTreatment,
         glassEnabled = glassEnabled,
     )
+    val effectiveBottomCornerRadius = when {
+        isRectangularEdgeChrome -> 0.dp
+        bottomCornerRadius != null -> bottomCornerRadius
+        resolveSheetShaderBottomCornerRadius(pack = pack, shape = shape) == 0.dp -> 0.dp
+        else -> null
+    }
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -1279,7 +1287,7 @@ private fun DecoratedChromeSurface(
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
                     cornerRadius = resolvedCornerRadius,
-                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
@@ -1505,7 +1513,7 @@ internal fun ShellTopBarFrame(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = true,
         glassAlpha = glassAlpha,
-        cornerRadius = cornerRadius,
+        cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
         modifier = Modifier
             .fillMaxWidth()
             .then(containerModifier),
@@ -1581,58 +1589,6 @@ internal fun ShellTabSurface(
             content()
         }
     }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
 
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
