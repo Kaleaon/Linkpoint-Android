@@ -377,4 +377,81 @@ class SkinJointBoundsTest {
         assertEquals((maxY - minY) * 0.5f, out[4], 1e-4f)
         assertEquals((maxZ - minZ) * 0.5f, out[5], 1e-4f)
     }
+
+    @Test
+    fun remappedJointBoundsWithCompactedPaletteMatchesFullPaletteBounds() {
+        // 1. AvatarBodyMesh compacted joint bounds vs full-palette bounds across standing and seated poses.
+        val compactedBody = AvatarBodyMesh.COMPACTED
+        val compactedBodyBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
+
+        val poses = listOf(
+            AvatarRig.computePose(avatarScaleZ = 2.15f),
+            AvatarRig.computePose(
+                avatarScaleZ = 1.85f,
+                motion = AvatarMotionPose.SIT,
+                phaseSeconds = 1.4f,
+                blendedPose = BlendedPose(
+                    rotations = mapOf(
+                        "mPelvis" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.4f),
+                        "mShoulderLeft" to Quat.fromAxisAngle(Vec3(1f, 0f, 0f), 1.1f),
+                        "mHead" to Quat.fromAxisAngle(Vec3(0f, 0f, 1f), -0.6f),
+                    ),
+                    positions = mapOf("mPelvis" to Vec3(1.2f, -0.9f, 0.7f)),
+                    hasActiveKeyframeTracks = true,
+                ),
+            ),
+        )
+        val fullOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        val compactOut = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        for (pose in poses) {
+            val fullPal = MeshSkinner.paletteInto(AvatarBodyMesh.SKIN, pose)
+            val compactPal = MeshSkinner.paletteInto(AvatarBodyMesh.SKIN, pose, compactedBody.activeJointIndices)
+            assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.JOINT_BOUNDS, fullPal, fullOut))
+            assertTrue(MeshSkinner.evaluatePosedBounds(compactedBodyBounds, compactPal, compactOut))
+            for (k in 0 until MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+                assertEquals("AvatarBodyMesh bounds mismatch at $k", fullOut[k], compactOut[k], 1e-5f)
+            }
+        }
+
+        // 2. Sparse multi-face rigged attachment with unused joints and an uninfluenced vertex.
+        val skin = makeTestSkin(listOf("mPelvis", "mTorso", "mChest", "mWing1Left", "mTail1", "mHead"))
+        val face = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0f, 0f, 0f,
+                -0.2f, 3.8f, 1.1f,
+                0.5f, 0f, 2.2f,
+                // Uninfluenced static vertex at z = -3.0
+                0f, 0f, -3.0f,
+            ),
+            normals = FloatArray(12) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(8),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+            skinJoints = intArrayOf(
+                0, 0, 0, 0,
+                3, 0, 0, 0,
+                5, 3, 0, 0,
+                0, 0, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                0.6f, 0.4f, 0f, 0f,
+                0f, 0f, 0f, 0f,
+            ),
+        )
+        val fullJb = MeshSkinner.computeJointBounds(listOf(face), skin.jointNames.size)!!
+        val compacted = MeshSkinner.compactMeshJoints(listOf(face), skin.jointNames.size, maxBones = 255)!!
+        assertEquals(3, compacted.boneCount)
+        val remappedJb = MeshSkinner.remapJointBounds(fullJb, compacted.activeJointIndices)
+
+        val pose = poses[1]
+        val fullPal = MeshSkinner.paletteInto(skin, pose)
+        val compactPal = MeshSkinner.paletteInto(skin, pose, compacted.activeJointIndices)
+        assertTrue(MeshSkinner.evaluatePosedBounds(fullJb, fullPal, fullOut))
+        assertTrue(MeshSkinner.evaluatePosedBounds(remappedJb, compactPal, compactOut))
+        for (k in 0 until MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+            assertEquals("Remapped attachment bounds mismatch at $k", fullOut[k], compactOut[k], 1e-5f)
+        }
+    }
 }

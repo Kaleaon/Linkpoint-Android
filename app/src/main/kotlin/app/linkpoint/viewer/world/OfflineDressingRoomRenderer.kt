@@ -54,12 +54,9 @@ import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.IndirectLight
-import com.google.android.filament.LightManager
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
-import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
 import com.google.android.filament.ToneMapper
@@ -209,8 +206,9 @@ internal enum class DressingRoomPosePreset(val poserPresetId: String?) {
 }
 
 /**
- * Three-point studio lighting presets (key, fill, rim directional lights + ambient SH + backdrop)
- * for inspecting outfits offline without live region EEP data.
+ * Three-point studio lighting presets (directional key light + point fill/rim lights + ambient SH +
+ * prefiltered studio reflections cubemap + backdrop) for inspecting outfits offline without live
+ * region EEP data.
  */
 internal enum class DressingRoomLightingPreset(
     val keyDirection: FloatArray,
@@ -279,10 +277,7 @@ internal enum class DressingRoomLightingPreset(
     ),
 }
 
-private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray {
-    val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
-    return floatArrayOf(x / len, y / len, z / len)
-}
+private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
 /**
  * Audit summary of cached vs. missing/evicted disk assets for an [OutfitAppearanceSnapshot].
@@ -360,129 +355,6 @@ internal fun resolveDressingRoomRenderProfile(
         capTo30Fps = isConstrained,
         resolutionProfile = resolutionProfile,
     )
-}
-
-/**
- * Pure-Kotlin on-demand frame scheduler and 30 FPS gesture pacer for [OfflineDressingRoomRenderer].
- *
- * Ensures static dressing room scenes schedule zero [Choreographer] callbacks when clean, wakes
- * on demand when camera/pose/lighting/surface/assets change, enforces a 30 FPS minimum interval
- * when [capTo30Fps] is enabled, and guarantees at least one frame renders before post-render
- * callbacks (such as `PixelCopy` portrait capture) execute.
- */
-internal class DressingRoomFramePacer(
-    private val capTo30Fps: Boolean,
-    private val scheduleFrame: () -> Unit,
-    private val cancelFrame: () -> Unit,
-) {
-    private data class PendingCapture(
-        val onRendered: () -> Unit,
-        val onCancelled: () -> Unit,
-    )
-
-    @Volatile
-    var isFrameDirty: Boolean = true
-        private set
-
-    @Volatile
-    var isFrameScheduled: Boolean = false
-        private set
-
-    @Volatile
-    var hasRenderedFrame: Boolean = false
-        private set
-
-    var lastRenderedFrameNanos: Long = 0L
-        private set
-
-    private val pendingCaptures = ArrayList<PendingCapture>()
-
-    fun markDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed) return
-        isFrameDirty = true
-        requestFrameIfDirty(started = started, destroyed = destroyed)
-    }
-
-    fun requestFrameIfDirty(started: Boolean, destroyed: Boolean) {
-        if (destroyed || !started || !isFrameDirty || isFrameScheduled) return
-        isFrameScheduled = true
-        scheduleFrame()
-    }
-
-    fun requestPostRenderCapture(
-        started: Boolean,
-        destroyed: Boolean,
-        onRendered: () -> Unit,
-        onCancelled: () -> Unit,
-    ) {
-        if (destroyed || !started) {
-            onCancelled()
-            return
-        }
-        val _ = pendingCaptures.add(PendingCapture(onRendered = onRendered, onCancelled = onCancelled))
-        markDirty(started = started, destroyed = destroyed)
-    }
-
-    fun onDoFrame(
-        frameTimeNanos: Long,
-        started: Boolean,
-        destroyed: Boolean,
-        hasSurface: Boolean,
-        renderFrame: () -> Boolean,
-    ): Boolean {
-        isFrameScheduled = false
-        if (destroyed || !started || !isFrameDirty || !hasSurface) {
-            return false
-        }
-        if (!WorldRenderOptimization.shouldRenderFrame(
-                frameTimeNanos = frameTimeNanos,
-                lastRenderedFrameNanos = lastRenderedFrameNanos,
-                batterySaverEnabled = capTo30Fps,
-            )
-        ) {
-            isFrameScheduled = true
-            scheduleFrame()
-            return false
-        }
-
-        isFrameDirty = false
-        val rendered = renderFrame()
-        if (rendered) {
-            lastRenderedFrameNanos = frameTimeNanos
-            hasRenderedFrame = true
-            if (pendingCaptures.isNotEmpty()) {
-                val callbacks = ArrayList(pendingCaptures)
-                pendingCaptures.clear()
-                for (cb in callbacks) {
-                    cb.onRendered()
-                }
-            }
-            if (isFrameDirty && started && !destroyed && !isFrameScheduled) {
-                isFrameScheduled = true
-                scheduleFrame()
-            }
-            return true
-        }
-
-        isFrameDirty = true
-        if (started && !destroyed && !isFrameScheduled) {
-            isFrameScheduled = true
-            scheduleFrame()
-        }
-        return false
-    }
-
-    fun cancelAll() {
-        isFrameScheduled = false
-        cancelFrame()
-        if (pendingCaptures.isNotEmpty()) {
-            val callbacks = ArrayList(pendingCaptures)
-            pendingCaptures.clear()
-            for (cb in callbacks) {
-                cb.onCancelled()
-            }
-        }
-    }
 }
 
 /**
@@ -989,6 +861,7 @@ internal data class DressingRoomTextureKey(
 internal fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
@@ -1050,6 +923,8 @@ internal class DressingRoomTextureCache<T : Any>(
     val colorRequiresShaderSrgbDecode: Boolean
         get() = dressingRoomRequiresShaderSrgbDecode(TextureColorSpace.SRGB, supportsSrgbTextureUpload)
 
+    fun contains(key: DressingRoomTextureKey): Boolean = key in entries
+
     fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB)]
 
     fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR)]
@@ -1087,44 +962,6 @@ internal class DressingRoomTextureCache<T : Any>(
     fun clear() {
         entries.clear()
     }
-}
-
-/**
- * Composite GPU texture residency key so the same texture UUID can be uploaded in both sRGB
- * (`BASE_COLOR`, `EMISSIVE`, classic baked slots) and linear (`NORMAL`, `METALLIC_ROUGHNESS`,
- * `OCCLUSION`) formats without format conflicts.
- */
-internal data class OfflineTextureKey(
-    val id: UUID,
-    val colorSpace: TextureColorSpace,
-)
-
-/**
- * Pure-Kotlin upload format decision for an offline texture in [TextureColorSpace].
- */
-internal data class OfflineTextureUploadSpec(
-    val useSrgbInternalFormat: Boolean,
-    val requiresShaderSrgbDecode: Boolean,
-)
-
-internal fun resolveOfflineTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
-    TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> TextureColorSpace.SRGB
-    TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> TextureColorSpace.LINEAR
-}
-
-internal fun resolveOfflineTextureUploadSpec(
-    colorSpace: TextureColorSpace,
-    srgbFormatSupported: Boolean,
-): OfflineTextureUploadSpec = when (colorSpace) {
-    TextureColorSpace.SRGB -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = srgbFormatSupported,
-        requiresShaderSrgbDecode = !srgbFormatSupported,
-    )
-
-    TextureColorSpace.LINEAR -> OfflineTextureUploadSpec(
-        useSrgbInternalFormat = false,
-        requiresShaderSrgbDecode = false,
-    )
 }
 
 /**
@@ -1390,9 +1227,11 @@ internal class OfflineDressingRoomRenderer(
         onVulkanInitFailed = { t ->
             Log.w(TAG, "Filament Vulkan init failed in OfflineDressingRoomRenderer; falling back to OpenGL ES", t)
         },
+        isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
 
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
@@ -1416,16 +1255,13 @@ internal class OfflineDressingRoomRenderer(
     private var camera: Camera? = null
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
-    private var indirectLight: IndirectLight? = null
-    private var skybox: Skybox? = null
-    private var keyLightEntity: Int = 0
-    private var fillLightEntity: Int = 0
-    private var rimLightEntity: Int = 0
+    private val lightingRig = OfflineStudioLightingRig()
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
+    private val trimCoordinator = DressingRoomTrimCoordinator(uploadedTextures)
     private val drawnEntities = ArrayList<Int>()
     private val drawnFaces = ArrayList<GpuFace>()
 
@@ -1520,6 +1356,7 @@ internal class OfflineDressingRoomRenderer(
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext
                 uploadCachedTextures(loaded)
+                trimCoordinator.onTexturesUploaded()
                 decodedTextureMetadata = loaded.textures.mapValues { (_, texData) ->
                     TextureData(
                         width = texData.width,
@@ -1566,36 +1403,31 @@ internal class OfflineDressingRoomRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        if (tier.isAggressive) {
-            clearDrawnScene()
-            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            materials?.trimCaches(true)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            uploadedTextures.destroyAll { tex ->
+        trimCoordinator.executeTrim(
+            tier = tier,
+            nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
+            fromStoppedHandler = fromStoppedHandler,
+            isFrameCallbackScheduled = frameScheduler.isFrameCallbackScheduled,
+            clearDrawnScene = ::clearDrawnScene,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
                 engine.destroyTexture(tex)
-            }
-            frameScheduler.markSceneDirty()
-        } else {
-            val pbrIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty()
-            var evictedPbr = false
-            if (pbrIds.isNotEmpty() && pbrIds.any { uploadedTextures.colorTexture(it) != null || uploadedTextures.linearTexture(it) != null }) {
-                clearDrawnScene()
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-                for (id in pbrIds) {
-                    for (tex in uploadedTextures.remove(id)) {
-                        engine.destroyTexture(tex)
-                        evictedPbr = true
-                    }
-                }
-            }
-            materials?.trimCaches(false)
-            val _ = materials?.reclaimUnusedRetired(emptySet())
-            if (evictedPbr) {
+            },
+            trimMaterials = { aggressive ->
+                materials?.trimCaches(aggressive)
+            },
+            reclaimRetiredMaterials = {
+                val _ = materials?.reclaimUnusedRetired(emptySet())
+            },
+            markSceneDirty = {
                 frameScheduler.markSceneDirty()
-            } else if (fromStoppedHandler || !frameScheduler.isFrameCallbackScheduled) {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-            }
-        }
+            },
+        )
     }
 
     private fun syncVSyncAndDisplayInfo() {
@@ -1760,6 +1592,11 @@ internal class OfflineDressingRoomRenderer(
             frameScheduler.onSurfaceDestroyed()
             return
         }
+        val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
+            hasValidSwapChain = true,
+            isLoadRunning = loadJob?.isActive == true,
+            startAssetLoad = ::startOfflineAssetLoad,
+        )
         val _ = frameScheduler.onDoFrame(
             frameTimeNanos = frameTimeNanos,
             vsyncDecision = currentVSyncDecision,
@@ -1860,103 +1697,32 @@ internal class OfflineDressingRoomRenderer(
     }
 
     private fun updateCameraTransform() {
-        val eye = cameraState.eyePosition()
-        val target = cameraState.targetPosition()
-        camera?.lookAt(
-            eye.x.toDouble(),
-            eye.y.toDouble(),
-            eye.z.toDouble(),
-            target.x.toDouble(),
-            target.y.toDouble(),
-            target.z.toDouble(),
-            0.0,
-            0.0,
-            1.0,
+        applyStudioCameraLookAt(
+            camera = camera,
+            eye = cameraState.eyePosition(),
+            target = cameraState.targetPosition(),
         )
     }
 
     private fun applyStudioLighting(preset: DressingRoomLightingPreset) {
-        val sc = scene ?: return
-        destroyLights(sc)
-
-        val em = EntityManager.get()
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.keyColor[0], preset.keyColor[1], preset.keyColor[2])
-            .intensity(preset.keyIntensity)
-            .direction(preset.keyDirection[0], preset.keyDirection[1], preset.keyDirection[2])
-            .castShadows(false)
-            .build(engine, keyLightEntity)
-        sc.addEntity(keyLightEntity)
-
-        fillLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.fillColor[0], preset.fillColor[1], preset.fillColor[2])
-            .intensity(preset.fillIntensity)
-            .direction(preset.fillDirection[0], preset.fillDirection[1], preset.fillDirection[2])
-            .castShadows(false)
-            .build(engine, fillLightEntity)
-        sc.addEntity(fillLightEntity)
-
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(preset.rimColor[0], preset.rimColor[1], preset.rimColor[2])
-            .intensity(preset.rimIntensity)
-            .direction(preset.rimDirection[0], preset.rimDirection[1], preset.rimDirection[2])
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        sc.addEntity(rimLightEntity)
-
-        indirectLight = IndirectLight.Builder()
-            .irradiance(1, preset.ambientSh)
-            .intensity(28_000f)
-            .build(engine)
-        sc.indirectLight = indirectLight
-
-        skybox = Skybox.Builder()
-            .color(
-                preset.backdropRgba[0],
-                preset.backdropRgba[1],
-                preset.backdropRgba[2],
-                preset.backdropRgba[3],
-            )
-            .build(engine)
-        sc.skybox = skybox
-
-        materials?.relight(
-            Lighting(
-                lightDir = floatArrayOf(-preset.keyDirection[0], -preset.keyDirection[1], -preset.keyDirection[2]),
-                lightColor = preset.keyColor,
-                ambient = preset.ambientSh,
-            ),
+        lightingRig.apply(
+            engine = engine,
+            scene = scene,
+            materials = materials,
+            preset = preset,
         )
-    }
-
-    private fun destroyLights(sc: Scene) {
-        val em = EntityManager.get()
-        for (entity in intArrayOf(keyLightEntity, fillLightEntity, rimLightEntity)) {
-            if (entity != 0) {
-                sc.remove(entity)
-                engine.destroyEntity(entity)
-                em.destroy(entity)
-            }
-        }
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        sc.indirectLight = null
-        indirectLight?.let { engine.destroyIndirectLight(it) }
-        indirectLight = null
-        sc.skybox = null
-        skybox?.let { engine.destroySkybox(it) }
-        skybox = null
     }
 
     private fun uploadCachedTextures(loaded: OfflineDecodedOutfitAssets) {
         val maxGpuTextures = maxOfflineGpuTexturesForTier(deviceTier)
         val remainingGpuTextures = (maxGpuTextures - uploadedTextures.size).coerceAtLeast(0)
         if (remainingGpuTextures == 0) return
-        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials).take(remainingGpuTextures)
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+            .asSequence()
+            .filterNot { uploadedTextures.contains(it) }
+            .take(remainingGpuTextures)
+            .toList()
+        if (keys.isEmpty()) return
         var stagingBuffer: ByteBuffer? = null
         var stagingInFlight = false
         uploadedTextures.uploadMissing(
@@ -2371,7 +2137,7 @@ internal class OfflineDressingRoomRenderer(
                 clearDrawnScene()
                 avatarRenderer.clear()
                 decodedAssets = null
-                scene?.let { destroyLights(it) }
+                lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
@@ -2425,11 +2191,7 @@ internal class OfflineDressingRoomRenderer(
         uploadedTextures.clear()
         decodedAssets = null
         avatarRenderer.clear()
-        keyLightEntity = 0
-        fillLightEntity = 0
-        rimLightEntity = 0
-        indirectLight = null
-        skybox = null
+        lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
         clearCoreHandleReferences()

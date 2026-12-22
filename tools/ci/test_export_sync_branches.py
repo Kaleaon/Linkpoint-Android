@@ -1122,6 +1122,35 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn(":app:assembleDebug", verify_section)
         self.assertIn(":app:assembleRelease", verify_section)
         self.assertIn("--dependency-verification=strict", verify_section)
+        self.assertIn("cache-read-only: true", verify_section)
+        self.assertIn("gradle-home-cache-excludes: caches/build-cache-1", verify_section)
+        self.assertIn("actions/cache/restore@", verify_section)
+        self.assertIn(
+            "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+            verify_section,
+        )
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-build-", verify_section)
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-", verify_section)
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-core-", verify_section)
+        self.assertNotIn("actions/cache@", text)
+        self.assertNotIn("gradle-build-cache-v2-${{ runner.os }}-import-build-sync", text)
+        self.assertEqual(
+            verify_section.count("path: ~/.gradle/caches/build-cache-1"),
+            1,
+            msg="verify-import-build must only restore (never save) the shared Gradle build cache",
+        )
+        self.assertEqual(
+            verify_section.count("./gradlew"),
+            1,
+            msg=":app:assembleDebug and :app:assembleRelease must run in a single merged ./gradlew invocation",
+        )
+        self.assertEqual(
+            verify_section.count(
+                '--init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts"'
+            ),
+            1,
+            msg="the merged :app:assembleDebug/:app:assembleRelease invocation must pass gradle-cache-retention.init.gradle.kts",
+        )
         self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
         self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
         self.assertIn("assets/materials/", verify_section)
@@ -1771,6 +1800,222 @@ class ExportSyncBranchesTest(unittest.TestCase):
             root = ET.fromstring(raw)
             self.assertEqual(root.tag, "resources")
             self.assertGreater(len(list(root)), 0)
+
+    def test_exports_ci_test_suites_and_baselines_into_tests_only_without_helpers(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        (work / "tools/ci/test_sample_guardrail.py").write_text(
+            "import unittest\n", encoding="utf-8"
+        )
+        (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
+        (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
+            "# allowlist\n", encoding="utf-8"
+        )
+        self._git(
+            work,
+            "add",
+            "tools/ci/test_sample_guardrail.py",
+            "tools/ci/benchmark_baseline.json",
+            "tools/ci/source_scraping_test_allowlist.txt",
+        )
+        self._git(work, "commit", "-m", "add ci test suite and baselines")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ci-tests-staging"
+        result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        self.assertIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
+        self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
+        self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
+        self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
+        self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
+        self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
+
+        # Ensure import-build file set stays untouched by CI tests and baselines.
+        self.assertEqual(result.import_build_count, 19)
+        self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
+        self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
+        self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
+
+        manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+        self.assertIn("tools/ci/test_", manifest["included_prefixes"])
+        self.assertEqual(
+            manifest["included_exact_files"],
+            sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
+        )
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 10)
+
+        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 10
+        # exact baseline/allowlist files export into tests-only, while non-test CI scripts do not.
+        repo_out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-ci-tests"
+        repo_result = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=repo_out,
+        )
+        tracked_ci_tests = sorted(
+            rel
+            for rel in export_sync_branches.list_source_files(REPO_ROOT)
+            if rel.startswith("tools/ci/test_") and rel.endswith(".py")
+        )
+        self.assertGreaterEqual(len(tracked_ci_tests), 29)
+        for rel in tracked_ci_tests:
+            self.assertIn(rel, repo_result.tests_only_files)
+            self.assertNotIn(rel, repo_result.import_build_files)
+
+        for exact_file in sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES):
+            self.assertIn(exact_file, repo_result.tests_only_files)
+            self.assertNotIn(exact_file, repo_result.import_build_files)
+
+        for non_test_ci in (
+            "tools/ci/export_sync_branches.py",
+            "tools/ci/import_build_manifest.py",
+            "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/setup_filament_matc.sh",
+            "tools/ci/filament_matc.sha256",
+        ):
+            self.assertNotIn(non_test_ci, repo_result.tests_only_files)
+
+    def test_external_mirror_enforces_monotonic_source_commit_ordering(self) -> None:
+        remote, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-monotonic.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+        ext_slug = "Kaleaon/Linkpoint-Android-Tests"
+        redirect_env = self._external_repo_git_redirect_env(ext_slug, ext_remote)
+
+        staging_v1 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging-v1"
+        export_sync_branches.export_sync_trees(
+            source_dir=work,
+            output_dir=staging_v1,
+            source_sha=sha1,
+        )
+
+        # Advance main to sha2.
+        (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
+        self._git(work, "add", "core/src/test/kotlin/CoreTest.kt")
+        self._git(work, "commit", "-m", "advance main to v2 for external mirror")
+        self._git(work, "push", "origin", "main")
+        sha2 = self._git(work, "rev-parse", "HEAD")
+
+        staging_v2 = Path(self.enterContext(tempfile.TemporaryDirectory())) / "staging-v2"
+        export_sync_branches.export_sync_trees(
+            source_dir=work,
+            output_dir=staging_v2,
+            source_sha=sha2,
+        )
+
+        with mock.patch.dict(os.environ, redirect_env):
+            # 1. Initial mirror commit (parent_sha is None) succeeds with source_repo_dir.
+            ext_sha1 = export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=staging_v1 / "tests-only",
+                external_repo=ext_slug,
+                token="test-token",
+                source_sha=sha1,
+                source_repo_dir=work,
+                source_remote="origin",
+            )
+            self.assertIsNotNone(ext_sha1)
+
+            # 2. Equal source_sha is allowed (no-op when tree is unchanged).
+            ext_same = export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=staging_v1 / "tests-only",
+                external_repo=ext_slug,
+                token="test-token",
+                source_sha=sha1,
+                source_repo_dir=work,
+                source_remote="origin",
+            )
+            self.assertIsNone(ext_same)
+            self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main"), ext_sha1)
+
+            # 3. Newer source_sha advances the external mirror.
+            ext_sha2 = export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=staging_v2 / "tests-only",
+                external_repo=ext_slug,
+                token="test-token",
+                source_sha=sha2,
+                source_repo_dir=work,
+                source_remote="origin",
+            )
+            self.assertIsNotNone(ext_sha2)
+            self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main^"), ext_sha1)
+
+            # 4. Strictly older source_sha is rejected on full clone without modifying ext_remote.
+            with self.assertRaises(export_sync_branches.ExportError) as ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=staging_v1 / "tests-only",
+                    external_repo=ext_slug,
+                    token="test-token",
+                    source_sha=sha1,
+                    source_repo_dir=work,
+                    source_remote="origin",
+                )
+            self.assertIn("strictly older", str(ctx.exception))
+            self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main"), ext_sha2)
+
+            # 5. Strictly older source_sha is also rejected from a shallow (depth=1) source repo.
+            shallow_work = Path(self.enterContext(tempfile.TemporaryDirectory())) / "shallow-ext"
+            shallow_work.mkdir()
+            self._git(shallow_work, "init", "-b", "main")
+            self._git(shallow_work, "remote", "add", "origin", f"file://{remote.as_posix()}")
+            self._git(remote, "branch", "older-ext-pin", sha1)
+            self._git(
+                shallow_work,
+                "fetch",
+                "--depth=1",
+                "origin",
+                "refs/heads/older-ext-pin:refs/remotes/origin/main",
+            )
+            self._git(shallow_work, "checkout", "-B", "main", "refs/remotes/origin/main")
+            self._git(remote, "branch", "-D", "older-ext-pin")
+
+            with self.assertRaises(export_sync_branches.ExportError) as shallow_ctx:
+                export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=staging_v1 / "tests-only",
+                    external_repo=ext_slug,
+                    token="test-token",
+                    source_sha=sha1,
+                    source_repo_dir=shallow_work,
+                    source_remote="origin",
+                )
+            self.assertIn("strictly older", str(shallow_ctx.exception))
+            self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main"), ext_sha2)
+
+            # 6. publish_staged_branches enforces monotonic ordering on external mirror even when
+            # origin/tests-only has not been published yet.
+            with self.assertRaises(export_sync_branches.ExportError) as publish_ctx:
+                export_sync_branches.publish_staged_branches(
+                    repo_dir=work,
+                    staging_dir=staging_v1,
+                    remote="origin",
+                    source_sha=sha1,
+                    external_tests_repo=ext_slug,
+                    external_tests_token="test-token",
+                )
+            self.assertIn("strictly older", str(publish_ctx.exception))
+            self.assertEqual(self._git(ext_remote, "rev-parse", "refs/heads/main"), ext_sha2)
+
+        # 7. External mirror tip lacking a Source-Commit trailer allows mirroring to proceed.
+        legacy_ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-legacy.git"
+        legacy_ext_remote.mkdir()
+        self._git(legacy_ext_remote, "init", "--bare", "-b", "main")
+        empty_tree = self._git(work, "hash-object", "-t", "tree", "/dev/null")
+        legacy_commit = self._git(work, "commit-tree", empty_tree, "-m", "legacy mirror bootstrap")
+        self._git(work, "push", str(legacy_ext_remote), f"{legacy_commit}:refs/heads/main")
+        legacy_redirect = self._external_repo_git_redirect_env(ext_slug, legacy_ext_remote)
+
+        with mock.patch.dict(os.environ, legacy_redirect):
+            new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=staging_v1 / "tests-only",
+                external_repo=ext_slug,
+                token="test-token",
+                source_sha=sha1,
+                source_repo_dir=work,
+                source_remote="origin",
+            )
+            self.assertIsNotNone(new_sha)
+            self.assertEqual(
+                self._git(legacy_ext_remote, "rev-parse", "refs/heads/main^"),
+                legacy_commit,
+            )
 
 
 if __name__ == "__main__":

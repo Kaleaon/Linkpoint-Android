@@ -10,8 +10,11 @@ import android.net.Uri
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
+import app.linkpoint.core.image.DecodedLocalTextureRgba
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.TextureData
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
@@ -181,7 +184,7 @@ internal object LocalTextureBitmapHelper {
      * duplicate resident PNG byte array in JVM heap (PNG bytes are encoded lazily on upload).
      */
     fun registerBitmap(
-        registry: LocalTextureRegistry,
+        registry: LocalTextureStore,
         bitmap: Bitmap,
         displayName: String,
         maxDimension: Int = registry.maxDimension,
@@ -229,7 +232,7 @@ internal object LocalTextureBitmapHelper {
      */
     fun registerUri(
         context: Context,
-        registry: LocalTextureRegistry,
+        registry: LocalTextureStore,
         uri: Uri,
         displayName: String,
         maxInputBytes: Long = maxInputBytesForDimension(registry.maxDimension),
@@ -296,16 +299,42 @@ internal object LocalTextureBitmapHelper {
 
     /**
      * Rasterize a small UI thumbnail directly from [entry]'s resident RGBA8 mip chain sized to
-     * [targetSizePx] (intended for off-main-thread execution on `Dispatchers.Default`).
+     * [targetSizePx] (intended for off-main-thread execution on `Dispatchers.Default`/`Dispatchers.IO`).
+     *
+     * When [entry] is a cold disk-backed entry (`levels.isEmpty()`), falls back to reading and
+     * subsampling the persisted PNG bytes from [store] without requiring full mip-chain hydration.
      */
     fun createThumbnailBitmap(
         entry: LocalTextureEntry,
         targetSizePx: Int,
+        store: LocalTextureStore? = null,
     ): Bitmap? {
         val data = entry.textureData
         val levels = data.levels
-        if (levels.isEmpty() || data.width <= 0 || data.height <= 0) return null
         val safeTarget = targetSizePx.coerceAtLeast(1)
+        if (levels.isEmpty() || data.width <= 0 || data.height <= 0) {
+            val pngBytes = store?.readPngBytes(entry.id)
+                ?: entry.pngBytes.takeIf { it.isNotEmpty() }
+            if (pngBytes != null && pngBytes.isNotEmpty()) {
+                return decodeThumbnailFromPngBytes(pngBytes, safeTarget)
+            }
+            val hydrated = store?.resolveTextureData(entry.id) ?: return null
+            if (hydrated.levels.isEmpty() || hydrated.width <= 0 || hydrated.height <= 0) return null
+            return createThumbnailBitmap(
+                entry = LocalTextureEntry(
+                    id = entry.id,
+                    displayName = entry.displayName,
+                    width = hydrated.width,
+                    height = hydrated.height,
+                    hasAlpha = hydrated.hasAlpha,
+                    textureData = hydrated,
+                    pngBytes = ByteArray(0),
+                    createdAtMs = entry.createdAtMs,
+                ),
+                targetSizePx = safeTarget,
+                store = null,
+            )
+        }
 
         // Pick the smallest mip level whose longest side is >= safeTarget (or level 0 if smaller).
         var chosenIdx = 0
@@ -390,6 +419,104 @@ internal object LocalTextureBitmapHelper {
         return out.toByteArray()
     }
 
+    /** Decode a small UI thumbnail from compressed PNG bytes using tier-safe subsampling. */
+    private fun decodeThumbnailFromPngBytes(pngBytes: ByteArray, targetSizePx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val _ = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sampleSize = computeSubsampleSize(bounds.outWidth, bounds.outHeight, targetSizePx)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, opts) ?: return null
+        val maxSide = max(decoded.width, decoded.height)
+        if (maxSide <= targetSizePx) return decoded
+        val scaledW = max(1, (decoded.width * targetSizePx) / maxSide)
+        val scaledH = max(1, (decoded.height * targetSizePx) / maxSide)
+        return decoded.scale(scaledW, scaledH, filter = true).also {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
+    /**
+     * Decode compressed PNG bytes into power-of-two Second Life bottom-up RGBA8 bytes capped at
+     * [maxDimension], enforcing bounded tier input stream limits.
+     */
+    fun decodePngBytesToRgbaBottomUp(
+        pngBytes: ByteArray,
+        maxDimension: Int,
+    ): DecodedLocalTextureRgba? {
+        val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+        val maxInputBytes = maxInputBytesForDimension(clampedCap)
+        if (pngBytes.isEmpty() || pngBytes.size.toLong() > maxInputBytes) return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val _ = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val sampleSize = computeSubsampleSize(bounds.outWidth, bounds.outHeight, clampedCap)
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, decodeOpts) ?: return null
+        val potBitmap = try {
+            scaleToPowerOfTwo(decoded, maxDimension = clampedCap)
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+        try {
+            val w = potBitmap.width
+            val h = potBitmap.height
+            val argb = IntArray(w * h)
+            potBitmap.getPixels(argb, 0, w, 0, 0, w, h)
+            val rgbaBottomUp = ByteArray(w * h * 4)
+            var hasAlpha = false
+            for (y in 0 until h) {
+                val srcRow = (h - 1 - y) * w
+                val dstRow = y * w
+                for (x in 0 until w) {
+                    val p = argb[srcRow + x]
+                    val a = (p ushr 24) and 0xFF
+                    if (a < 255) hasAlpha = true
+                    val outIdx = (dstRow + x) * 4
+                    rgbaBottomUp[outIdx] = ((p ushr 16) and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 1] = ((p ushr 8) and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 2] = (p and 0xFF).toByte()
+                    rgbaBottomUp[outIdx + 3] = a.toByte()
+                }
+            }
+            return DecodedLocalTextureRgba(
+                width = w,
+                height = h,
+                rgbaBottomUp = rgbaBottomUp,
+                hasAlpha = hasAlpha,
+            )
+        } finally {
+            if (!potBitmap.isRecycled) potBitmap.recycle()
+        }
+    }
+
+    /** Encode Second Life bottom-up RGBA8 bytes into compressed PNG bytes using Android [Bitmap.compress]. */
+    fun encodeRgbaBottomUpToPngBytes(
+        rgbaBottomUp: ByteArray,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val bmp = rgbaBytesToBitmap(
+            rgba = rgbaBottomUp,
+            width = width,
+            height = height,
+            isTopDown = false,
+        ) ?: return ByteArray(0)
+        return try {
+            encodeBitmapToPngBytes(bmp)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
+
     /**
      * Convert [source] into a square power-of-two RGBA8 bottom-up byte buffer (`v = 0` at row 0)
      * bounded by [maxDimension] for on-device PBR map synthesis.
@@ -468,4 +595,14 @@ internal object LocalTextureBitmapHelper {
             setPixels(argb, 0, size, 0, 0, size, size)
         }
     }
+}
+
+/**
+ * Android [LocalTexturePngCodec] implementation backed by [BitmapFactory] and [Bitmap.compress],
+ * avoiding any third-party image dependencies.
+ */
+internal object AndroidLocalTexturePngCodec : LocalTexturePngCodec {
+    override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = LocalTextureBitmapHelper.encodeRgbaBottomUpToPngBytes(rgbaBottomUp, width, height)
+
+    override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? = LocalTextureBitmapHelper.decodePngBytesToRgbaBottomUp(pngBytes, maxDimension)
 }
