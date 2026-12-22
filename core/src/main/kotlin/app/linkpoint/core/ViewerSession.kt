@@ -930,6 +930,8 @@ class ViewerSession(
     val unreadGroupNoticeCounts: StateFlow<Map<UUID, Int>> = _unreadGroupNoticeCounts
     internal val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val friends: StateFlow<List<Friend>> = _friends
+    internal val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
+    val outgoingFriendRequests: StateFlow<Set<UUID>> = _outgoingFriendRequests
     internal val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
     private val radarPresenceTracker = RadarPresenceTracker()
@@ -3642,6 +3644,7 @@ class ViewerSession(
             InventoryState()
         }
         _friends.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _groups.value = emptyList()
         names.clear()
         requestedNames.clear()
@@ -5066,6 +5069,7 @@ class ViewerSession(
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
         _offers.value = emptyList()
+        _outgoingFriendRequests.value = emptySet()
         _dialogs.value = emptyList()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
@@ -9955,6 +9959,7 @@ class ViewerSession(
         require(toId != agentId) { "You cannot befriend yourself" }
         // The transaction id of a friendship offer is carried in the IM session id field.
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, message.trim(), dialog = 38, sessionIdForIm = UUID.randomUUID()))
+        _outgoingFriendRequests.update { it + toId }
         system("Friend request sent")
     }
 
