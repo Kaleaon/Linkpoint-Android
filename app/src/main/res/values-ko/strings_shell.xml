@@ -311,6 +311,20 @@
     <string name="notif_channel_event_reminders_name">이벤트 알림</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
+    <string name="offline_build_shape_box">상자</string>
+    <string name="offline_build_shape_cylinder">원기둥</string>
+    <string name="offline_build_shape_prism">프리즘</string>
+    <string name="offline_build_shape_sphere">구</string>
+    <string name="offline_build_shape_torus">토러스</string>
+    <string name="offline_build_studio_alpha">알파</string>
+    <string name="offline_build_studio_create_prim">프림 생성</string>
+    <string name="offline_build_studio_delete">삭제</string>
+    <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
+    <string name="offline_build_studio_position_section">위치 (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d개 프림 · %2$d개 선택됨</string>
+    <string name="offline_build_studio_select_all">모두 선택</string>
+    <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
+    <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_dressing_room_backend_fallback_banner">이 그래픽 백엔드에서는 3D 미리보기를 사용할 수 없어 2D 룩북 썸네일을 표시합니다.</string>
     <string name="offline_dressing_room_close_cd">드레싱 룸 닫기</string>
     <string name="offline_dressing_room_light_neutral_daylight">주광</string>
@@ -412,6 +426,7 @@
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">오프라인 모드 · 다음 로그인용 %1$d개 항목 예약됨</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">빌드 스튜디오</string>
     <string name="offline_hub_tab_chat_logs">채팅 로그</string>
     <string name="offline_hub_tab_journal">여행 일지</string>
     <string name="offline_hub_tab_landmarks">랜드마크</string>
@@ -1105,6 +1120,7 @@
     <string name="shell_login_mfa_required_label">인증 코드(필수)</string>
     <string name="shell_login_mfa_wait_next_code">인증 앱에서 다음 6자리 코드가 생성될 때까지 기다린 후 다시 시도하세요.</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
+    <string name="shell_login_offline_build_studio">오프라인 빌드 스튜디오</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
     <string name="shell_login_overlay_developer_settings">개발자 설정</string>

@@ -600,6 +600,31 @@ class SceneStore(
         }
     }
 
+    /**
+     * Remove [localId] and any descendants directly from the local scene (used by offline build
+     * studio and local scene editing) and bump [version] / [structuralVersion].
+     */
+    fun removeObjectLocal(localId: Long): Boolean {
+        val existing = objects[localId] ?: return false
+        val rootWorldTransform = worldTransform(existing)
+        val wasAttached = isAttachedObject(existing)
+        val removed = objects.remove(localId) ?: return false
+        val _ = motionStates.remove(localId)
+        val _ = activeMovingIds.remove(localId)
+        val _ = overrides.remove(localId)
+        val cleanup = removeObjectAndDescendants(
+            removed = removed,
+            rootWorldTransform = rootWorldTransform,
+            nowNanos = clockNanos(),
+            wasAttached = wasAttached,
+        )
+        if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (cleanup.lightChanged) lightVersion++
+        bumpStructuralVersion()
+        version++
+        return true
+    }
+
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
@@ -120,7 +121,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, JOURNAL, OUTBOX }
+internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, JOURNAL, OUTBOX, BUILD_STUDIO }
 
 private data class OfflineChatStatus(
     val message: String,
@@ -141,6 +142,7 @@ internal fun OfflineCompanionHubScreen(
     currentResidentName: String,
     onConnectAndTeleport: (account: OfflineHubAccountOption, item: OfflineLandmarkItem) -> Unit,
     modifier: Modifier = Modifier,
+    initialTab: OfflineHubTab = OfflineHubTab.CHAT_LOGS,
 ) {
     val cs = MaterialTheme.colorScheme
     val savedAccounts by host.savedAccounts.collectAsState()
@@ -179,7 +181,7 @@ internal fun OfflineCompanionHubScreen(
         }
     }
 
-    var selectedTab by rememberSaveable { mutableStateOf(OfflineHubTab.CHAT_LOGS) }
+    var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
     val pendingOutboxCount by produceState(
         initialValue = 0,
@@ -232,45 +234,31 @@ internal fun OfflineCompanionHubScreen(
                 )
             }
 
-            if (accountOptions.isEmpty() || selectedAccount == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("offline_hub_no_accounts"),
-                    contentAlignment = Alignment.Center,
-                ) {
+            if (accountOptions.isNotEmpty() && selectedAccount != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = stringResource(R.string.offline_hub_no_account_selected),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(R.string.offline_hub_accounts_label),
+                        style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                }
-                return@ResponsiveScreenContainer
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.offline_hub_accounts_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .selectableGroup()
-                        .testTag("offline_hub_account_selector"),
-                    horizontalSpacing = 8.dp,
-                ) {
-                    for (account in accountOptions) {
-                        ThemedHudChip(
-                            label = account.displayLabel,
-                            icon = Icons.Filled.SwitchAccount,
-                            selected = account.canonicalScope == selectedAccount.canonicalScope,
-                            role = Role.Tab,
-                            onClick = { selectedScope = account.canonicalScope },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
-                        )
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .selectableGroup()
+                            .testTag("offline_hub_account_selector"),
+                        horizontalSpacing = 8.dp,
+                    ) {
+                        for (account in accountOptions) {
+                            ThemedHudChip(
+                                label = account.displayLabel,
+                                icon = Icons.Filled.SwitchAccount,
+                                selected = account.canonicalScope == selectedAccount.canonicalScope,
+                                role = Role.Tab,
+                                onClick = { selectedScope = account.canonicalScope },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                            )
+                        }
                     }
                 }
             }
@@ -335,6 +323,16 @@ internal fun OfflineCompanionHubScreen(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offline_hub_tab_outbox"),
                 )
+                ThemedHudChip(
+                    label = stringResource(R.string.offline_hub_tab_build_studio),
+                    icon = Icons.Filled.Build,
+                    selected = selectedTab == OfflineHubTab.BUILD_STUDIO,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.BUILD_STUDIO },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_build_studio"),
+                )
             }
 
             ThemedHorizontalDivider()
@@ -344,37 +342,56 @@ internal fun OfflineCompanionHubScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                when (selectedTab) {
-                    OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
-                        host = host,
-                        account = selectedAccount,
-                    )
+                if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
+                    OfflineBuildStudioScreen()
+                } else if (accountOptions.isEmpty() || selectedAccount == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("offline_hub_no_accounts"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_hub_no_account_selected),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    when (selectedTab) {
+                        OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
+                            host = host,
+                            account = selectedAccount,
+                        )
 
-                    OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
-                        host = host,
-                        account = selectedAccount,
-                        onConnectAndTeleport = { item ->
-                            onConnectAndTeleport(selectedAccount, item)
-                        },
-                    )
+                        OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
+                            host = host,
+                            account = selectedAccount,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(selectedAccount, item)
+                            },
+                        )
 
-                    OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
-                        host = host,
-                        account = selectedAccount,
-                    )
+                        OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
+                            host = host,
+                            account = selectedAccount,
+                        )
 
-                    OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
-                        host = host,
-                        account = selectedAccount,
-                        onConnectAndTeleport = { item ->
-                            onConnectAndTeleport(selectedAccount, item)
-                        },
-                    )
+                        OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
+                            host = host,
+                            account = selectedAccount,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(selectedAccount, item)
+                            },
+                        )
 
-                    OfflineHubTab.OUTBOX -> OfflineOutboxTab(
-                        host = host,
-                        account = selectedAccount,
-                    )
+                        OfflineHubTab.OUTBOX -> OfflineOutboxTab(
+                            host = host,
+                            account = selectedAccount,
+                        )
+
+                        OfflineHubTab.BUILD_STUDIO -> Unit
+                    }
                 }
             }
         }

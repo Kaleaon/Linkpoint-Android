@@ -311,6 +311,20 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <string name="offline_build_shape_box">ボックス</string>
+    <string name="offline_build_shape_cylinder">シリンダー</string>
+    <string name="offline_build_shape_prism">プリズム</string>
+    <string name="offline_build_shape_sphere">球体</string>
+    <string name="offline_build_shape_torus">トーラス</string>
+    <string name="offline_build_studio_alpha">アルファ</string>
+    <string name="offline_build_studio_create_prim">プリム作成</string>
+    <string name="offline_build_studio_delete">削除</string>
+    <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
+    <string name="offline_build_studio_position_section">位置 (m)</string>
+    <string name="offline_build_studio_prim_count">%1$d プリム · %2$d 選択中</string>
+    <string name="offline_build_studio_select_all">すべて選択</string>
+    <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
+    <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_dressing_room_backend_fallback_banner">このグラフィックスバックエンドでは3Dプレビューを利用できません。代わりに2Dサムネイルを表示します。</string>
     <string name="offline_dressing_room_close_cd">試着室を閉じる</string>
     <string name="offline_dressing_room_light_neutral_daylight">昼光</string>
@@ -412,6 +426,7 @@
     <plurals name="offline_hub_status_offline_queued">
         <item quantity="other">オフラインモード · 次回ログイン用に %1$d 件予約済み</item>
     </plurals>
+    <string name="offline_hub_tab_build_studio">ビルドスタジオ</string>
     <string name="offline_hub_tab_chat_logs">チャットログ</string>
     <string name="offline_hub_tab_journal">トラベルジャーナル</string>
     <string name="offline_hub_tab_landmarks">ランドマーク</string>
@@ -1105,6 +1120,7 @@
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
+    <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
     <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
     <string name="shell_login_overlay_developer_settings">開発者向け設定</string>
