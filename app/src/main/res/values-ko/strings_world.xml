@@ -638,6 +638,7 @@
     <string name="world_action_creator_fallback">제작자</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
+    <string name="world_action_drop_desc">월드 지면에 내려놓기</string>
     <string name="world_action_error_request_failed">요청 실패</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
@@ -1243,6 +1244,7 @@
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
+    <string name="world_build_studio_grid_frame_cd">좌표계</string>
     <string name="world_build_studio_grid_frame_local">로컬</string>
     <string name="world_build_studio_grid_frame_reference">참조</string>
     <string name="world_build_studio_grid_frame_title">그리드 및 좌표계</string>
@@ -2004,12 +2006,16 @@
     <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
+    <string name="world_hud_action_drop">내려놓기</string>
     <string name="world_hud_action_front">맨 앞으로</string>
     <string name="world_hud_action_front_cd">%1$s 맨 앞으로 가져오기</string>
     <string name="world_hud_action_reattach">다시 부착</string>
     <string name="world_hud_attached_section">부착됨</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">분리됨</string>
+    <string name="world_hud_drop_confirm_action">HUD 내려놓기</string>
+    <string name="world_hud_drop_confirm_body">\"%1$s\" 항목을 바닥에 내려놓을까요? 토지에서 빌드가 허용되는 경우 월드에서 다시 줍거나 부착할 수 있습니다.</string>
+    <string name="world_hud_drop_confirm_title">HUD를 지면에 내려놓을까요?</string>
     <string name="world_hud_empty_attached">현재 부착된 HUD가 없습니다</string>
     <string name="world_hud_exit_stereo_chip">스테레오 종료</string>
     <string name="world_hud_front_badge">맨 앞</string>
@@ -2047,6 +2053,7 @@
         <item quantity="other">%1$d 파티클</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 그림자</string>
+    <string name="world_hud_status_drop_requested">%1$s 내려놓기를 요청했습니다.</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
     <string name="world_inspector_action_derender">숨기기</string>
     <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
@@ -2291,6 +2298,7 @@
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
     <string name="world_map_mini_title">소형 지도 · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 탐색 활성</string>
     <string name="world_map_no_regions_found">\"%1$s\"와 일치하는 온라인 지구가 없습니다.</string>
     <string name="world_map_offline_water">따로 잇기/물</string>
     <string name="world_map_offline_water_unavailable">오프라인 / 수역 (%1$d, %2$d) — 텔레포트 불가</string>
@@ -2326,6 +2334,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">주민 %1$d명</item>
     </plurals>
+    <string name="world_map_reticle_cd">지도 선택 조준선</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>

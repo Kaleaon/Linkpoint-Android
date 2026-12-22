@@ -521,6 +521,7 @@ private fun decodePickedImage(
 fun AssetUploadScreen(
     host: ViewerHost,
     initialFolderId: UUID? = null,
+    launchBulkPickerOnOpen: Boolean = false,
     onClose: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
@@ -568,11 +569,11 @@ fun AssetUploadScreen(
     var sharedBannerKind by remember { mutableStateOf<UploadAssetKind?>(null) }
     var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
-    // Multi-image inbound batch queue state
-    var batchDirPath by remember { mutableStateOf<String?>(null) }
-    var imageQueue by remember { mutableStateOf<List<QueuedUploadImage>>(emptyList()) }
-    var activeQueueIndex by remember { mutableIntStateOf(0) }
-    var queueThumbnails by remember { mutableStateOf<Map<Int, Bitmap>>(emptyMap()) }
+    // Multi-asset bulk upload controller
+    val bulkController = remember(host, ctx, scope, audioTranscoder) {
+        BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
+    }
+    var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
 
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
@@ -596,19 +597,12 @@ fun AssetUploadScreen(
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
 
-    fun clearImageQueue() {
-        val dirToClean = batchDirPath
-        batchDirPath = null
-        imageQueue = emptyList()
-        activeQueueIndex = 0
-        queueThumbnails = emptyMap()
-        if (!dirToClean.isNullOrBlank()) {
-            val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
-        }
+    fun clearBulkQueue() {
+        bulkController.clear()
     }
 
-    DisposableEffect(batchDirPath) {
-        val currentBatchDir = batchDirPath
+    DisposableEffect(bulkController.batchDirPath) {
+        val currentBatchDir = bulkController.batchDirPath
         onDispose {
             if (!currentBatchDir.isNullOrBlank()) {
                 val _ = InboundShareStager.deleteBatchDirectory(currentBatchDir)
@@ -616,17 +610,13 @@ fun AssetUploadScreen(
         }
     }
 
-    DisposableEffect(imagePreviewBitmap) {
-        val currentPreview = imagePreviewBitmap
-        onDispose {
-            if (currentPreview != null && !currentPreview.isRecycled) {
-                currentPreview.recycle()
-            }
-        }
-    }
-
     DisposableEffect(Unit) {
-        onDispose { host.worldInput.textInputFocused = false }
+        onDispose {
+            bulkController.thumbnails.values.forEach { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            host.worldInput.textInputFocused = false
+        }
     }
 
     fun invalidateQuote() {
@@ -911,27 +901,72 @@ fun AssetUploadScreen(
         }
     }
 
-    // Zero-permission Android Document Picker (SAF)
-    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            clearImageQueue()
-            sharedBannerKind = null
-            sharedSourceLabel = null
-            promotingLocalTextureId = null
-            promotingLocalTextureName = null
-            ingestPickedUri(uri, preferredKind = null)
+    DisposableEffect(imagePreviewBitmap) {
+        val currentPreview = imagePreviewBitmap
+        onDispose {
+            if (currentPreview != null && !currentPreview.isRecycled) {
+                currentPreview.recycle()
+            }
         }
     }
 
-    // Zero-permission Android Photo Picker (strictly Google Play policy compliant for images)
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            clearImageQueue()
-            sharedBannerKind = null
-            sharedSourceLabel = null
-            promotingLocalTextureId = null
-            promotingLocalTextureName = null
-            ingestPickedUri(uri, preferredKind = UploadAssetKind.IMAGE)
+    fun enqueueBulkUris(
+        uris: List<Uri>,
+        preferredKind: UploadAssetKind?,
+        displayNames: List<String?> = emptyList(),
+        stagedPaths: List<String?> = emptyList(),
+    ) {
+        bulkController.enqueueUris(
+            uris = uris,
+            preferredKind = preferredKind,
+            bvhOptions = bvhOptions,
+            displayNames = displayNames,
+            stagedPaths = stagedPaths,
+            onBeforeEnqueue = {
+                parseError = null
+                uploadError = null
+                statusNotice = null
+                invalidateQuote()
+            },
+        )
+    }
+
+    // Zero-permission Android Multi-Document Picker (SAF)
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        sharedBannerKind = null
+        sharedSourceLabel = null
+        promotingLocalTextureId = null
+        promotingLocalTextureName = null
+        if (uris.size == 1 && bulkController.queue.isEmpty() && !launchBulkPickerOnOpen) {
+            clearBulkQueue()
+            ingestPickedUri(uris.first(), preferredKind = null)
+        } else {
+            enqueueBulkUris(uris = uris, preferredKind = null)
+        }
+    }
+
+    // Zero-permission Android Multi-Photo Picker (strictly Google Play policy compliant for images)
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        sharedBannerKind = null
+        sharedSourceLabel = null
+        promotingLocalTextureId = null
+        promotingLocalTextureName = null
+        if (uris.size == 1 && bulkController.queue.isEmpty() && !launchBulkPickerOnOpen) {
+            clearBulkQueue()
+            ingestPickedUri(uris.first(), preferredKind = UploadAssetKind.IMAGE)
+        } else {
+            enqueueBulkUris(uris = uris, preferredKind = UploadAssetKind.IMAGE)
+        }
+    }
+
+    LaunchedEffect(launchBulkPickerOnOpen) {
+        if (launchBulkPickerOnOpen && !bulkPickerAutoLaunched) {
+            bulkPickerAutoLaunched = true
+            val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
+                parseError = ctx.getString(R.string.picker_file_unavailable)
+            }
         }
     }
 
@@ -979,7 +1014,7 @@ fun AssetUploadScreen(
     }
 
     fun resetBeforePbrStaging() {
-        clearImageQueue()
+        clearBulkQueue()
         parseError = null
         uploadError = null
         statusNotice = null
@@ -1016,7 +1051,7 @@ fun AssetUploadScreen(
         localTextureId: UUID? = null,
         localTextureDisplayName: String? = null,
     ) {
-        clearImageQueue()
+        clearBulkQueue()
         parseError = null
         uploadError = null
         statusNotice = null
@@ -1069,7 +1104,7 @@ fun AssetUploadScreen(
         wavBytes: ByteArray,
         displayName: String,
     ) {
-        clearImageQueue()
+        clearBulkQueue()
         parseError = null
         uploadError = null
         statusNotice = null
@@ -1094,88 +1129,12 @@ fun AssetUploadScreen(
         }
     }
 
-    fun selectQueuedImage(
-        index: Int,
-        queue: List<QueuedUploadImage> = imageQueue,
-    ) {
-        val item = queue.getOrNull(index) ?: return
-        activeQueueIndex = index
-        val stagedFile = java.io.File(item.filePath)
-        if (!stagedFile.exists()) {
-            parseError = ctx.getString(R.string.inbound_share_error_unreadable)
-            rawBytes = null
-            inspection = null
-            imagePreviewBitmap = null
-            invalidateQuote()
-            return
-        }
-        ingestPickedUri(
-            uri = Uri.fromFile(stagedFile),
-            preferredKind = UploadAssetKind.IMAGE,
-            overrideDisplayName = item.displayName,
-            deleteFileAfterRead = null,
-        )
-    }
-
-    fun advanceQueueAfterItemHandled(
-        handledIndex: Int,
-        newStatus: QueuedUploadStatus,
-    ) {
-        val currentQueue = imageQueue
-        val handledItem = currentQueue.getOrNull(handledIndex) ?: return
-        val _ = runCatching { java.io.File(handledItem.filePath).delete() }
-        val updatedQueue = currentQueue.mapIndexed { idx, entry ->
-            if (idx == handledIndex) entry.copy(status = newStatus) else entry
-        }
-        imageQueue = updatedQueue
-        val nextPendingIndex =
-            ((handledIndex + 1) until updatedQueue.size).firstOrNull { updatedQueue[it].status == QueuedUploadStatus.PENDING }
-                ?: (0 until handledIndex).firstOrNull { updatedQueue[it].status == QueuedUploadStatus.PENDING }
-        if (nextPendingIndex != null) {
-            selectQueuedImage(nextPendingIndex, updatedQueue)
-        } else {
-            val dirToClean = batchDirPath
-            batchDirPath = null
-            if (!dirToClean.isNullOrBlank()) {
-                val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
-            }
-            rawBytes = null
-            inspection = null
-            imagePreviewBitmap = null
-            invalidateQuote()
-            statusNotice = ctx.getString(
-                R.string.inbound_share_queue_complete,
-                updatedQueue.count { it.status == QueuedUploadStatus.UPLOADED },
-                updatedQueue.size,
-            )
-        }
-    }
-
-    LaunchedEffect(batchDirPath) {
-        val currentQueue = imageQueue
-        if (batchDirPath == null || currentQueue.isEmpty()) {
-            queueThumbnails = emptyMap()
-            return@LaunchedEffect
-        }
-        val decoded = withContext(Dispatchers.IO) {
-            val thumbs = LinkedHashMap<Int, Bitmap>(currentQueue.size)
-            for (item in currentQueue) {
-                val thumb = decodeSmallThumbnail(item.filePath, maxDimPx = 96)
-                if (thumb != null) {
-                    thumbs[item.id] = thumb
-                }
-            }
-            thumbs
-        }
-        queueThumbnails = decoded
-    }
-
     LaunchedEffect(pendingInboundUpload) {
         if (pendingInboundUpload == null) return@LaunchedEffect
         val pending = host.consumePendingInboundUpload() ?: return@LaunchedEffect
         when (pending) {
             is PendingInboundUpload.StagedImage -> {
-                clearImageQueue()
+                clearBulkQueue()
                 sharedBannerKind = UploadAssetKind.IMAGE
                 sharedSourceLabel = pending.sourceAppLabel
                 val stagedFile = java.io.File(pending.filePath)
@@ -1188,27 +1147,23 @@ fun AssetUploadScreen(
             }
 
             is PendingInboundUpload.StagedImageBatch -> {
-                clearImageQueue()
-                val queuedItems = pending.items.mapIndexed { idx, item ->
-                    QueuedUploadImage(
-                        id = idx,
-                        filePath = item.filePath,
-                        displayName = item.displayName,
-                        status = QueuedUploadStatus.PENDING,
-                    )
-                }
-                batchDirPath = pending.batchDirPath
-                imageQueue = queuedItems
-                activeQueueIndex = 0
+                clearBulkQueue()
+                bulkController.batchDirPath = pending.batchDirPath
                 sharedBannerKind = UploadAssetKind.IMAGE
                 sharedSourceLabel = pending.sourceAppLabel
-                if (queuedItems.isNotEmpty()) {
-                    selectQueuedImage(0, queuedItems)
-                }
+                val uris = pending.items.map { Uri.fromFile(java.io.File(it.filePath)) }
+                val names = pending.items.map { it.displayName }
+                val paths = pending.items.map { it.filePath }
+                enqueueBulkUris(
+                    uris = uris,
+                    preferredKind = UploadAssetKind.IMAGE,
+                    displayNames = names,
+                    stagedPaths = paths,
+                )
             }
 
             PendingInboundUpload.OpenTextureMode -> {
-                clearImageQueue()
+                clearBulkQueue()
                 kind = UploadAssetKind.IMAGE
                 sharedBannerKind = null
                 sharedSourceLabel = null
@@ -1242,14 +1197,14 @@ fun AssetUploadScreen(
                             localTextureDisplayName = entry.displayName,
                         )
                     } else {
-                        clearImageQueue()
+                        clearBulkQueue()
                         kind = UploadAssetKind.IMAGE
                         promotingLocalTextureId = null
                         promotingLocalTextureName = null
                         parseError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
                     }
                 } else {
-                    clearImageQueue()
+                    clearBulkQueue()
                     kind = UploadAssetKind.IMAGE
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
@@ -1268,7 +1223,7 @@ fun AssetUploadScreen(
             }
 
             is PendingInboundUpload.SharedText -> {
-                clearImageQueue()
+                clearBulkQueue()
                 kind = UploadAssetKind.TEXT
                 sharedBannerKind = UploadAssetKind.TEXT
                 sharedSourceLabel = null
@@ -1431,14 +1386,6 @@ fun AssetUploadScreen(
                 } else {
                     statusNotice = ctx.getString(R.string.commerce_upload_notice_uploaded, quote.name, resolvedFolderLabel)
                 }
-                if (imageQueue.isNotEmpty() && activeQueueIndex in imageQueue.indices &&
-                    imageQueue[activeQueueIndex].status == QueuedUploadStatus.PENDING
-                ) {
-                    advanceQueueAfterItemHandled(
-                        handledIndex = activeQueueIndex,
-                        newStatus = QueuedUploadStatus.UPLOADED,
-                    )
-                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -1517,45 +1464,45 @@ fun AssetUploadScreen(
         }
     }
 
+    fun quoteAndConfirmBulkUpload(onlyFailed: Boolean = false) {
+        val resolvedDestLabel = if (targetFolderId != null) {
+            inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
+        } else {
+            ctx.getString(R.string.upload_bulk_dest_default)
+        }
+        bulkController.quoteAndConfirm(
+            onlyFailed = onlyFailed,
+            hasUploadCap = hasUploadCap,
+            isUploading = uploading,
+            assetDesc = assetDesc,
+            targetFolderId = targetFolderId,
+            resolvedDestLabel = resolvedDestLabel,
+            permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer),
+            balanceLinden = balanceLinden,
+            onStartUploading = { uploading = true },
+            onFinishUploading = { uploading = false },
+            onStatusNotice = { statusNotice = it },
+            onClearUploadError = { uploadError = null },
+            onReceiptAdded = { receipt -> receipts = listOf(receipt) + receipts.take(19) },
+        )
+    }
+
     val sourceAndConversionPane: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (assetKind in UploadAssetKind.entries) {
-                    ThemedHudChip(
-                        label = assetKind.shortLabelLocalized(),
-                        icon = iconForKind(assetKind),
-                        selected = kind == assetKind,
-                        role = Role.Tab,
-                        onClick = {
-                            if (kind != assetKind) {
-                                resetBeforePbrStaging()
-                                kind = assetKind
-                                fileName = ""
-                                rawBytes = null
-                                inspection = null
-                                imagePreviewBitmap = null
-                                pbrPackSession = null
-                                meshStage = MeshConversionStage.NO_FILE
-                            }
-                        },
-                        modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
-                    )
-                }
-            }
-
-            Text(
-                text = "${kind.titleLocalized()} · ${kind.extensionsLabel}",
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-            )
-            Text(
-                text = kind.hintLocalized(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            UploadCategorySelectorSection(
+                selectedKind = kind,
+                onSelectKind = { assetKind ->
+                    if (kind != assetKind) {
+                        resetBeforePbrStaging()
+                        kind = assetKind
+                        fileName = ""
+                        rawBytes = null
+                        inspection = null
+                        imagePreviewBitmap = null
+                        pbrPackSession = null
+                        meshStage = MeshConversionStage.NO_FILE
+                    }
+                },
             )
 
             ThemedSectionTitle(stringResource(R.string.world_upload_step_choose_file))
@@ -1723,9 +1670,17 @@ fun AssetUploadScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             val isWide = maxWidth >= 820.dp
+            val isBulkMode = bulkController.queue.isNotEmpty()
+            val currentFolderDisplayName = remember(initialFolderId, inventory) {
+                initialFolderId?.let { inventory.folders[it]?.name }
+            }
             ThemedToolPanel(
                 title = stringResource(R.string.upload_panel_title),
-                subtitle = stringResource(R.string.upload_panel_subtitle),
+                subtitle = if (isBulkMode) {
+                    stringResource(R.string.upload_bulk_queue_subtitle)
+                } else {
+                    stringResource(R.string.upload_panel_subtitle)
+                },
                 onClose = onClose,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
@@ -1752,48 +1707,92 @@ fun AssetUploadScreen(
                             sharedSourceLabel = sharedSourceLabel,
                         )
                     }
-                    if (imageQueue.isNotEmpty()) {
-                        SharedImageBatchQueueStrip(
-                            queue = imageQueue,
-                            activeIndex = activeQueueIndex,
-                            thumbnails = queueThumbnails,
-                            busy = uploading || transcodingBusy,
-                            onSelectIndex = { idx ->
-                                if (imageQueue.getOrNull(idx)?.status == QueuedUploadStatus.PENDING) {
-                                    selectQueuedImage(idx)
+                    if (isBulkMode) {
+                        val bulkBusy = uploading || bulkController.preparing || bulkController.quoteState is BatchUploadQuoteState.Quoting
+                        BulkUploadStudioPane(
+                            items = bulkController.queue,
+                            thumbnails = bulkController.thumbnails,
+                            batchQuoteState = bulkController.quoteState,
+                            balanceLinden = balanceLinden,
+                            hasUploadCap = hasUploadCap,
+                            bulkBusy = bulkBusy,
+                            bulkPreparing = bulkController.preparing,
+                            initialFolderId = initialFolderId,
+                            currentFolderDisplayName = currentFolderDisplayName,
+                            useCurrentFolder = useCurrentFolder,
+                            permModify = permModify,
+                            permCopy = permCopy,
+                            permTransfer = permTransfer,
+                            statusNotice = statusNotice,
+                            receipts = receipts,
+                            onAddPhotos = {
+                                val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
+                                    parseError = ctx.getString(R.string.picker_photo_unavailable)
                                 }
                             },
-                            onSkipCurrent = {
-                                if (activeQueueIndex in imageQueue.indices &&
-                                    imageQueue[activeQueueIndex].status == QueuedUploadStatus.PENDING
-                                ) {
-                                    advanceQueueAfterItemHandled(
-                                        handledIndex = activeQueueIndex,
-                                        newStatus = QueuedUploadStatus.SKIPPED,
-                                    )
+                            onAddFiles = {
+                                val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
+                                    parseError = ctx.getString(R.string.picker_file_unavailable)
                                 }
                             },
+                            onRenameItem = bulkController::renameItem,
+                            onToggleSkipItem = bulkController::toggleSkipItem,
+                            onRemoveItem = bulkController::removeItem,
+                            onClearQueue = ::clearBulkQueue,
+                            onUseCurrentFolderChange = {
+                                useCurrentFolder = it
+                                bulkController.invalidateQuotes()
+                            },
+                            onToggleModify = {
+                                permModify = !permModify
+                                bulkController.invalidateQuotes()
+                            },
+                            onToggleCopy = {
+                                permCopy = !permCopy
+                                if (!permCopy && !permTransfer) permTransfer = true
+                                bulkController.invalidateQuotes()
+                            },
+                            onToggleTransfer = {
+                                permTransfer = !permTransfer
+                                if (!permCopy && !permTransfer) permCopy = true
+                                bulkController.invalidateQuotes()
+                            },
+                            onCopyReceiptUuid = { uuid ->
+                                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        ctx.getString(R.string.inventory_properties_asset_uuid),
+                                        uuid.toString(),
+                                    ),
+                                )
+                                statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                            },
+                            onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
+                            onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
+                            onRefreshBalance = { host.session.refreshBalance() },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    } else {
+                        UploadStudioResponsivePanes(
+                            isWide = isWide,
+                            sourcePane = sourceAndConversionPane,
+                            metadataPane = metadataAndUploadPane,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+
+                        // Pinned sticky bottom Server Fee Quote tray
+                        ServerFeeQuoteTray(
+                            quoteState = quoteState,
+                            balanceLinden = balanceLinden,
+                            payloadReadyForQuote = payloadReadyForQuote,
+                            canConfirmUpload = canConfirmUpload,
+                            hasUploadCap = hasUploadCap,
+                            uploading = uploading,
+                            onRequestQuote = requestFeeQuote,
+                            onConfirmUpload = confirmAndUpload,
+                            onRefreshBalance = { host.session.refreshBalance() },
                         )
                     }
-                    UploadStudioResponsivePanes(
-                        isWide = isWide,
-                        sourcePane = sourceAndConversionPane,
-                        metadataPane = metadataAndUploadPane,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
-
-                    // Pinned sticky bottom Server Fee Quote tray
-                    ServerFeeQuoteTray(
-                        quoteState = quoteState,
-                        balanceLinden = balanceLinden,
-                        payloadReadyForQuote = payloadReadyForQuote,
-                        canConfirmUpload = canConfirmUpload,
-                        hasUploadCap = hasUploadCap,
-                        uploading = uploading,
-                        onRequestQuote = requestFeeQuote,
-                        onConfirmUpload = confirmAndUpload,
-                        onRefreshBalance = { host.session.refreshBalance() },
-                    )
                 }
             }
         }
@@ -1821,6 +1820,41 @@ fun AssetUploadScreen(
         maxDimension = host.session.localTextures.maxDimension,
         onDismiss = { showPbrScannerDialog = false },
         onPbrCaptured = { maps, label -> ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
+    )
+}
+
+@Composable
+private fun UploadCategorySelectorSection(
+    selectedKind: UploadAssetKind,
+    onSelectKind: (UploadAssetKind) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (assetKind in UploadAssetKind.entries) {
+            ThemedHudChip(
+                label = assetKind.shortLabelLocalized(),
+                icon = iconForKind(assetKind),
+                selected = selectedKind == assetKind,
+                role = Role.Tab,
+                onClick = { onSelectKind(assetKind) },
+                modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+            )
+        }
+    }
+
+    Text(
+        text = "${selectedKind.titleLocalized()} · ${selectedKind.extensionsLabel}",
+        style = MaterialTheme.typography.labelMedium,
+        color = cs.primary,
+    )
+    Text(
+        text = selectedKind.hintLocalized(),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
     )
 }
 
@@ -2226,13 +2260,13 @@ private fun UploadStudioSharedSourceBanner(
     }
 }
 
-private data class SoundTranscodeOutcome(
+internal data class SoundTranscodeOutcome(
     val inspection: AssetInspection.Sound,
     val statusNotice: String?,
     val parseError: String?,
 )
 
-private suspend fun transcodeAndInspectSound(
+internal suspend fun transcodeAndInspectSound(
     ctx: Context,
     audioTranscoder: AudioUploadTranscoder,
     bytes: ByteArray,
@@ -2392,170 +2426,4 @@ private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind
     UploadAssetKind.SOUND -> arrayOf("audio/*", "*/*")
     UploadAssetKind.MATERIAL -> arrayOf("model/gltf+json", "application/json", "*/*")
     UploadAssetKind.TEXT -> arrayOf("text/plain", "text/*", "*/*")
-}
-
-internal enum class QueuedUploadStatus {
-    PENDING,
-    UPLOADED,
-    SKIPPED,
-}
-
-internal data class QueuedUploadImage(
-    val id: Int,
-    val filePath: String,
-    val displayName: String,
-    val status: QueuedUploadStatus = QueuedUploadStatus.PENDING,
-)
-
-private fun decodeSmallThumbnail(filePath: String, maxDimPx: Int): Bitmap? = app.linkpoint.viewer.BoundedBitmapDecoder.decodeFile(
-    file = java.io.File(filePath),
-    maxEdgePx = maxDimPx,
-    preserveMinimumResolution = true,
-)
-
-@Composable
-internal fun SharedImageBatchQueueStrip(
-    queue: List<QueuedUploadImage>,
-    activeIndex: Int,
-    thumbnails: Map<Int, Bitmap>,
-    busy: Boolean,
-    onSelectIndex: (Int) -> Unit,
-    onSkipCurrent: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val processedCount = queue.count { it.status != QueuedUploadStatus.PENDING }
-    val currentPending = queue.getOrNull(activeIndex)?.status == QueuedUploadStatus.PENDING
-
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("upload_batch_queue_strip"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.inbound_share_queue_progress,
-                        (activeIndex + 1).coerceAtMost(queue.size),
-                        queue.size,
-                        processedCount,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("upload_queue_progress_label"),
-                )
-                if (currentPending) {
-                    ThemedButton(
-                        onClick = onSkipCurrent,
-                        enabled = !busy,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("upload_queue_skip_btn"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SkipNext,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.inbound_share_queue_skip))
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                queue.forEachIndexed { idx, item ->
-                    val isSelected = idx == activeIndex && item.status == QueuedUploadStatus.PENDING
-                    val borderColor = when {
-                        isSelected -> cs.primary
-                        item.status == QueuedUploadStatus.UPLOADED -> lp.ok
-                        else -> cs.outlineVariant
-                    }
-                    val bgColor = when {
-                        isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-                        item.status == QueuedUploadStatus.SKIPPED -> cs.surfaceContainerHighest.copy(alpha = 0.5f)
-                        else -> cs.surfaceContainer
-                    }
-                    val canSelectItem = !busy && item.status == QueuedUploadStatus.PENDING
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .themedEnabledState(canSelectItem)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(bgColor)
-                            .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
-                            .audioClickable(
-                                enabled = canSelectItem,
-                                role = Role.Button,
-                            ) { onSelectIndex(idx) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .testTag("upload_queue_item_$idx"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val thumb = thumbnails[item.id]
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(cs.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (thumb != null) {
-                                Image(
-                                    bitmap = thumb.asImageBitmap(),
-                                    contentDescription = item.displayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Image,
-                                    contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            if (item.status == QueuedUploadStatus.UPLOADED) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = stringResource(R.string.inbound_share_queue_uploaded_cd),
-                                    tint = lp.ok,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = item.displayName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (item.status == QueuedUploadStatus.SKIPPED) cs.onSurfaceVariant else cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 96.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }

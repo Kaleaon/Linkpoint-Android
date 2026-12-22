@@ -638,6 +638,7 @@
     <string name="world_action_creator_fallback">作成者</string>
     <string name="world_action_derender_perm">ダーレンダー(パーマ)</string>
     <string name="world_action_derender_temp">入札者(テンプ)</string>
+    <string name="world_action_drop_desc">ワールドの地面にドロップ</string>
     <string name="world_action_error_request_failed">リクエストに失敗しました</string>
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
@@ -1243,6 +1244,7 @@
     <string name="world_build_studio_fullbright">明るさ最大</string>
     <string name="world_build_studio_glow">グロー</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数点以下の桁数</string>
+    <string name="world_build_studio_grid_frame_cd">座標系</string>
     <string name="world_build_studio_grid_frame_local">ローカル</string>
     <string name="world_build_studio_grid_frame_reference">参照</string>
     <string name="world_build_studio_grid_frame_title">グリッドと座標系</string>
@@ -2004,12 +2006,16 @@
     <string name="world_highlight_transparent_title">透明をハイライト</string>
     <string name="world_hud_action_adjust">調節して下さい</string>
     <string name="world_hud_action_detach">デタッハ</string>
+    <string name="world_hud_action_drop">ドロップ</string>
     <string name="world_hud_action_front">前面へ</string>
     <string name="world_hud_action_front_cd">%1$s を前面に表示</string>
     <string name="world_hud_action_reattach">再装着</string>
     <string name="world_hud_attached_section">装着中</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">取り外し済み</string>
+    <string name="world_hud_drop_confirm_action">HUDをドロップ</string>
+    <string name="world_hud_drop_confirm_body">「%1$s」を地面にドロップしますか？区画で建築が許可されている場合、ワールド内で回収または再装着できます。</string>
+    <string name="world_hud_drop_confirm_title">HUDを地面にドロップしますか？</string>
     <string name="world_hud_empty_attached">現在装着中のHUDはありません</string>
     <string name="world_hud_exit_stereo_chip">ステレオ終了</string>
     <string name="world_hud_front_badge">前面</string>
@@ -2047,6 +2053,7 @@
         <item quantity="other">%1$d パーティクル</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
+    <string name="world_hud_status_drop_requested">%1$s のドロップをリクエストしました。</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
     <string name="world_inspector_action_derender">非表示にする</string>
     <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
@@ -2291,6 +2298,7 @@
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
     <string name="world_map_mini_title">ミニマップ・%1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · ナビゲーション有効</string>
     <string name="world_map_no_regions_found">オンラインでの地域が「%1$s」にマッチしない</string>
     <string name="world_map_offline_water">オフライン/水</string>
     <string name="world_map_offline_water_unavailable">オフライン / 水域 (%1$d, %2$d) — テレポート不可</string>
@@ -2326,6 +2334,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">住人%1$d人</item>
     </plurals>
+    <string name="world_map_reticle_cd">マップ選択レティクル</string>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>

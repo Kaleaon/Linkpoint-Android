@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copiar el enlace</string>
     <string name="chat_link_copy_message">Mensaje de copia</string>
     <string name="chat_link_copy_specific_link">Enlace de copia: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Acciones del enlace</string>
     <string name="chat_link_open_copy_menu_a11y">Opciones de copia abierta</string>
+    <string name="chat_link_open_link">Abrir enlace</string>
+    <string name="chat_link_open_specific_link">Abrir enlace: %1$s</string>
     <string name="chat_logs_channels_more_cd">Más canales de registro (%1$d)</string>
     <string name="contacts_open_link_failed">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="core_appearance_bake_in_progress">Horneando apariencia…</string>
@@ -376,6 +379,7 @@
     <string name="core_notice_teleport_failed">Error en el teletransporte</string>
     <string name="core_notice_teleport_failed_detail">Error en el teletransporte: %1$s</string>
     <string name="core_notice_teleport_timed_out">Se agotó el tiempo del teletransporte</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Los accesorios temporales no se pueden soltar en el terreno.</string>
     <string name="core_notice_trash_folder_cannot_remove">No se pueden quitar atuendos mientras estén en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_update">No se puede actualizar un atuendo mientras esté en la Papelera.</string>
     <string name="core_notice_trash_folder_cannot_wear">No se puede vestir un atuendo mientras esté en la Papelera.</string>

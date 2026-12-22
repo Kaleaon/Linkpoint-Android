@@ -668,6 +668,7 @@
     <string name="world_action_creator_fallback">Criador</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
+    <string name="world_action_drop_desc">Largar no terreno no mundo</string>
     <string name="world_action_error_request_failed">Falha na solicitação</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
@@ -1367,6 +1368,7 @@
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glow">Brilho</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisão decimal</string>
+    <string name="world_build_studio_grid_frame_cd">Quadro de coordenadas</string>
     <string name="world_build_studio_grid_frame_local">Objeto</string>
     <string name="world_build_studio_grid_frame_reference">Referência</string>
     <string name="world_build_studio_grid_frame_title">Grade e quadro</string>
@@ -2174,12 +2176,16 @@
     <string name="world_highlight_transparent_title">Destacar transparentes</string>
     <string name="world_hud_action_adjust">Ajustar.</string>
     <string name="world_hud_action_detach">Desanexar</string>
+    <string name="world_hud_action_drop">Largar</string>
     <string name="world_hud_action_front">Frente</string>
     <string name="world_hud_action_front_cd">Trazer %1$s para a frente</string>
     <string name="world_hud_action_reattach">Reanexar</string>
     <string name="world_hud_attached_section">Anexados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desanexados</string>
+    <string name="world_hud_drop_confirm_action">Largar HUD</string>
+    <string name="world_hud_drop_confirm_body">Largar \"%1$s\" no chão? Você pode pegá-lo ou anexá-lo novamente no mundo se o terreno permitir construção.</string>
+    <string name="world_hud_drop_confirm_title">Largar HUD no terreno?</string>
     <string name="world_hud_empty_attached">Nenhum HUD anexado no momento</string>
     <string name="world_hud_exit_stereo_chip">Sair do estéreo</string>
     <string name="world_hud_front_badge">Na frente</string>
@@ -2219,6 +2225,7 @@
         <item quantity="other">%1$d partículas</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
+    <string name="world_hud_status_drop_requested">Solicitação para largar %1$s enviada.</string>
     <string name="world_hud_toggle_cd">Alternar visibilidade de %1$s</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Redefinir scripts</string>
@@ -2471,6 +2478,7 @@
         <item quantity="other">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
     </plurals>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navegação ativa</string>
     <string name="world_map_no_regions_found">Nenhuma região on-line encontrada combinando com \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Água</string>
     <string name="world_map_offline_water_unavailable">Offline / Água (%1$d, %2$d) — teleporte indisponível</string>
@@ -2512,6 +2520,7 @@
         <item quantity="many">%1$d residentes</item>
         <item quantity="other">%1$d residentes</item>
     </plurals>
+    <string name="world_map_reticle_cd">Mira de seleção do mapa</string>
     <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Escaneie um QR code de SLurl para preencher um destino no mapa.</string>
     <string name="world_map_scanned_slurl">SLurl lida: %1$s</string>

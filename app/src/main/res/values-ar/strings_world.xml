@@ -713,6 +713,7 @@
     <string name="world_action_creator_fallback">المُنشئ</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
+    <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
@@ -1553,6 +1554,7 @@
     <string name="world_build_studio_fullbright">سطوع كامل</string>
     <string name="world_build_studio_glow">توهّج</string>
     <string name="world_build_studio_grid_decimal_precision_label">الدقة العشرية</string>
+    <string name="world_build_studio_grid_frame_cd">إطار الإحداثيات</string>
     <string name="world_build_studio_grid_frame_local">محلي</string>
     <string name="world_build_studio_grid_frame_reference">مرجع</string>
     <string name="world_build_studio_grid_frame_title">الشبكة والإطار</string>
@@ -2429,12 +2431,16 @@
     <string name="world_highlight_transparent_title">تمييز الشفاف</string>
     <string name="world_hud_action_adjust">عادل</string>
     <string name="world_hud_action_detach">فصل</string>
+    <string name="world_hud_action_drop">إسقاط</string>
     <string name="world_hud_action_front">للأمام</string>
     <string name="world_hud_action_front_cd">إحضار %1$s إلى الأمام</string>
     <string name="world_hud_action_reattach">إعادة الإرفاق</string>
     <string name="world_hud_attached_section">مرفق</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">تم فصله</string>
+    <string name="world_hud_drop_confirm_action">إسقاط شاشة العرض</string>
+    <string name="world_hud_drop_confirm_body">هل تريد إسقاط \"%1$s\" على الأرض؟ يمكنك التقاطه أو إرفاقه مجدداً في العالم إذا كانت قطعة الأرض تسمح بالبناء.</string>
+    <string name="world_hud_drop_confirm_title">إسقاط شاشة العرض على الأرض؟</string>
     <string name="world_hud_empty_attached">لا توجد شاشات HUD مرفقة حالياً</string>
     <string name="world_hud_exit_stereo_chip">إنهاء وضع الاستريو</string>
     <string name="world_hud_front_badge">في الأمام</string>
@@ -2477,6 +2483,7 @@
         <item quantity="other">%1$d جسيم</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
+    <string name="world_hud_status_drop_requested">تم طلب إسقاط %1$s.</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
@@ -2741,6 +2748,7 @@
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
     <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
     <string name="world_map_offline_water">عرض/ماء</string>
     <string name="world_map_offline_water_unavailable">غير متصل / مياه (%1$d، %2$d) — الانتقال غير متاح</string>
@@ -2791,6 +2799,7 @@
         <item quantity="many">%1$d مقيمًا</item>
         <item quantity="other">%1$d مقيم</item>
     </plurals>
+    <string name="world_map_reticle_cd">مؤشر تحديد الخريطة</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>

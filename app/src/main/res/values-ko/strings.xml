@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">관련 링크</string>
     <string name="chat_link_copy_message">본문 바로가기</string>
     <string name="chat_link_copy_specific_link">복사 링크: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">링크 작업</string>
     <string name="chat_link_open_copy_menu_a11y">비밀번호 *</string>
+    <string name="chat_link_open_link">링크 열기</string>
+    <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="chat_logs_channels_more_cd">더 많은 로그 채널 (%1$d)</string>
     <string name="contacts_open_link_failed">이 링크를 열 수 있는 앱이 없습니다.</string>
     <string name="core_appearance_bake_in_progress">외형 베이크 중…</string>
@@ -350,6 +353,7 @@
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
     <string name="core_notice_teleport_failed_detail">텔레포트 실패: %1$s</string>
     <string name="core_notice_teleport_timed_out">텔레포트 시간이 초과되었습니다</string>
+    <string name="core_notice_temp_attachment_cannot_drop">임시 부착물은 지면에 내려놓을 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_remove">휴지통에 있는 의상은 제거할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_update">휴지통에 있는 의상은 업데이트할 수 없습니다.</string>
     <string name="core_notice_trash_folder_cannot_wear">휴지통에 있는 의상은 착용할 수 없습니다.</string>

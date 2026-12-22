@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">复制链接</string>
     <string name="chat_link_copy_message">复制信件</string>
     <string name="chat_link_copy_specific_link">复制链接: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">链接操作</string>
     <string name="chat_link_open_copy_menu_a11y">打开复制选项</string>
+    <string name="chat_link_open_link">打开链接</string>
+    <string name="chat_link_open_specific_link">打开链接：%1$s</string>
     <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
     <string name="contacts_open_link_failed">没有可用于打开此链接的应用。</string>
     <string name="core_appearance_bake_in_progress">正在烘焙外观…</string>
@@ -350,6 +353,7 @@
     <string name="core_notice_teleport_failed">传送失败</string>
     <string name="core_notice_teleport_failed_detail">传送失败：%1$s</string>
     <string name="core_notice_teleport_timed_out">传送超时</string>
+    <string name="core_notice_temp_attachment_cannot_drop">临时穿戴物无法丢弃到地面。</string>
     <string name="core_notice_trash_folder_cannot_remove">无法移除位于回收站中的服装。</string>
     <string name="core_notice_trash_folder_cannot_update">无法更新位于回收站中的服装。</string>
     <string name="core_notice_trash_folder_cannot_wear">无法穿戴位于回收站中的服装。</string>

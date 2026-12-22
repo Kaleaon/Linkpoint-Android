@@ -668,6 +668,7 @@
     <string name="world_action_creator_fallback">Créateur</string>
     <string name="world_action_derender_perm">Débardeur (Perm)</string>
     <string name="world_action_derender_temp">Débardeur (Temp)</string>
+    <string name="world_action_drop_desc">Déposer sur le terrain dans le monde</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
@@ -1367,6 +1368,7 @@
     <string name="world_build_studio_fullbright">Pleine lumière</string>
     <string name="world_build_studio_glow">Lueur</string>
     <string name="world_build_studio_grid_decimal_precision_label">Précision décimale</string>
+    <string name="world_build_studio_grid_frame_cd">Repère de coordonnées</string>
     <string name="world_build_studio_grid_frame_local">Locale</string>
     <string name="world_build_studio_grid_frame_reference">Référence</string>
     <string name="world_build_studio_grid_frame_title">Grille et repère</string>
@@ -2174,12 +2176,16 @@
     <string name="world_highlight_transparent_title">Surligner les transparents</string>
     <string name="world_hud_action_adjust">Régler</string>
     <string name="world_hud_action_detach">Détache</string>
+    <string name="world_hud_action_drop">Déposer</string>
     <string name="world_hud_action_front">Avant</string>
     <string name="world_hud_action_front_cd">Mettre %1$s au premier plan</string>
     <string name="world_hud_action_reattach">Réattacher</string>
     <string name="world_hud_attached_section">Attachés</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Détachés</string>
+    <string name="world_hud_drop_confirm_action">Déposer le HUD</string>
+    <string name="world_hud_drop_confirm_body">Déposer « %1$s » au sol ? Vous pourrez le reprendre ou le réattacher dans le monde si la parcelle autorise la construction.</string>
+    <string name="world_hud_drop_confirm_title">Déposer le HUD au sol ?</string>
     <string name="world_hud_empty_attached">Aucun HUD attaché actuellement</string>
     <string name="world_hud_exit_stereo_chip">Quitter la stéréo</string>
     <string name="world_hud_front_badge">Premier plan</string>
@@ -2219,6 +2225,7 @@
         <item quantity="other">%1$d particules</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombres</string>
+    <string name="world_hud_status_drop_requested">Dépôt demandé pour %1$s.</string>
     <string name="world_hud_toggle_cd">Basculer la visibilité de %1$s</string>
     <string name="world_inspector_action_derender">Masquer</string>
     <string name="world_inspector_action_reset_scripts">Réinitialiser les scripts</string>
@@ -2471,6 +2478,7 @@
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_title">Carte Mini · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_offline_water_unavailable">Hors ligne / Eau (%1$d, %2$d) — téléportation indisponible</string>
@@ -2512,6 +2520,7 @@
         <item quantity="many">%1$d résidents</item>
         <item quantity="other">%1$d résidents</item>
     </plurals>
+    <string name="world_map_reticle_cd">Réticule de sélection de la carte</string>
     <string name="world_map_same_region_altitude_hint">Altitude actuelle (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scannez un code QR SLurl pour renseigner une destination sur la carte.</string>
     <string name="world_map_scanned_slurl">SLurl scannée : %1$s</string>

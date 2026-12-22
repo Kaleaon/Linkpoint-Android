@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,10 +54,10 @@ internal object ScriptDialogLayoutLogic {
      * - Wire indices `0, 1, 2` sit on the bottom row (left to right)
      * - Wire indices `3, 4, 5` sit on the next row up, etc.
      * - For 12 buttons, the top row is `[9, 10, 11]` and the bottom row is `[0, 1, 2]`.
-     * Each item retains its original wire index in [ScriptDialog.buttons].
+     * Each item retains its original wire index in [ScriptDialog.effectiveButtons].
      */
     fun buildButtonRows(dialog: ScriptDialog): List<List<ScriptDialogButtonItem>> {
-        val items = dialog.buttons.mapIndexedNotNull { index, label ->
+        val items = dialog.effectiveButtons.mapIndexedNotNull { index, label ->
             if (dialog.isTextBox && index == dialog.textBoxIndex) {
                 null
             } else {
@@ -123,7 +122,9 @@ internal fun ScriptDialogInteractionContent(
                 value = typed,
                 onValueChange = { typed = it },
                 label = { Text(stringResource(R.string.shell_notification_center_response)) },
-                singleLine = true,
+                singleLine = false,
+                minLines = 2,
+                maxLines = 6,
                 isError = byteState.isOverLimit,
                 errorMessage = overLimitMessage,
                 supportingText = {
@@ -154,14 +155,7 @@ internal fun ScriptDialogInteractionContent(
                         }
                     }
                 },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(
-                    onSend = {
-                        if (isConnected && byteState.canSubmit && onSubmitText(typed)) {
-                            typed = ""
-                        }
-                    },
-                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 modifier = Modifier
                     .fillMaxWidth()
                     .worldTextInputFocus(worldInput)

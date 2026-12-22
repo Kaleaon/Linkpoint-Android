@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">コピーリンク</string>
     <string name="chat_link_copy_message">メッセージのコピー</string>
     <string name="chat_link_copy_specific_link">コピーリンク: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">リンク操作</string>
     <string name="chat_link_open_copy_menu_a11y">コピーオプションを開く</string>
+    <string name="chat_link_open_link">リンクを開く</string>
+    <string name="chat_link_open_specific_link">リンクを開く: %1$s</string>
     <string name="chat_logs_channels_more_cd">その他のログチャンネル (%1$d)</string>
     <string name="contacts_open_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="core_appearance_bake_in_progress">アピアランスをベイク中…</string>
@@ -350,6 +353,7 @@
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>
     <string name="core_notice_teleport_failed_detail">テレポートに失敗しました: %1$s</string>
     <string name="core_notice_teleport_timed_out">テレポートがタイムアウトしました</string>
+    <string name="core_notice_temp_attachment_cannot_drop">一時的な装着物は地面にドロップできません。</string>
     <string name="core_notice_trash_folder_cannot_remove">ゴミ箱内のアウトフィットは取り外せません。</string>
     <string name="core_notice_trash_folder_cannot_update">ゴミ箱内のアウトフィットは更新できません。</string>
     <string name="core_notice_trash_folder_cannot_wear">ゴミ箱内のアウトフィットは着用できません。</string>

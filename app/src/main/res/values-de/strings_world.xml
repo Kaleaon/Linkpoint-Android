@@ -653,6 +653,7 @@
     <string name="world_action_creator_fallback">Ersteller</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
+    <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
@@ -1305,6 +1306,7 @@
     <string name="world_build_studio_fullbright">Vollhell</string>
     <string name="world_build_studio_glow">Leuchten</string>
     <string name="world_build_studio_grid_decimal_precision_label">Dezimalstellen</string>
+    <string name="world_build_studio_grid_frame_cd">Koordinatensystem</string>
     <string name="world_build_studio_grid_frame_local">Lokal</string>
     <string name="world_build_studio_grid_frame_reference">Referenz</string>
     <string name="world_build_studio_grid_frame_title">Raster &amp; Rahmen</string>
@@ -2089,12 +2091,16 @@
     <string name="world_highlight_transparent_title">Transparentes hervorheben</string>
     <string name="world_hud_action_adjust">Anpassen</string>
     <string name="world_hud_action_detach">Ablösung</string>
+    <string name="world_hud_action_drop">Ablegen</string>
     <string name="world_hud_action_front">Vordergrund</string>
     <string name="world_hud_action_front_cd">%1$s in den Vordergrund bringen</string>
     <string name="world_hud_action_reattach">Erneut anlegen</string>
     <string name="world_hud_attached_section">Angelegt</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Abgelegt</string>
+    <string name="world_hud_drop_confirm_action">HUD ablegen</string>
+    <string name="world_hud_drop_confirm_body">„%1$s“ auf dem Boden ablegen? Du kannst es in der Welt wieder aufnehmen oder anlegen, falls die Parzelle das Bauen erlaubt.</string>
+    <string name="world_hud_drop_confirm_title">HUD auf dem Boden ablegen?</string>
     <string name="world_hud_empty_attached">Derzeit keine HUDs angelegt</string>
     <string name="world_hud_exit_stereo_chip">Stereo beenden</string>
     <string name="world_hud_front_badge">Vordergrund</string>
@@ -2133,6 +2139,7 @@
         <item quantity="other">%1$d Partikel</item>
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · Schatten</string>
+    <string name="world_hud_status_drop_requested">Ablegen für %1$s angefordert.</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
@@ -2381,6 +2388,7 @@
         <item quantity="other">Minimap · Nord nach oben · %1$d-Bewohner in der Nähe</item>
     </plurals>
     <string name="world_map_mini_title">Minikarte · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation aktiv</string>
     <string name="world_map_no_regions_found">Keine Online-Regionen gefunden passend \"%1$s\".</string>
     <string name="world_map_offline_water">Offline/Wasser</string>
     <string name="world_map_offline_water_unavailable">Offline / Wasser (%1$d, %2$d) — Teleport nicht verfügbar</string>
@@ -2419,6 +2427,7 @@
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
+    <string name="world_map_reticle_cd">Karten-Auswahlfadenkreuz</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>

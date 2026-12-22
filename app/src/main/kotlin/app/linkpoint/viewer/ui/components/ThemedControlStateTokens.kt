@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -558,6 +559,24 @@ internal fun resolveThemedIconButtonContainerStyle(
         containerColor = effectiveContainerColor,
         contentColor = activeContentColor,
         borderColor = borderColor,
+    )
+}
+
+internal fun resolveThemedFilledButtonBorder(
+    enabled: Boolean,
+    isRetroBevel: Boolean,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+): BorderStroke? = if (isRetroBevel || look.look.card != CardStyle.BOX) {
+    null
+} else {
+    BorderStroke(
+        width = look.controlBorderWidth,
+        color = if (enabled) {
+            look.outlinedButtonBorder
+        } else {
+            stateTokens.buttonOutlinedDisabledBorderColor
+        },
     )
 }
 

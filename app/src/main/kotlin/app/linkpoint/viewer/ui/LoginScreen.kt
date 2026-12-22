@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -188,7 +189,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB }
+private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 private val LOGIN_WIDE_MAX_WIDTH = 1100.dp
@@ -692,6 +693,7 @@ fun LoginScreen(host: ViewerHost) {
             prefs.setTosAccepted(grid.key, checked)
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
+        onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
     )
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = containerMod)
@@ -914,7 +916,7 @@ private fun LoginStartupOverlay(
         StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
         StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
         StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
-        StartupOverlay.OFFLINE_HUB -> stringResource(R.string.shell_login_overlay_offline_hub)
+        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
         StartupOverlay.NONE -> ""
     }
     PredictiveBackContentHost(
@@ -970,11 +972,16 @@ private fun LoginStartupOverlay(
 
                 StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
 
-                StartupOverlay.OFFLINE_HUB -> OfflineCompanionHubScreen(
+                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
                     host = host,
                     currentGridKey = gridKey,
                     currentResidentName = name,
                     onConnectAndTeleport = onConnectAndTeleport,
+                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
+                        OfflineHubTab.BUILD_STUDIO
+                    } else {
+                        OfflineHubTab.CHAT_LOGS
+                    },
                 )
 
                 StartupOverlay.NONE -> Unit
@@ -2745,6 +2752,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     savePassword: Boolean,
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
+    onOpenOfflineBuildStudio: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -2867,6 +2875,23 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.shell_login_browse_offline))
         }
+    }
+    ThemedButton(
+        onClick = onOpenOfflineBuildStudio,
+        enabled = !working,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_offline_build_studio_button"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Build,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.shell_login_offline_build_studio))
     }
     if (registerUrl != null || helpUrl != null) {
         Row(
@@ -3385,7 +3410,7 @@ private fun resolveStartupOverlayBackTransition(
 
     StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
 
-    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB -> StartupOverlayBackTransition(StartupOverlay.NONE)
+    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
 
     StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
@@ -4073,6 +4098,7 @@ private class LoginFormCallbacks(
     val onClearSavedPassword: () -> Unit,
     val onTosAcceptedChange: (Boolean) -> Unit,
     val onOpenOfflineHub: () -> Unit,
+    val onOpenOfflineBuildStudio: () -> Unit,
 )
 
 @Composable
@@ -4284,6 +4310,7 @@ private fun LoginFormCard(
                 savePassword = state.savePassword,
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
+                onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
             )
         }
     }

@@ -233,6 +233,7 @@
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
+    <string name="inventory_create_bulk_upload_assets">Bulk Upload Assets</string>
     <string name="inventory_create_menu">Create</string>
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>
@@ -1094,6 +1095,13 @@
     <string name="social_profile_copy_name">Copy Name</string>
     <string name="social_profile_create_classified_ad">Create Classified Ad</string>
     <string name="social_profile_current_region">Current region: %1$s</string>
+    <string name="social_profile_delete_classified_confirm">Delete Classified</string>
+    <string name="social_profile_delete_classified_message">Permanently delete classified \"%1$s\"? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_message_with_fee">Permanently delete classified \"%1$s\" (L$%2$d/week)? This removes the listing from your profile and search. Weekly L$ listing fees are not refunded.</string>
+    <string name="social_profile_delete_classified_title">Delete Classified?</string>
+    <string name="social_profile_delete_pick_confirm">Delete Pick</string>
+    <string name="social_profile_delete_pick_message">Permanently delete pick \"%1$s\"? This removes it from your profile and cannot be undone.</string>
+    <string name="social_profile_delete_pick_title">Delete Pick?</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>

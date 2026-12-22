@@ -47,7 +47,10 @@
     <string name="chat_link_copy_link">Copier le lien</string>
     <string name="chat_link_copy_message">Copier le message</string>
     <string name="chat_link_copy_specific_link">Copier le lien: %1$s</string>
+    <string name="chat_link_menu_trigger_cd">Actions du lien</string>
     <string name="chat_link_open_copy_menu_a11y">Ouvrir les options de copie</string>
+    <string name="chat_link_open_link">Ouvrir le lien</string>
+    <string name="chat_link_open_specific_link">Ouvrir le lien : %1$s</string>
     <string name="chat_logs_channels_more_cd">Plus de canaux de journal (%1$d)</string>
     <string name="contacts_open_link_failed">Aucune application disponible pour ouvrir ce lien.</string>
     <string name="core_appearance_bake_in_progress">Cuisson de l\'apparence…</string>
@@ -376,6 +379,7 @@
     <string name="core_notice_teleport_failed">Échec de la téléportation</string>
     <string name="core_notice_teleport_failed_detail">Échec de la téléportation : %1$s</string>
     <string name="core_notice_teleport_timed_out">Délai de téléportation dépassé</string>
+    <string name="core_notice_temp_attachment_cannot_drop">Les objets attachés temporaires ne peuvent pas être déposés au sol.</string>
     <string name="core_notice_trash_folder_cannot_remove">Impossible de retirer des tenues tant qu\'elles sont dans la corbeille.</string>
     <string name="core_notice_trash_folder_cannot_update">Impossible de mettre à jour une tenue tant qu\'elle est dans la corbeille.</string>
     <string name="core_notice_trash_folder_cannot_wear">Impossible de porter une tenue tant qu\'elle est dans la corbeille.</string>
