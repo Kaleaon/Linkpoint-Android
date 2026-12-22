@@ -543,18 +543,6 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     ),
 )
 
-private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
-private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
-
-internal fun normalizeSettingsSearchText(
-    text: String,
-    locale: Locale = Locale.getDefault(),
-): String {
-    val lowered = text.lowercase(locale)
-    val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-    return COMBINING_DIACRITICAL_MARKS_REGEX.replace(decomposed, "")
-}
-
 internal fun resolveSettingsPanelIndex(
     descriptors: List<SettingsPanelDescriptor>,
     targetKey: String,
@@ -563,90 +551,6 @@ internal fun resolveSettingsPanelIndex(
 internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
-
-internal fun settingsPanelExpandedStateForFilter(
-    selectedCategory: SettingsPanelCategory?,
-    searchQuery: String,
-    matchingDescriptors: List<SettingsPanelDescriptor>,
-    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
-): Map<String, Boolean> {
-    if (selectedCategory == null && searchQuery.isBlank()) {
-        return defaultSettingsPanelExpandedState(descriptors)
-    }
-    val expandedKeys = if (searchQuery.isNotBlank()) {
-        matchingDescriptors.mapTo(HashSet()) { it.key }
-    } else {
-        filterSettingsPanelsByCategory(descriptors, selectedCategory).mapTo(HashSet()) { it.key }
-    }
-    return descriptors.associate { descriptor ->
-        descriptor.key to (descriptor.defaultExpanded || descriptor.key in expandedKeys)
-    }
-}
-
-internal fun filterSettingsPanelsByCategory(
-    descriptors: List<SettingsPanelDescriptor>,
-    category: SettingsPanelCategory?,
-): List<SettingsPanelDescriptor> = if (category == null) {
-    descriptors
-} else {
-    descriptors.filter { it.category == category }
-}
-
-internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String = when (category) {
-    null -> "settings_category_pill_all"
-    SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
-    SettingsPanelCategory.ACCOUNT_SAFETY -> "settings_category_pill_account_safety"
-    SettingsPanelCategory.CHAT_ALERTS -> "settings_category_pill_chat_alerts"
-    SettingsPanelCategory.GRAPHICS_CONTROLS -> "settings_category_pill_graphics_controls"
-    SettingsPanelCategory.CONNECTIONS_INTEGRATIONS -> "settings_category_pill_connections_integrations"
-    SettingsPanelCategory.SYSTEM_DATA -> "settings_category_pill_system_data"
-}
-
-internal fun filterSettingsPanels(
-    descriptors: List<SettingsPanelDescriptor>,
-    query: String,
-    titleProvider: (SettingsPanelDescriptor) -> String,
-    subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
-    keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
-    categoryProvider: (SettingsPanelDescriptor) -> String = { "" },
-    locale: Locale = Locale.getDefault(),
-): List<SettingsPanelDescriptor> {
-    val tokens = normalizeSettingsSearchText(query.trim(), locale)
-        .split(SEARCH_TOKEN_SPLIT_REGEX)
-        .filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return descriptors
-    return descriptors.filter { descriptor ->
-        val searchable = normalizeSettingsSearchText(
-            buildString {
-                append(titleProvider(descriptor))
-                append(' ')
-                append(subtitleProvider(descriptor))
-                val localizedKeywords = keywordsProvider(descriptor)
-                if (localizedKeywords.isNotEmpty()) {
-                    append(' ')
-                    append(localizedKeywords)
-                }
-                for (keyword in descriptor.keywords) {
-                    append(' ')
-                    append(keyword)
-                }
-                // Category is searchable too (pc searchable-preferences
-                // parity): "storage"/"connectivity"/"integrations" name
-                // no panel title or keyword, so without this they found
-                // nothing even though every panel carries a category.
-                append(' ')
-                append(descriptor.category.name)
-                val localizedCategory = categoryProvider(descriptor)
-                if (localizedCategory.isNotEmpty()) {
-                    append(' ')
-                    append(localizedCategory)
-                }
-            },
-            locale,
-        )
-        tokens.all { token -> searchable.contains(token) }
-    }
-}
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
@@ -675,6 +579,16 @@ private fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int):
     reportCount,
 )
 
+/**
+ * Searchable header text for every settings panel: the displayed
+ * subtitle vocabulary (all state variants, so a word visible in any
+ * state finds its panel) plus the localized category name beside the
+ * English enum name [filterSettingsPanels] already appends. Dynamic
+ * subtitles computed in [SettingsScreen] are passed in; the rest are
+ * resolved here from the same string resources the panels display,
+ * with blank format arguments where only the template words matter.
+ * Kept outside [SettingsScreen] so its composable-size ceiling holds.
+ */
 @Composable
 internal fun settingsPanelSearchText(
     brandSubtitle: String,
@@ -775,125 +689,6 @@ internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityR
     app.linkpoint.core.model.MaturityRating.GENERAL -> R.string.settings_maturity_option_general
     app.linkpoint.core.model.MaturityRating.MODERATE -> R.string.settings_maturity_option_moderate
     app.linkpoint.core.model.MaturityRating.ADULT -> R.string.settings_maturity_option_adult
-}
-
-@Composable
-private fun SettingsSearchAndCategoryHeader(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = densityTokens.screenPadding)
-            .testTag("settings_search_and_category_header"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding),
-        ) {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.settings_search_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = onClearSearch,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.settings_search_clear_cd),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_search_input"),
-            )
-        }
-        SettingsCategoryPillBar(
-            selectedCategory = selectedCategory,
-            onSelectCategory = onSelectCategory,
-        )
-    }
-}
-
-@Composable
-private fun SettingsCategoryPillBar(
-    selectedCategory: SettingsPanelCategory?,
-    onSelectCategory: (SettingsPanelCategory?) -> Unit,
-) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("settings_category_pill_bar"),
-        contentPadding = PaddingValues(horizontal = densityTokens.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = settingsCategoryPillTag(null)) {
-            ThemedChip(
-                selected = selectedCategory == null,
-                onClick = { onSelectCategory(null) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.enum_controls_section_filter_all),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(null)),
-            )
-        }
-        items(
-            items = SettingsPanelCategory.entries,
-            key = { settingsCategoryPillTag(it) },
-        ) { category ->
-            ThemedChip(
-                selected = selectedCategory == category,
-                onClick = { onSelectCategory(category) },
-                label = {
-                    Text(
-                        text = stringResource(category.titleRes),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(settingsCategoryPillTag(category)),
-            )
-        }
-    }
 }
 
 @Composable
