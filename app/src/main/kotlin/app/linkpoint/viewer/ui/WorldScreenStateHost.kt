@@ -2006,6 +2006,77 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
 }
 
 /**
+ * Resolves `(hudBottomClearance, stackedHudBottomClearance)` for [WorldScreenState].
+ * Side clusters may sit inline with the 360dp bottom chat bar on short landscape viewports when
+ * horizontal gutters fit; centered bottom bands always use `stackedHudBottomClearance`.
+ */
+internal fun WorldScreenState.resolveWorldHudBottomClearances(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    isNarrowActionStack: Boolean,
+    isTabletViewport: Boolean,
+    joystickDiameter: Dp,
+    bottomSlots: WorldHudBottomSlots,
+    chatBarVisible: Boolean,
+    chatBarMaxWidth: Dp,
+    chatBarMinHeight: Dp,
+    extraHudPadH: Dp,
+    extraHudPadBottom: Dp,
+    trailingDrawerClearance: Dp,
+): Pair<Dp, Dp> {
+    val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+    val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+    val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+    val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
+        liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
+        chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
+        extraBottomPadding = extraHudPadBottom,
+    )
+    val stackedHudBottomClearance = computeHudBottomClearance(
+        measuredBottomHudHeight = measuredBottomHudHeight,
+        bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+        extraBottomPadding = extraHudPadBottom,
+        minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
+    )
+    val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
+        isNarrowToolbar = isNarrowActionStack,
+        useDpad = movementControlStyle == MovementControlStyle.DPAD,
+        autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+        movementPadRevealed = movementPadRevealed,
+        joystickDiameterDp = joystickDiameter,
+        isTabletViewport = isTabletViewport,
+    )
+    val fallbackActionWidth = (
+        computeActionClusterFallbackWidthDp(
+            compactActionRows = isNarrowActionStack,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            hasWornHud = displayedHud != null && rlvaCanShowHud,
+            hudAdjustActive = hudEditLayoutMode,
+        ).value * hudOverlayLayout.actionClusterScale
+        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
+    val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+    val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
+        viewportWidthDp = maxWidth,
+        viewportHeightDp = maxHeight,
+        chatBarVisible = chatBarVisible,
+        chatBarWidthDp = chatBarMaxWidth,
+        leftClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth,
+        rightClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth,
+        startEdgePaddingDp = 12.dp + extraHudPadH,
+        endEdgePaddingDp = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+    )
+    val hudBottomClearance = if (inlineBottomRow) {
+        HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
+    } else {
+        stackedHudBottomClearance
+    }
+    return hudBottomClearance to stackedHudBottomClearance
+}
+
+/**
  * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
  * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
  * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.

@@ -2832,55 +2832,20 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                 )
                 val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
-                val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
-                val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-                val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
-                val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-                    liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
-                    chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
-                    extraBottomPadding = extraHudPadBottom,
-                )
-                val stackedHudBottomClearance = computeHudBottomClearance(
-                    measuredBottomHudHeight = measuredBottomHudHeight,
-                    bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
-                    extraBottomPadding = extraHudPadBottom,
-                    minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
-                )
-                val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
-                    isNarrowToolbar = isNarrowActionStack,
-                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
-                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
-                    movementPadRevealed = movementPadRevealed,
-                    joystickDiameterDp = joystickDiameter,
+                val (hudBottomClearance, stackedHudBottomClearance) = resolveWorldHudBottomClearances(
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    isNarrowActionStack = isNarrowActionStack,
                     isTabletViewport = isTabletViewport,
-                )
-                val fallbackActionWidth = (
-                    computeActionClusterFallbackWidthDp(
-                        compactActionRows = isNarrowActionStack,
-                        isSeated = isSeated,
-                        isGroundSitting = isGroundSitting,
-                        isFlying = isFlying,
-                        hasWornHud = displayedHud != null && rlvaCanShowHud,
-                        hudAdjustActive = hudEditLayoutMode,
-                    ).value * hudOverlayLayout.actionClusterScale
-                    ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-                val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
-                val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
-                val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
+                    joystickDiameter = joystickDiameter,
+                    bottomSlots = bottomSlots,
                     chatBarVisible = chatBarVisible,
-                    chatBarWidthDp = chatBarMaxWidth,
-                    leftClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth,
-                    rightClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth,
-                    startEdgePaddingDp = 12.dp + extraHudPadH,
-                    endEdgePaddingDp = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                    chatBarMaxWidth = chatBarMaxWidth,
+                    chatBarMinHeight = chatBarMinHeight,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadBottom = extraHudPadBottom,
+                    trailingDrawerClearance = trailingDrawerClearance,
                 )
-                val hudBottomClearance = if (inlineBottomRow) {
-                    HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
-                } else {
-                    stackedHudBottomClearance
-                }
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
