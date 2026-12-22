@@ -91,6 +91,9 @@
     <string name="dest_offline_grid_oar_runtime_status">Статус симулятора: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Встроенный макет песочницы из одного региона</string>
     <string name="dest_offline_grid_oar_title">Состояние мира OAR</string>
+    <string name="dest_offline_grid_pfs_body">Открывайте и сохраняйте пакеты студии .pfs с полной геометрией примов, PBR-материалами, свойствами и ресурсами.</string>
+    <string name="dest_offline_grid_pfs_subtitle">Версионный пакет сборки с автосохранением</string>
+    <string name="dest_offline_grid_pfs_title">Проект PrimForge (.pfs)</string>
     <string name="dest_teleport_go">Телепортироваться</string>
     <string name="dest_teleport_slurl_label">Регион, SLurl или Регион/x/y/z</string>
     <string name="dest_transactions_subtitle">Текущий баланс и журнал переводов сеанса</string>
@@ -368,6 +371,10 @@
     <string name="offline_dressing_room_queue_next_login">В очередь на следующий вход</string>
     <string name="offline_dressing_room_reset_camera_cd">Сбросить камеру</string>
     <string name="offline_dressing_room_save_portrait">Сохранить портрет</string>
+    <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
+    <string name="offline_grid_pfs_recover_btn">Восстановить автосохранение</string>
+    <string name="offline_grid_pfs_recovery_available">Обнаружено несохранённое автосохранение или журнал отмен.</string>
+    <string name="offline_grid_pfs_save_btn">Сохранить .pfs</string>
     <string name="offline_hub_accounts_label">Аккаунт</string>
     <string name="offline_hub_chat_all_channel">Все (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Все каналы</string>
@@ -1058,6 +1065,10 @@
     <string name="shell_dest_oar_open_failed">Не удалось открыть целевой файл OAR</string>
     <string name="shell_dest_password_reset_failed">Ошибка сброса пароля: %1$s</string>
     <string name="shell_dest_password_updated">Пароль для %1$s обновлён.</string>
+    <string name="shell_dest_pfs_failed">Ошибка операции с проектом: %1$s</string>
+    <string name="shell_dest_pfs_opened">Открыт %1$s (примы: %2$d, ресурсы: %3$d)</string>
+    <string name="shell_dest_pfs_recovered">Проект восстановлен (примы: %1$d, журнал: %2$d)</string>
+    <string name="shell_dest_pfs_saved">Пакет .pfs сохранён (примы: %1$d, размер: %2$s)</string>
     <string name="shell_dest_unknown_error">неизвестная ошибка</string>
     <string name="shell_dev_3d_hud_active_subtitle">Плавающий оверлей 3D-инспектора активен в окне Мира</string>
     <string name="shell_dev_3d_hud_disabled_summary">Отключено — скрывает 3D-инспектор объектов, фильтры слоёв и HUD самодиагностики в окне Мира.</string>
@@ -1153,6 +1164,7 @@
     <string name="shell_login_6_digit_code_from_authenticator">6-значный код из приложения-аутентификатора</string>
     <string name="shell_login_add_custom_grid">Добавить свой грид</string>
     <string name="shell_login_add_custom_grid_2">Добавить свой грид</string>
+    <string name="shell_login_add_custom_tile">+ Свой грид</string>
     <string name="shell_login_add_grid">Добавить грид</string>
     <string name="shell_login_add_grid_failed_error">Не удалось добавить пользовательский грид</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Доступ к гриду</string>
@@ -1199,6 +1211,7 @@
     <string name="shell_login_create_account">Создать аккаунт</string>
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_crt_on">CRT:ВКЛ</string>
+    <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
@@ -1233,6 +1246,8 @@
     <string name="shell_login_mfa_optional_label">Код аутентификатора (необязательно)</string>
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
+    <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_mode_offline">Автономно</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_orbital_cockpit_link">ОРБИТАЛЬНЫЙ КАНАЛ СВЯЗИ</string>
     <string name="shell_login_overlay_controls">Управление и клавиши</string>
@@ -1253,6 +1268,7 @@
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
     <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
+    <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>

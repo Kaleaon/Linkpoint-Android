@@ -208,13 +208,21 @@ internal fun OfflineDressingRoomSheet(
         }
     }
 
-    val preFlight = remember(context) { evaluateDressingRoomPreFlight(context) }
+    val requestedBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentApiPreference by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val preFlight = remember(context, requestedBackend, filamentApiPreference) {
+        evaluateDressingRoomPreFlight(
+            context = context,
+            requestedBackend = requestedBackend,
+            filamentApiPreference = filamentApiPreference,
+        )
+    }
     val activeSnapshot = loadState.snapshot
     val rendererHolder = remember(
         activeSnapshot,
         account.gridCacheKey,
         gridCacheKeyResolver,
-        preFlight.isFilamentSupported,
+        preFlight,
         force2DFallback,
     ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
@@ -267,144 +275,151 @@ internal fun OfflineDressingRoomSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) { dismiss ->
-        ThemedCard(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp)
-                .heightIn(max = 760.dp)
-                .testTag("offline_dressing_room_sheet"),
+                .safeAreaChromePadding()
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    .heightIn(max = 760.dp)
+                    .testTag("offline_dressing_room_sheet"),
             ) {
-                DressingRoomHeader(
-                    title = displayTitle,
-                    subtitle = account.displayLabel,
-                    onClose = dismiss,
-                )
-
-                DressingRoomStatusBanners(
-                    loadState = loadState,
-                    isFilamentSupported = preFlight.isFilamentSupported,
-                    rendererInitFailed = rendererInitFailed,
-                    audit = effectiveAudit,
-                )
-
-                DressingRoomViewport(
-                    loadState = loadState,
-                    displayTitle = displayTitle,
-                    renderer = activeRenderer,
-                    cameraState = cameraState,
-                    onCameraChange = { next ->
-                        cameraState = next
-                        activeRenderer?.updateCamera(next)
-                    },
-                    onResetCamera = {
-                        val reset = DressingRoomCameraState.reset()
-                        cameraState = reset
-                        activeRenderer?.updateCamera(reset)
-                    },
-                    canToggle3d = activeSnapshot != null && preFlight.isFilamentSupported && !rendererInitFailed,
-                    showing2DFallback = activeRenderer == null,
-                    onToggle2DFallback = { force2DFallback = !force2DFallback },
-                )
-
-                if (activeSnapshot != null) {
-                    DressingRoomPoseSelector(
-                        selected = posePreset,
-                        onSelect = { next ->
-                            posePreset = next
-                            activeRenderer?.setPosePreset(next)
-                        },
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    DressingRoomHeader(
+                        title = displayTitle,
+                        subtitle = account.displayLabel,
+                        onClose = dismiss,
                     )
 
-                    DressingRoomLightingSelector(
-                        selected = lightingPreset,
-                        onSelect = { next ->
-                            lightingPreset = next
-                            activeRenderer?.setLightingPreset(next)
-                        },
+                    DressingRoomStatusBanners(
+                        loadState = loadState,
+                        isFilamentSupported = preFlight.isFilamentSupported,
+                        rendererInitFailed = rendererInitFailed,
+                        audit = effectiveAudit,
                     )
-                }
 
-                statusNotice?.let { notice ->
-                    if (notice.isError) {
-                        ThemedInlineStatusBanner(
-                            message = notice.message,
-                            tone = StatusBadgeTone.ERROR,
-                            icon = Icons.Filled.Warning,
-                            liveRegionMode = LiveRegionMode.Assertive,
-                            modifier = Modifier.testTag("offline_dressing_room_notice"),
+                    DressingRoomViewport(
+                        loadState = loadState,
+                        displayTitle = displayTitle,
+                        renderer = activeRenderer,
+                        cameraState = cameraState,
+                        onCameraChange = { next ->
+                            cameraState = next
+                            activeRenderer?.updateCamera(next)
+                        },
+                        onResetCamera = {
+                            val reset = DressingRoomCameraState.reset()
+                            cameraState = reset
+                            activeRenderer?.updateCamera(reset)
+                        },
+                        canToggle3d = activeSnapshot != null && preFlight.isFilamentSupported && !rendererInitFailed,
+                        showing2DFallback = activeRenderer == null,
+                        onToggle2DFallback = { force2DFallback = !force2DFallback },
+                    )
+
+                    if (activeSnapshot != null) {
+                        DressingRoomPoseSelector(
+                            selected = posePreset,
+                            onSelect = { next ->
+                                posePreset = next
+                                activeRenderer?.setPosePreset(next)
+                            },
                         )
-                    } else {
-                        Text(
-                            text = notice.message,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus(notice.message)
-                                .testTag("offline_dressing_room_notice"),
+
+                        DressingRoomLightingSelector(
+                            selected = lightingPreset,
+                            onSelect = { next ->
+                                lightingPreset = next
+                                activeRenderer?.setLightingPreset(next)
+                            },
                         )
                     }
-                }
 
-                DressingRoomActionBar(
-                    isQueuedForNextLogin = isQueuedForNextLogin,
-                    canSavePortrait = activeRenderer != null && !capturingThumbnail,
-                    onSavePortrait = {
-                        val r = activeRenderer ?: return@DressingRoomActionBar
-                        capturingThumbnail = true
-                        r.capturePortraitBitmap { captured ->
-                            if (captured == null) {
-                                capturingThumbnail = false
-                                statusNotice = DressingRoomStatusNotice(
-                                    message = context.getString(R.string.offline_dressing_room_portrait_failed),
-                                    isError = true,
-                                )
-                                return@capturePortraitBitmap
-                            }
-                            scope.launch {
-                                val saved = try {
-                                    withContext(Dispatchers.IO) {
-                                        try {
-                                            host.outfitLookbookStore.saveThumbnail(
-                                                accountScope = account.canonicalScope,
-                                                folderId = entry.folderId,
-                                                source = captured,
-                                            )
-                                        } finally {
-                                            if (!captured.isRecycled) {
-                                                captured.recycle()
-                                            }
-                                        }
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    false
-                                }
-                                capturingThumbnail = false
-                                if (saved) {
-                                    thumbnailRefreshTick += 1
-                                    onThumbnailSaved()
-                                    statusNotice = DressingRoomStatusNotice(
-                                        message = context.getString(R.string.offline_dressing_room_portrait_saved),
-                                        isError = false,
-                                    )
-                                } else {
+                    statusNotice?.let { notice ->
+                        if (notice.isError) {
+                            ThemedInlineStatusBanner(
+                                message = notice.message,
+                                tone = StatusBadgeTone.ERROR,
+                                icon = Icons.Filled.Warning,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("offline_dressing_room_notice"),
+                            )
+                        } else {
+                            Text(
+                                text = notice.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus(notice.message)
+                                    .testTag("offline_dressing_room_notice"),
+                            )
+                        }
+                    }
+
+                    DressingRoomActionBar(
+                        isQueuedForNextLogin = isQueuedForNextLogin,
+                        canSavePortrait = activeRenderer != null && !capturingThumbnail,
+                        onSavePortrait = {
+                            val r = activeRenderer ?: return@DressingRoomActionBar
+                            capturingThumbnail = true
+                            r.capturePortraitBitmap { captured ->
+                                if (captured == null) {
+                                    capturingThumbnail = false
                                     statusNotice = DressingRoomStatusNotice(
                                         message = context.getString(R.string.offline_dressing_room_portrait_failed),
                                         isError = true,
                                     )
+                                    return@capturePortraitBitmap
+                                }
+                                scope.launch {
+                                    val saved = try {
+                                        withContext(Dispatchers.IO) {
+                                            try {
+                                                host.outfitLookbookStore.saveThumbnail(
+                                                    accountScope = account.canonicalScope,
+                                                    folderId = entry.folderId,
+                                                    source = captured,
+                                                )
+                                            } finally {
+                                                if (!captured.isRecycled) {
+                                                    captured.recycle()
+                                                }
+                                            }
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                    capturingThumbnail = false
+                                    if (saved) {
+                                        thumbnailRefreshTick += 1
+                                        onThumbnailSaved()
+                                        statusNotice = DressingRoomStatusNotice(
+                                            message = context.getString(R.string.offline_dressing_room_portrait_saved),
+                                            isError = false,
+                                        )
+                                    } else {
+                                        statusNotice = DressingRoomStatusNotice(
+                                            message = context.getString(R.string.offline_dressing_room_portrait_failed),
+                                            isError = true,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                    onQueueForNextLogin = onQueueForNextLogin,
-                )
+                        },
+                        onQueueForNextLogin = onQueueForNextLogin,
+                    )
+                }
             }
         }
     }
