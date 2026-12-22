@@ -77,16 +77,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
-import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
-import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
@@ -586,11 +586,15 @@ fun AssetUploadScreen(
     var uploadError by remember { mutableStateOf<String?>(null) }
     var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
 
-    // On-demand capture dialogs & Local Texture promotion state
+    // On-demand capture dialogs & Local Texture / PBR Pack promotion state
     var showCameraCaptureDialog by remember { mutableStateOf(false) }
+    var showPbrScannerDialog by remember { mutableStateOf(false) }
     var showMicRecordDialog by remember { mutableStateOf(false) }
     var promotingLocalTextureId by remember { mutableStateOf<UUID?>(null) }
     var promotingLocalTextureName by remember { mutableStateOf<String?>(null) }
+    var pbrPackSession by remember { mutableStateOf<PbrPackUploadSession?>(null) }
+    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
 
     fun clearImageQueue() {
         val dirToClean = batchDirPath
@@ -628,6 +632,11 @@ fun AssetUploadScreen(
     fun invalidateQuote() {
         if (quoteState !is UploadQuoteState.Idle) {
             quoteState = UploadQuoteState.Idle
+        }
+        pbrPackSession?.let { activePack ->
+            if (activePack.quotedMaps.isNotEmpty() || activePack.quotedMaterial != null) {
+                pbrPackSession = activePack.invalidateQuotes()
+            }
         }
     }
 
@@ -938,16 +947,59 @@ fun AssetUploadScreen(
         reason = MicrophonePermissionReason.SOUND_UPLOAD,
     )
 
-    fun requestCameraCapture() {
+    fun requestCameraCapture(onGranted: () -> Unit = { showCameraCaptureDialog = true }) {
         parseError = null
         if (!hasCameraHardware(ctx)) {
             parseError = ctx.getString(R.string.upload_camera_unavailable)
             return
         }
         cameraPermissionRequester.request(
-            onGranted = { showCameraCaptureDialog = true },
+            onGranted = onGranted,
             onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
         )
+    }
+
+    fun applyStagedPbrPack(staged: Result<PbrPackUploadSession?>) {
+        val pack = staged.getOrNull()
+        kind = UploadAssetKind.MATERIAL
+        if (pack != null) {
+            fileName = "${pack.packName}.gltf"
+            assetName = pack.packName
+            rawBytes = null
+            inspection = null
+            imagePreviewBitmap = null
+            meshStage = MeshConversionStage.NO_FILE
+            pbrPackSession = pack
+            statusNotice = ctx.getString(R.string.upload_pbr_pack_banner, pack.packName)
+        } else {
+            pbrPackSession = null
+            parseError = staged.exceptionOrNull()?.message
+                ?: ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+        }
+    }
+
+    fun resetBeforePbrStaging() {
+        clearImageQueue()
+        parseError = null
+        uploadError = null
+        statusNotice = null
+        sharedBannerKind = null
+        sharedSourceLabel = null
+        promotingLocalTextureId = null
+        promotingLocalTextureName = null
+        invalidateQuote()
+    }
+
+    fun ingestSynthesizedPbrMaps(maps: SynthesizedPbrMaps, displayName: String) {
+        resetBeforePbrStaging()
+        scope.launch {
+            transcodingBusy = true
+            val staged = withContext(Dispatchers.Default) {
+                runCatching { PbrPackUploadSession.fromSynthesizedMaps(packName = displayName, maps = maps) }
+            }
+            transcodingBusy = false
+            applyStagedPbrPack(staged)
+        }
     }
 
     fun requestMicRecord() {
@@ -1197,6 +1249,16 @@ fun AssetUploadScreen(
                 }
             }
 
+            is PendingInboundUpload.LocalPbrMaterialPromotion -> {
+                resetBeforePbrStaging()
+                transcodingBusy = true
+                val encodedPack = withContext(Dispatchers.Default) {
+                    runCatching { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                }
+                transcodingBusy = false
+                applyStagedPbrPack(encodedPack)
+            }
+
             is PendingInboundUpload.SharedText -> {
                 clearImageQueue()
                 kind = UploadAssetKind.TEXT
@@ -1254,26 +1316,23 @@ fun AssetUploadScreen(
         }
     }
 
-    val payloadReadyForQuote = !transcodingBusy && AssetUploadLogic.isPayloadReadyForQuote(
-        kind = kind,
-        meshStage = meshStage,
-        inspection = inspection,
-        rawBytes = rawBytes,
-        parseError = parseError,
-    )
+    val activePbrPack = if (kind == UploadAssetKind.MATERIAL) pbrPackSession else null
+    val payloadReadyForQuote = !transcodingBusy && (
+        activePbrPack != null ||
+            AssetUploadLogic.isPayloadReadyForQuote(kind, meshStage, inspection, rawBytes, parseError)
+        )
 
-    val canConfirmUpload = !transcodingBusy && AssetUploadLogic.isReadyForGridUpload(
-        kind = kind,
-        meshStage = meshStage,
-        inspection = inspection,
-        rawBytes = rawBytes,
-        parseError = parseError,
-        quoteState = quoteState,
-        balanceLinden = balanceLinden,
-    )
+    val canConfirmUpload = !transcodingBusy && if (activePbrPack != null) {
+        activePbrPack.isFullyQuoted &&
+            quoteState is UploadQuoteState.Quoted &&
+            (balanceLinden == null || balanceLinden!! >= activePbrPack.totalRemainingFeeLinden)
+    } else {
+        AssetUploadLogic.isReadyForGridUpload(kind, meshStage, inspection, rawBytes, parseError, quoteState, balanceLinden)
+    }
 
     val requestFeeQuote: () -> Unit = {
         val currentInspection = inspection
+        val currentPack = activePbrPack
         if (payloadReadyForQuote && hasUploadCap && !uploading && quoteState !is UploadQuoteState.Quoting) {
             uploadError = null
             quoteState = UploadQuoteState.Quoting
@@ -1287,73 +1346,33 @@ fun AssetUploadScreen(
                 val cleanDesc = assetDesc.take(127)
                 val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
                 try {
-                    val quote = when (kind) {
-                        UploadAssetKind.MESH -> {
-                            val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error(ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete))
-                            val resources = MeshUploadEncoder.buildAssetResources(
-                                model = mesh.parsedModel,
-                                llMeshBytes = mesh.llMeshBytes,
-                                boundsSize = mesh.lodPackage.boundsSize,
-                            )
-                            host.session.requestMeshUploadQuote(
-                                name = cleanName,
-                                assetResources = resources,
-                                description = cleanDesc,
-                                targetFolderId = targetFolderId,
-                                nextOwnerMask = permMask,
-                            )
-                        }
-
-                        UploadAssetKind.IMAGE -> host.session.requestTextureUploadQuote(
-                            name = cleanName,
+                    if (currentPack != null) {
+                        val (quotedPack, combinedQuote, notice) = PbrPackUploadCoordinator.quotePackForUi(
+                            host = host,
+                            session = currentPack,
+                            packName = cleanName,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
+                            ctx = ctx,
                         )
-
-                        UploadAssetKind.ANIMATION -> host.session.requestAnimationUploadQuote(
-                            name = cleanName,
-                            description = cleanDesc,
+                        pbrPackSession = quotedPack
+                        quoteState = UploadQuoteState.Quoted(combinedQuote)
+                        statusNotice = notice
+                    } else {
+                        val quote = AssetUploadLogic.requestSingleAssetUploadQuote(
+                            session = host.session,
+                            kind = kind,
+                            inspection = currentInspection,
+                            cleanName = cleanName,
+                            cleanDesc = cleanDesc,
                             targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
+                            permMask = permMask,
+                            meshIncompleteMsg = ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete),
                         )
-
-                        UploadAssetKind.SOUND -> host.session.requestSoundUploadQuote(
-                            name = cleanName,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-
-                        UploadAssetKind.MATERIAL -> host.session.requestMaterialUploadQuote(
-                            name = cleanName,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-
-                        UploadAssetKind.TEXT -> {
-                            val textInfo = currentInspection as? AssetInspection.Text
-                            if (textInfo?.isScript == true) {
-                                host.session.requestScriptUploadQuote(
-                                    name = cleanName,
-                                    description = cleanDesc,
-                                    targetFolderId = targetFolderId,
-                                    nextOwnerMask = permMask,
-                                )
-                            } else {
-                                host.session.requestNotecardUploadQuote(
-                                    name = cleanName,
-                                    description = cleanDesc,
-                                    targetFolderId = targetFolderId,
-                                    nextOwnerMask = permMask,
-                                )
-                            }
-                        }
+                        quoteState = UploadQuoteState.Quoted(quote)
+                        statusNotice = ctx.getString(R.string.commerce_upload_notice_quoted, AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice), cleanName)
                     }
-                    quoteState = UploadQuoteState.Quoted(quote)
-                    statusNotice = ctx.getString(R.string.commerce_upload_notice_quoted, AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice), cleanName)
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
@@ -1429,49 +1448,56 @@ fun AssetUploadScreen(
         }
     }
 
+    fun executeConfirmedPbrPackUpload(packSession: PbrPackUploadSession, combinedQuote: AssetUploadQuote) {
+        if (uploading) return
+        PbrPackUploadCoordinator.launchConfirmedPackUpload(
+            scope = scope, host = host, packSession = packSession, combinedQuote = combinedQuote,
+            ledger = ledgerNotices, guardrailConfig = spendGuardrails, description = assetDesc.take(127),
+            targetFolderId = targetFolderId, targetFolderName = targetFolderName,
+            nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer),
+            ctx = ctx,
+            onStart = {
+                uploadError = null
+                uploading = true
+                quoteState = UploadQuoteState.Uploading(combinedQuote)
+            },
+            onComplete = { ui ->
+                pbrPackSession = ui.nextSession
+                quoteState = UploadQuoteState.Idle
+                ui.receipt?.let { receipts = listOf(it) + receipts.take(9) }
+                ui.statusNotice?.let { statusNotice = it }
+                ui.uploadError?.let { uploadError = it }
+            },
+            onFinally = { uploading = false },
+        )
+    }
+
     val confirmAndUpload: () -> Unit = {
         val currentQuote = (quoteState as? UploadQuoteState.Quoted)?.quote
         val currentInspection = inspection
-        val bytes = rawBytes
+        val currentPack = activePbrPack
         if (canConfirmUpload && currentQuote != null && !uploading) {
-            val payloadBytes: ByteArray? = when (kind) {
-                UploadAssetKind.MESH -> (currentInspection as? AssetInspection.Mesh)?.llMeshBytes
-
-                UploadAssetKind.IMAGE -> (currentInspection as? AssetInspection.Image)?.encodedJ2cBytes
-
-                UploadAssetKind.ANIMATION -> (currentInspection as? AssetInspection.Animation)?.encodedAnimBytes
-
-                UploadAssetKind.SOUND -> (currentInspection as? AssetInspection.Sound)?.encodedVorbisBytes
-
-                UploadAssetKind.MATERIAL -> bytes
-
-                UploadAssetKind.TEXT -> {
-                    val textInfo = currentInspection as? AssetInspection.Text
-                    if (bytes == null) {
-                        null
-                    } else if (textInfo?.isScript == true) {
-                        bytes
-                    } else {
-                        NotecardParser.ensureLindenNotecard(bytes)
-                    }
-                }
+            val payloadBytes = if (currentPack == null) {
+                AssetUploadLogic.resolveSingleAssetPayloadBytes(kind, currentInspection, rawBytes)
+            } else {
+                null
             }
-            if (payloadBytes == null || payloadBytes.isEmpty()) {
+            if (currentPack == null && (payloadBytes == null || payloadBytes.isEmpty())) {
                 uploadError = ctx.getString(R.string.commerce_upload_error_empty_payload)
             } else {
                 quoteState = UploadQuoteState.Confirming(currentQuote)
                 host.openPaymentModal(
                     PaymentTarget.AssetUploadFee(
-                        assetName = currentQuote.name,
+                        assetName = currentPack?.packName ?: currentQuote.name,
                         assetTypeLabel = kind.shortLabelLocalized(ctx),
-                        quotedFeeLinden = currentQuote.uploadPrice,
+                        quotedFeeLinden = currentPack?.totalRemainingFeeLinden ?: currentQuote.uploadPrice,
                         targetFolderName = targetFolderName,
                         onConfirmUpload = {
-                            executeConfirmedUpload(
-                                quote = currentQuote,
-                                payloadBytes = payloadBytes,
-                                currentInspection = currentInspection,
-                            )
+                            if (currentPack != null) {
+                                executeConfirmedPbrPackUpload(currentPack, currentQuote)
+                            } else {
+                                executeConfirmedUpload(currentQuote, requireNotNull(payloadBytes), currentInspection)
+                            }
                         },
                         onCancelUpload = {
                             quoteState = AssetUploadLogic.transitionAfterCancel(quoteState)
@@ -1498,21 +1524,14 @@ fun AssetUploadScreen(
                         role = Role.Tab,
                         onClick = {
                             if (kind != assetKind) {
-                                clearImageQueue()
+                                resetBeforePbrStaging()
                                 kind = assetKind
                                 fileName = ""
                                 rawBytes = null
                                 inspection = null
                                 imagePreviewBitmap = null
-                                parseError = null
-                                uploadError = null
-                                statusNotice = null
-                                sharedBannerKind = null
-                                sharedSourceLabel = null
-                                promotingLocalTextureId = null
-                                promotingLocalTextureName = null
+                                pbrPackSession = null
                                 meshStage = MeshConversionStage.NO_FILE
-                                invalidateQuote()
                             }
                         },
                         modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
@@ -1541,6 +1560,7 @@ fun AssetUploadScreen(
                     }
                 },
                 onCaptureCamera = { requestCameraCapture() },
+                onScanPbrMaterial = { requestCameraCapture { showPbrScannerDialog = true } },
                 onRecordMic = { requestMicRecord() },
                 onPickDocument = {
                     val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)
@@ -1591,6 +1611,13 @@ fun AssetUploadScreen(
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
                         val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+                    },
+                )
+            } else if (activePbrPack != null) {
+                PbrPackUploadSummaryCard(
+                    pack = activePbrPack,
+                    onToggleApplyAfterUpload = { enabled ->
+                        pbrPackSession = activePbrPack.copy(applyToPreviewedFacesAfterUpload = enabled)
                     },
                 )
             } else {
@@ -1780,6 +1807,13 @@ fun AssetUploadScreen(
         },
         onDismissMic = { showMicRecordDialog = false },
     )
+
+    PbrScannerDialogHost(
+        visible = showPbrScannerDialog,
+        maxDimension = host.session.localTextures.maxDimension,
+        onDismiss = { showPbrScannerDialog = false },
+        onPbrCaptured = { maps, label -> ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
+    )
 }
 
 @Composable
@@ -1899,6 +1933,7 @@ private fun AssetUploadFilePickerControls(
     fileName: String,
     onPickPhoto: () -> Unit,
     onCaptureCamera: () -> Unit,
+    onScanPbrMaterial: () -> Unit,
     onRecordMic: () -> Unit,
     onPickDocument: () -> Unit,
 ) {
@@ -1989,6 +2024,13 @@ private fun AssetUploadFilePickerControls(
                 }
             }
         }
+
+        UploadAssetKind.MATERIAL -> PbrMaterialFilePickerRow(
+            fileName = fileName,
+            kindLabel = kind.shortLabelLocalized(),
+            onScanPbrMaterial = onScanPbrMaterial,
+            onPickDocument = onPickDocument,
+        )
 
         else -> {
             ThemedButton(
@@ -2173,68 +2215,6 @@ private fun UploadStudioSharedSourceBanner(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-internal fun AssetUploadCaptureDialogs(
-    showCameraCaptureDialog: Boolean,
-    showMicRecordDialog: Boolean,
-    host: ViewerHost? = null,
-    audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = host?.audioFocusCoordinator,
-    onCameraCaptured: (ByteArray, String) -> Unit,
-    onDismissCamera: () -> Unit,
-    onMicRecorded: (ByteArray, String) -> Unit,
-    onDismissMic: () -> Unit,
-    initialCameraBitmap: Bitmap? = null,
-    pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
-) {
-    val scope = rememberCoroutineScope()
-    var isEncodingCameraPng by remember { mutableStateOf(false) }
-
-    if (showCameraCaptureDialog) {
-        CameraTextureCaptureDialog(
-            isConfirmBusy = isEncodingCameraPng,
-            initialCapturedBitmap = initialCameraBitmap,
-            onCaptured = { capturedBitmap, capturedName ->
-                if (isEncodingCameraPng) return@CameraTextureCaptureDialog
-                isEncodingCameraPng = true
-                scope.launch {
-                    val pngResult = withContext(Dispatchers.Default) {
-                        try {
-                            Result.success(pngEncoder(capturedBitmap))
-                        } catch (ce: kotlinx.coroutines.CancellationException) {
-                            throw ce
-                        } catch (err: Exception) {
-                            Result.failure(err)
-                        } finally {
-                            if (!capturedBitmap.isRecycled) {
-                                capturedBitmap.recycle()
-                            }
-                        }
-                    }
-                    isEncodingCameraPng = false
-                    pngResult.onSuccess { pngBytes ->
-                        onCameraCaptured(pngBytes, capturedName)
-                    }.onFailure {
-                        onDismissCamera()
-                    }
-                }
-            },
-            onDismiss = {
-                if (!isEncodingCameraPng) {
-                    onDismissCamera()
-                }
-            },
-        )
-    }
-    if (showMicRecordDialog) {
-        MicSoundRecorderDialog(
-            host = host,
-            onRecorded = onMicRecorded,
-            onDismiss = onDismissMic,
-            audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
-        )
     }
 }
 
