@@ -558,11 +558,13 @@ fun ThemedTextField(
             .then(
                 when {
                     retroBevel.enabled -> Modifier.sunkenWellBevel(thickness = retroBevel.thickness)
+
                     look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
                         look = look,
                         polarity = RetroBevelPolarity.SUNKEN,
                         doubleBevel = false,
                     )
+
                     else -> Modifier
                 },
             ),
@@ -672,11 +674,13 @@ fun ThemedTextField(
             .then(
                 when {
                     retroBevel.enabled -> Modifier.sunkenWellBevel(thickness = retroBevel.thickness)
+
                     look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
                         look = look,
                         polarity = RetroBevelPolarity.SUNKEN,
                         doubleBevel = false,
                     )
+
                     else -> Modifier
                 },
             ),
@@ -933,11 +937,13 @@ fun ThemedChip(
                     raised = chipBevelRaised,
                     thickness = retroBevel.thickness,
                 )
+
                 isRetroBevel -> Modifier.retroBevelChrome(
                     look = look,
                     polarity = chipBevelPolarity,
                     doubleBevel = false,
                 )
+
                 else -> Modifier
             },
         )
