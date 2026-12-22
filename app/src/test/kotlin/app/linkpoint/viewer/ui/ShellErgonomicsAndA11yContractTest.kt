@@ -646,14 +646,26 @@ class ShellErgonomicsAndA11yContractTest {
             pipBoyBody.contains("shell_pipboy_rail_telemetry"),
         )
 
-        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        // 4. Win95ClassicShell preserves the bottom taskbar on wide screens and renders interactive weighted menus beside HeaderActionIcons.
         val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        assertTrue(
+            "Win95ClassicShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            win95Body.contains("hideBottomBarOnWide = false"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render static shell_classic_app_file_view_world_help text",
+            win95Body.contains("shell_classic_app_file_view_world_help"),
+        )
+        assertFalse(
+            "Win95ClassicShell must not render wide ScrollableShellRail (shell_win95_rail)",
+            win95Body.contains("shell_win95_rail"),
+        )
         val menuStrip =
             win95Body
-                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringAfter("Win95MenuBarStrip(")
                 .substringBefore("HeaderActionIcons(state)")
         assertTrue(
-            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            "Win95ClassicShell interactive menu strip must use Modifier.weight(1f) beside HeaderActionIcons(state)",
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }
@@ -889,7 +901,32 @@ class ShellErgonomicsAndA11yContractTest {
                 "chromeBorder ?:" !in orbitalBody,
         )
 
-        // 11. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
+        // 11. PressEditorialShell omits the 4-sided container border on ShellBottomBarContainer,
+        //     keeps its single top editorial rule derived from chromeRuleWidth/borderWidth, and
+        //     tints active compact tab icons and labels with cs.primary.
+        val pressBody = sliceFunction(rootSrc, "private fun PressEditorialShell(")
+        assertNull(
+            "PressEditorialShell ShellBottomBarContainer must omit border = so only the top editorial divider renders",
+            Regex("""ShellBottomBarContainer\s*\([^)]*\bborder\s*=""").find(pressBody),
+        )
+        assertTrue(
+            "PressEditorialShell must keep borderWidth, chromeRuleWidth, and top ThemedHorizontalDivider",
+            "borderWidth" in pressBody &&
+                "chromeRuleWidth" in pressBody &&
+                "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab icon must use cs.primary tint",
+            Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
+            "PressEditorialShell compact active tab label must use cs.primary color",
+            Regex("""localizedTabLabel\(dest\)[\s\S]*?color\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
+                .find(pressBody) != null,
+        )
+
+        // 12. TerminalWireframeShell omits border = chromeBorder on ShellBottomBarContainer (rendering only the
         //     single top ThemedHorizontalDivider), enforces toolbarHeightDp on ShellTopBarFrame, and uppercases
         //     the bracketed header title when state.layout.uppercaseHeaders is enabled.
         val terminalBody = sliceFunction(rootSrc, "private fun TerminalWireframeShell(")

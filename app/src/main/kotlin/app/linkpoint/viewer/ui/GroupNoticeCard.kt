@@ -36,6 +36,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -156,19 +158,18 @@ internal fun GroupNoticeCard(
                                     stringResource(R.string.social_info_saved_to_inventory),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
                                 )
 
                                 NoticeAttachmentState.DECLINED -> Text(
                                     stringResource(R.string.social_info_declined),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
 
                                 NoticeAttachmentState.AVAILABLE -> Unit
                             }
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
+                            val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
                             Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
@@ -184,6 +185,8 @@ internal fun GroupNoticeCard(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
                                     variant = ThemedButtonVariant.OUTLINED,
+                                    colors = themedContainerOutlinedButtonColors(contentColor = onSecondaryContainer),
+                                    border = themedContainerOutlinedButtonBorder(borderColor = onSecondaryContainer),
                                 ) {
                                     Text(stringResource(R.string.social_info_decline))
                                 }
