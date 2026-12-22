@@ -95,7 +95,7 @@ class UiEffectsPolicyTest {
                                     )
                                     assertEquals(
                                         "crtEffectsEnabled mismatch",
-                                        desiredCrt && !suspended,
+                                        desiredCrt && !suspended && !reducedMotion,
                                         state.crtEffectsEnabled,
                                     )
                                     assertEquals(
@@ -342,6 +342,14 @@ class UiEffectsPolicyTest {
         val crtEnd = shells.indexOf("internal fun PipBoyConsoleShell(")
         val crtBody = shells.substring(crtStart, crtEnd)
         assertTrue("CrtScanlineOverlay must return early when disabled", crtBody.contains("if (!enabled) return"))
+        assertTrue("CrtScanlineOverlay must cache scanlines via drawWithCache", "drawWithCache" in crtBody)
+        assertFalse("CrtScanlineOverlay must not use uncached drawLine loop", "drawLine(" in crtBody)
+        val pipBoyBody = shells.split("internal fun PipBoyConsoleShell(")[1]
+            .split("internal fun formatPipBoyBalanceValue(")[0]
+        assertTrue(
+            "PipBoyConsoleShell must skip full-screen CrtScanlineOverlay over the 3D World viewport",
+            "CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)" in pipBoyBody,
+        )
 
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
         assertTrue("AppearancePicker must display CRT paused note", picker.contains("appearance_crt_paused_note"))

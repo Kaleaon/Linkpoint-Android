@@ -3,13 +3,17 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -130,6 +134,71 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "SharedMediaSheet video overlay failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun worldHudOverlaySurfaceAndFrozenResumeButtonMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(0.95f, HUD_OVERLAY_SURFACE_ALPHA, 0.0001f)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val hudSurface = cs.hudOverlaySurface()
+                val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+                val tag = "${palette.key}+$modeName"
+
+                if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag: hudOverlaySurface alpha ${hudSurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
+                if (resumeColors.container.alpha < 1f) {
+                    failures += "$tag: world_frozen_resume_button container must be opaque (alpha=${resumeColors.container.alpha})"
+                }
+                if (resumeColors.content.alpha < 1f) {
+                    failures += "$tag: world_frozen_resume_button content must be opaque (alpha=${resumeColors.content.alpha})"
+                }
+
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedHudBg = compositeOver(hudSurface, backdrop)
+
+                    val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, compositedHudBg)
+                    if (onSurfaceRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag ($backdropName): onSurface on hudOverlaySurface ${"%.2f".format(onSurfaceRatio)}:1 < 4.5:1"
+                    }
+
+                    val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, compositedHudBg)
+                    if (onSurfaceVariantRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag ($backdropName): onSurfaceVariant on hudOverlaySurface ${"%.2f".format(onSurfaceVariantRatio)}:1 < 4.5:1"
+                    }
+
+                    val primaryRatio = ColorContrast.contrastRatio(cs.primary, compositedHudBg)
+                    if (primaryRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag ($backdropName): primary (world_fire_button) on hudOverlaySurface ${"%.2f".format(primaryRatio)}:1 < 4.5:1"
+                    }
+
+                    val compositedResumeBg = compositeOver(resumeColors.container, compositedHudBg)
+                    val resumeRatio = ColorContrast.contrastRatio(resumeColors.content, compositedResumeBg)
+                    if (resumeRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag ($backdropName): world_frozen_resume_button contrast ${"%.2f".format(resumeRatio)}:1 < 4.5:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "World HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

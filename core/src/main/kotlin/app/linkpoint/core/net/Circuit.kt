@@ -19,9 +19,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -55,6 +57,7 @@ class Circuit @JvmOverloads constructor(
      * run on virtual time against a fake [monotonicClock] instead of wall-clock sleeps.
      */
     private val maintenanceDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val socketFactory: () -> DatagramSocket = ::DatagramSocket,
 ) {
     private val defaultPingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
 
@@ -69,8 +72,9 @@ class Circuit @JvmOverloads constructor(
 
     private val socketLock = Any()
     private val pingLock = Any()
+    private val sendLock = Any()
 
-    private fun newDatagramSocket(): DatagramSocket = DatagramSocket().apply {
+    private fun newDatagramSocket(): DatagramSocket = socketFactory().apply {
         val _ = runCatching {
             if (receiveBufferSize < MIN_UDP_SOCKET_BUFFER_BYTES) {
                 receiveBufferSize = MIN_UDP_SOCKET_BUFFER_BYTES
@@ -351,7 +355,15 @@ class Circuit @JvmOverloads constructor(
         val old: DatagramSocket
         synchronized(socketLock) {
             if (closed) return false
-            val fresh = newDatagramSocket()
+            val fresh = try {
+                newDatagramSocket()
+            } catch (_: SocketException) {
+                return false
+            } catch (_: IOException) {
+                return false
+            } catch (_: SecurityException) {
+                return false
+            }
             old = socket
             socket = fresh
             lastReceivedOnCurrentSocketAt = 0L
@@ -375,21 +387,30 @@ class Circuit @JvmOverloads constructor(
 
     fun send(msg: Outgoing) {
         if (closed) return
-        val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-        val bytes = if (msg.zeroCoded) {
-            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
-        } else {
-            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        val shouldWake = synchronized(sendLock) {
+            if (closed) return
+            val seq = sequence.incrementAndGet()
+            val bytes = if (msg.zeroCoded) {
+                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+            } else {
+                PacketCodec.encode(seq, flags, msg.id, msg.body)
+            }
+            val now = monotonicClock()
+            val wake = if (msg.reliable) {
+                pending[seq] = Pending(bytes, now, 0, msg.id)
+                true
+            } else {
+                false
+            }
+            val _ = packetsSentCount.incrementAndGet()
+            recordWindowSample(now, sent = 1L)
+            transmit(bytes)
+            wake
         }
-        val now = monotonicClock()
-        if (msg.reliable) {
-            pending[seq] = Pending(bytes, now, 0, msg.id)
+        if (shouldWake) {
             wakeMaintenance()
         }
-        val _ = packetsSentCount.incrementAndGet()
-        recordWindowSample(now, sent = 1L)
-        transmit(bytes)
     }
 
     private fun transmit(bytes: ByteArray) {

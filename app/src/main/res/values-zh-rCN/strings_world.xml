@@ -536,6 +536,7 @@
         <item quantity="other">“%1$s”中未收到任何项目（已验证 0/%2$d）。请检查库存或重新解包。</item>
     </plurals>
     <string name="unpack_not_connected">未连接到区域。</string>
+    <string name="unpack_not_owner">您没有权限解包 \"%1$s\"。</string>
     <plurals name="unpack_partial_timeout">
         <item quantity="other">超时前仅在“%3$s”中验证了 %1$d/%2$d 个项目。该物体已留在世界内。</item>
     </plurals>
@@ -673,14 +674,19 @@
     <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
+    <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
+    <plurals name="world_action_status_textures_refreshed">
+        <item quantity="other">已刷新 %1$d 张纹理</item>
+    </plurals>
     <string name="world_action_status_touched_object">已触碰 %1$s</string>
     <string name="world_action_status_tp_offer_sent">已发送传送邀请</string>
     <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
+    <string name="world_action_texture_refresh">刷新纹理</string>
     <string name="world_action_touch_fallback">触摸</string>
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unpack_chip">解包</string>
@@ -917,6 +923,8 @@
     <string name="world_avatar_health_offline_hint">离线 — 骨骼重置在本地执行；请连接后再撤销脚本或重新烘焙</string>
     <string name="world_avatar_health_refresh_attachments_subtitle">与区域重新同步已穿戴的网格和脚本附件</string>
     <string name="world_avatar_health_refresh_attachments_title">刷新附件</string>
+    <string name="world_avatar_health_refresh_textures_subtitle">重新加载您的化身和已穿戴附件的纹理</string>
+    <string name="world_avatar_health_refresh_textures_title">刷新纹理</string>
     <string name="world_avatar_health_reset_skeleton_subtitle">清除姿态偏移并将化身关节恢复至默认姿态</string>
     <string name="world_avatar_health_reset_skeleton_title">重置骨骼并恢复变形</string>
     <string name="world_avatar_health_scripts_empty">未检测到带脚本的附件。</string>
@@ -1007,6 +1015,7 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
@@ -1465,6 +1474,7 @@
     <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
     <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
     <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_moved_to_inventory">已将 %1$s 移动到库存</string>
     <string name="world_build_studio_status_multi_select_off">多选已关闭</string>
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
@@ -1696,8 +1706,11 @@
     <string name="world_gesture_editor_error_capability_unavailable">当前区域不支持上传手势。</string>
     <string name="world_gesture_editor_error_create_timeout">等待模拟器创建手势“%1$s”超时，请重试。</string>
     <string name="world_gesture_editor_error_gestures_disabled">手势已停用。请启用手势后再进行实时广播预览。</string>
+    <string name="world_gesture_editor_error_in_trash">编辑前请先从回收站还原此手势。</string>
+    <string name="world_gesture_editor_error_invalid_asset_id">区域返回了无效的手势资产 ID。</string>
     <string name="world_gesture_editor_error_library_folder">无法在资料库中创建手势。</string>
     <string name="world_gesture_editor_error_library_readonly">资料库中的手势为只读。编辑前请先将其复制到你的库存中。</string>
+    <string name="world_gesture_editor_error_link_not_loaded">此链接手势的原始项目尚未加载。</string>
     <string name="world_gesture_editor_error_load_animations">无法加载动画文件夹。</string>
     <string name="world_gesture_editor_error_load_metadata">无法加载“%1$s”的库存元数据。</string>
     <string name="world_gesture_editor_error_load_sounds">无法加载声音文件夹。</string>
@@ -1706,6 +1719,7 @@
     <string name="world_gesture_editor_error_preview_failed">无法预览手势。</string>
     <string name="world_gesture_editor_error_save_failed">保存手势失败。</string>
     <string name="world_gesture_editor_error_save_state">保存手势失败（%1$s）。</string>
+    <string name="world_gesture_editor_error_trash_folder">无法在回收站中创建手势。</string>
     <string name="world_gesture_editor_error_update_request_http">手势更新请求失败（HTTP %1$d）。</string>
     <string name="world_gesture_editor_error_upload_denied">区域拒绝了手势上传。</string>
     <string name="world_gesture_editor_error_upload_denied_detail">区域拒绝了手势上传：%1$s</string>
@@ -1940,6 +1954,8 @@
     <string name="world_lag_meter_age_minutes">%1$d分钟前</string>
     <string name="world_lag_meter_age_seconds">%1$d秒前</string>
     <string name="world_lag_meter_age_unknown">时间未知</string>
+    <string name="world_lag_meter_bottleneck_badge">瓶颈</string>
+    <string name="world_lag_meter_bottleneck_state">主要延迟瓶颈</string>
     <string name="world_lag_meter_cause_client_high_vram">客户端延迟：显存占用过高；请降低画质或化身复杂度。</string>
     <string name="world_lag_meter_cause_client_loading_assets">客户端延迟：正在加载贴图和网格；请稍候或降低视距。</string>
     <string name="world_lag_meter_cause_client_low_fps">客户端延迟：设备帧率偏低；请尝试降低视距或阴影。</string>
@@ -1976,6 +1992,10 @@
     <string name="world_lag_meter_section_network">网络</string>
     <string name="world_lag_meter_section_simulator">模拟器</string>
     <string name="world_lag_meter_server_chip">服务器 %1$s</string>
+    <string name="world_lag_meter_severity_critical">严重</string>
+    <string name="world_lag_meter_severity_normal">正常</string>
+    <string name="world_lag_meter_severity_unknown">未知</string>
+    <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
@@ -2459,6 +2479,7 @@
     <string name="world_phototools_quality_ssao_label">环境渗透(SASAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
     <string name="world_phototools_quality_ssr_title">屏幕-空间反射(SSR)</string>
+    <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_look">重置视图</string>
     <string name="world_phototools_saturation_label">饱和度</string>
@@ -2679,6 +2700,8 @@
     <string name="world_poser_section_quick_presets">快捷姿势预设</string>
     <string name="world_posture_controls_cd">姿态控制</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 缩放 %5$s×%6$s×%7$s</string>
+    <string name="world_quick_buy_not_for_sale">%1$s 未出售</string>
+    <string name="world_quick_buy_sale_details_failed">无法加载 %1$s 的出售详情</string>
     <string name="world_quick_prefs_always_run">始终奔跑</string>
     <string name="world_quick_prefs_audio_camera">相机</string>
     <string name="world_quick_prefs_audio_chat">聊天</string>

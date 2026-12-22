@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPayPrice
@@ -360,7 +359,6 @@ internal enum class BalanceRefreshStatus {
  * `decorFitsSystemWindows = false` and `dismissOnClickOutside = false` for edge-to-edge IME
  * handling and explicit confirmation).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LindenPaymentModal(
     host: ViewerHost,
@@ -372,18 +370,18 @@ fun LindenPaymentModal(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
-    val balance by session.balance.collectAsState()
-    val sessionState by session.state.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val knownNames by session.knownNames.collectAsState()
-    val objectOwners by session.objectOwners.collectAsState()
-    val groupOwnedObjects by session.groupOwnedObjects.collectAsState()
-    val groups by session.groups.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
-    val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
-    val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
-    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsState()
-    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val objectOwners by session.objectOwners.collectAsStateWithLifecycle()
+    val groupOwnedObjects by session.groupOwnedObjects.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
+    val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
+    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -1448,11 +1446,11 @@ internal fun BalanceAndPaymentsDialogContent(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val balance by session.balance.collectAsState()
-    val balanceReplySeq by session.balanceReplySequence.collectAsState()
-    val notices by host.lindenLedger.ledgerEntries.collectAsState()
-    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val balanceReplySeq by session.balanceReplySequence.collectAsStateWithLifecycle()
+    val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
@@ -1468,7 +1466,7 @@ internal fun BalanceAndPaymentsDialogContent(
         TransactionsLogic.computeTodayOutflow(notices)
     }
 
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
 
     var refreshStatus by remember { mutableStateOf(BalanceRefreshStatus.IDLE) }

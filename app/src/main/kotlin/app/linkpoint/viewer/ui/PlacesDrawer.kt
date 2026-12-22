@@ -65,7 +65,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +90,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -113,6 +113,7 @@ import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -136,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -594,10 +596,10 @@ fun FavoritesBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -759,17 +761,17 @@ fun PlacesDrawer(
     onDestinationsExpandedChanged: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val favorites by host.session.favoriteLandmarks.collectAsState()
-    val allLandmarks by host.session.allLandmarks.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val recentLocations by host.recentTeleportLocations.collectAsState()
-    val teleportHistory by host.session.teleportHistory.collectAsState()
-    val showFavoritesBar by host.showFavoritesBar.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
+    val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
@@ -781,12 +783,12 @@ fun PlacesDrawer(
         rlvaEnabled = rlvaEnabled,
         canTeleportLocation = locationTeleportAllowed,
     )
-    val activeGrid by host.activeGrid.collectAsState()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
 
-    val requestedTab by host.placesDrawerTab.collectAsState()
+    val requestedTab by host.placesDrawerTab.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(requestedTab) }
     var destinationsExpanded by rememberSaveable { mutableStateOf(false) }
     var slurlInput by rememberSaveable { mutableStateOf("") }
@@ -816,12 +818,12 @@ fun PlacesDrawer(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     LocalRecompositionObserver.current?.invoke("PlacesDrawer")
-    val currentRegion by host.session.region.collectAsState()
-    val currentPosition by host.session.agentPosition.collectAsState()
-    val currentParcel by host.session.parcel.collectAsState()
-    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
-    val mapBlocks by host.session.mapBlocks.collectAsState()
-    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
+    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val currentParcel by host.session.parcel.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
     val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
@@ -2498,7 +2500,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     R.string.shell_grid_destinations_webview_cd,
                     activeGrid.label,
                 ),
-                appLanguageTag = host.appLanguageTag.collectAsState().value,
+                appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                 onSlurlSelected = { dest ->
                     host.pendingTeleportPrompt.value = dest
                     onDismiss()
@@ -3008,78 +3010,29 @@ private fun PlacesTabStrip(
     effectiveTab: PlacesTab,
     onSelectTab: (PlacesTab) -> Unit,
 ) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
+    val favoritesLabel = stringResource(R.string.world_places_tab_favorites)
+    val landmarksLabel = stringResource(R.string.world_places_tab_landmarks)
+    val historyLabel = stringResource(R.string.world_places_tab_history)
+    val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
+    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel) {
+        listOf(
+            SubViewEntry(id = "favorites", label = favoritesLabel),
+            SubViewEntry(id = "landmarks", label = landmarksLabel),
+            SubViewEntry(id = "history", label = historyLabel),
+            SubViewEntry(id = "destinations", label = destinationsLabel),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = tabEntries,
+        selectedId = effectiveTab.name.lowercase(),
+        onSelect = { id ->
+            PlacesTab.entries.firstOrNull { it.name.lowercase() == id }?.let(onSelectTab)
+        },
+        compact = true,
+        hideOnLcars = false,
+        rowTestTag = "places_tab_strip",
+        testTagProvider = { entry -> "places_tab_${entry.id}" },
     )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlacesTabChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    ThemedClickableSurface(
-        onClick = onClick,
-        shape = look.chipShape,
-        color = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh,
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
-        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) cs.primary else cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 @Composable

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -31,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.viewer.R
@@ -76,7 +75,6 @@ import kotlin.math.roundToInt
  * 2. File Log Export (`bugAutoSaveDownloadsEnabled` auto-export to `Downloads/Linkpoint` + manual session/report exports)
  * 3. Performance Monitor Overlay (`performanceMonitorEnabled` expanded live FPS/frame/VRAM/preloader overlay on 3D view)
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeveloperSettingsScreen(
     host: ViewerHost,
@@ -89,29 +87,29 @@ internal fun DeveloperSettingsScreen(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
-    val paletteKey by host.palette.collectAsState()
+    val paletteKey by host.palette.collectAsStateWithLifecycle()
     val group = Palettes.byKey(paletteKey).family()
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
-    val diagnosticHudEnabled by host.developerModeEnabled.collectAsState()
-    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
-    val renderDebugFilter by host.renderDebugFilter.collectAsState()
-    val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
-    val fileLogExportEnabled by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
-    val autoCaptureEnabled by host.bugReporter.autoCaptureEnabled.collectAsState()
-    val reports by host.bugReporter.reports.collectAsState()
+    val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
+    val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
+    val fileLogExportEnabled by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
+    val autoCaptureEnabled by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
+    val reports by host.bugReporter.reports.collectAsStateWithLifecycle()
     LaunchedEffect(host.bugReporter) {
         host.bugReporter.ensureReportsHydratedAsync()
     }
-    val lastExport by host.bugReporter.lastDownloadsExport.collectAsState()
+    val lastExport by host.bugReporter.lastDownloadsExport.collectAsStateWithLifecycle()
 
-    val preloadStats by host.predictivePreloadTelemetry.collectAsState()
-    val vramBudgetMb by host.vramBudgetMb.collectAsState()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
-    val vsyncMode by host.vsyncMode.collectAsState()
-    val batterySaver by host.batterySaverEnabled.collectAsState()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
+    val preloadStats by host.predictivePreloadTelemetry.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
 
     var exportFeedback by remember { mutableStateOf<String?>(null) }
 

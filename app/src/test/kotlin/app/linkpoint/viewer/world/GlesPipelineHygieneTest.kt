@@ -960,10 +960,10 @@ class GlesPipelineHygieneTest {
     fun postBloomFinishAndCompositeResetsUDofBeforePass4AndUnbindsTextureUnitsOnExit() {
         val sceneColorTexId = 101
         val sceneDepthTexId = 102
-        val bloomFboAId = 201
-        val bloomTexAId = 202
-        val bloomFboBId = 203
-        val bloomTexBId = 204
+        val bloomFboIds = intArrayOf(201, 203, 205, 207)
+        val bloomTexIds = intArrayOf(202, 204, 206, 208)
+        val bloomWidths = intArrayOf(320, 160, 80, 40)
+        val bloomHeights = intArrayOf(180, 90, 45, 22)
         val dofFboAId = 301
         val dofTexAId = 302
         val dofFboBId = 303
@@ -971,8 +971,10 @@ class GlesPipelineHygieneTest {
 
         val fboColorAttachments =
             mapOf(
-                bloomFboAId to bloomTexAId,
-                bloomFboBId to bloomTexBId,
+                bloomFboIds[0] to bloomTexIds[0],
+                bloomFboIds[1] to bloomTexIds[1],
+                bloomFboIds[2] to bloomTexIds[2],
+                bloomFboIds[3] to bloomTexIds[3],
                 dofFboAId to dofTexAId,
                 dofFboBId to dofTexBId,
             )
@@ -981,8 +983,9 @@ class GlesPipelineHygieneTest {
         val locBloom = 11
         val locDepth = 12
         val locDof = 13
-        val locMode = 14
-        val locToneMapper = 15
+        val locFlare = 14
+        val locMode = 15
+        val locToneMapper = 16
 
         val postProgram =
             GlesProgram(
@@ -1000,16 +1003,17 @@ class GlesPipelineHygieneTest {
             "uBloomTex" to locBloom,
             "uDepthTex" to locDepth,
             "uDofTex" to locDof,
+            "uFlareTex" to locFlare,
             "uPassMode" to locMode,
             "uToneMapper" to locToneMapper,
         )) {
             check(putMethod.invoke(uniformCache, name, loc) == null)
         }
 
-        // Simulated GL state across frames (no ES 3.0 lit prims rebinding GL_TEXTURE3 between frames).
+        // Simulated GL state across frames (no ES 3.0 lit prims rebinding GL_TEXTURE3/4 between frames).
         var boundFbo = 0
         var activeTexture = GLES20.GL_TEXTURE0
-        val boundTextures = IntArray(4)
+        val boundTextures = IntArray(5)
         val uniformInts = HashMap<Int, Int>()
         val pass4Snapshots = mutableListOf<Pair<Int, Int>>()
         var drawCount = 0
@@ -1046,6 +1050,7 @@ class GlesPipelineHygieneTest {
                             "uBloomTex" to locBloom,
                             "uDepthTex" to locDepth,
                             "uDofTex" to locDof,
+                            "uFlareTex" to locFlare,
                         )) {
                             val unit = uniformInts[loc] ?: 0
                             val sampledTex = boundTextures.getOrElse(unit) { 0 }
@@ -1081,10 +1086,11 @@ class GlesPipelineHygieneTest {
         setPassField("sceneDepthTex", sceneDepthTexId)
         setPassField("depthTexAllocated", true)
         setPassField("bloomFbosAllocated", true)
-        setPassField("bloomFboA", bloomFboAId)
-        setPassField("bloomTexA", bloomTexAId)
-        setPassField("bloomFboB", bloomFboBId)
-        setPassField("bloomTexB", bloomTexBId)
+        setPassField("bloomFbos", bloomFboIds)
+        setPassField("bloomTextures", bloomTexIds)
+        setPassField("bloomWidths", bloomWidths)
+        setPassField("bloomHeights", bloomHeights)
+        setPassField("bloomLevelCount", bloomFboIds.size)
         setPassField("dofFboA", dofFboAId)
         setPassField("dofTexA", dofTexAId)
         setPassField("dofFboB", dofFboBId)
@@ -1116,14 +1122,17 @@ class GlesPipelineHygieneTest {
                 CinematicLookSettings.DEFAULT.copy(
                     dofEnabled = true,
                     dofApertureFStop = 2.8f,
+                    bloomLensFlare = true,
                 ),
             )
         val noDofGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT.copy(dofEnabled = false))
 
-        // Frame 1: Pre-seed stale GL_TEXTURE3 = dofTexB and uDof = 3 (simulating prior frame without exit cleanup).
-        // Pass 4 must still redirect uDof away from GL_TEXTURE3 before drawing into dofFboB.
+        // Frame 1: Pre-seed stale GL_TEXTURE3 = dofTexB, GL_TEXTURE4 = bloomTexIds[3] (lowest mip).
+        // Pass 4 and Dual-Kawase pyramid must redirect uDof/uFlare away before drawing.
         boundTextures[3] = dofTexBId
+        boundTextures[4] = bloomTexIds[3]
         uniformInts[locDof] = 3
+        uniformInts[locFlare] = 4
         setPassField("activeOffscreen", true)
         pass.finishAndComposite(
             program = postProgram,
@@ -1137,6 +1146,7 @@ class GlesPipelineHygieneTest {
         assertEquals(0, boundTextures[1])
         assertEquals(0, boundTextures[2])
         assertEquals(0, boundTextures[3])
+        assertEquals(0, boundTextures[4])
 
         // Frame 2: runBloom = false, dofActive = true, with stale uDof = 3 and GL_TEXTURE3 = dofTexB.
         // Resetting uDof outside `if (runBloom)` must still prevent a feedback loop in Pass 4.
@@ -1156,8 +1166,9 @@ class GlesPipelineHygieneTest {
         assertEquals(0, boundTextures[1])
         assertEquals(0, boundTextures[2])
         assertEquals(0, boundTextures[3])
+        assertEquals(0, boundTextures[4])
 
-        // Frame 3: dofActive = false. Pass 2 binds sceneColorTex to GL_TEXTURE1..3; exit cleanup unbinds them.
+        // Frame 3: dofActive = false. Pass 2 binds sceneColorTex to GL_TEXTURE1..4; exit cleanup unbinds them.
         setPassField("activeOffscreen", true)
         pass.finishAndComposite(
             program = postProgram,
@@ -1166,10 +1177,11 @@ class GlesPipelineHygieneTest {
             frame = noBloomFrame,
             grade = noDofGrade,
         )
-        assertTrue("Expected draw calls across all frames", drawCount >= 10)
+        assertTrue("Expected draw calls across all frames", drawCount >= 14)
         assertEquals(GLES20.GL_TEXTURE0, activeTexture)
         assertEquals(0, boundTextures[1])
         assertEquals(0, boundTextures[2])
         assertEquals(0, boundTextures[3])
+        assertEquals(0, boundTextures[4])
     }
 }

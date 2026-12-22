@@ -78,7 +78,7 @@ object GlesShaderCatalog {
         else -> -1
     }
 
-    private class GlslDialect(private val isEs3: Boolean) {
+    internal class GlslDialect(private val isEs3: Boolean) {
         val label: String = if (isEs3) "gles30" else "gles20"
         val header: String = if (isEs3) "#version 300 es" else "#version 100"
         val attr: String = if (isEs3) "in" else "attribute"
@@ -158,7 +158,7 @@ object GlesShaderCatalog {
         indent,
     )
 
-    private fun acesFilmSnippet(indent: String): String = indentBlock(
+    internal fun acesFilmSnippet(indent: String): String = indentBlock(
         """
             vec3 acesFilm(vec3 x) {
                 return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -167,7 +167,7 @@ object GlesShaderCatalog {
         indent,
     )
 
-    private fun srgbToLinearSnippet(indent: String): String = indentBlock(
+    internal fun srgbToLinearSnippet(indent: String): String = indentBlock(
         """
             vec3 srgbToLinear(vec3 c) {
                 vec3 safeC = max(c, vec3(0.0));
@@ -179,7 +179,7 @@ object GlesShaderCatalog {
         indent,
     )
 
-    private fun linearToSrgbSnippet(indent: String): String = indentBlock(
+    internal fun linearToSrgbSnippet(indent: String): String = indentBlock(
         """
             vec3 linearToSrgb(vec3 c) {
                 vec3 clamped = max(c, vec3(0.0));
@@ -524,13 +524,283 @@ object GlesShaderCatalog {
         GlesShaderProgramId.PARTICLE -> particleShader(useEs3)
         GlesShaderProgramId.HUD -> hudShader(useEs3)
         GlesShaderProgramId.GOD_RAYS -> godRaysShader(useEs3)
-        GlesShaderProgramId.POST_BLOOM -> postBloomShader(useEs3)
+        GlesShaderProgramId.POST_BLOOM -> buildGlesPostBloomShader(useEs3)
         GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthShader(useEs3)
         GlesShaderProgramId.SHADOW_RIGGED -> shadowRiggedShader(useEs3)
         GlesShaderProgramId.SHADOW_DEPTH_MASKED -> shadowDepthMaskedShader(useEs3)
         GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
         GlesShaderProgramId.AVATAR_SILHOUETTE -> avatarSilhouetteShader(useEs3)
+    }
+
+    fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.SKY -> {
+            listOf(
+                "uViewProj",
+                "uHorizonColor",
+                "uZenithColor",
+                "uSunDir",
+                "uSunColor",
+                "uMoonDir",
+                "uCloudTint",
+                "uStarIntensity",
+                "uTime",
+                "uAuroraStrength",
+                "uAuroraPhase",
+                "uAuroraPrimary",
+                "uAuroraSecondary",
+            )
+        }
+
+        GlesShaderProgramId.TERRAIN -> {
+            listOf(
+                "uViewProj",
+                "uComposition",
+                "uDetail0",
+                "uDetail1",
+                "uDetail2",
+                "uDetail3",
+                "uDetailUse",
+                "uDetailFlipY",
+                "uTileScale",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_LIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uEmissiveMask",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.RIGGED_MESH -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uEmissiveMask",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.WATER -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uNormalMap",
+                "uUseNormalMap",
+                "uNormalMapFlipY",
+                "uTime",
+                "uCameraPos",
+                "uWaterHeight",
+                "uFogColor",
+                "uFogDensity",
+                "uSkyColor",
+                "uLightDir",
+                "uLightColor",
+                "uFresnelParams",
+                "uWaveDirs",
+            )
+        }
+
+        GlesShaderProgramId.PARTICLE -> {
+            listOf("uViewProj", "uTex", "uTexFlipY")
+        }
+
+        GlesShaderProgramId.HUD -> {
+            listOf(
+                "uOrthoProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uKhrBaseXform",
+                "uKhrBaseRot",
+            )
+        }
+
+        GlesShaderProgramId.GOD_RAYS -> {
+            listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
+        }
+
+        GlesShaderProgramId.POST_BLOOM -> {
+            listOf(
+                "uSceneTex",
+                "uBloomTex",
+                "uDepthTex",
+                "uDofTex",
+                "uTexelSize",
+                "uPassMode",
+                "uBloomThreshold",
+                "uBloomStrength",
+                "uExposure",
+                "uToneMapper",
+                "uGradeExposureEv",
+                "uContrast",
+                "uSaturation",
+                "uWhiteBalance",
+                "uShadowsBalance",
+                "uMidtonesBalance",
+                "uHighlightsBalance",
+                "uThreeWayRanges",
+                "uDofEnabled",
+                "uDofFocusDistance",
+                "uDofCocScale",
+                "uCameraNearFar",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            listOf("uLightViewProj", "uModel")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            listOf("uLightViewProj", "uModel", "uBones")
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uBones",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            listOf(
+                "uViewProj",
+                "uCameraPos",
+                "uVolumeSize",
+                "uTime",
+                "uDensity",
+                "uKind",
+                "uFallSpeed",
+                "uWindDrift",
+                "uDropSize",
+                "uSwayAmp",
+                "uTint",
+                "uLightningBoost",
+            )
+        }
+
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uCameraPos",
+                "uSilhouetteColor",
+                "uFillColor",
+                "uSilhouetteParams",
+                "uRevealParams",
+            )
+        }
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
@@ -1410,12 +1680,14 @@ object GlesShaderCatalog {
             uniform float uFogHeightFalloff;
             uniform vec3 uFogInscatterColor;
             uniform ${d.highp} float uWaterHeight;
+            uniform ${d.highp} float uWaterClipZ;
             uniform vec3 uWaterFogColor;
             uniform float uWaterFogDensity;
             uniform float uWaterFogKS;
             uniform ${d.highp} vec3 uCameraPos;
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
             void main() {
+                if (vWorldPos.z < uWaterClipZ) discard;
                 float value = clamp(${d.texFn}(uComposition, vUv).r * 3.0, 0.0, 3.0);
                 float base = min(floor(value), 2.0);
                 float f = value - base;
@@ -1424,7 +1696,6 @@ object GlesShaderCatalog {
                 bool sampleUpper = f > layerWeightEps;
                 f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
                 vec2 tuv = vUv * uTileScale;
-
                 vec3 lower = vec3(0.0);
                 vec3 upper = vec3(0.0);
                 vec3 lowerEmissive = vec3(0.0);
@@ -1983,14 +2254,13 @@ object GlesShaderCatalog {
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
                     vec3 reflCol = analyticSky;
                     if (uWaterPassFlags.z > 0.5) {
-                        vec2 reflUv = clamp(screenUv + n.xy * 0.038, vec2(0.002), vec2(0.998));
+                        vec2 reflUv = clamp(screenUv + (mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
                         vec3 planarRaw = texture(uPlanarReflectionMap, reflUv).rgb;
                         vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
                         float edgeDist = min(min(screenUv.x, 1.0 - screenUv.x), min(screenUv.y, 1.0 - screenUv.y));
                         float edgeFade = smoothstep(0.0, 0.06, edgeDist);
                         reflCol = mix(analyticSky, planarLin, edgeFade);
                     }
-
                     float terrainShoreFade = 1.0;
                     if (uUseTerrainHeight > 0.5 && vWorldPos.x >= 0.0 && vWorldPos.x <= 256.0 && vWorldPos.y >= 0.0 && vWorldPos.y <= 256.0) {
                         float terrainZ = uTerrainHeightRange.x + texture(uTerrainHeightMap, vWorldPos.xy * (1.0 / 256.0)).r * uTerrainHeightRange.y;
@@ -2546,212 +2816,6 @@ object GlesShaderCatalog {
                     float intensity = clamp((radialDecay + coreGlow) * verticalMask * uRayStrength * 0.52, 0.0, 0.85);
                     $rayColorExpr
                     ${d.outAssign} = vec4(rayCol * intensity, intensity);
-                }
-            """.trimIndent(),
-        )
-    }
-
-    private fun postBloomShader(isEs3: Boolean): GlesShaderPair {
-        val d = GlslDialect(isEs3)
-        return GlesShaderPair(
-            glslVersionLabel = d.label,
-            vertexSource =
-            """
-                ${d.header}
-                precision highp float;
-                ${d.attr} vec2 aPosition;
-                ${d.attr} vec2 aUv;
-                ${d.vOut} vec2 vUv;
-                void main() {
-                    vUv = aUv;
-                    gl_Position = vec4(aPosition, 0.0, 1.0);
-                }
-            """.trimIndent(),
-            fragmentSource =
-            """
-                ${d.header}
-                ${d.fragPrecisionPreamble("                ")}
-                ${d.vIn} vec2 vUv;
-                uniform sampler2D uSceneTex;
-                uniform sampler2D uBloomTex;
-                uniform ${d.highp} sampler2D uDepthTex;
-                uniform sampler2D uDofTex;
-                uniform vec2 uTexelSize;
-                uniform int uPassMode;
-                uniform float uBloomThreshold;
-                uniform float uBloomStrength;
-                uniform float uExposure;
-                uniform int uToneMapper;
-                uniform float uGradeExposureEv;
-                uniform float uContrast;
-                uniform float uSaturation;
-                uniform vec2 uWhiteBalance;
-                uniform vec4 uShadowsBalance;
-                uniform vec4 uMidtonesBalance;
-                uniform vec4 uHighlightsBalance;
-                uniform vec4 uThreeWayRanges;
-                uniform float uDofEnabled;
-                uniform ${d.highp} float uDofFocusDistance;
-                uniform float uDofCocScale;
-                uniform ${d.highp} vec2 uCameraNearFar;
-                ${d.outDecl}
-
-                ${acesFilmSnippet("                ")}
-
-                ${linearToSrgbSnippet("                ")}
-
-                vec3 filmicCurve(vec3 x) {
-                    vec3 a = x * (0.15 * x + 0.05) + 0.004;
-                    vec3 b = x * (0.15 * x + 0.50) + 0.06;
-                    vec3 raw = (a / max(b, vec3(0.0001))) - (0.02 / 0.30);
-                    float w = ((11.2 * (0.15 * 11.2 + 0.05) + 0.004) / (11.2 * (0.15 * 11.2 + 0.50) + 0.06)) - (0.02 / 0.30);
-                    return clamp(raw / max(w, 0.0001), 0.0, 1.0);
-                }
-
-                vec3 neutralTone(vec3 x) {
-                    vec3 safeX = max(x, vec3(0.0));
-                    return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
-                }
-
-                ${d.highp} vec3 agxTone(${d.highp} vec3 val, int look) {
-                    ${d.highp} mat3 agxInset = mat3(
-                        0.842479062253094, 0.0423282422610123, 0.0423756549057051,
-                        0.0784335999999992, 0.878468636469772, 0.0784336,
-                        0.0792237451477643, 0.0791661274605434, 0.879142973793104
-                    );
-                    ${d.highp} mat3 agxOutset = mat3(
-                        1.19687900512017, -0.0528968517574562, -0.0529716355144438,
-                        -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
-                        -0.0990297440797205, -0.0989611768448433, 1.15107367264116
-                    );
-                    ${d.highp} float minEv = -12.47393;
-                    ${d.highp} float maxEv = 4.026069;
-                    ${d.highp} vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));
-                    v = clamp(log2(v), minEv, maxEv);
-                    v = (v - minEv) / (maxEv - minEv);
-                    ${d.highp} vec3 x2 = v * v;
-                    ${d.highp} vec3 x4 = x2 * x2;
-                    v = 15.5 * x4 * x2
-                        - 40.14 * x4 * v
-                        + 31.96 * x4
-                        - 6.868 * x2 * v
-                        + 0.4298 * x2
-                        + 0.1191 * v
-                        - 0.00232;
-                    if (look == 1) {
-                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        ${d.highp} float luma = dot(v, lw);
-                        v = pow(max(v, vec3(0.0)), vec3(1.35));
-                        v = vec3(luma) + 1.4 * (v - vec3(luma));
-                    } else if (look == 2) {
-                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        ${d.highp} float luma = dot(v, lw);
-                        v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
-                        v = vec3(luma) + 0.8 * (v - vec3(luma));
-                    }
-                    v = clamp(agxOutset * v, 0.0, 1.0);
-                    return pow(v, vec3(2.2));
-                }
-
-                vec3 pbrNeutralTone(vec3 color) {
-                    vec3 c = max(color, vec3(0.0));
-                    float startCompression = 0.8 - 0.04;
-                    float desaturation = 0.15;
-                    float x = min(c.r, min(c.g, c.b));
-                    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-                    c -= offset;
-                    float peak = max(c.r, max(c.g, c.b));
-                    if (peak < startCompression) return clamp(c, 0.0, 1.0);
-                    float d = 1.0 - startCompression;
-                    float newPeak = 1.0 - d * d / (peak + d - startCompression);
-                    c *= newPeak / peak;
-                    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-                    return clamp(mix(c, vec3(newPeak), g), 0.0, 1.0);
-                }
-
-                vec3 applyToneMap(vec3 x, int curve) {
-                    if (curve == 1) return acesFilm(x);
-                    if (curve == 2) return filmicCurve(x);
-                    if (curve == 3) return clamp(x, 0.0, 1.0);
-                    if (curve == 4) return agxTone(x, 0);
-                    if (curve == 5) return agxTone(x, 1);
-                    if (curve == 6) return agxTone(x, 2);
-                    if (curve == 7) return pbrNeutralTone(x);
-                    return neutralTone(x);
-                }
-
-                ${d.highp} float linearizeDepth(${d.highp} float rawDepth) {
-                    ${d.highp} float zNdc = rawDepth * 2.0 - 1.0;
-                    ${d.highp} float n = uCameraNearFar.x;
-                    ${d.highp} float f = uCameraNearFar.y;
-                    return (2.0 * n * f) / max(f + n - zNdc * (f - n), 0.001);
-                }
-
-                float computeCoc(vec2 uv) {
-                    ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
-                    ${d.highp} float linearD = linearizeDepth(rawDepth);
-                    ${d.highp} float distDelta = abs(linearD - uDofFocusDistance);
-                    return clamp((distDelta / max(uDofFocusDistance, 0.5)) * uDofCocScale, 0.0, 1.0);
-                }
-
-                vec3 applyCinematicGrade(vec3 hdr) {
-                    vec3 col = max(hdr * uExposure * exp2(uGradeExposureEv), vec3(0.0));
-                    float temp = uWhiteBalance.x * 0.22;
-                    float tint = uWhiteBalance.y * 0.18;
-                    col *= vec3(1.0 + temp + tint * 0.5, 1.0 - tint, 1.0 - temp + tint * 0.5);
-                    col = max(col, vec3(0.0));
-
-                    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-                    float sWeight = 1.0 - smoothstep(uThreeWayRanges.x, uThreeWayRanges.y, luma);
-                    float hWeight = smoothstep(uThreeWayRanges.z, uThreeWayRanges.w, luma);
-                    float mWeight = max(0.0, 1.0 - sWeight - hWeight);
-                    vec3 sCol = col * uShadowsBalance.rgb + vec3(uShadowsBalance.w * 0.18);
-                    vec3 mCol = col * uMidtonesBalance.rgb + vec3(uMidtonesBalance.w * 0.18);
-                    vec3 hCol = col * uHighlightsBalance.rgb + vec3(uHighlightsBalance.w * 0.18);
-                    col = max(sCol * sWeight + mCol * mWeight + hCol * hWeight, vec3(0.0));
-
-                    vec3 mapped = linearToSrgb(applyToneMap(col, uToneMapper));
-                    vec3 contrasted = clamp((mapped - vec3(0.5)) * uContrast + vec3(0.5), 0.0, 1.0);
-                    float outLuma = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
-                    return clamp(mix(vec3(outLuma), contrasted, uSaturation), 0.0, 1.0);
-                }
-
-                void main() {
-                    if (uPassMode == 0) {
-                        vec3 c = ${d.texFn}(uSceneTex, vUv).rgb;
-                        float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-                        float soft = clamp((luma - uBloomThreshold * 0.72) / max(0.35, 1.0 - uBloomThreshold * 0.5), 0.0, 1.0);
-                        ${d.outAssign} = vec4(c * soft * soft, 1.0);
-                    } else if (uPassMode == 1) {
-                        vec3 sum = ${d.texFn}(uSceneTex, vUv).rgb * 0.227027;
-                        sum += ${d.texFn}(uSceneTex, vUv + uTexelSize * 1.3846).rgb * 0.316216;
-                        sum += ${d.texFn}(uSceneTex, vUv - uTexelSize * 1.3846).rgb * 0.316216;
-                        sum += ${d.texFn}(uSceneTex, vUv + uTexelSize * 3.2308).rgb * 0.070270;
-                        sum += ${d.texFn}(uSceneTex, vUv - uTexelSize * 3.2308).rgb * 0.070270;
-                        ${d.outAssign} = vec4(sum, 1.0);
-                    } else if (uPassMode == 3 || uPassMode == 4) {
-                        float centerCoc = computeCoc(vUv);
-                        vec2 stepVec = uTexelSize * (0.65 + centerCoc * 2.6);
-                        vec3 sum = ${d.texFn}(uSceneTex, vUv).rgb * 0.227027;
-                        sum += ${d.texFn}(uSceneTex, clamp(vUv + stepVec * 1.3846, vec2(0.001), vec2(0.999))).rgb * 0.316216;
-                        sum += ${d.texFn}(uSceneTex, clamp(vUv - stepVec * 1.3846, vec2(0.001), vec2(0.999))).rgb * 0.316216;
-                        sum += ${d.texFn}(uSceneTex, clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999))).rgb * 0.070270;
-                        sum += ${d.texFn}(uSceneTex, clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999))).rgb * 0.070270;
-                        ${d.outAssign} = vec4(sum, 1.0);
-                    } else {
-                        vec3 sceneCol = ${d.texFn}(uSceneTex, vUv).rgb;
-                        if (uDofEnabled > 0.5) {
-                            float coc = computeCoc(vUv);
-                            vec3 dofCol = ${d.texFn}(uDofTex, vUv).rgb;
-                            sceneCol = mix(sceneCol, dofCol, smoothstep(0.06, 0.85, coc));
-                        }
-                        vec3 hdr = sceneCol;
-                        if (uBloomStrength > 0.001) {
-                            vec3 bloomCol = ${d.texFn}(uBloomTex, vUv).rgb;
-                            hdr += bloomCol * (uBloomStrength * 0.78);
-                        }
-                        ${d.outAssign} = vec4(applyCinematicGrade(hdr), 1.0);
-                    }
                 }
             """.trimIndent(),
         )
