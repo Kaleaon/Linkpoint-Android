@@ -2431,6 +2431,7 @@
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Water</string>
     <string name="world_map_offline_water_unavailable">Offline / Water (%1$d, %2$d) — teleport unavailable</string>
@@ -2469,6 +2470,7 @@
         <item quantity="one">%1$d resident</item>
         <item quantity="other">%1$d residents</item>
     </plurals>
+    <string name="world_map_reticle_cd">Map selection reticle</string>
     <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scan a SLurl QR code to populate a map destination.</string>
     <string name="world_map_scanned_slurl">Scanned SLurl: %1$s</string>

@@ -2292,6 +2292,7 @@
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_title">%1$s 微型地图</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
     <string name="world_map_offline_water_unavailable">离线 / 水域 (%1$d, %2$d) — 无法传送</string>
@@ -2327,6 +2328,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">%1$d 位居民</item>
     </plurals>
+    <string name="world_map_reticle_cd">地图选择准星</string>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>

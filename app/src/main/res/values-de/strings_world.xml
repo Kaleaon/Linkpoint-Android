@@ -2382,6 +2382,7 @@
         <item quantity="other">Minimap · Nord nach oben · %1$d-Bewohner in der Nähe</item>
     </plurals>
     <string name="world_map_mini_title">Minikarte · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation aktiv</string>
     <string name="world_map_no_regions_found">Keine Online-Regionen gefunden passend \"%1$s\".</string>
     <string name="world_map_offline_water">Offline/Wasser</string>
     <string name="world_map_offline_water_unavailable">Offline / Wasser (%1$d, %2$d) — Teleport nicht verfügbar</string>
@@ -2420,6 +2421,7 @@
         <item quantity="one">%1$d Bewohner</item>
         <item quantity="other">%1$d Bewohner</item>
     </plurals>
+    <string name="world_map_reticle_cd">Karten-Auswahlfadenkreuz</string>
     <string name="world_map_same_region_altitude_hint">Aktuelle Höhe (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl-QR-Code scannen, um ein Kartenziel auszufüllen.</string>
     <string name="world_map_scanned_slurl">Gescannte SLurl: %1$s</string>

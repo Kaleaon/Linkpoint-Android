@@ -2562,6 +2562,7 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_title">Мини-карта · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
     <string name="world_map_offline_water_unavailable">Офлайн / вода (%1$d, %2$d) — телепорт недоступен</string>
@@ -2606,6 +2607,7 @@
         <item quantity="many">%1$d жителей</item>
         <item quantity="other">%1$d жителя</item>
     </plurals>
+    <string name="world_map_reticle_cd">Прицел выбора на карте</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>

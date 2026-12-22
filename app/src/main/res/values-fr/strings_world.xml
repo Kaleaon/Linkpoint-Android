@@ -2472,6 +2472,7 @@
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_title">Carte Mini · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_offline_water_unavailable">Hors ligne / Eau (%1$d, %2$d) — téléportation indisponible</string>
@@ -2513,6 +2514,7 @@
         <item quantity="many">%1$d résidents</item>
         <item quantity="other">%1$d résidents</item>
     </plurals>
+    <string name="world_map_reticle_cd">Réticule de sélection de la carte</string>
     <string name="world_map_same_region_altitude_hint">Altitude actuelle (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scannez un code QR SLurl pour renseigner une destination sur la carte.</string>
     <string name="world_map_scanned_slurl">SLurl scannée : %1$s</string>

@@ -2292,6 +2292,7 @@
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
     <string name="world_map_mini_title">소형 지도 · %1$s</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · 탐색 활성</string>
     <string name="world_map_no_regions_found">\"%1$s\"와 일치하는 온라인 지구가 없습니다.</string>
     <string name="world_map_offline_water">따로 잇기/물</string>
     <string name="world_map_offline_water_unavailable">오프라인 / 수역 (%1$d, %2$d) — 텔레포트 불가</string>
@@ -2327,6 +2328,7 @@
     <plurals name="world_map_resident_count">
         <item quantity="other">주민 %1$d명</item>
     </plurals>
+    <string name="world_map_reticle_cd">지도 선택 조준선</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>

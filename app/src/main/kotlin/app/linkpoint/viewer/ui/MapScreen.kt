@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,6 +62,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -222,6 +228,84 @@ internal object MapScreenAccessibility {
 
     /** Compute integer zoom percentage relative to [WorldMapViewport.DEFAULT_TILE_SIZE_PX]. */
     fun formatWorldMapZoomPercent(tileSizePx: Float): Int = ((tileSizePx / WorldMapViewport.DEFAULT_TILE_SIZE_PX) * 100f).roundToInt().coerceAtLeast(1)
+
+    /**
+     * Modal D-pad/keyboard dispatcher for `world_map_canvas`.
+     *
+     * When [isNavigationActive] is `false`, directional keys return `false` so D-pad focus moves
+     * freely to neighboring controls without trapping. Pressing Center/Enter/Space activates
+     * modal navigation mode and displays the center reticle. While active, arrow keys pan, zoom
+     * keys scale, Center/Enter selects the center pin or region, and Back/Escape exits.
+     */
+    fun handleWorldMapKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        isNavigationActive: Boolean,
+        onActivateNavigation: () -> Unit,
+        onDeactivateNavigation: () -> Unit,
+        onPanNorth: () -> Unit,
+        onPanSouth: () -> Unit,
+        onPanEast: () -> Unit,
+        onPanWest: () -> Unit,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onSelectCenter: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        if (!isNavigationActive) {
+            return when (key) {
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                    onActivateNavigation()
+                    true
+                }
+
+                else -> false
+            }
+        }
+        return when (key) {
+            Key.DirectionUp -> {
+                onPanNorth()
+                true
+            }
+
+            Key.DirectionDown -> {
+                onPanSouth()
+                true
+            }
+
+            Key.DirectionRight -> {
+                onPanEast()
+                true
+            }
+
+            Key.DirectionLeft -> {
+                onPanWest()
+                true
+            }
+
+            Key.Plus, Key.Equals, Key.NumPadAdd, Key.ZoomIn, Key.PageUp -> {
+                onZoomIn()
+                true
+            }
+
+            Key.Minus, Key.NumPadSubtract, Key.ZoomOut, Key.PageDown -> {
+                onZoomOut()
+                true
+            }
+
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                onSelectCenter()
+                true
+            }
+
+            Key.Back, Key.Escape -> {
+                onDeactivateNavigation()
+                true
+            }
+
+            else -> false
+        }
+    }
 
     /** Build non-pointer semantics and custom actions for the interactive world map canvas. */
     fun buildWorldMapCanvasSemantics(
@@ -1865,6 +1949,9 @@ private fun WorldMapCanvasPanel(
         }
         val inputModeManager = LocalInputModeManager.current
         var canvasHasKeyboardFocus by remember { mutableStateOf(false) }
+        var canvasDirectlyFocused by remember { mutableStateOf(false) }
+        var mapNavigationActive by remember { mutableStateOf(false) }
+        BackHandler(enabled = mapNavigationActive) { mapNavigationActive = false }
         val showDirectionalPanBar = MapScreenAccessibility.shouldShowDirectionalPanBar(
             accessibilityEnabled = accessibilityEnabled,
             keyboardNavigationActive = inputModeManager.inputMode == InputMode.Keyboard || canvasHasKeyboardFocus,
@@ -1873,11 +1960,16 @@ private fun WorldMapCanvasPanel(
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
         val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(effectiveViewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
-        val worldMapCanvasState = stringResource(
+        val baseCanvasState = stringResource(
             R.string.world_map_canvas_state,
             currentRegionLabel,
             zoomPercent,
         )
+        val worldMapCanvasState = if (mapNavigationActive) {
+            stringResource(R.string.world_map_navigation_mode_active_state, baseCanvasState)
+        } else {
+            baseCanvasState
+        }
         val panNorthLabel = stringResource(R.string.world_map_action_pan_north)
         val panSouthLabel = stringResource(R.string.world_map_action_pan_south)
         val panEastLabel = stringResource(R.string.world_map_action_pan_east)
@@ -1924,8 +2016,53 @@ private fun WorldMapCanvasPanel(
                 .then(chromeModifier)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
-                .onFocusChanged { canvasHasKeyboardFocus = it.hasFocus }
+                .onFocusChanged { focusState ->
+                    canvasHasKeyboardFocus = focusState.hasFocus
+                    canvasDirectlyFocused = focusState.isFocused
+                    if (!focusState.isFocused) {
+                        mapNavigationActive = false
+                    }
+                }
                 .linkpointFocusable()
+                .onKeyEvent { event ->
+                    if (!canvasDirectlyFocused) return@onKeyEvent false
+                    MapScreenAccessibility.handleWorldMapKeyEvent(
+                        key = event.key,
+                        type = event.type,
+                        isNavigationActive = mapNavigationActive,
+                        onActivateNavigation = { mapNavigationActive = true },
+                        onDeactivateNavigation = { mapNavigationActive = false },
+                        onPanNorth = { viewport = viewport.panByRegions(0f, latestTileSpan.toFloat()) },
+                        onPanSouth = { viewport = viewport.panByRegions(0f, -latestTileSpan.toFloat()) },
+                        onPanEast = { viewport = viewport.panByRegions(latestTileSpan.toFloat(), 0f) },
+                        onPanWest = { viewport = viewport.panByRegions(-latestTileSpan.toFloat(), 0f) },
+                        onZoomIn = { latestApplyWorldZoom(1.25f) },
+                        onZoomOut = { latestApplyWorldZoom(0.8f) },
+                        onSelectCenter = {
+                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            val currentEffectiveViewport = if (latestTileSpan == 1) {
+                                viewport
+                            } else {
+                                viewport.copy(tileSizePx = viewport.tileSizePx / latestTileSpan.toFloat())
+                            }
+                            selectWorldMapPoint(
+                                xPx = w / 2f,
+                                yPx = h / 2f,
+                                widthPx = w,
+                                heightPx = h,
+                                showPhotoMemories = latestShowPhotoMemories,
+                                viewport = currentEffectiveViewport,
+                                photoMemoryPins = latestPhotoMemoryPins,
+                                photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                blocks = latestMapBlocks,
+                                currentRegion = latestRegion,
+                                onSelectPhotoPin = { selectedPhotoMemoryPin = it },
+                                onSelectTile = onSelectTile,
+                            )
+                        },
+                    )
+                }
                 .semantics(properties = mapCanvasSemantics)
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
@@ -1940,34 +2077,20 @@ private fun WorldMapCanvasPanel(
                 }
                 .pointerInput(r.handle) {
                     detectTapGestures { offset ->
-                        if (latestShowPhotoMemories) {
-                            val hitPin = WorldMapPhotoMemoryLogic.hitTestPin(
-                                tapX = offset.x,
-                                tapY = offset.y,
-                                widthPx = size.width.toFloat(),
-                                heightPx = size.height.toFloat(),
-                                viewport = latestViewport,
-                                pins = latestPhotoMemoryPins,
-                                hitRadiusPx = photoPinHitRadiusPx,
-                            )
-                            if (hitPin != null) {
-                                selectedPhotoMemoryPin = hitPin
-                                return@detectTapGestures
-                            }
-                        }
-                        val curRegion = latestRegion
-                        val hit = latestViewport.resolveTap(
-                            tapX = offset.x,
-                            tapY = offset.y,
+                        selectWorldMapPoint(
+                            xPx = offset.x,
+                            yPx = offset.y,
                             widthPx = size.width.toFloat(),
                             heightPx = size.height.toFloat(),
+                            showPhotoMemories = latestShowPhotoMemories,
+                            viewport = latestViewport,
+                            photoMemoryPins = latestPhotoMemoryPins,
+                            photoPinHitRadiusPx = photoPinHitRadiusPx,
                             blocks = latestMapBlocks,
-                            currentGridX = curRegion.gridX,
-                            currentGridY = curRegion.gridY,
-                            currentRegionName = curRegion.name,
-                            currentAccess = curRegion.access,
+                            currentRegion = latestRegion,
+                            onSelectPhotoPin = { selectedPhotoMemoryPin = it },
+                            onSelectTile = onSelectTile,
                         )
-                        onSelectTile(hit)
                     }
                 },
         ) {
@@ -2379,7 +2502,116 @@ private fun WorldMapCanvasPanel(
                         ),
                 )
             }
+
+            if (mapNavigationActive) {
+                WorldMapReticleOverlay(modifier = Modifier.align(Alignment.Center))
+            }
         }
+    }
+}
+
+internal fun selectWorldMapPoint(
+    xPx: Float,
+    yPx: Float,
+    widthPx: Float,
+    heightPx: Float,
+    showPhotoMemories: Boolean,
+    viewport: WorldMapViewport,
+    photoMemoryPins: List<WorldMapPhotoMemoryPin>,
+    photoPinHitRadiusPx: Float,
+    blocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    currentRegion: RegionInfo,
+    onSelectPhotoPin: (WorldMapPhotoMemoryPin) -> Unit,
+    onSelectTile: (MapTapResult) -> Unit,
+) {
+    if (showPhotoMemories) {
+        val hitPin = WorldMapPhotoMemoryLogic.hitTestPin(
+            tapX = xPx,
+            tapY = yPx,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            viewport = viewport,
+            pins = photoMemoryPins,
+            hitRadiusPx = photoPinHitRadiusPx,
+        )
+        if (hitPin != null) {
+            onSelectPhotoPin(hitPin)
+            return
+        }
+    }
+    val hit = viewport.resolveTap(
+        tapX = xPx,
+        tapY = yPx,
+        widthPx = widthPx,
+        heightPx = heightPx,
+        blocks = blocks,
+        currentGridX = currentRegion.gridX,
+        currentGridY = currentRegion.gridY,
+        currentRegionName = currentRegion.name,
+        currentAccess = currentRegion.access,
+    )
+    onSelectTile(hit)
+}
+
+@Composable
+internal fun WorldMapReticleOverlay(
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val reticleCd = stringResource(R.string.world_map_reticle_cd)
+    Canvas(
+        modifier = modifier
+            .size(44.dp)
+            .semantics { contentDescription = reticleCd }
+            .testTag("world_map_reticle"),
+    ) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outerRadius = size.minDimension * 0.32f
+        val armStart = outerRadius + 3.dp.toPx()
+        val armEnd = size.minDimension * 0.48f
+        val haloColor = cs.scrim.copy(alpha = 0.72f)
+        val reticleColor = cs.primary
+        val haloStroke = 4.dp.toPx()
+        val lineStroke = 2.dp.toPx()
+
+        drawCircle(
+            color = haloColor,
+            radius = outerRadius,
+            center = Offset(cx, cy),
+            style = Stroke(width = haloStroke),
+        )
+        drawCircle(
+            color = reticleColor,
+            radius = outerRadius,
+            center = Offset(cx, cy),
+            style = Stroke(width = lineStroke),
+        )
+
+        val arms = listOf(
+            Offset(cx, cy - armEnd) to Offset(cx, cy - armStart),
+            Offset(cx, cy + armStart) to Offset(cx, cy + armEnd),
+            Offset(cx - armEnd, cy) to Offset(cx - armStart, cy),
+            Offset(cx + armStart, cy) to Offset(cx + armEnd, cy),
+        )
+        for ((start, end) in arms) {
+            drawLine(
+                color = haloColor,
+                start = start,
+                end = end,
+                strokeWidth = haloStroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = reticleColor,
+                start = start,
+                end = end,
+                strokeWidth = lineStroke,
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(color = haloColor, radius = 3.dp.toPx(), center = Offset(cx, cy))
+        drawCircle(color = reticleColor, radius = 1.8.dp.toPx(), center = Offset(cx, cy))
     }
 }
 
