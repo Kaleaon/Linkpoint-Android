@@ -12,19 +12,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.math.Vec3
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.HudOption
-import app.linkpoint.viewer.world.PickHit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,7 +84,7 @@ class ObjectDropUiMenusRobolectricTest {
         val dropped = mutableListOf<HudOption>()
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byId("linkpoint_dark")) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WornHudPanel(
                     wornHuds = listOf(normalHud, tempHud),
                     visibleHudIds = listOf(normalHud.localId, tempHud.localId),
@@ -144,7 +144,7 @@ class ObjectDropUiMenusRobolectricTest {
         val normalEntry = MergedWornAttachment(
             key = "normal-prop",
             name = "Scripted Lantern",
-            pointId = 6,
+            attachmentPoint = 6,
             localId = 301L,
             detachItemId = UUID.randomUUID(),
             inventoryItem = null,
@@ -154,7 +154,7 @@ class ObjectDropUiMenusRobolectricTest {
         var dropClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byId("linkpoint_dark")) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WornAttachmentActionSheet(
                     entry = normalEntry,
                     slotLabel = "Right Hand",
@@ -187,7 +187,7 @@ class ObjectDropUiMenusRobolectricTest {
         val tempEntry = MergedWornAttachment(
             key = "temp-prop",
             name = "Temp Sword",
-            pointId = 6,
+            attachmentPoint = 6,
             localId = 302L,
             detachItemId = UUID.randomUUID(),
             inventoryItem = null,
@@ -196,7 +196,7 @@ class ObjectDropUiMenusRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byId("linkpoint_dark")) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WornAttachmentActionSheet(
                     entry = tempEntry,
                     slotLabel = "Right Hand",
@@ -235,7 +235,6 @@ class ObjectDropUiMenusRobolectricTest {
             attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
             attachItemId = UUID.randomUUID(),
             pcode = PCode.PRIM,
-            name = "Combat HUD",
         )
         val tempObj = SimObject(
             localId = tempLocalId,
@@ -244,7 +243,6 @@ class ObjectDropUiMenusRobolectricTest {
             attachmentPoint = 6,
             attachItemId = UUID.randomUUID(),
             pcode = PCode.PRIM,
-            name = "Temp Coffee",
             updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
         )
 
@@ -259,13 +257,15 @@ class ObjectDropUiMenusRobolectricTest {
             obj = hudObj,
             distance = 1f,
             worldPoint = Vec3.ZERO,
+            localPoint = Vec3.ZERO,
             faceIndex = 0,
+            uv = Vec3.ZERO,
             isAvatar = false,
             fullId = hudObj.fullId,
         )
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byId("linkpoint_dark")) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldActionSheet(
                     host = host,
                     hit = hudHit,
@@ -328,7 +328,6 @@ class ObjectDropUiMenusRobolectricTest {
             attachmentPoint = AttachmentPoint.HUD_BOTTOM,
             attachItemId = hudItemId,
             pcode = PCode.PRIM,
-            name = "AO HUD",
         )
 
         setAgentId(session, selfId)
@@ -339,7 +338,7 @@ class ObjectDropUiMenusRobolectricTest {
         session.scene.putForTest(hudObj)
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byId("linkpoint_dark")) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 InventoryActionBottomSheet(
                     target = InventoryTarget.Item(hudItem),
                     inv = inv,
