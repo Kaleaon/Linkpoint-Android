@@ -343,18 +343,43 @@ class ViewerParityTest {
             assertTrue("Slider '$label' must visibly deform FACE_LOWER (maxDelta=$lowerDiff)", lowerDiff > 0.002f)
         }
 
-        // Facial sliders deform front vertices of FACE_HEAD.
-        val noseSpec = VisualParams.EDITABLE_SLIDERS.first { it.label == "Nose Size" }
-        val nosePose = app.linkpoint.core.scene.AvatarRig.computePose(
-            1.8f,
-            shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, noseSpec, 1.0f)),
+        // Facial sliders deform classic head sub-faces across eyes, ears, nose, mouth, cheeks, and chin.
+        val facialSliders = listOf(
+            "Eye Opening",
+            "Outer Eye Corner",
+            "Ear Size",
+            "Ear Tips",
+            "Nose Size",
+            "Bridge Width",
+            "Nostril Width",
+            "Lip Width",
+            "Mouth Position",
+            "Lower Cheeks",
+            "Jaw Angle",
         )
-        val noseFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(nosePose)
-        val headDiff = maxDelta(
-            baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
-            noseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
-        )
-        assertTrue("Slider 'Nose Size' must deform FACE_HEAD front vertices (maxDelta=$headDiff)", headDiff > 0.001f)
+        for (label in facialSliders) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.label == label }
+            val minPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 0.0f)),
+            )
+            val maxPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val minFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(minPose)
+            val maxFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(maxPose)
+            val lowerHeadDiff = maxDelta(
+                minFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD_LOWER].positions,
+                maxFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD_LOWER].positions,
+            )
+            val upperHeadDiff = maxDelta(
+                minFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD_UPPER].positions,
+                maxFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD_UPPER].positions,
+            )
+            val headDiff = maxOf(lowerHeadDiff, upperHeadDiff)
+            assertTrue("Slider '$label' must visibly deform classic head faces (maxDelta=$headDiff)", headDiff > 1e-4f)
+        }
     }
 
     @Test
