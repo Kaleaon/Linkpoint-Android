@@ -289,15 +289,15 @@ class InventoryBoundedUiProjectionTest {
 
         val guardrails = listOf(
             SourceGuardrail(
-                fileName = "InfoScreens.kt",
+                fileName = "InventoryScreen.kt",
                 required = listOf(
-                    "InfoScreens must prune selection via InventoryActionLogic.pruneSelection" to
+                    "InventoryScreen must prune selection via InventoryActionLogic.pruneSelection" to
                         "InventoryActionLogic.pruneSelection(selectionState, inv)",
-                    "InfoScreens must pin active navigation path on ViewerSession" to
+                    "InventoryScreen must pin active navigation path on ViewerSession" to
                         "host.session.setActiveInventoryPath(",
                 ),
                 forbidden = listOf(
-                    "InfoScreens must not allocate full-inventory validIds set in multi-select pruning" to
+                    "InventoryScreen must not allocate full-inventory validIds set in multi-select pruning" to
                         "val validIds = buildSet",
                 ),
             ),
