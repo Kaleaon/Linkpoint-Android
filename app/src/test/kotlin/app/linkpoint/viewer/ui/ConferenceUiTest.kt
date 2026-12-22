@@ -117,7 +117,7 @@ class ConferenceUiTest {
 
     @Test
     fun friendsAndRadarScreensWireMultiSelectConferenceLaunchWithThemedControls() {
-        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt")
 
         assertTrue(peopleScreens.contains("friends_conference_select_toggle"))
         assertTrue(peopleScreens.contains("radar_conference_select_toggle"))
