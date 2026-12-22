@@ -282,6 +282,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook

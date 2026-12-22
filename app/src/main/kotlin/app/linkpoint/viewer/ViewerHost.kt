@@ -11020,47 +11020,6 @@ class ViewerHost(
 
     fun deleteSavedLookPreset(id: String) = auroraWeatherController.deleteSavedLookPreset(id)
 
-    fun setCinematicLookBypass(active: Boolean) {
-        val current = cinematicLookComparison.value
-        if (current.bypassActive != active) {
-            cinematicLookComparison.value = current.copy(bypassActive = active).sanitized()
-        }
-    }
-
-    fun setCinematicLookSplitWipeEnabled(enabled: Boolean) {
-        val current = cinematicLookComparison.value
-        if (current.splitWipeEnabled != enabled) {
-            cinematicLookComparison.value = current.copy(splitWipeEnabled = enabled).sanitized()
-        }
-    }
-
-    fun setCinematicLookSplitRatio(ratio: Float) {
-        val current = cinematicLookComparison.value
-        val next = current.copy(splitRatio = ratio).sanitized()
-        if (current.splitRatio != next.splitRatio) {
-            cinematicLookComparison.value = next
-        }
-    }
-
-    fun pinCurrentLookAsReference(label: String? = null) {
-        val current = cinematicLookComparison.value
-        val activeLook = cinematicLook.value.sanitized()
-        cinematicLookComparison.value = current.copy(
-            referenceLook = activeLook,
-            referenceLabel = label,
-        ).sanitized()
-    }
-
-    fun clearPinnedReferenceLook() {
-        val current = cinematicLookComparison.value
-        if (current.referenceLook != null || current.referenceLabel != null) {
-            cinematicLookComparison.value = current.copy(
-                referenceLook = null,
-                referenceLabel = null,
-            ).sanitized()
-        }
-    }
-
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
     fun updateLovenseConfig(next: LovenseConfig) {
         val clamped = next.copy(

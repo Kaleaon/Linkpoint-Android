@@ -70,6 +70,11 @@ import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.clearPinnedReferenceLook
+import app.linkpoint.viewer.pinCurrentLookAsReference
+import app.linkpoint.viewer.setCinematicLookBypass
+import app.linkpoint.viewer.setCinematicLookSplitRatio
+import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
