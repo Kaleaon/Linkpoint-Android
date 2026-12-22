@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -58,10 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -143,7 +146,9 @@ import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
-import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1628,7 +1633,8 @@ fun WorldChatBar(
         }
     }
 
-    val feedShape: Shape = look.feedShape
+    val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
+    val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
     val containerColor = look.panelSurface.copy(alpha = 0.90f)
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
@@ -1914,8 +1920,23 @@ fun WorldChatBar(
             onCloseReplyTranslate = { replyTranslateEnabled = false },
         )
 
+        val topPivotAccentBarHeight = worldChatBarTopPivotAccentHeight(pack.navChrome)
+        val topPivotAccentColor = if (inputFocused) cs.primary else look.inputFocusedBorder.copy(alpha = 0.72f)
+
+        if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+            StargateChevronTelemetryAccent(
+                activeIndex = if (inputFocused) 6 else 0,
+                accentColor = if (inputFocused) cs.primary else cs.secondary,
+                surfaceBackground = containerColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .padding(horizontal = 8.dp)
+                    .testTag("world_chat_stargate_chevron_accent"),
+            )
+        }
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> if (glassEnabled) {
+            NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD -> if (glassEnabled) {
                 Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
             } else {
                 Modifier.fillMaxWidth()
@@ -1926,10 +1947,19 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .bevel3DFrame(raised = true, thickness = 1.5.dp)
 
-            NavChrome.STARGATE_COMMAND ->
+            NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()
-                    .stargateTacticalFrameForSurface(cs.primary, chatBarSurfaceConfig.containerColor, cs)
+                    .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
+
+            NavChrome.SKEUOMORPH ->
+                Modifier
+                    .fillMaxWidth()
+                    .skeuomorphRoundedBevel(
+                        cornerRadius = pack.cornerSmall,
+                        raised = true,
+                        thickness = 1.5.dp,
+                    )
 
             NavChrome.MAC_AQUA ->
                 Modifier
@@ -1940,6 +1970,20 @@ fun WorldChatBar(
                 Modifier
                     .fillMaxWidth()
                     .pipBoyCornerBrackets(color = cs.primary)
+
+            NavChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = if (inputFocused) cs.primary else cs.secondary,
+                    surfaceBackground = containerColor,
+                )
+                Modifier
+                    .fillMaxWidth()
+                    .stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                    )
+            }
 
             else -> Modifier.fillMaxWidth()
         }
@@ -1955,6 +1999,8 @@ fun WorldChatBar(
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
+            shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else null,
+            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
             modifier = surfaceModifier,
         ) {
             Row(
@@ -1964,9 +2010,6 @@ fun WorldChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
-                    StargateChevronTelemetryAccent(accentColor = cs.primary, containerColor = containerColor, compact = true, modifier = Modifier.padding(start = 4.dp))
-                }
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
@@ -2559,31 +2602,55 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillBorder: BorderStroke = if (
-                pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-            ) {
-                look.borderStroke(Color.Transparent, width = 0.5.dp)
-            } else {
-                look.borderStroke(
-                    color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                )
+            val pillBorder: BorderStroke = when (pack.navChrome) {
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+                    look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+                NavChrome.SKEUOMORPH ->
+                    look.borderStroke(
+                        color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+
+                else ->
+                    look.borderStroke(
+                        color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                    )
             }
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+
+                NavChrome.SKEUOMORPH ->
+                    Modifier
+                        .shadow(elevation = pillElevation, shape = shape, clip = false)
+                        .skeuomorphRoundedBevel(
+                            cornerRadius = pack.cornerMedium,
+                            raised = true,
+                            thickness = 1.25.dp,
+                        )
 
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
 
                 else -> Modifier
             }
+            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
+                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
+            } else {
+                surfaceAlpha
+            }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = look.panelSurface.copy(alpha = surfaceAlpha),
+                containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
+                tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
+                shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
+                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
                 modifier = Modifier
                     .padding(end = 24.dp)
                     .defaultMinSize(minHeight = 48.dp)
@@ -2782,4 +2849,23 @@ private fun WorldChatMiniFeed(
             }
         }
     }
+}
+
+@Composable
+internal fun NearbyChatOverlayStripForTest(
+    toasts: List<NearbyChatToastItem>,
+    translationStates: Map<Long, MessageTranslationState>,
+    privacyShieldActive: Boolean,
+    shape: Shape,
+    onTapToast: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NearbyChatOverlayStrip(
+        toasts = toasts,
+        translationStates = translationStates,
+        privacyShieldActive = privacyShieldActive,
+        shape = shape,
+        onTapToast = onTapToast,
+        modifier = modifier,
+    )
 }

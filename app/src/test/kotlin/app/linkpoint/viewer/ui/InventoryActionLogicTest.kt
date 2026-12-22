@@ -1515,7 +1515,8 @@ class InventoryActionLogicTest {
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
 
-        val infoSrc = readUiFile("InfoScreens.kt")
+        val infoSrc = readUiFile("InfoScreens.kt") + readUiFile("InventoryModalsHost.kt") +
+            readUiFile("InventorySearchAndStatusSection.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
         assertTrue("InfoScreens must use link-aware primaryTapDecision", infoSrc.contains("InventoryActionLogic.primaryTapDecision(inv, item)"))
@@ -1909,8 +1910,16 @@ class InventoryActionLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
         )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val modalCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+        )
+        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryModalsHost.kt")
+        val infoSrc = (
+            candidates.firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate InfoScreens.kt")
+            ) + modalSrc
         assertTrue("Must expose multi-select toggle", infoSrc.contains("inventory_multi_select_toggle"))
         assertTrue("Must expose Select All control", infoSrc.contains("inventory_multi_select_select_all"))
         assertTrue("Must expose Clear selection control", infoSrc.contains("inventory_multi_select_clear"))
@@ -2574,11 +2583,19 @@ class InventoryActionLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
         )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val modalCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+        )
+        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryModalsHost.kt")
+        val infoSrc = (
+            candidates.firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate InfoScreens.kt")
+            ) + modalSrc
         assertTrue(
             "Must define shared InventoryDestinationFolderPickerDialog helper",
-            infoSrc.contains("private fun InventoryDestinationFolderPickerDialog("),
+            infoSrc.contains("internal fun InventoryDestinationFolderPickerDialog("),
         )
         assertTrue(
             "Must call shared InventoryDestinationFolderPickerDialog",
@@ -2899,8 +2916,16 @@ class InventoryActionLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt"),
         )
-        val infoSrc = infoCandidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val modalCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+        )
+        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryModalsHost.kt")
+        val infoSrc = (
+            infoCandidates.firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate InfoScreens.kt")
+            ) + modalSrc
         val dialogsSrc = dialogsCandidates.firstOrNull { it.exists() }?.readText()
             ?: error("Could not locate InventoryDialogs.kt")
 

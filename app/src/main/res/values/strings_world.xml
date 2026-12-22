@@ -115,6 +115,11 @@
     <string name="automation_trigger_thermal">Thermal</string>
     <string name="automation_undo_button">Undo</string>
     <string name="automation_update_step_button">Update step</string>
+    <string name="bom_layer_channel_clear_local_preview">Clear Preview</string>
+    <string name="bom_layer_channel_local_preview_active">Local preview active (L$0, client-only)</string>
+    <string name="bom_layer_sketch_bom">Sketch BoM</string>
+    <string name="bom_layer_sketch_channel_action">Sketch on %1$s</string>
+    <string name="bom_layer_sketch_channel_subtitle">Live client-only BoM preview on %1$s · %2$d×%3$d px (cap %4$d px)</string>
     <string name="enum_ao_slot_crouch">Crouching</string>
     <string name="enum_ao_slot_crouch_short_label">Crouch</string>
     <string name="enum_ao_slot_crouch_walk">Crouch Walking</string>
@@ -339,6 +344,7 @@
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
     <string name="hud_layout_edit_2d_reset_button">Reset Layout</string>
     <string name="hud_layout_edit_2d_reset_cluster">Reset %1$s to default position</string>
+    <string name="hud_layout_edit_2d_reset_undo">Reset 2D HUD cluster positions to defaults</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -354,6 +360,7 @@
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
+    <string name="hud_layout_reset_undo">Reset HUD layout to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
@@ -512,6 +519,24 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="sketchpad_brush_size_label">Size: %1$dpx</string>
+    <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
+    <string name="sketchpad_color_swatch_cd">Select brush color %1$d</string>
+    <string name="sketchpad_opacity_label">Alpha: %1$d%%</string>
+    <string name="sketchpad_promote_action">Promote</string>
+    <string name="sketchpad_redo_cd">Redo stroke</string>
+    <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
+    <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
+    <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
+    <string name="sketchpad_status_stylus_active">Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1$d</string>
+    <string name="sketchpad_title">UV Texture Sketchpad</string>
+    <string name="sketchpad_tool_brush">Brush</string>
+    <string name="sketchpad_tool_eraser">Eraser</string>
+    <string name="sketchpad_undo_cd">Undo stroke</string>
+    <string name="sketchpad_uv_head">Head UV</string>
+    <string name="sketchpad_uv_lower">Lower UV</string>
+    <string name="sketchpad_uv_none">No UV</string>
+    <string name="sketchpad_uv_upper">Upper UV</string>
     <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
     <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
@@ -1139,7 +1164,7 @@
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
-    <string name="world_build_rez_studio_plan_blocker_capacity">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
+    <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
@@ -1150,8 +1175,8 @@
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
     </plurals>
-    <string name="world_build_rez_studio_plan_capacity_label">Prim capacity: %1$d required / %2$d remaining</string>
-    <string name="world_build_rez_studio_plan_capacity_unknown">Prim capacity: %1$d required / — remaining</string>
+    <string name="world_build_rez_studio_plan_capacity_label" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / %2$d remaining</string>
+    <string name="world_build_rez_studio_plan_capacity_unknown" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / — remaining</string>
     <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
     <string name="world_build_rez_studio_plan_close_button">Close</string>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1433,6 +1458,7 @@
     <string name="world_build_studio_local_texture_apply_failed">Could not apply Local Texture to this prim face.</string>
     <string name="world_build_studio_local_texture_badge">Local Preview · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Capture Camera</string>
+    <string name="world_build_studio_local_texture_edit_sketch">Edit in Sketchpad</string>
     <string name="world_build_studio_local_texture_empty">No Local Textures in this session yet. Pick a photo or capture one with your camera to preview on this prim face.</string>
     <string name="world_build_studio_local_texture_importing">Importing texture…</string>
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
@@ -1442,6 +1468,7 @@
     <string name="world_build_studio_local_texture_removed_status">Removed Local Texture \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
+    <string name="world_build_studio_local_texture_sketchpad">Sketch</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
     <string name="world_build_studio_local_texture_title">Local Texture Preview (L$0)</string>
     <string name="world_build_studio_local_texture_undo">Undo</string>
@@ -2937,12 +2964,17 @@
     <string name="world_places_tab_history">History</string>
     <string name="world_places_tab_landmarks">Landmarks</string>
     <string name="world_places_unpin_from_favorites">Unpin from Favorites</string>
+    <string name="world_places_view_mode_list">List</string>
+    <string name="world_places_view_mode_tiles">Tiles</string>
+    <string name="world_places_view_mode_toggle_cd">Toggle places tile or list view</string>
     <string name="world_planet_leave">Leave</string>
     <string name="world_planet_leave_confirm_message">Leave %1$s and return to the login screen?</string>
     <string name="world_planet_leave_confirm_title">Leave world?</string>
     <string name="world_pose_stand_ao_paused">AO Paused</string>
     <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
     <string name="world_pose_stand_hud_ao_hint">Scripted HUD AO (%1$s) may override Pose Stand until paused.</string>
+    <string name="world_pose_stand_local_preview">Local preview · %1$s</string>
     <string name="world_pose_stand_off">Pose Stand: Off</string>
     <string name="world_pose_stand_on">Pose Stand: On</string>
     <string name="world_pose_stand_stance_arms_downward">Arms Down</string>

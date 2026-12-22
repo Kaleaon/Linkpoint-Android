@@ -1913,7 +1913,6 @@
     <string name="settings_parcel_admin_deny_anonymous_summary">Require payment info on file to enter this parcel</string>
     <string name="settings_parcel_admin_deny_anonymous_title">Deny residents without payment info</string>
     <string name="settings_parcel_admin_description">Description</string>
-    <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
     <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
@@ -1958,7 +1957,6 @@
     <string name="settings_parcel_admin_open_shared_media">Open Shared Media</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
-    <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
     <string name="settings_parcel_admin_parcel_fallback_with_id">Parcel #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel Media URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel Music Stream URL</string>

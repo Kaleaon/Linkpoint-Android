@@ -803,6 +803,32 @@ internal fun resolveFrutigerAeroGlossColors(colorScheme: ColorScheme): FrutigerA
 )
 
 /**
+ * Resolves the fill base color for Frutiger Aero gloss surfaces, forcing an opaque `alpha = 1f`
+ * fallback whenever [glassEnabled] is `false`.
+ */
+internal fun resolveFrutigerAeroGlossBase(
+    base: Color,
+    glassEnabled: Boolean,
+): Color = if (glassEnabled || base == Color.Transparent) {
+    base
+} else {
+    base.copy(alpha = 1f)
+}
+
+/**
+ * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
+ * WCAG 2.2 AA non-text UI contrast (`>= 3.0:1`) against the opaque surface [base].
+ */
+internal fun resolveFrutigerAeroOuterRimColor(
+    base: Color,
+    accent: Color,
+): Color = ColorContrast.ensureMinContrast(
+    fg = accent,
+    bg = base.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
+/**
  * Renders the iconic Frutiger Aero glossy "wet glass" horizon split (curved specular upper 48%
  * + luminous aurora bottom glow + crisp inner white glow border).
  */
@@ -815,6 +841,8 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
 ): Modifier = drawWithCache {
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
     val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
     val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
@@ -853,9 +881,10 @@ fun Modifier.frutigerAeroGloss(
     onDrawBehind {
         drawFrutigerAeroGloss(
             agslShader = agslShader,
-            base = base,
+            base = effectiveBase,
             accent = accent,
             highlight = highlight,
+            outerRimColor = outerRimColor,
             topRadiusPx = topRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,
@@ -890,6 +919,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
     base: Color,
     accent: Color,
     highlight: Color,
+    outerRimColor: Color,
     topRadiusPx: Float,
     topCorner: CornerRadius,
     insetPx: Float,
@@ -920,7 +950,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
         drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
     if (drawRim) {
-        // Signature Aero inner glass highlight + subtle accent outer aura
+        // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
         if (outerPath != null && innerPath != null) {
             drawPath(
                 path = innerPath,
@@ -929,7 +959,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
             )
             drawPath(
                 path = outerPath,
-                color = accent.copy(alpha = 0.50f),
+                color = outerRimColor,
                 style = rimStroke,
             )
         } else {
@@ -944,7 +974,7 @@ private fun DrawScope.drawFrutigerAeroGloss(
                 style = rimStroke,
             )
             drawRoundRect(
-                color = accent.copy(alpha = 0.50f),
+                color = outerRimColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
             )
@@ -1110,11 +1140,14 @@ private class ThemedFrutigerAeroGlossNode(
             cachedUpperGloss!!
         }
 
+        val effectiveBase = resolveFrutigerAeroGlossBase(tint, glassEnabled)
+        val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
         drawFrutigerAeroGloss(
             agslShader = agslShader,
-            base = tint,
+            base = effectiveBase,
             accent = accent,
             highlight = highlight,
+            outerRimColor = outerRimColor,
             topRadiusPx = topRadiusPx,
             topCorner = topCorner,
             insetPx = insetPx,
@@ -1526,6 +1559,8 @@ fun Modifier.bevel3DFrame(
     innerDark: Color? = null,
     doubleBevel: Boolean = true,
     strokeWidth: Dp = 1.25.dp,
+    cornerRadius: Dp = 0.dp,
+    bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = this then Bevel3DFrameElement(
     sunken = sunken,
     lightEdge = lightEdge,
@@ -1534,6 +1569,8 @@ fun Modifier.bevel3DFrame(
     innerDark = innerDark,
     doubleBevel = doubleBevel,
     strokeWidth = strokeWidth,
+    cornerRadius = cornerRadius,
+    bottomCornerRadius = bottomCornerRadius,
 )
 
 internal data class Bevel3DFrameElement(
@@ -1544,6 +1581,8 @@ internal data class Bevel3DFrameElement(
     val innerDark: Color?,
     val doubleBevel: Boolean,
     val strokeWidth: Dp,
+    val cornerRadius: Dp,
+    val bottomCornerRadius: Dp,
 ) : ModifierNodeElement<Bevel3DFrameNode>() {
 
     override fun create(): Bevel3DFrameNode = Bevel3DFrameNode(
@@ -1554,6 +1593,8 @@ internal data class Bevel3DFrameElement(
         innerDark = innerDark,
         doubleBevel = doubleBevel,
         strokeWidth = strokeWidth,
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
     )
 
     override fun update(node: Bevel3DFrameNode) {
@@ -1565,6 +1606,8 @@ internal data class Bevel3DFrameElement(
             innerDark = innerDark,
             doubleBevel = doubleBevel,
             strokeWidth = strokeWidth,
+            cornerRadius = cornerRadius,
+            bottomCornerRadius = bottomCornerRadius,
         )
     }
 
@@ -1577,6 +1620,8 @@ internal data class Bevel3DFrameElement(
         properties["innerDark"] = innerDark
         properties["doubleBevel"] = doubleBevel
         properties["strokeWidth"] = strokeWidth
+        properties["cornerRadius"] = cornerRadius
+        properties["bottomCornerRadius"] = bottomCornerRadius
     }
 }
 
@@ -1622,6 +1667,8 @@ internal class Bevel3DFrameNode(
     private var innerDark: Color?,
     private var doubleBevel: Boolean,
     private var strokeWidth: Dp,
+    private var cornerRadius: Dp,
+    private var bottomCornerRadius: Dp,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1639,6 +1686,8 @@ internal class Bevel3DFrameNode(
         innerDark: Color?,
         doubleBevel: Boolean,
         strokeWidth: Dp,
+        cornerRadius: Dp,
+        bottomCornerRadius: Dp,
     ) {
         val changed = this.sunken != sunken ||
             this.lightEdge != lightEdge ||
@@ -1646,7 +1695,9 @@ internal class Bevel3DFrameNode(
             this.innerLight != innerLight ||
             this.innerDark != innerDark ||
             this.doubleBevel != doubleBevel ||
-            this.strokeWidth != strokeWidth
+            this.strokeWidth != strokeWidth ||
+            this.cornerRadius != cornerRadius ||
+            this.bottomCornerRadius != bottomCornerRadius
         this.sunken = sunken
         this.lightEdge = lightEdge
         this.darkEdge = darkEdge
@@ -1654,6 +1705,8 @@ internal class Bevel3DFrameNode(
         this.innerDark = innerDark
         this.doubleBevel = doubleBevel
         this.strokeWidth = strokeWidth
+        this.cornerRadius = cornerRadius
+        this.bottomCornerRadius = bottomCornerRadius
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1684,28 +1737,61 @@ internal class Bevel3DFrameNode(
         val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
         val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
 
-        drawMiteredBevelRing(
-            width = w,
-            height = h,
-            inset = 0f,
-            thickness = stroke,
-            topLeftColor = topLeftOuter,
-            bottomRightColor = bottomRightOuter,
-            topLeftPath = outerTopLeftPath,
-            bottomRightPath = outerBottomRightPath,
-        )
-
-        if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+        val isSharp = cornerRadius <= 0.dp && bottomCornerRadius <= 0.dp
+        if (isSharp) {
             drawMiteredBevelRing(
                 width = w,
                 height = h,
-                inset = stroke,
+                inset = 0f,
                 thickness = stroke,
-                topLeftColor = topLeftInner,
-                bottomRightColor = bottomRightInner,
-                topLeftPath = innerTopLeftPath,
-                bottomRightPath = innerBottomRightPath,
+                topLeftColor = topLeftOuter,
+                bottomRightColor = bottomRightOuter,
+                topLeftPath = outerTopLeftPath,
+                bottomRightPath = outerBottomRightPath,
             )
+
+            if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+                drawMiteredBevelRing(
+                    width = w,
+                    height = h,
+                    inset = stroke,
+                    thickness = stroke,
+                    topLeftColor = topLeftInner,
+                    bottomRightColor = bottomRightInner,
+                    topLeftPath = innerTopLeftPath,
+                    bottomRightPath = innerBottomRightPath,
+                )
+            }
+        } else {
+            val topRadiusPx = cornerRadius.toPx().coerceAtLeast(0f)
+            val bottomRadiusPx = bottomCornerRadius.toPx().coerceAtLeast(0f)
+            drawRoundedBevelRing(
+                width = w,
+                height = h,
+                inset = 0f,
+                thickness = stroke,
+                topRadiusPx = topRadiusPx,
+                bottomRadiusPx = bottomRadiusPx,
+                topLeftColor = topLeftOuter,
+                bottomRightColor = bottomRightOuter,
+                topLeftPath = outerTopLeftPath,
+                bottomRightPath = outerBottomRightPath,
+            )
+
+            if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+                drawRoundedBevelRing(
+                    width = w,
+                    height = h,
+                    inset = stroke,
+                    thickness = stroke,
+                    topRadiusPx = topRadiusPx,
+                    bottomRadiusPx = bottomRadiusPx,
+                    topLeftColor = topLeftInner,
+                    bottomRightColor = bottomRightInner,
+                    topLeftPath = innerTopLeftPath,
+                    bottomRightPath = innerBottomRightPath,
+                )
+            }
         }
     }
 
@@ -1752,21 +1838,391 @@ internal class Bevel3DFrameNode(
         bottomRightPath.close()
         drawPath(path = bottomRightPath, color = bottomRightColor)
     }
+
+    private fun DrawScope.drawRoundedBevelRing(
+        width: Float,
+        height: Float,
+        inset: Float,
+        thickness: Float,
+        topRadiusPx: Float,
+        bottomRadiusPx: Float,
+        topLeftColor: Color,
+        bottomRightColor: Color,
+        topLeftPath: Path,
+        bottomRightPath: Path,
+    ) {
+        val left = inset
+        val top = inset
+        val right = width - inset
+        val bottom = height - inset
+        val ringW = right - left
+        val ringH = bottom - top
+        if (ringW <= 0f || ringH <= 0f) return
+
+        val maxOuterR = minOf(ringW, ringH) * 0.5f
+        val outerTopR = (topRadiusPx - inset).coerceIn(0f, maxOuterR)
+        val outerBottomR = (bottomRadiusPx - inset).coerceIn(0f, maxOuterR)
+        if (outerTopR <= 0f && outerBottomR <= 0f) {
+            drawMiteredBevelRing(
+                width = width,
+                height = height,
+                inset = inset,
+                thickness = thickness,
+                topLeftColor = topLeftColor,
+                bottomRightColor = bottomRightColor,
+                topLeftPath = topLeftPath,
+                bottomRightPath = bottomRightPath,
+            )
+            return
+        }
+
+        val innerLeft = left + thickness
+        val innerTop = top + thickness
+        val innerRight = right - thickness
+        val innerBottom = bottom - thickness
+        val maxInnerR = minOf((innerRight - innerLeft).coerceAtLeast(0f), (innerBottom - innerTop).coerceAtLeast(0f)) * 0.5f
+        val innerTopR = (outerTopR - thickness).coerceIn(0f, maxInnerR)
+        val innerBottomR = (outerBottomR - thickness).coerceIn(0f, maxInnerR)
+
+        // Top-left rounded bevel half: outer clockwise from bottom-left 135° to top-right 315°,
+        // then inner counter-clockwise from 315° back to 135°.
+        topLeftPath.rewind()
+        if (outerBottomR > 0f) {
+            topLeftPath.arcTo(
+                rect = Rect(left, bottom - 2f * outerBottomR, left + 2f * outerBottomR, bottom),
+                startAngleDegrees = 135f,
+                sweepAngleDegrees = 45f,
+                forceMoveTo = true,
+            )
+        } else {
+            topLeftPath.moveTo(left, bottom)
+        }
+        if (outerTopR > 0f) {
+            topLeftPath.arcTo(
+                rect = Rect(left, top, left + 2f * outerTopR, top + 2f * outerTopR),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            topLeftPath.arcTo(
+                rect = Rect(right - 2f * outerTopR, top, right, top + 2f * outerTopR),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 45f,
+                forceMoveTo = false,
+            )
+        } else {
+            topLeftPath.lineTo(left, top)
+            topLeftPath.lineTo(right, top)
+        }
+        if (innerTopR > 0f) {
+            topLeftPath.arcTo(
+                rect = Rect(innerRight - 2f * innerTopR, innerTop, innerRight, innerTop + 2f * innerTopR),
+                startAngleDegrees = 315f,
+                sweepAngleDegrees = -45f,
+                forceMoveTo = false,
+            )
+            topLeftPath.arcTo(
+                rect = Rect(innerLeft, innerTop, innerLeft + 2f * innerTopR, innerTop + 2f * innerTopR),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = -90f,
+                forceMoveTo = false,
+            )
+        } else {
+            topLeftPath.lineTo(innerRight, innerTop)
+            topLeftPath.lineTo(innerLeft, innerTop)
+        }
+        if (innerBottomR > 0f) {
+            topLeftPath.arcTo(
+                rect = Rect(innerLeft, innerBottom - 2f * innerBottomR, innerLeft + 2f * innerBottomR, innerBottom),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = -45f,
+                forceMoveTo = false,
+            )
+        } else {
+            topLeftPath.lineTo(innerLeft, innerBottom)
+        }
+        topLeftPath.close()
+        drawPath(path = topLeftPath, color = topLeftColor)
+
+        // Bottom-right rounded bevel half: outer clockwise from top-right 315° to bottom-left 135°,
+        // then inner counter-clockwise from 135° back to 315°.
+        bottomRightPath.rewind()
+        if (outerTopR > 0f) {
+            bottomRightPath.arcTo(
+                rect = Rect(right - 2f * outerTopR, top, right, top + 2f * outerTopR),
+                startAngleDegrees = 315f,
+                sweepAngleDegrees = 45f,
+                forceMoveTo = true,
+            )
+        } else {
+            bottomRightPath.moveTo(right, top)
+        }
+        if (outerBottomR > 0f) {
+            bottomRightPath.arcTo(
+                rect = Rect(right - 2f * outerBottomR, bottom - 2f * outerBottomR, right, bottom),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            bottomRightPath.arcTo(
+                rect = Rect(left, bottom - 2f * outerBottomR, left + 2f * outerBottomR, bottom),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 45f,
+                forceMoveTo = false,
+            )
+        } else {
+            bottomRightPath.lineTo(right, bottom)
+            bottomRightPath.lineTo(left, bottom)
+        }
+        if (innerBottomR > 0f) {
+            bottomRightPath.arcTo(
+                rect = Rect(innerLeft, innerBottom - 2f * innerBottomR, innerLeft + 2f * innerBottomR, innerBottom),
+                startAngleDegrees = 135f,
+                sweepAngleDegrees = -45f,
+                forceMoveTo = false,
+            )
+            bottomRightPath.arcTo(
+                rect = Rect(innerRight - 2f * innerBottomR, innerBottom - 2f * innerBottomR, innerRight, innerBottom),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = -90f,
+                forceMoveTo = false,
+            )
+        } else {
+            bottomRightPath.lineTo(innerLeft, innerBottom)
+            bottomRightPath.lineTo(innerRight, innerBottom)
+        }
+        if (innerTopR > 0f) {
+            bottomRightPath.arcTo(
+                rect = Rect(innerRight - 2f * innerTopR, innerTop, innerRight, innerTop + 2f * innerTopR),
+                startAngleDegrees = 360f,
+                sweepAngleDegrees = -45f,
+                forceMoveTo = false,
+            )
+        } else {
+            bottomRightPath.lineTo(innerRight, innerTop)
+        }
+        bottomRightPath.close()
+        drawPath(path = bottomRightPath, color = bottomRightColor)
+    }
 }
 
 /**
  * Convenience overload for [bevel3DFrame] using [raised] polarity, bevel [thickness],
- * and an explicit [doubleBevel] toggle.
+ * an explicit [doubleBevel] toggle, and optional rounded corner radii.
  */
 fun Modifier.bevel3DFrame(
     raised: Boolean,
     thickness: Dp = 1.5.dp,
     doubleBevel: Boolean = false,
+    cornerRadius: Dp = 0.dp,
+    bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = bevel3DFrame(
     sunken = !raised,
     doubleBevel = doubleBevel,
     strokeWidth = thickness,
+    cornerRadius = cornerRadius,
+    bottomCornerRadius = bottomCornerRadius,
 )
+
+internal data class ResolvedSkeuomorphRoundedBevelPalette(
+    val topShade: Color,
+    val bottomShade: Color,
+    val topRim: Color,
+    val bottomRim: Color,
+)
+
+internal fun resolveSkeuomorphRoundedBevelPalette(
+    isLight: Boolean,
+    specularHighlight: Color,
+    surfaceBright: Color,
+    scrim: Color,
+    raised: Boolean,
+    enabled: Boolean = true,
+): ResolvedSkeuomorphRoundedBevelPalette {
+    val alphaScale = if (enabled) 1f else 0.38f
+    val highlightBase = if (isLight) {
+        specularHighlight
+    } else {
+        ColorContrast.blend(surfaceBright, specularHighlight, 0.32f)
+    }
+    val topShadeAlpha = when {
+        raised && isLight -> 0.14f
+        raised -> 0.08f
+        isLight -> 0.14f
+        else -> 0.22f
+    } * alphaScale
+    val bottomShadeAlpha = when {
+        raised && isLight -> 0.08f
+        raised -> 0.14f
+        isLight -> 0.10f
+        else -> 0.08f
+    } * alphaScale
+    val topRimAlpha = when {
+        raised && isLight -> 0.62f
+        raised -> 0.38f
+        isLight -> 0.36f
+        else -> 0.56f
+    } * alphaScale
+    val bottomRimAlpha = when {
+        raised && isLight -> 0.28f
+        raised -> 0.46f
+        isLight -> 0.44f
+        else -> 0.28f
+    } * alphaScale
+    return if (raised) {
+        ResolvedSkeuomorphRoundedBevelPalette(
+            topShade = highlightBase.copy(alpha = topShadeAlpha),
+            bottomShade = scrim.copy(alpha = bottomShadeAlpha),
+            topRim = highlightBase.copy(alpha = topRimAlpha),
+            bottomRim = scrim.copy(alpha = bottomRimAlpha),
+        )
+    } else {
+        ResolvedSkeuomorphRoundedBevelPalette(
+            topShade = scrim.copy(alpha = topShadeAlpha),
+            bottomShade = highlightBase.copy(alpha = bottomShadeAlpha),
+            topRim = scrim.copy(alpha = topRimAlpha),
+            bottomRim = highlightBase.copy(alpha = bottomRimAlpha),
+        )
+    }
+}
+
+/**
+ * Corner-aware tactile rounded bevel decorator for `NavChrome.SKEUOMORPH` and
+ * `PreviewCardChrome.SKEUOMORPH_TACTILE` cards, chips, and pills.
+ *
+ * Draws a subtle vertical shading gradient and inset top/bottom highlights that follow
+ * [cornerRadius] without sharp 90-degree rectangular bevel strokes or backdrop blur shaders.
+ */
+fun Modifier.skeuomorphRoundedBevel(
+    cornerRadius: Dp = 12.dp,
+    raised: Boolean = true,
+    thickness: Dp = 1.5.dp,
+    enabled: Boolean = true,
+): Modifier = this then SkeuomorphRoundedBevelElement(
+    cornerRadius = cornerRadius,
+    raised = raised,
+    thickness = thickness,
+    enabled = enabled,
+)
+
+internal data class SkeuomorphRoundedBevelElement(
+    val cornerRadius: Dp,
+    val raised: Boolean,
+    val thickness: Dp,
+    val enabled: Boolean,
+) : ModifierNodeElement<SkeuomorphRoundedBevelNode>() {
+
+    override fun create(): SkeuomorphRoundedBevelNode = SkeuomorphRoundedBevelNode(
+        cornerRadius = cornerRadius,
+        raised = raised,
+        thickness = thickness,
+        enabled = enabled,
+    )
+
+    override fun update(node: SkeuomorphRoundedBevelNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            raised = raised,
+            thickness = thickness,
+            enabled = enabled,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "skeuomorphRoundedBevel"
+        properties["cornerRadius"] = cornerRadius
+        properties["raised"] = raised
+        properties["thickness"] = thickness
+        properties["enabled"] = enabled
+    }
+}
+
+internal class SkeuomorphRoundedBevelNode(
+    private var cornerRadius: Dp,
+    private var raised: Boolean,
+    private var thickness: Dp,
+    private var enabled: Boolean,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    fun update(
+        cornerRadius: Dp,
+        raised: Boolean,
+        thickness: Dp,
+        enabled: Boolean,
+    ) {
+        val changed = this.cornerRadius != cornerRadius ||
+            this.raised != raised ||
+            this.thickness != thickness ||
+            this.enabled != enabled
+        this.cornerRadius = cornerRadius
+        this.raised = raised
+        this.thickness = thickness
+        this.enabled = enabled
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        val rawStroke = thickness.toPx()
+        if (w <= 0f || h <= 0f || rawStroke <= 0f) return
+
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val palette = resolveSkeuomorphRoundedBevelPalette(
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
+            surfaceBright = cs.surfaceBright,
+            scrim = cs.scrim,
+            raised = raised,
+            enabled = enabled,
+        )
+        val maxRadius = minOf(w, h) / 2f
+        val radiusPx = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val midStop = if (raised) 0.45f else 0.55f
+
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.topShade,
+                    midStop to Color.Transparent,
+                    1.0f to palette.bottomShade,
+                ),
+            ),
+            topLeft = Offset.Zero,
+            size = Size(w, h),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+        )
+
+        val strokePx = rawStroke.coerceAtMost(minOf(w, h) / 4f)
+        val inset = strokePx
+        val innerWidth = w - inset * 2f
+        val innerHeight = h - inset * 2f
+        if (innerWidth > 0f && innerHeight > 0f) {
+            val innerRadius = (radiusPx - inset).coerceAtLeast(0f)
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to palette.topRim,
+                        0.32f to palette.topRim.copy(alpha = palette.topRim.alpha * 0.25f),
+                        0.50f to Color.Transparent,
+                        0.68f to palette.bottomRim.copy(alpha = palette.bottomRim.alpha * 0.25f),
+                        1.0f to palette.bottomRim,
+                    ),
+                ),
+                topLeft = Offset(inset, inset),
+                size = Size(innerWidth, innerHeight),
+                cornerRadius = CornerRadius(innerRadius, innerRadius),
+                style = Stroke(width = strokePx),
+            )
+        }
+    }
+}
 
 /**
  * Corner-aware tactile rounded bevel modifier for rounded [SurfaceTreatment.BEVEL] layout packs
@@ -2662,6 +3118,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength: Float = 1.0f,
     bottomCornerRadius: Dp = cornerRadius,
     borderColor: Color? = null,
+    tintOverride: Color? = null,
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
 ): Modifier = this then ThemedLiquidGlassElement(
@@ -2670,6 +3127,7 @@ fun Modifier.themedLiquidGlass(
     refractionStrength = refractionStrength,
     bottomCornerRadius = bottomCornerRadius,
     borderColor = borderColor,
+    tintOverride = tintOverride,
     rimWidth = rimWidth,
     drawRim = drawRim,
 )
@@ -2680,6 +3138,7 @@ private data class ThemedLiquidGlassElement(
     val refractionStrength: Float,
     val bottomCornerRadius: Dp,
     val borderColor: Color?,
+    val tintOverride: Color?,
     val rimWidth: Dp,
     val drawRim: Boolean,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
@@ -2690,6 +3149,7 @@ private data class ThemedLiquidGlassElement(
         refractionStrength = refractionStrength,
         bottomCornerRadius = bottomCornerRadius,
         borderColor = borderColor,
+        tintOverride = tintOverride,
         rimWidth = rimWidth,
         drawRim = drawRim,
     )
@@ -2701,6 +3161,7 @@ private data class ThemedLiquidGlassElement(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
+            tintOverride = tintOverride,
             rimWidth = rimWidth,
             drawRim = drawRim,
         )
@@ -2713,6 +3174,7 @@ private data class ThemedLiquidGlassElement(
         properties["refractionStrength"] = refractionStrength
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["borderColor"] = borderColor
+        properties["tintOverride"] = tintOverride
         properties["rimWidth"] = rimWidth
         properties["drawRim"] = drawRim
     }
@@ -2724,6 +3186,7 @@ private class ThemedLiquidGlassNode(
     private var refractionStrength: Float,
     private var bottomCornerRadius: Dp,
     private var borderColor: Color?,
+    private var tintOverride: Color?,
     private var rimWidth: Dp,
     private var drawRim: Boolean,
 ) : Modifier.Node(),
@@ -2740,6 +3203,7 @@ private class ThemedLiquidGlassNode(
         refractionStrength: Float,
         bottomCornerRadius: Dp,
         borderColor: Color?,
+        tintOverride: Color?,
         rimWidth: Dp,
         drawRim: Boolean,
     ) {
@@ -2748,6 +3212,7 @@ private class ThemedLiquidGlassNode(
             this.refractionStrength != refractionStrength ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.borderColor != borderColor ||
+            this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
             this.drawRim != drawRim
         this.cornerRadius = cornerRadius
@@ -2755,6 +3220,7 @@ private class ThemedLiquidGlassNode(
         this.refractionStrength = refractionStrength
         this.bottomCornerRadius = bottomCornerRadius
         this.borderColor = borderColor
+        this.tintOverride = tintOverride
         this.rimWidth = rimWidth
         this.drawRim = drawRim
         if (changed && isAttached) {
@@ -2765,7 +3231,8 @@ private class ThemedLiquidGlassNode(
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
-        val opaqueSurfaceColor = cs.surfaceContainerHigh.copy(alpha = 1f)
+        val resolvedBaseColor = tintOverride ?: cs.surfaceContainerHigh
+        val opaqueSurfaceColor = resolvedBaseColor.copy(alpha = 1f)
         val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
         val topRadiusPx = cornerRadius.toPx().coerceIn(0f, maxRadiusPx)
         val bottomRadiusPx = bottomCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
@@ -2800,13 +3267,13 @@ private class ThemedLiquidGlassNode(
         val isLight = lp.isLight
         val rawBaseTint = if (look.paletteOverlayEnabled) {
             applyLiquidGlassOverlayTint(
-                tint = cs.surfaceContainerHigh,
+                tint = resolvedBaseColor,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
             )
         } else {
-            cs.surfaceContainerHigh
+            resolvedBaseColor
         }
         val tint = ColorContrast.resolveLiquidGlassTint(
             baseTint = rawBaseTint,
@@ -2825,17 +3292,18 @@ private class ThemedLiquidGlassNode(
             refractionStrength = refractionStrength,
         )
 
-        val agslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val (agslShader, shaderBrush) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
                 shaderInitialized = true
             }
-            cachedAgslShader
+            val shader = cachedAgslShader
+            val brush = shader?.let { activeShader ->
+                drawCache.shaderBrush(shaderKey = activeShader) { ShaderBrush(activeShader) }
+            }
+            shader to brush
         } else {
-            null
-        }
-        val shaderBrush = agslShader?.let { shader ->
-            drawCache.shaderBrush(shaderKey = shader) { ShaderBrush(shader) }
+            null to null
         }
 
         val fallbackFillBrush = drawCache.fallbackFillBrush(tint)

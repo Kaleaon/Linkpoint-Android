@@ -90,7 +90,8 @@ class ShoppingSheetsAndUnpackTest {
     fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
         val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt")
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
         val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
@@ -254,7 +255,7 @@ class ShoppingSheetsAndUnpackTest {
     @Test
     fun errorStatesAndHonestWearableCopyContractsHoldAcrossScreens() {
         val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt")
         val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
         val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
 

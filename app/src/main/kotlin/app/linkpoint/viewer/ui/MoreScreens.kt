@@ -96,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -163,6 +164,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -202,6 +204,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -636,7 +639,7 @@ fun MoreScreen(
 
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
-        val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
+        val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val hubChrome = resolveMoreHubChromeConfig(
             layout = layout,
             look = look,
@@ -726,11 +729,17 @@ fun MoreScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     rowItems.forEach { tile ->
+                                        val tileElevation =
+                                            if (navChrome == NavChrome.SKEUOMORPH) {
+                                                look.cardElevation
+                                            } else {
+                                                0.dp
+                                            }
                                         val tileDecor =
                                             when {
-                                                isFrostedPreview -> {
+                                                isFrosted -> {
                                                     Modifier.themedLiquidGlass(
-                                                        cornerRadius = 20.dp,
+                                                        cornerRadius = layout.cornerMedium,
                                                         alpha = 0.76f,
                                                         refractionStrength = 0.85f,
                                                     )
@@ -742,6 +751,20 @@ fun MoreScreen(
                                                         raised = true,
                                                         thickness = 1.5.dp,
                                                     )
+                                                }
+
+                                                navChrome == NavChrome.SKEUOMORPH -> {
+                                                    Modifier
+                                                        .shadow(
+                                                            elevation = tileElevation,
+                                                            shape = tileShape,
+                                                            clip = false,
+                                                        )
+                                                        .skeuomorphRoundedBevel(
+                                                            cornerRadius = layout.cornerMedium,
+                                                            raised = true,
+                                                            thickness = 1.5.dp,
+                                                        )
                                                 }
 
                                                 navChrome == NavChrome.FRUTIGER_AERO -> {
@@ -763,6 +786,8 @@ fun MoreScreen(
                                             shape = tileShape,
                                             color = tileSurfaceColor,
                                             border = profileAndTileBorder,
+                                            tonalElevation = tileElevation,
+                                            shadowElevation = tileElevation,
                                             modifier =
                                             Modifier
                                                 .weight(1f)
@@ -903,11 +928,32 @@ fun MoreScreen(
                                     )
                                 }
                             } else {
+                                val sectionElevation =
+                                    if (navChrome == NavChrome.SKEUOMORPH) {
+                                        look.cardElevation
+                                    } else {
+                                        0.dp
+                                    }
+                                val sectionDecor =
+                                    if (navChrome == NavChrome.SKEUOMORPH) {
+                                        Modifier.skeuomorphRoundedBevel(
+                                            cornerRadius = layout.cornerMedium,
+                                            raised = true,
+                                            thickness = 1.5.dp,
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 Surface(
                                     shape = sectionShape,
                                     color = sectionSurfaceColor,
                                     border = cardBorder,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    tonalElevation = sectionElevation,
+                                    shadowElevation = sectionElevation,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(sectionDecor)
+                                        .testTag("more_section_card_${section.name.lowercase()}"),
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         if (section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()) {
@@ -1522,7 +1568,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.LIQUID_GLASS -> {
                 if (glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerLarge,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1556,11 +1602,24 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.SKEUOMORPH_TACTILE -> {
+                Modifier
+                    .shadow(
+                        elevation = look.cardElevation,
+                        shape = profileShape,
+                        clip = false,
+                    )
+                    .skeuomorphRoundedBevel(
+                        cornerRadius = layout.cornerMedium,
+                        raised = true,
+                        thickness = 1.5.dp,
+                    )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
             PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.LCARS_CAP,
@@ -1568,7 +1627,15 @@ private fun MoreProfileCard(
             PreviewCardChrome.METRO_FLAT,
             PreviewCardChrome.STANDARD,
             -> {
-                Modifier
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = 26.dp,
+                        alpha = 0.80f,
+                        refractionStrength = 0.9f,
+                    )
+                } else {
+                    Modifier
+                }
             }
         }
     val profileElevation =
@@ -1614,6 +1681,7 @@ private fun MoreProfileCard(
         color = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
         tonalElevation = profileElevation,
+        shadowElevation = profileElevation,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1727,11 +1795,11 @@ internal fun resolveMoreHubChromeConfig(
     glassEnabled: Boolean,
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
+    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
-    val isFrostedPreview = look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && glassEnabled
     val sectionCardBorder =
         if (
-            isFrostedPreview ||
+            isFrosted ||
             look.previewCardChrome == PreviewCardChrome.BEVEL_3D
         ) {
             null
@@ -1740,13 +1808,13 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrostedPreview || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
-            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.cardSurface.copy(alpha = 1f)
+            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },
         tileSurfaceColor = when {
-            isFrostedPreview || aeroGlossActive -> Color.Transparent
-            look.previewCardChrome == PreviewCardChrome.LIQUID_GLASS -> look.tileSurface.copy(alpha = 1f)
+            isFrosted || aeroGlossActive -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,

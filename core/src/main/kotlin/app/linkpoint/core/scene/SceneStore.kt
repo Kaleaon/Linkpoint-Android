@@ -719,6 +719,14 @@ class SceneStore(
     fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? = if (avatarId == null) null else avatarStates[avatarId]
 
     /**
+     * Bump [appearanceRevision] without mutating server-authoritative [avatarStates] (used for
+     * client-only local BoM channel preview bind/unbind/hot-reload).
+     */
+    fun notifyAppearanceRevision() {
+        _appearanceRevision.update { it + 1L }
+    }
+
+    /**
      * Apply one `AvatarAppearance` (Low 158) update and bump [version].
      * When [enforceMonotonicCofVersion] is true (used for the local avatar), out-of-order packets
      * with a strictly lower [cofVersion] than the already-applied state are dropped without

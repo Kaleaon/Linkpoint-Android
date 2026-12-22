@@ -111,6 +111,56 @@ internal class ViewerHostLocalTextureController(
         evictLocalTextureIds(listOf(localTextureId))
     }
 
+    /**
+     * Update an existing synthetic Local Texture's pixel data and mip chain in place, then evict
+     * only the updated synthetic UUID (plus any budget-evicted entries) from the shared texture
+     * pool and active GPU renderer so bound prim faces and BoM channels hot-reload live without
+     * minting a new synthetic UUID.
+     */
+    fun hotReloadLocalTexture(
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBottomUp: ByteArray,
+        hasAlpha: Boolean,
+        pngBytes: ByteArray = ByteArray(0),
+    ): LocalTextureEntry? {
+        val result = host.session.localTextures.updatePixels(
+            localTextureId = localTextureId,
+            width = width,
+            height = height,
+            rgbaBottomUp = rgbaBottomUp,
+            hasAlpha = hasAlpha,
+            pngBytes = pngBytes,
+        ) ?: return null
+        val (updated, evicted) = result
+        val toEvict = if (evicted.isEmpty()) {
+            listOf(updated.id)
+        } else {
+            ArrayList<UUID>(evicted.size + 1).apply {
+                val _ = add(updated.id)
+                val _ = addAll(evicted)
+            }
+        }
+        evictLocalTextureIds(toEvict)
+        if (host.session.localTextures.bomBindingsForTexture(updated.id).isNotEmpty()) {
+            host.session.scene.notifyAppearanceRevision()
+        }
+        return updated
+    }
+
+    /**
+     * Bind a client-only Local Texture preview to one of the user's own Bakes on Mesh channels
+     * without mutating server-baked UUIDs or sending simulator packets.
+     */
+    fun applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID,
+    ): Boolean = host.session.applyLocalBomOverride(bakedSlot, localTextureId)
+
+    /** Clear a client-only Bakes on Mesh preview override on [bakedSlot]. */
+    fun clearLocalBomOverride(bakedSlot: Int): Boolean = host.session.clearLocalBomOverride(bakedSlot)
+
     /** Evict specific synthetic Local Texture UUIDs from both the shared pool and active GPU renderer. */
     fun evictLocalTextureIds(ids: Collection<UUID>) {
         if (ids.isEmpty()) return

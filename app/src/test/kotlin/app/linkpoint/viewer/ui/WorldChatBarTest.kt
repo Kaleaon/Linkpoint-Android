@@ -1156,5 +1156,34 @@ class WorldChatBarTest {
         )
         assertEquals(dockLook.inputShape, dockNoGlassConfig.shape)
         assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockNoGlassConfig.border)
+
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoLook = LookResolver.resolve(
+            skeuoPack,
+            buildLinkpointColorScheme(palette, skeuoPack),
+            buildLinkpointExtraColors(palette, skeuoPack),
+        )
+        val skeuoUnfocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = false,
+            glassEnabled = true,
+        )
+        assertEquals(skeuoLook.inputShape, skeuoUnfocused.shape)
+        assertEquals(skeuoLook.panelSurface, skeuoUnfocused.containerColor)
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.controlBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoUnfocused.border,
+        )
+        val skeuoFocused = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.SKEUOMORPH,
+            look = skeuoLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(
+            skeuoLook.borderStroke(color = skeuoLook.inputFocusedBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
+            skeuoFocused.border,
+        )
     }
 }

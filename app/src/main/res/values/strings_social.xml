@@ -1360,7 +1360,7 @@
         <item quantity="one">%1$d offline SLURL sent</item>
         <item quantity="other">%1$d offline SLURLs sent</item>
     </plurals>
-    <string name="social_rally_progress_summary">%1$d / %2$d arrived</string>
+    <string name="social_rally_progress_summary" tools:ignore="PluralsCandidate">%1$d / %2$d arrived</string>
     <string name="social_rally_sheet_message_label">Invite: %1$s</string>
     <string name="social_rally_sheet_region_label">Host region: %1$s</string>
     <string name="social_rally_status_accepted">Accepted</string>

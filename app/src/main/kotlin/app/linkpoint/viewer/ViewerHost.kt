@@ -264,6 +264,7 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
@@ -2866,6 +2867,26 @@ class ViewerHost(
                 gridHost = activeGridCacheKey.value,
             )
         },
+    )
+    val hopItineraryStore = HopItineraryStore(app)
+    val hopItineraryController = HopItineraryController(
+        store = hopItineraryStore,
+        activeGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        normalizeGridScope = { raw -> prefs.resolveGridScope(raw) },
+        launchTeleport = { stop ->
+            val landmarkUuid = stop.landmarkAssetId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            if (landmarkUuid != null && session.state.value == ConnectionState.CONNECTED) {
+                session.teleportToLandmark(landmarkUuid, stop.title)
+            } else {
+                teleportToLocation(
+                    regionName = stop.regionName,
+                    x = stop.x.toFloat(),
+                    y = stop.y.toFloat(),
+                    z = stop.z.toFloat(),
+                )
+            }
+        },
+        cancelActiveTeleport = { session.cancelTeleportSession() },
     )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
@@ -5656,6 +5677,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        hopItineraryController.bindAccount(accountKey)
                         landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                         parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
@@ -6145,6 +6167,12 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        hopItineraryController.bindAccount(activeAccountKey())
+        scope.launch {
+            session.teleportSession.collect { tpState ->
+                hopItineraryController.onTeleportSessionStateChanged(tpState)
+            }
+        }
         landWatchdog.bindAccount(activeAccountKey(), gridScope = activeGridCacheKey.value)
         landWatchdog.attachToSession(session)
         hydrateRecentPeopleForAccount(activeAccountKey())
@@ -9117,6 +9145,12 @@ class ViewerHost(
                 )
             }
 
+            override fun onImportHopTour(payload: app.linkpoint.core.tools.PairingPayload.HopTour) {
+                val imported = hopItineraryController.importTour(payload.tour)
+                hopItineraryController.startItinerary(imported.id)
+                openPlacesDrawer(PlacesTab.ITINERARIES)
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -9236,6 +9270,29 @@ class ViewerHost(
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
     fun completeLocalPbrMaterialPromotion(localMaterialId: UUID, serverMaterialAssetId: UUID): List<app.linkpoint.core.image.LocalPbrFacePromotion> = localTextureController.completeLocalPbrMaterialPromotion(localMaterialId, serverMaterialAssetId)
+
+    fun hotReloadLocalTexture(
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBottomUp: ByteArray,
+        hasAlpha: Boolean,
+        pngBytes: ByteArray = ByteArray(0),
+    ): LocalTextureEntry? = localTextureController.hotReloadLocalTexture(
+        localTextureId = localTextureId,
+        width = width,
+        height = height,
+        rgbaBottomUp = rgbaBottomUp,
+        hasAlpha = hasAlpha,
+        pngBytes = pngBytes,
+    )
+
+    fun applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID,
+    ): Boolean = localTextureController.applyLocalBomOverride(bakedSlot, localTextureId)
+
+    fun clearLocalBomOverride(bakedSlot: Int): Boolean = localTextureController.clearLocalBomOverride(bakedSlot)
 
     fun removeLocalPbrMaterial(localMaterialId: UUID) = localTextureController.removeLocalPbrMaterial(localMaterialId)
 

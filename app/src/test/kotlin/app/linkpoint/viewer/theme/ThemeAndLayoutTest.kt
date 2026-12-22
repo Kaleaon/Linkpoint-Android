@@ -1021,7 +1021,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.FRUTIGER_AERO, 12, 16, 18, NavIndicatorRadius(12.dp), 14, 1.0, 0.96f, 11, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.RULE_RAIL, 0, 0, 0, NavIndicatorRadius(0.dp), 11, 1.0, 1.4f, 0, false, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.PRESS, 2, 3, 6, NavIndicatorRadius(2.dp), 14, 1.0, 0.4f, 0, false, 520, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(14.dp), 14, 1.0, 0.15f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.LIQUID_GLASS, 14, 18, 22, NavIndicatorRadius(999.dp), 14, 1.0, 0.64f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.M3_EXPRESSIVE, 12, 16, 24, NavIndicatorRadius(999.dp), 14, 0.0, 0.0f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.CYBERPUNK, 0, 0, 0, NavIndicatorRadius(0.dp), 10, 1.0, 1.2f, 4, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.POLISHED, 10, 16, 22, NavIndicatorRadius(12.dp), 14, 1.0, 0.2f, 12, true, null, CornerProfile.ROUNDED, DensityProfile.COMFORTABLE, MotionProfile.STANDARD),
@@ -1949,6 +1949,75 @@ class ThemeAndLayoutTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun allLayoutsAndPalettesExposeCompleteDesktopAdaptationTokensAndOverrides() {
+        val def = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION
+        assertEquals(26.dp, def.windowChrome.titleBarHeight)
+        assertEquals(DesktopHeaderStyle.STANDARD, def.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.ROUNDED, def.windowChrome.cornerStyle)
+        assertEquals(10.dp, def.windowChrome.panelRadius)
+        assertEquals(8.dp, def.windowChrome.controlRadius)
+        assertEquals(1.dp, def.windowChrome.borderWidth)
+        assertTrue(def.windowChrome.shadow.enabled)
+        assertEquals(28.dp, def.menuBar.height)
+        assertEquals(11.sp, def.menuBar.fontSize)
+        assertEquals(0.06f, def.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(DesktopTextTransform.UPPERCASE, def.menuBar.textTransform)
+        assertEquals(10.dp, def.menuBar.dropdownRadius)
+        assertTrue(def.menuBar.dropdownShadow.enabled)
+        assertEquals(40.dp, def.taskbar.height)
+        assertEquals(8.dp, def.taskbar.buttonRadius)
+        assertEquals(DesktopDockAlignment.LEFT, def.taskbar.dockAlignment)
+        assertEquals(8.dp, def.taskbar.quickChatBorderRadius)
+        assertEquals(10.dp, def.cameraHud.panelRadius)
+        assertEquals(8.dp, def.cameraHud.buttonRadius)
+        assertTrue(def.cameraHud.shadow.enabled)
+        assertEquals(30.dp, def.sweep.elbowWidth)
+        assertEquals(10.dp, def.sweep.titleCapRadius)
+        assertEquals(DesktopAccentBand.PRIMARY, def.sweep.accentBand)
+        assertTrue(def.sweep.showElbowBar)
+
+        for (pack in LayoutPacks.ALL) {
+            assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+        }
+
+        val distinctPaletteConfigs = mutableSetOf<DesktopAdaptation>()
+        for (palette in Palettes.ALL) {
+            val paletteDa = palette.desktopAdaptation
+            assertNotNull("Palette '${palette.key}' must carry desktopAdaptation", paletteDa)
+            assertTrue("Palette '${palette.key}' menuBar.fontSize must be positive", paletteDa!!.menuBar.fontSize.value >= 1f)
+            distinctPaletteConfigs += paletteDa
+        }
+        assertTrue(
+            "Expected at least 18 distinct desktopAdaptation configurations across 64 palettes (found ${distinctPaletteConfigs.size})",
+            distinctPaletteConfigs.size >= 18,
+        )
+
+        // Verify ResolvedLook applies palette desktopAdaptation overrides on top of layout defaults
+        val overridePalette = Palettes.ALL.first { it.desktopAdaptation != def }
+        val pack = LayoutPacks.POLISHED
+        val scheme = buildLinkpointColorScheme(overridePalette, pack)
+        val extra = buildLinkpointExtraColors(overridePalette, pack, scheme)
+        val resolvedWithOverride = LookResolver.resolve(
+            layout = pack,
+            colorScheme = scheme,
+            extra = extra,
+            paletteEffects = overridePalette.effects,
+            paletteDesktopAdaptation = overridePalette.desktopAdaptation,
+        )
+        assertEquals(overridePalette.desktopAdaptation, resolvedWithOverride.desktopAdaptation)
+        assertNotEquals(pack.desktopAdaptation, resolvedWithOverride.desktopAdaptation)
+
+        val resolvedFallback = LookResolver.resolve(
+            layout = pack,
+            colorScheme = scheme,
+            extra = extra,
+            paletteEffects = overridePalette.effects,
+            paletteDesktopAdaptation = null,
+        )
+        assertEquals(pack.desktopAdaptation, resolvedFallback.desktopAdaptation)
     }
 
     @Test

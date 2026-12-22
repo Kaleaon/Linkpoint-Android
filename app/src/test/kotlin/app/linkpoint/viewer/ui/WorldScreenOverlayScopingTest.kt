@@ -94,7 +94,13 @@ class WorldScreenOverlayScopingTest {
                 File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
             ).first { it.exists() }
-        return file.readText()
+        // WorldInputHandlerEffects first, HUD test host last: rootBody is
+        // the prefix up to STEP_NUDGE_MS, which must still span both.
+        return listOf(
+            File(file.parentFile, "WorldInputHandlerEffects.kt"),
+            file,
+            File(file.parentFile, "WorldScreenHudTestHostAndSnapshot.kt"),
+        ).joinToString("\n") { it.readText() }
     }
 
     private fun readWorldStatsOverlaySource(): String {
@@ -315,7 +321,7 @@ class WorldScreenOverlayScopingTest {
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("internal fun resolveWorldToolsGridColumns("))
+        val rootBody = src.substring(0, src.indexOf("internal const val STEP_NUDGE_MS"))
 
         val forbiddenRootSnippets =
             listOf(

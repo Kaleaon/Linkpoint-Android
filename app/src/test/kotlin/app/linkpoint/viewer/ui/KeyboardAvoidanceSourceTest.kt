@@ -60,12 +60,14 @@ class KeyboardAvoidanceSourceTest {
             ).containsMatchIn(root),
         )
 
-        // All 4 linkpoint-design shells in DesignPackShells must delegate to ShellScaffoldFrame.
+        // The 3 Scaffold-backed shells in DesignPackShells delegate to ShellScaffoldFrame,
+        // while LiquidGlassShell uses a full-bleed overlay Box with .imePadding() and !imeVisible dock hiding
+        // (verified behaviorally in LiquidGlassShellOverlayComposeRobolectricTest).
         val designShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
         val designFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(designShells).count()
         assertTrue(
-            "Expected all 4 DesignPackShells to use ShellScaffoldFrame, found $designFrameUsages",
-            designFrameUsages >= 4,
+            "Expected all 3 Scaffold-backed DesignPackShells to use ShellScaffoldFrame, found $designFrameUsages",
+            designFrameUsages >= 3,
         )
 
         // All 5 classic app shells in ClassicAppShells must delegate to ShellScaffoldFrame.

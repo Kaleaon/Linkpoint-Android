@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -672,6 +671,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
             val validIds = objectOwners.map { it.ownerId }.toSet()
             if (selectedOwnerIds.any { it !in validIds }) {
                 selectedOwnerIds = selectedOwnerIds.intersect(validIds)
+            }
+        }
+
+        val splitSelection = LocalNonWorldSplitSelection.current
+        LaunchedEffect(splitSelection, splitSelection?.isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
+            if (splitSelection?.isSplitDetailPaneActive == true) {
+                splitSelection.selectParcelContext(
+                    tabKey = activeSubView,
+                    objectOwnerId = selectedOwnerIds.firstOrNull(),
+                )
             }
         }
 
@@ -1347,9 +1356,9 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = cs.error,
                     ),
-                    border = BorderStroke(
-                        LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
-                        cs.error,
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = cs.error,
+                        width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

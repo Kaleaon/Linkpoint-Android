@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -49,10 +52,11 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.resolveStargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
@@ -88,6 +92,14 @@ internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
 
 /** Returns `true` when [this] destination renders a contextual detail pane in the 56/44 split. */
 internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WORLD_DETAIL_DESTINATIONS
+
+/**
+ * Resolves the active split mode for non-world destinations from the centralized
+ * [LinkpointWindowClass].
+ */
+internal fun resolveNonWorldSplitMode(
+    windowClass: LinkpointWindowClass,
+): SplitCockpitMode = if (windowClass.allowNonWorldSplit) windowClass.splitMode else SplitCockpitMode.NONE
 
 /**
  * Returns `true` when [PersistentRadarMapPane] in [PersistentSidePaneMode.BOTH] has enough
@@ -146,24 +158,22 @@ internal fun isSwitchableSecondaryPaneVisible(
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
- * activate a horizontal hinge-aligned split; flat unfolded foldables and tablets (`>= 600.dp`
- * wide and `>= 480.dp` tall) activate the horizontal split. Compact-height landscape phones
- * (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain single-pane.
+ * (including `600..839.dp`), portrait tablets (`>= 768.dp x >= 900.dp`), and wide landscape/square
+ * flat viewports (`>= 840.dp` wide and `>= 480.dp` tall) activate the horizontal split.
+ * Compact-height landscape phones (`< 480.dp` tall) and narrow phone layouts (`< 600.dp`) remain
+ * single-pane.
  */
 internal fun resolveNonWorldSplitMode(
     availWidthDp: Float,
     posture: WindowPostureState,
     availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
-): SplitCockpitMode = when {
-    posture.isTabletop -> SplitCockpitMode.TABLETOP
-
-    posture.isBook -> SplitCockpitMode.BOOK
-
-    availWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP && availHeightDp >= COMPACT_HEIGHT_MIN_DP ->
-        SplitCockpitMode.WIDE_HORIZONTAL
-
-    else -> SplitCockpitMode.NONE
-}
+): SplitCockpitMode = resolveNonWorldSplitMode(
+    classifyLinkpointWindowClass(
+        widthDp = availWidthDp,
+        heightDp = availHeightDp,
+        posture = posture,
+    ),
+)
 
 /**
  * Guards the `Ctrl+K` shortcut that cycles [PersistentSidePaneMode] so it never fires while
@@ -205,24 +215,32 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
-    // Declutter slice 4 (#2444): the 44% side pane is opt-in. Root defaults it
-    // collapsed so Chat (and every non-world destination) opens content-dominant;
-    // the 48.dp rail below is the only permanent affordance. Direct callers keep
-    // the historical visible default.
     sidePaneVisible: Boolean = true,
     onToggleSidePaneVisible: () -> Unit = {},
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,
     primaryContent: @Composable () -> Unit,
 ) {
+    val isBookMode = splitMode == SplitCockpitMode.BOOK
+    val headerCollapseAction: (() -> Unit)? = if (isBookMode) onToggleSidePaneVisible else null
+    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE && sidePaneVisible
+    SideEffect {
+        selectionState.isSplitDetailPaneActive = isSplitDetailActive
+    }
+    val wrappedPrimaryContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            primaryContent()
+        }
+    }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val stargateColors = if (isStargate) {
-        resolveStargateTacticalColors(
-            accentColor = cs.primary,
-            containerColor = look.panelSurface,
+        stargateTacticalColors(
             colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
         )
     } else {
         null
@@ -260,41 +278,43 @@ internal fun NonWorldSplitHost(
         }
         onSelectPaneMode(selected)
     }
+
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railContainerColor = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val railIconTint = stargateColors?.chevronActive ?: cs.onSurfaceVariant
-        val railModifier = Modifier
-            .width(48.dp)
-            .fillMaxHeight()
-            .background(railContainerColor)
-            .then(
-                if (stargateColors != null) {
-                    Modifier.stargateTacticalFrame(
-                        borderColor = stargateColors.border,
-                        chevronColor = stargateColors.chevronActive,
-                        chamferSize = 6.dp,
-                    )
-                } else {
-                    Modifier
-                },
+        val railBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val railFrameModifier = if (stargateColors != null) {
+            Modifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+                chamferSize = 5.dp,
+                showChevronNotches = false,
             )
-            .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
-            .testTag("non_world_side_pane_toggle")
+        } else {
+            Modifier
+        }
         Box(
-            modifier = railModifier,
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .background(railBackground)
+                .then(railFrameModifier)
+                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (isStargate) {
+                if (stargateColors != null) {
                     StargateChevronTelemetryAccent(
-                        accentColor = cs.primary,
-                        containerColor = railContainerColor,
+                        activeIndex = if (sidePaneVisible) 2 else 0,
                         chevronCount = 3,
-                        activeIndex = if (sidePaneVisible) 0 else 2,
-                        compact = true,
+                        accentColor = cs.primary,
+                        surfaceBackground = railBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
                     )
                 }
                 Icon(
@@ -310,7 +330,7 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = railIconTint,
+                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
@@ -344,18 +364,30 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    val verticalBorderColor = stargateColors?.border ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.border ?: cs.outlineVariant
+    val verticalBorderColor = stargateColors?.divider ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cs.outlineVariant
+    val hingeSpacerModifier = if (stargateColors != null) {
+        Modifier.stargateTacticalFrame(
+            borderColor = stargateColors.border,
+            chevronColor = stargateColors.chevronActive,
+            chamferSize = 4.dp,
+            showChevronNotches = false,
+        )
+    } else {
+        Modifier
+    }
     val tabletopHingeCenter: (@Composable BoxScope.() -> Unit)? =
-        if (isStargate) {
+        if (stargateColors != null) {
             {
                 StargateChevronTelemetryAccent(
+                    activeIndex = destination.ordinal % 7,
                     accentColor = cs.primary,
-                    containerColor = cs.background,
-                    chevronCount = 3,
-                    activeIndex = 1,
-                    compact = true,
-                    modifier = Modifier.align(Alignment.Center),
+                    surfaceBackground = cs.background,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.4f)
+                        .height(4.dp)
+                        .testTag("non_world_split_hinge_stargate_chevron_accent"),
                 )
             }
         } else {
@@ -379,41 +411,68 @@ internal fun NonWorldSplitHost(
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
+        hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
-        trailingHorizontalRail = sidePaneToggleRail,
+        trailingHorizontalRail = if (isBookMode && sidePaneVisible) null else sidePaneToggleRail,
         trailingTabletopBar = sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier.testTag("non_world_split_primary_pane"),
             ) {
-                primaryContent()
+                wrappedPrimaryContent()
             }
         },
         secondaryContent = { paneModifier ->
-            Box(
-                modifier = paneModifier.testTag("non_world_split_secondary_pane"),
-            ) {
-                if (destination.isDetailSplitDestination()) {
-                    NonWorldDetailSidePane(
-                        host = host,
-                        destination = destination,
-                        paneMode = effectivePaneMode,
-                        onCyclePaneMode = handleCyclePaneMode,
-                        onSelectPaneMode = handleSelectPaneMode,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    PersistentRadarMapPane(
-                        host = host,
-                        paneMode = effectivePaneMode,
-                        onCyclePaneMode = handleCyclePaneMode,
-                        onSelectPaneMode = handleSelectPaneMode,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+            CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+                Box(
+                    modifier = paneModifier.testTag("non_world_split_secondary_pane"),
+                ) {
+                    if (destination.isDetailSplitDestination()) {
+                        NonWorldDetailSidePane(
+                            host = host,
+                            destination = destination,
+                            paneMode = effectivePaneMode,
+                            onCyclePaneMode = handleCyclePaneMode,
+                            onSelectPaneMode = handleSelectPaneMode,
+                            selectionState = selectionState,
+                            compactChrome = isBookMode,
+                            onCollapseSidePane = headerCollapseAction,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        PersistentRadarMapPane(
+                            host = host,
+                            paneMode = effectivePaneMode,
+                            onCyclePaneMode = handleCyclePaneMode,
+                            onSelectPaneMode = handleSelectPaneMode,
+                            compactChrome = isBookMode,
+                            onCollapseSidePane = headerCollapseAction,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         },
     )
+}
+
+@Composable
+private fun BookSidePaneCollapseButton(
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedIconButton(
+        onClick = onCollapse,
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("non_world_side_pane_toggle"),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = stringResource(R.string.shell_side_pane_hide),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
@@ -423,18 +482,21 @@ internal fun NonWorldSplitHost(
 internal fun NonWorldDetailSidePane(
     host: ViewerHost,
     destination: NavDestination,
+    modifier: Modifier = Modifier,
     paneMode: PersistentSidePaneMode =
         complementaryDefaultSidePaneModeFor(destination) ?: PersistentSidePaneMode.BOTH,
     onCyclePaneMode: () -> Unit = {},
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
-    modifier: Modifier = Modifier,
+    selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
+    compactChrome: Boolean = false,
+    onCollapseSidePane: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val region by host.session.region.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val balance by host.session.balance.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val mutes by host.session.muteList.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val balance by host.session.balance.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val mutes by host.session.muteList.collectAsStateWithLifecycle()
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -498,20 +560,31 @@ internal fun NonWorldDetailSidePane(
         )
     }
 
+    val outerPadding = if (compactChrome) 4.dp else 12.dp
+    val bodySpacing = if (compactChrome) 8.dp else 12.dp
+    val bodyPaddingOverride = if (compactChrome) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else null
+    val headerActions: (@Composable () -> Unit)? = onCollapseSidePane?.let { onCollapse ->
+        {
+            BookSidePaneCollapseButton(onCollapse = onCollapse)
+        }
+    }
+
     Box(
         modifier = modifier
-            .padding(12.dp)
+            .padding(outerPadding)
             .testTag("non_world_detail_pane"),
     ) {
         ThemedToolPanel(
             title = panelTitle,
             subtitle = panelSubtitle,
             accentColor = cs.primary,
+            headerActions = headerActions,
+            bodyPaddingOverride = bodyPaddingOverride,
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(bodySpacing),
             ) {
                 Text(
                     text = summaryLine,
@@ -522,15 +595,90 @@ internal fun NonWorldDetailSidePane(
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
                 ThemedHorizontalDivider()
-                PersistentRadarMapPane(
-                    host = host,
-                    paneMode = paneMode,
-                    onCyclePaneMode = onCyclePaneMode,
-                    onSelectPaneMode = onSelectPaneMode,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (destination) {
+                        NavDestination.CHAT -> ChatDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.INVENTORY -> InventoryDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.RADAR -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_radar"),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                compactChrome = compactChrome,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        NavDestination.MAP -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("detail_inspector_map"),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = host,
+                                paneMode = paneMode,
+                                onCyclePaneMode = onCyclePaneMode,
+                                onSelectPaneMode = onSelectPaneMode,
+                                compactChrome = compactChrome,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        NavDestination.OUTFITS -> OutfitsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.OBJECTS -> ObjectsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.PARCEL -> ParcelDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                            host = host,
+                            selectionState = selectionState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        else -> PersistentRadarMapPane(
+                            host = host,
+                            paneMode = paneMode,
+                            onCyclePaneMode = onCyclePaneMode,
+                            onSelectPaneMode = onSelectPaneMode,
+                            compactChrome = compactChrome,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -547,6 +695,8 @@ internal fun PersistentRadarMapPane(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
+    compactChrome: Boolean = false,
+    onCollapseSidePane: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val radarLabel = stringResource(R.string.tab_radar)
@@ -564,44 +714,56 @@ internal fun PersistentRadarMapPane(
             .background(cs.surfaceContainerLow)
             .testTag("persistent_radar_map_pane"),
     ) {
-        FlowRow(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainer)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(
+                    horizontal = if (compactChrome) 6.dp else 10.dp,
+                    vertical = if (compactChrome) 4.dp else 6.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
         ) {
-            ThemedChip(
-                selected = true,
-                onClick = onCyclePaneMode,
-                label = {
-                    Text(
-                        text = activeModeLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_chip"),
-            )
-            ThemedChip(
-                selected = paneMode == PersistentSidePaneMode.RADAR,
-                onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
-                label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_radar"),
-            )
-            ThemedChip(
-                selected = paneMode == PersistentSidePaneMode.MAP,
-                onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
-                label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("persistent_pane_mode_map"),
-            )
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
+            ) {
+                ThemedChip(
+                    selected = true,
+                    onClick = onCyclePaneMode,
+                    label = {
+                        Text(
+                            text = activeModeLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_chip"),
+                )
+                ThemedChip(
+                    selected = paneMode == PersistentSidePaneMode.RADAR,
+                    onClick = { onSelectPaneMode(PersistentSidePaneMode.RADAR) },
+                    label = { Text(radarLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_radar"),
+                )
+                ThemedChip(
+                    selected = paneMode == PersistentSidePaneMode.MAP,
+                    onClick = { onSelectPaneMode(PersistentSidePaneMode.MAP) },
+                    label = { Text(mapLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("persistent_pane_mode_map"),
+                )
+            }
+            if (onCollapseSidePane != null) {
+                BookSidePaneCollapseButton(onCollapse = onCollapseSidePane)
+            }
         }
         ThemedHorizontalDivider()
         when (paneMode) {
