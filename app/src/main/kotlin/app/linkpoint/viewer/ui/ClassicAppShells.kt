@@ -23,8 +23,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -874,7 +872,8 @@ internal fun PspXmbShell(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
                                 .shellTabSelectable(
                                     selected = active,
@@ -882,35 +881,36 @@ internal fun PspXmbShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .semantics {
-                                    if (!active) {
-                                        contentDescription = tabLabel
-                                    }
-                                }
                                 .padding(vertical = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                iconSize = if (active) 24.dp else 19.dp,
-                                active = active,
-                            )
-                            if (active) {
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.onBackground,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .size(if (active) 32.dp else 24.dp)
+                                    .clip(activeHaloShape)
+                                    .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    iconSize = if (active) 24.dp else 19.dp,
+                                    active = active,
                                 )
                             }
+                            Text(
+                                text = tabLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                                color = if (active) cs.onBackground else cs.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                softWrap = true,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -923,7 +923,10 @@ internal fun PspXmbShell(
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp),
+                            vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        ),
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -932,7 +935,7 @@ internal fun PspXmbShell(
                             titleColor = cs.onBackground,
                             subtitleColor = cs.primary,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, 6.dp)))
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onBackground.copy(alpha = 0.16f))
                     }
                 },
@@ -961,14 +964,15 @@ internal fun PspXmbShell(
                             val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = itemModifier
-                                    .defaultMinSize(minHeight = 52.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                     .clip(navShape)
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 0.dp)
+                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
