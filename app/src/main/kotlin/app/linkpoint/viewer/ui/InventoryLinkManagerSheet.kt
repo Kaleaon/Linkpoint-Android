@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -405,6 +406,7 @@ internal fun InventoryLinkManagerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
         modifier = modifier.testTag("inventory_link_manager_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         InventoryLinkManagerSheetContent(
             inv = inv,
@@ -2109,6 +2111,7 @@ private fun LinkManagerItemPickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

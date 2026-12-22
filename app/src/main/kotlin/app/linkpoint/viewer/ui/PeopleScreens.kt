@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
@@ -1374,6 +1375,7 @@ fun FriendsScreen(host: ViewerHost) {
                     paneTitleText = friendPaneTitle,
                     sheetState = sheetState,
                     delegateHeaderFocus = true,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     friendDetailContent(
                         activeFriend,
@@ -5358,6 +5360,7 @@ private fun RadarPresenceAlertsBottomSheet(
         scrollableBody = true,
         closeTestTag = "radar_alerts_sheet_close",
         modifier = Modifier.testTag("radar_alerts_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

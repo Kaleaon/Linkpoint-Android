@@ -53,6 +53,7 @@ import app.linkpoint.viewer.data.SettingsBackupError
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -304,6 +305,7 @@ internal fun BackupRestoreResetSection(
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_export_sheet_title),
             modifier = Modifier.testTag("settings_backup_export_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Column(
                 modifier = Modifier
@@ -398,6 +400,7 @@ internal fun BackupRestoreResetSection(
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_restore_sheet_title),
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Column(
                 modifier = Modifier
@@ -517,6 +520,7 @@ internal fun BackupRestoreResetSection(
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_reset_sheet_title),
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             Column(
                 modifier = Modifier

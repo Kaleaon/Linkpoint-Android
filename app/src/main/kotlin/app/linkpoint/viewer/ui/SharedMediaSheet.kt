@@ -127,6 +127,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1078,6 +1079,7 @@ fun SharedMediaSheet(
         closeTestTag = "shared_media_close",
         scrollableBody = true,
         modifier = modifier.testTag("shared_media_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
