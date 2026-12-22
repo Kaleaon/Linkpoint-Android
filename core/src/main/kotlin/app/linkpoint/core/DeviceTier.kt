@@ -5,6 +5,7 @@ import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
 
 /**
@@ -158,6 +159,11 @@ data class DeviceTierDefaults(
     val appSearchMaxFriends: Int = STANDARD_APPSEARCH_MAX_FRIENDS,
     val chatAiNativeMlKitEnabled: Boolean = true,
     val chatAiMaxTrackedThreads: Int = STANDARD_CHAT_AI_MAX_TRACKED_THREADS,
+    val buildStudioMaxBackups: Int = STANDARD_BUILD_STUDIO_MAX_BACKUPS,
+    val buildStudioJournalMaxBytes: Long = STANDARD_BUILD_STUDIO_JOURNAL_MAX_BYTES,
+    val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
+    val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
+    val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -365,6 +371,36 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS: Int = 8
         const val STANDARD_CHAT_AI_MAX_TRACKED_THREADS: Int = 24
         const val HIGH_END_CHAT_AI_MAX_TRACKED_THREADS: Int = 48
+        const val CONSTRAINED_BUILD_STUDIO_MAX_BACKUPS: Int = 1
+        const val STANDARD_BUILD_STUDIO_MAX_BACKUPS: Int = 2
+        const val HIGH_END_BUILD_STUDIO_MAX_BACKUPS: Int = 3
+        const val CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_BYTES: Long = 256L * 1024L
+        const val STANDARD_BUILD_STUDIO_JOURNAL_MAX_BYTES: Long = 1024L * 1024L
+        const val HIGH_END_BUILD_STUDIO_JOURNAL_MAX_BYTES: Long = 2L * 1024L * 1024L
+        const val CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES: Int = 64
+        const val STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES: Int = 200
+        const val HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES: Int = 500
+        const val CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 12
+        const val STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 32
+        const val HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS: Int = 64
+        val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val STANDARD_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 8_192,
+        )
+        val HIGH_END_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 16_384,
+        )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -477,6 +513,11 @@ data class DeviceTierDefaults(
             appSearchMaxFriends = CONSTRAINED_APPSEARCH_MAX_FRIENDS,
             chatAiNativeMlKitEnabled = false,
             chatAiMaxTrackedThreads = CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS,
+            buildStudioMaxBackups = CONSTRAINED_BUILD_STUDIO_MAX_BACKUPS,
+            buildStudioJournalMaxBytes = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_BYTES,
+            buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
+            buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
+            pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -587,6 +628,11 @@ data class DeviceTierDefaults(
             appSearchMaxFriends = STANDARD_APPSEARCH_MAX_FRIENDS,
             chatAiNativeMlKitEnabled = true,
             chatAiMaxTrackedThreads = STANDARD_CHAT_AI_MAX_TRACKED_THREADS,
+            buildStudioMaxBackups = STANDARD_BUILD_STUDIO_MAX_BACKUPS,
+            buildStudioJournalMaxBytes = STANDARD_BUILD_STUDIO_JOURNAL_MAX_BYTES,
+            buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
+            buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
+            pfsReadLimits = STANDARD_PFS_READ_LIMITS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -697,6 +743,11 @@ data class DeviceTierDefaults(
             appSearchMaxFriends = HIGH_END_APPSEARCH_MAX_FRIENDS,
             chatAiNativeMlKitEnabled = true,
             chatAiMaxTrackedThreads = HIGH_END_CHAT_AI_MAX_TRACKED_THREADS,
+            buildStudioMaxBackups = HIGH_END_BUILD_STUDIO_MAX_BACKUPS,
+            buildStudioJournalMaxBytes = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_BYTES,
+            buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
+            buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
+            pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

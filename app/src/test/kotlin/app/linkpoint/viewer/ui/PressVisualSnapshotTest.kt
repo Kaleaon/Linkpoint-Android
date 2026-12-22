@@ -269,6 +269,60 @@ class PressVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressChatScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, TEST_AVATAR_ID)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = PEER_ELENA_ID,
+                    fromName = "Elena Vance",
+                    text = "Welcome to the Press reading salon at Sandbox Cordova.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.LOCAL,
+                    fromId = TEST_AVATAR_ID,
+                    fromName = "You",
+                    text = "Checking the 520dp reading measure across transcript and composer.",
+                    timestampMs = 1_700_000_060_000L,
+                    outgoing = true,
+                ),
+                ChatEntry(
+                    id = 3L,
+                    kind = ChatKind.LOCAL,
+                    fromId = PEER_MARCUS_ID,
+                    fromName = "Marcus Thorne",
+                    text = "Meet at secondlife://Sandbox Cordova/128/128/25",
+                    timestampMs = 1_700_000_120_000L,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpPressNotecardReader() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
