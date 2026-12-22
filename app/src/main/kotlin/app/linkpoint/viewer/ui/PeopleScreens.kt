@@ -4061,100 +4061,15 @@ private fun RadarNearbyFilterHeader(
                         )
                     },
                     {
-                        Box {
-                            ThemedChip(
-                                onClick = { sortMenuExpanded = true },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = {
-                                    Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("radar_sort_chip"),
-                            )
-                            ThemedDropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false },
-                            ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.DISTANCE,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onAvatarSortChange(RadarAvatarSort.DISTANCE)
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_distance"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_name)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.NAME,
-                                    enabled = !hideNames,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onAvatarSortChange(RadarAvatarSort.NAME)
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_name"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.ALTITUDE,
-                                    enabled = !hideLocation,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onAvatarSortChange(RadarAvatarSort.ALTITUDE)
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_friends_first)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onAvatarSortChange(RadarAvatarSort.FRIENDS_FIRST)
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_friends_first"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_complexity)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.COMPLEXITY,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.COMPLEXITY) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        onAvatarSortChange(RadarAvatarSort.COMPLEXITY)
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_complexity"),
-                                )
-                            }
-                        }
+                        RadarAvatarSortDropdown(
+                            effectiveAvatarSort = effectiveAvatarSort,
+                            activeAvatarSortLabel = activeAvatarSortLabel,
+                            sortMenuExpanded = sortMenuExpanded,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            onSortMenuExpandedChange = { sortMenuExpanded = it },
+                            onAvatarSortChange = onAvatarSortChange,
+                        )
                     },
                     {
                         ThemedHudChip(
@@ -4923,45 +4838,13 @@ private fun RadarAvatarCard(
                                         }
                                     }
                                     if (showComplexityControls) {
-                                        RadarAvatarArcBadge(
+                                        RadarAvatarComplexityControls(
+                                            avatarId = a.id,
+                                            residentDisplayName = residentDisplayName,
                                             report = complexityReport,
+                                            avatarOverride = avatarOverride,
                                             maxAvatarComplexity = maxAvatarComplexity,
-                                            modifier = Modifier.testTag("radar_arc_badge_${a.id}"),
-                                        )
-                                        val isForcedJellyDoll = avatarOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL
-                                        val toggleCd = stringResource(
-                                            if (isForcedJellyDoll) {
-                                                R.string.radar_jellydoll_toggle_restore_cd
-                                            } else {
-                                                R.string.radar_jellydoll_toggle_enable_cd
-                                            },
-                                            residentDisplayName,
-                                        )
-                                        ThemedChip(
-                                            selected = isForcedJellyDoll,
-                                            onClick = {
-                                                val nextOverride = if (isForcedJellyDoll) {
-                                                    AvatarRenderOverride.AUTO
-                                                } else {
-                                                    AvatarRenderOverride.ALWAYS_JELLYDOLL
-                                                }
-                                                host.setAvatarOverride(a.id, nextOverride)
-                                            },
-                                            label = {
-                                                Text(
-                                                    stringResource(
-                                                        if (isForcedJellyDoll) {
-                                                            R.string.radar_jellydoll_toggle_restore
-                                                        } else {
-                                                            R.string.radar_jellydoll_toggle_enable
-                                                        },
-                                                    ),
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .semantics { contentDescription = toggleCd }
-                                                .testTag("radar_jellydoll_toggle_${a.id}"),
+                                            onSetOverride = { host.setAvatarOverride(a.id, it) },
                                         )
                                     }
                                 }

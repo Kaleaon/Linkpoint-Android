@@ -16,8 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,23 +33,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
 
 private const val COMPLEXITY_BADGE_TINT_ALPHA = 0.15f
 
@@ -577,6 +591,160 @@ internal fun AvatarComplexityTriageSection(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_action_triage_derender_temp"),
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveXRayAvatarPickHit(
+    scene: SceneStore,
+    label: ProjectedWorldLabel,
+): PickHit? {
+    val avatarObj = scene.get(label.localId)
+        ?: label.avatarFullId?.let { scene.findByFullId(it) }
+    if (avatarObj == null || !avatarObj.isAvatar) return null
+    val avatarPos = scene.worldTransform(avatarObj)?.first ?: avatarObj.position
+    return PickHit(
+        obj = avatarObj,
+        distance = label.distanceMeters,
+        worldPoint = avatarPos,
+        localPoint = Vec3.ZERO,
+        faceIndex = -1,
+        uv = Vec3.ZERO,
+        isAvatar = true,
+        fullId = avatarObj.fullId ?: label.avatarFullId,
+        screenX = label.screenX,
+        screenY = label.screenY,
+    )
+}
+
+@Composable
+internal fun WorldComplexityXRayHudChip(
+    checked: Boolean,
+    minHeight: Dp,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+    ThemedHudChip(
+        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        icon = Icons.Filled.Speed,
+        checked = checked,
+        accent = cs.tertiary,
+        playInteractionSound = false,
+        onClick = onToggle,
+        modifier = Modifier
+            .defaultMinSize(minHeight = minHeight)
+            .semantics { contentDescription = xrayCd }
+            .testTag("world_complexity_xray_chip"),
+    )
+}
+
+@Composable
+internal fun RadarAvatarComplexityControls(
+    avatarId: UUID,
+    residentDisplayName: String,
+    report: AvatarComplexityReport,
+    avatarOverride: AvatarRenderOverride,
+    maxAvatarComplexity: Int,
+    onSetOverride: (AvatarRenderOverride) -> Unit,
+) {
+    RadarAvatarArcBadge(
+        report = report,
+        maxAvatarComplexity = maxAvatarComplexity,
+        modifier = Modifier.testTag("radar_arc_badge_$avatarId"),
+    )
+    val isForcedJellyDoll = avatarOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL
+    val toggleCd = stringResource(
+        if (isForcedJellyDoll) {
+            R.string.radar_jellydoll_toggle_restore_cd
+        } else {
+            R.string.radar_jellydoll_toggle_enable_cd
+        },
+        residentDisplayName,
+    )
+    ThemedChip(
+        selected = isForcedJellyDoll,
+        onClick = {
+            val nextOverride = if (isForcedJellyDoll) {
+                AvatarRenderOverride.AUTO
+            } else {
+                AvatarRenderOverride.ALWAYS_JELLYDOLL
+            }
+            onSetOverride(nextOverride)
+        },
+        label = {
+            Text(
+                stringResource(
+                    if (isForcedJellyDoll) {
+                        R.string.radar_jellydoll_toggle_restore
+                    } else {
+                        R.string.radar_jellydoll_toggle_enable
+                    },
+                ),
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { contentDescription = toggleCd }
+            .testTag("radar_jellydoll_toggle_$avatarId"),
+    )
+}
+
+@Composable
+internal fun RadarAvatarSortDropdown(
+    effectiveAvatarSort: RadarAvatarSort,
+    activeAvatarSortLabel: String,
+    sortMenuExpanded: Boolean,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    onSortMenuExpandedChange: (Boolean) -> Unit,
+    onAvatarSortChange: (RadarAvatarSort) -> Unit,
+) {
+    Box {
+        ThemedChip(
+            onClick = { onSortMenuExpandedChange(true) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("radar_sort_chip"),
+        )
+        ThemedDropdownMenu(
+            expanded = sortMenuExpanded,
+            onDismissRequest = { onSortMenuExpandedChange(false) },
+        ) {
+            val options = listOf(
+                Triple(RadarAvatarSort.DISTANCE, R.string.radar_sort_distance, "radar_sort_option_distance" to true),
+                Triple(RadarAvatarSort.NAME, R.string.radar_sort_name, "radar_sort_option_name" to !hideNames),
+                Triple(RadarAvatarSort.ALTITUDE, R.string.radar_sort_altitude, "radar_sort_option_altitude" to !hideLocation),
+                Triple(RadarAvatarSort.FRIENDS_FIRST, R.string.radar_sort_friends_first, "radar_sort_option_friends_first" to true),
+                Triple(RadarAvatarSort.COMPLEXITY, R.string.radar_sort_complexity, "radar_sort_option_complexity" to true),
+            )
+            for ((sort, labelRes, tagAndEnabled) in options) {
+                val (tag, enabled) = tagAndEnabled
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(labelRes)) },
+                    selected = effectiveAvatarSort == sort,
+                    enabled = enabled,
+                    trailingIcon = if (effectiveAvatarSort == sort) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onAvatarSortChange(sort)
+                        onSortMenuExpandedChange(false)
+                    },
+                    modifier = Modifier.testTag(tag),
                 )
             }
         }

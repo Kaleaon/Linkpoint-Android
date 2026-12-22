@@ -3109,26 +3109,7 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             chatBubbleOpacity = chatBubbleOpacity,
             complexityXRayEnabled = complexityXRayEnabled,
             onSelectXRayAvatar = { label ->
-                val avatarObj = host.session.scene.get(label.localId)
-                    ?: label.avatarFullId?.let { host.session.scene.findByFullId(it) }
-                if (avatarObj != null && avatarObj.isAvatar) {
-                    val avatarPos = host.session.scene.worldTransform(avatarObj)?.first ?: avatarObj.position
-                    openPick(
-                        PickHit(
-                            obj = avatarObj,
-                            distance = label.distanceMeters,
-                            worldPoint = avatarPos,
-                            localPoint = Vec3.ZERO,
-                            faceIndex = -1,
-                            uv = Vec3.ZERO,
-                            isAvatar = true,
-                            fullId = avatarObj.fullId ?: label.avatarFullId,
-                            screenX = label.screenX,
-                            screenY = label.screenY,
-                        ),
-                        preferRadial = false,
-                    )
-                }
+                resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
         )
 
@@ -3406,21 +3387,13 @@ private fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 },
             )
-            val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
-            ThemedHudChip(
-                label = stringResource(R.string.world_hud_complexity_xray_chip),
-                icon = Icons.Filled.Speed,
+            WorldComplexityXRayHudChip(
                 checked = complexityXRayEnabled,
-                accent = cs.tertiary,
-                playInteractionSound = false,
-                onClick = {
+                minHeight = topEssentialsChipMinHeight,
+                onToggle = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     host.setComplexityXRayEnabled(!complexityXRayEnabled)
                 },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = topEssentialsChipMinHeight)
-                    .semantics { contentDescription = xrayCd }
-                    .testTag("world_complexity_xray_chip"),
             )
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
