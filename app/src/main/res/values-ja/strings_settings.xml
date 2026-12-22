@@ -674,6 +674,15 @@
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
     <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
+    <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
+    <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
+    <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_off">オフ — 1対1のIM中に入力中インジケーターを非表示にします</string>
+    <string name="settings_chat_send_im_typing_indicators_summary_on">オン — 1対1のIMで入力中であることを相手に通知します</string>
+    <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_off">オフ — ローカルチャットで周囲の住人に入力状態を送信しません</string>
+    <string name="settings_chat_send_local_typing_indicators_summary_on">オン — ローカルチャットで周囲の住人に入力状態を送信します</string>
+    <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
@@ -1942,7 +1951,7 @@
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
-    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
