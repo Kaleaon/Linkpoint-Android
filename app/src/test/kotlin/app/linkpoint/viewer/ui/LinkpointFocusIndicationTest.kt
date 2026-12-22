@@ -4,6 +4,7 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,10 +34,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Vertices
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -47,6 +60,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -54,6 +70,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -61,6 +78,8 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.computeInsetFocusOutline
+import app.linkpoint.viewer.theme.drawInsetFocusRing
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SkinSlider
@@ -840,5 +859,163 @@ class LinkpointFocusIndicationTest {
         composeRule.waitForIdle()
         val _ = inspectItem.assertIsFocused().performClick()
         assertEquals(1, overflowActionClicks)
+    }
+
+    @Test
+    fun drawInsetFocusRingAppliesDottedPathEffectExtraInsetAndSmallControlFallback() {
+        val density = Density(density = 2f)
+        val drawScope = CanvasDrawScope()
+
+        // 1. Default SOLID focus ring sits flush at haloStrokePx / 2f (= 4px at 2x density) with no dash PathEffect
+        val solidCanvas = RecordingRectCanvas()
+        drawScope.draw(density, LayoutDirection.Ltr, solidCanvas, Size(200f, 96f)) {
+            drawInsetFocusRing(
+                shape = RectangleShape,
+                ringColor = Color.Yellow,
+                haloColor = Color.Black,
+            )
+        }
+        assertEquals(2, solidCanvas.drawnRects.size)
+        val (solidHalo, solidRing) = solidCanvas.drawnRects
+        assertEquals(Rect(4f, 4f, 196f, 92f), solidHalo.rect)
+        assertEquals(8f, solidHalo.strokeWidth, 0.01f)
+        assertNull("SOLID halo stroke must not use a PathEffect", solidHalo.pathEffect)
+        assertEquals(Rect(4f, 4f, 196f, 92f), solidRing.rect)
+        assertEquals(4f, solidRing.strokeWidth, 0.01f)
+        assertNull("SOLID primary ring stroke must not use a PathEffect", solidRing.pathEffect)
+
+        // 2. Retro OS DOTTED focus ring adds extraInset (2.dp = 4px) to clear the 2.dp bevel and uses a dotted PathEffect
+        val dottedCanvas = RecordingRectCanvas()
+        drawScope.draw(density, LayoutDirection.Ltr, dottedCanvas, Size(200f, 96f)) {
+            drawInsetFocusRing(
+                shape = RectangleShape,
+                ringColor = Color.Yellow,
+                haloColor = Color.Black,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                extraInset = 2.dp,
+            )
+        }
+        assertEquals(2, dottedCanvas.drawnRects.size)
+        val (dottedHalo, dottedRing) = dottedCanvas.drawnRects
+        assertEquals(Rect(8f, 8f, 192f, 88f), dottedHalo.rect)
+        assertEquals(8f, dottedHalo.strokeWidth, 0.01f)
+        assertNull("DOTTED contrasting halo stroke must remain solid for WCAG 2.2 AA", dottedHalo.pathEffect)
+        assertEquals(Rect(8f, 8f, 192f, 88f), dottedRing.rect)
+        assertEquals(4f, dottedRing.strokeWidth, 0.01f)
+        assertNotNull("DOTTED primary ring stroke must apply PathEffect.dashPathEffect", dottedRing.pathEffect)
+
+        // 3. Compact control too small for combined inset (14px <= 2 * 8px) falls back cleanly to un-inset outline
+        val tinyCanvas = RecordingRectCanvas()
+        drawScope.draw(density, LayoutDirection.Ltr, tinyCanvas, Size(14f, 14f)) {
+            drawInsetFocusRing(
+                shape = RectangleShape,
+                ringColor = Color.Yellow,
+                haloColor = Color.Black,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                extraInset = 2.dp,
+            )
+        }
+        assertEquals(2, tinyCanvas.drawnRects.size)
+        val (tinyHalo, tinyRing) = tinyCanvas.drawnRects
+        assertEquals(Rect(0f, 0f, 14f, 14f), tinyHalo.rect)
+        assertNull(tinyHalo.pathEffect)
+        assertEquals(Rect(0f, 0f, 14f, 14f), tinyRing.rect)
+        assertNotNull(tinyRing.pathEffect)
+    }
+
+    @Test
+    fun retroOsThemePropagatesDottedFocusRingTokensAndFocusesCompactControls() {
+        var activeLayoutKey by mutableStateOf("win95")
+        var observedStyle: FocusRingStyle? = null
+        var observedExtraInset: Dp? = null
+        val buttonFocus = FocusRequester()
+        val compactCloseFocus = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey(activeLayoutKey)) {
+                val look = LocalLinkpointLook.current
+                observedStyle = look.focusRingStyle
+                observedExtraInset = look.focusRingExtraInset
+                Column {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .focusRequester(buttonFocus)
+                            .testTag("retro_focus_btn"),
+                    ) {
+                        Text("OK")
+                    }
+                    val compactInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .focusRequester(compactCloseFocus)
+                            .linkpointFocusRingIndicator(compactInteraction, shape = RectangleShape)
+                            .focusable(interactionSource = compactInteraction)
+                            .testTag("retro_compact_close"),
+                    )
+                }
+            }
+        }
+
+        assertEquals(FocusRingStyle.DOTTED, observedStyle)
+        assertEquals(2.dp, observedExtraInset)
+
+        composeRule.runOnUiThread { val _ = buttonFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("retro_focus_btn").assertIsFocused()
+
+        composeRule.runOnUiThread { val _ = compactCloseFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("retro_compact_close").assertIsFocused()
+
+        for (solidKey in listOf("winamp", "skeuomorph", "swiss")) {
+            composeRule.runOnUiThread { activeLayoutKey = solidKey }
+            composeRule.waitForIdle()
+            assertEquals("$solidKey must use SOLID focusRingStyle", FocusRingStyle.SOLID, observedStyle)
+            assertEquals("$solidKey must use 0.dp focusRingExtraInset", 0.dp, observedExtraInset)
+        }
+    }
+
+    private data class RecordedRectStroke(
+        val rect: Rect,
+        val strokeWidth: Float,
+        val pathEffect: PathEffect?,
+    )
+
+    private class RecordingRectCanvas : Canvas {
+        val drawnRects = mutableListOf<RecordedRectStroke>()
+
+        override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
+            drawnRects += RecordedRectStroke(
+                rect = Rect(left, top, right, bottom),
+                strokeWidth = paint.strokeWidth,
+                pathEffect = paint.pathEffect,
+            )
+        }
+
+        override fun save() = Unit
+        override fun restore() = Unit
+        override fun saveLayer(bounds: Rect, paint: Paint) = Unit
+        override fun translate(dx: Float, dy: Float) = Unit
+        override fun scale(sx: Float, sy: Float) = Unit
+        override fun rotate(degrees: Float) = Unit
+        override fun skew(sx: Float, sy: Float) = Unit
+        override fun concat(matrix: androidx.compose.ui.graphics.Matrix) = Unit
+        override fun clipRect(left: Float, top: Float, right: Float, bottom: Float, clipOp: ClipOp) = Unit
+        override fun clipPath(path: Path, clipOp: ClipOp) = Unit
+        override fun drawLine(p1: Offset, p2: Offset, paint: Paint) = Unit
+        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, radiusX: Float, radiusY: Float, paint: Paint) = Unit
+        override fun drawOval(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) = Unit
+        override fun drawCircle(center: Offset, radius: Float, paint: Paint) = Unit
+        override fun drawArc(left: Float, top: Float, right: Float, bottom: Float, startAngle: Float, sweepAngle: Float, useCenter: Boolean, paint: Paint) = Unit
+        override fun drawPath(path: Path, paint: Paint) = Unit
+        override fun drawImage(image: ImageBitmap, topLeftOffset: Offset, paint: Paint) = Unit
+        override fun drawImageRect(image: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, dstOffset: IntOffset, dstSize: IntSize, paint: Paint) = Unit
+        override fun drawPoints(pointMode: PointMode, points: List<Offset>, paint: Paint) = Unit
+        override fun drawRawPoints(pointMode: PointMode, points: FloatArray, paint: Paint) = Unit
+        override fun drawVertices(vertices: Vertices, blendMode: BlendMode, paint: Paint) = Unit
+        override fun enableZ() = Unit
+        override fun disableZ() = Unit
     }
 }

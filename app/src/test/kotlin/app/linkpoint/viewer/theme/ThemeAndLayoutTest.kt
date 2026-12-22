@@ -823,6 +823,17 @@ class ThemeAndLayoutTest {
             assertAllZeroCorners("${pack.key}.dragHandleShape", pack.dragHandleShape())
         }
 
+        // Winamp preserves micro-corner tokens (0/1/2dp) while reporting isSharpCorners = true
+        // so sheet/drawer helpers and drag handles render crisp 0dp bars.
+        val winamp = LayoutPacks.WINAMP
+        assertTrue("winamp must report isSharpCorners", winamp.isSharpCorners)
+        assertEquals(0.dp, winamp.cornerSmall)
+        assertEquals(1.dp, winamp.cornerMedium)
+        assertEquals(2.dp, winamp.cornerLarge)
+        assertAllZeroCorners("winamp.topSheetShape", winamp.topSheetShape())
+        assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
+        assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)
@@ -1580,6 +1591,102 @@ class ThemeAndLayoutTest {
         assertEquals("PIP-BOY", pipBoyTile.formattedTitle)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.titleStyle.fontFamily)
         assertEquals(PackFontRegistry.SHARE_TECH_MONO, pipBoyTile.subtitleStyle.fontFamily)
+    }
+
+    @Test
+    fun artDecoWarmSurfaceRampAndWcagAaContrastGuardrail() {
+        val deco = Palettes.byKey("deco")
+        assertEquals("deco", deco.key)
+        assertEquals(0xFF0D0A06L, deco.c.getValue("bg"))
+        assertEquals(0xFF1A140CL, deco.c.getValue("surf"))
+        assertEquals(0xFF2B2114L, deco.c.getValue("surf2"))
+        assertEquals(0xFFD4AF37L, deco.effects?.metallic?.gradient?.base)
+
+        val surfaceRamp = listOf(
+            "surfaceDim" to deco.surfaceDim,
+            "surfaceContainerLowest" to deco.surfaceContainerLowest,
+            "surfaceContainerLow" to deco.surfaceContainerLow,
+            "surfaceContainer" to deco.surfaceContainer,
+            "surfaceContainerHigh" to deco.surfaceContainerHigh,
+            "surfaceContainerHighest" to deco.surfaceContainerHighest,
+            "surfaceBright" to deco.surfaceBright,
+        )
+
+        var previousLum = -1.0
+        for ((tokenName, argb) in surfaceRamp) {
+            assertNotNull("Art Deco $tokenName must be defined", argb)
+            val color = Color(argb!!)
+            assertTrue(
+                "Art Deco $tokenName (0x${argb.toString(16).uppercase()}) must be warm (R > G > B)",
+                color.red > color.green && color.green > color.blue,
+            )
+            val lum = ColorContrast.relativeLuminance(color)
+            assertTrue(
+                "Art Deco $tokenName luminance ($lum) must strictly exceed previous stop ($previousLum)",
+                lum > previousLum,
+            )
+            previousLum = lum
+        }
+
+        val scheme = buildLinkpointColorScheme(deco, LayoutPacks.DEFAULT)
+        val resolvedSurfaces = listOf(
+            "surfaceDim" to scheme.surfaceDim,
+            "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+            "surfaceContainerLow" to scheme.surfaceContainerLow,
+            "surfaceContainer" to scheme.surfaceContainer,
+            "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+            "surfaceBright" to scheme.surfaceBright,
+        )
+        for ((tokenName, color) in resolvedSurfaces) {
+            assertTrue(
+                "Resolved Art Deco ColorScheme.$tokenName must preserve warm hue (R > G > B)",
+                color.red > color.green && color.green > color.blue,
+            )
+        }
+
+        val keyForegroundSurfacePairs = listOf(
+            "ink" to "bg",
+            "ink" to "surf",
+            "ink" to "surf2",
+            "ink2" to "bg",
+            "ink2" to "surf",
+            "ink2" to "surf2",
+            "muted" to "bg",
+            "muted" to "surf",
+            "muted" to "surf2",
+            "pri" to "bg",
+            "pri" to "surf",
+            "pri" to "surf2",
+            "onpri" to "pri",
+            "onpriC" to "priC",
+            "onsec" to "sec",
+            "onok" to "ok",
+            "onerr" to "err",
+            "onwarn" to "warn",
+            "ok" to "surf",
+            "err" to "surf",
+            "warn" to "surf",
+            "info" to "surf",
+        )
+        for ((fgKey, bgKey) in keyForegroundSurfacePairs) {
+            assertContrast(
+                "Art Deco $fgKey on $bgKey",
+                Color(deco.c.getValue(fgKey)),
+                Color(deco.c.getValue(bgKey)),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        val muted = Color(deco.c.getValue("muted"))
+        for ((tokenName, argb) in surfaceRamp) {
+            assertContrast(
+                "Art Deco muted on $tokenName",
+                muted,
+                Color(argb!!),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
