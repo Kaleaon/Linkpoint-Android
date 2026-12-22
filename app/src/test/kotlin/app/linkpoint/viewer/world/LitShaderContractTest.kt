@@ -348,16 +348,38 @@ class LitShaderContractTest {
                 replacementRequiresShaderSrgbDecode = true,
             ),
         )
-        // Normal maps and metallic-roughness maps are untouched during replacement.
+        // Normal maps update uUseNormalMap to 2f for RG8, 1f for RGBA8, and 0f on eviction.
         assertEquals(
-            null,
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseNormalMap",
+                replacementRequiresShaderSrgbDecode = false,
+                replacementIsRg8 = true,
+            ),
+        )
+        assertEquals(
+            1f,
             TextureRebindLogic.resolveRebindUseFlag(
                 hasReplacement = true,
                 isLitMaterial = true,
                 useFlagParam = "uUseNormalMap",
                 replacementRequiresShaderSrgbDecode = true,
+                replacementIsRg8 = false,
             ),
         )
+        assertEquals(
+            0f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = false,
+                isLitMaterial = true,
+                useFlagParam = "uUseNormalMap",
+                replacementRequiresShaderSrgbDecode = false,
+                replacementIsRg8 = true,
+            ),
+        )
+        // Metallic-roughness maps remain untouched during replacement.
         assertEquals(
             null,
             TextureRebindLogic.resolveRebindUseFlag(
@@ -365,6 +387,7 @@ class LitShaderContractTest {
                 isLitMaterial = true,
                 useFlagParam = "uUseMetallicRoughnessMap",
                 replacementRequiresShaderSrgbDecode = true,
+                replacementIsRg8 = true,
             ),
         )
         // Unlit materials share the hardware sRGB / RGB565 uUseTexture and uUseEmissiveMap contract.

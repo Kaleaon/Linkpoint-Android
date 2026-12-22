@@ -278,6 +278,74 @@ class LitMaterialTest {
         assertEquals(0f, clamped[2], 1e-6f)
         assertFalse(clamped[2].isNaN())
         assertEquals(1f, clamped[3], 1e-6f)
+
+        // When ResolvedPbr is provided, linear baseColorFactor multiplies the linearized face tint while alpha stays 1f.
+        val defaultPbr = ResolvedPbr.resolve(null, null)
+        val pbrTinted = LitMaterial.resolveMirrorColor(
+            app(color = floatArrayOf(0.5f, 1.0f, 0.5f, 0.3f)),
+            defaultPbr.copy(baseColor = floatArrayOf(0.5f, 0.25f, 0.8f, 0.4f)),
+        )
+        assertEquals(0.21404114f * 0.5f, pbrTinted[0], 1e-6f)
+        assertEquals(1.0f * 0.25f, pbrTinted[1], 1e-6f)
+        assertEquals(0.21404114f * 0.8f, pbrTinted[2], 1e-6f)
+        assertEquals(1f, pbrTinted[3], 1e-6f)
+    }
+
+    @Test
+    fun mirrorMaterialKeyDistinguishesDistinctFacesOnSameMirrorAndSharesIdenticalFaces() {
+        val face = app(color = floatArrayOf(1f, 1f, 1f, 1f))
+        val id = TextureTransform()
+        val defaultPbr = ResolvedPbr.resolve(null, null)
+        val marble = defaultPbr.copy(roughness = 0.08f, metallic = 0.0f, baseColor = floatArrayOf(0.9f, 0.85f, 0.8f, 1f))
+        val frostedChrome = defaultPbr.copy(roughness = 0.4f, metallic = 1.0f, baseColor = floatArrayOf(1f, 1f, 1f, 1f))
+
+        val k1 = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k1Copy = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k2DifferentMaterial = MirrorMaterialKey.of(
+            mirrorLocalId = 100L,
+            app = face,
+            textureNative = 1L,
+            resolved = frostedChrome,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        val k3DifferentMirror = MirrorMaterialKey.of(
+            mirrorLocalId = 200L,
+            app = face,
+            textureNative = 1L,
+            resolved = marble,
+            khrBase = id,
+            normalNative = 2L,
+            khrNormal = id,
+            mrNative = 3L,
+            khrMr = id,
+        )
+        assertEquals(k1, k1Copy)
+        assertNotEquals(k1, k2DifferentMaterial)
+        assertNotEquals(k1, k3DifferentMirror)
     }
 
     @Test
@@ -1092,7 +1160,7 @@ class LitMaterialTest {
             "prim_lit_blend.mat" to "add",
             "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
-            "prim_mirror.mat" to "add",
+            "prim_mirror.mat" to "transparent",
             "water_lit.mat" to null,
         )
 

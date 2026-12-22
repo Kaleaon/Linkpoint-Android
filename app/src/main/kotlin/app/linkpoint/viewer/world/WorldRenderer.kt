@@ -1975,10 +1975,14 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
+    private val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     private val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
-        onEvictKey = { val _ = riggedCompactedActiveJoints.remove(it) },
+        onEvictKey = { key ->
+            val _ = riggedCompactedActiveJoints.remove(key)
+            val _ = riggedCompactedJointBounds.remove(key)
+        },
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val sculptCache = BoundedGpuGeometryCache<SharedGeometryKey.Sculpt, GpuFace>(
@@ -2071,7 +2075,12 @@ class WorldRenderer(
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
         sharedPrefilterPass = cubemapGgxPrefilterPass,
     )
-    private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
+    private val planarMirrorPass = PlanarMirrorPass(
+        engine = engine,
+        scene = scene,
+        textureDestroyer = textureDestroyer,
+        gpuMipmapsSupported = gpuMipmapGenerationSupported,
+    )
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
     private var activeLocalProbeSh: FloatArray? = null
@@ -3651,8 +3660,8 @@ class WorldRenderer(
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
         gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
-        gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode ->
-            materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
+        gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8 ->
+            materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)
             environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
             waterPrimRenderer.onBeforeDestroyTexture(oldTexture, replacement)
             terrain.onBeforeDestroyTexture(oldTexture, replacement)
@@ -4620,6 +4629,7 @@ class WorldRenderer(
                                 texture = planarMirrorPass.texture,
                                 mirrorMatrix = copied,
                                 activeMirrorLocalId = visibleMirror.localId,
+                                maxLod = planarMirrorPass.maxLod,
                             )
                             planarMirrorLastMatrix = copied
                             planarMirrorTargetValid = true
@@ -4639,6 +4649,7 @@ class WorldRenderer(
                                 texture = planarMirrorPass.texture,
                                 mirrorMatrix = cachedMatrix,
                                 activeMirrorLocalId = visibleMirror.localId,
+                                maxLod = planarMirrorPass.maxLod,
                             )
                         }
                     }
@@ -6746,6 +6757,7 @@ class WorldRenderer(
                             if (builtFaces.isNotEmpty()) {
                                 riggedMeshCache[cacheKey] = builtFaces
                                 riggedCompactedActiveJoints[cacheKey] = compactedAvatar.activeJointIndices
+                                riggedCompactedJointBounds[cacheKey] = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
                             }
                             activeJoints = compactedAvatar.activeJointIndices
                             builtFaces
@@ -7465,8 +7477,13 @@ class WorldRenderer(
     }
 
     /** True when [decoded] can run on Filament's hardware GPU skinning path. */
-    private fun canUseGpuSkinning(o: SimObject, decoded: LlMesh.Decoded, ownerAvatar: SimObject?): Boolean {
-        val boneCount = decoded.skin?.jointNames?.size ?: 0
+    private fun canUseGpuSkinning(
+        o: SimObject,
+        decoded: LlMesh.Decoded,
+        ownerAvatar: SimObject?,
+        boneCountOverride: Int? = null,
+    ): Boolean {
+        val boneCount = boneCountOverride ?: decoded.skin?.jointNames?.size ?: 0
         val allFacesRigged = decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
         var anyFaceRequiresCpu = false
@@ -7857,84 +7874,52 @@ class WorldRenderer(
                 return null
             }
             val skin = decoded.skin!!
-            var useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar)
-            val poseOwnerId = if (isAnimesh) animeshRoot.localId else ownerAvatar!!.localId
-            val fallbackScaleZ = if (isAnimesh) animeshRoot.scale.z else ownerAvatar!!.scale.z
-            val compacted = if (useGpu) {
-                MeshSkinner.compactMeshJoints(
-                    faces = decoded.faces,
-                    skinJointCount = skin.jointNames.size,
-                    maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                )
+            val compacted = if (gpuSkinningEnabled && gpuSkinningSupported && o.localId !in cpuSkinRequiredIds && decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }) {
+                MeshSkinner.compactMeshJoints(decoded.faces, skin.jointNames.size, SharedBoneStagingBuffer.MAX_GPU_BONES)
             } else {
                 null
             }
-            if (useGpu && compacted == null && skin.jointNames.size !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) {
-                useGpu = false
-            }
-            var activeJoints: IntArray? = null
-            val faces = (
-                if (useGpu && compacted != null) {
-                    val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-                    val cacheKey = RiggedMeshCacheKey(
-                        assetId = assetId,
-                        lod = lod,
-                        maxBoneIndex = maxIdx,
-                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                        meshLevelCompacted = true,
-                    )
-                    val cachedFaces = riggedMeshCache[cacheKey]
-                    val cachedJoints = riggedCompactedActiveJoints[cacheKey]
-                    if (cachedFaces != null && cachedJoints != null) {
-                        activeJoints = cachedJoints
-                        cachedFaces
+            val effectiveBoneCount = compacted?.boneCount ?: skin.jointNames.size
+            val useGpu = canUseGpuSkinning(o, decoded, if (isAnimesh) null else ownerAvatar, boneCountOverride = effectiveBoneCount)
+            val poseOwnerId = if (isAnimesh) animeshRoot.localId else ownerAvatar!!.localId
+            val fallbackScaleZ = if (isAnimesh) animeshRoot.scale.z else ownerAvatar!!.scale.z
+            val activeJointIndices: IntArray?
+            val jointBounds: MeshSkinner.JointBounds?
+            val faces = if (useGpu) {
+                val isCompacted = compacted != null
+                val maxIdx = (effectiveBoneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+                val cacheKey = RiggedMeshCacheKey(assetId, lod, maxIdx, SharedBoneStagingBuffer.MAX_GPU_BONES, meshLevelCompacted = isCompacted)
+                val cachedFaces = riggedMeshCache[cacheKey]
+                val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                if (cachedFaces != null && (!isCompacted || cachedActiveJoints != null)) {
+                    activeJointIndices = if (isCompacted) cachedActiveJoints else null
+                    jointBounds = if (isCompacted) {
+                        riggedCompactedJointBounds[cacheKey]
+                            ?: decoded.jointBounds?.let { jb -> MeshSkinner.remapJointBounds(jb, cachedActiveJoints!!).also { riggedCompactedJointBounds[cacheKey] = it } }
                     } else {
-                        val uploaded = avatarRenderer.buildGpuSkinnedFaces(
-                            faces = compacted.faces,
-                            boneCount = compacted.boneCount,
-                            assetId = assetId,
-                            lod = lod,
-                            meshLevelCompacted = true,
-                        )
-                        if (uploaded != null && uploaded.isNotEmpty()) {
-                            riggedMeshCache[cacheKey] = uploaded
-                            riggedCompactedActiveJoints[cacheKey] = compacted.activeJointIndices
-                        }
-                        activeJoints = compacted.activeJointIndices
-                        uploaded
+                        decoded.jointBounds
                     }
-                } else if (useGpu) {
-                    val maxIdx = (skin.jointNames.size - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-                    val cacheKey = RiggedMeshCacheKey(
-                        assetId = assetId,
-                        lod = lod,
-                        maxBoneIndex = maxIdx,
-                        maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                        meshLevelCompacted = false,
-                    )
-                    riggedMeshCache.getOrPut(cacheKey) {
-                        avatarRenderer.buildGpuSkinnedFaces(
-                            faces = decoded.faces,
-                            boneCount = skin.jointNames.size,
-                            assetId = assetId,
-                            lod = lod,
-                            meshLevelCompacted = false,
-                        )
-                    }
+                    cachedFaces
                 } else {
-                    avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+                    activeJointIndices = compacted?.activeJointIndices
+                    val remappedBounds = if (compacted != null) decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, compacted.activeJointIndices) } else decoded.jointBounds
+                    jointBounds = remappedBounds
+                    avatarRenderer.buildGpuSkinnedFaces(compacted?.faces ?: decoded.faces, effectiveBoneCount, assetId, lod, meshLevelCompacted = isCompacted)?.also { uploaded ->
+                        if (uploaded.isNotEmpty()) {
+                            riggedMeshCache[cacheKey] = uploaded
+                            if (compacted != null) {
+                                riggedCompactedActiveJoints[cacheKey] = compacted.activeJointIndices
+                                if (remappedBounds != null) riggedCompactedJointBounds[cacheKey] = remappedBounds
+                            }
+                        }
+                    }
                 }
-                ) ?: return null
-            val boneCount = when {
-                !useGpu -> 0
-                activeJoints != null -> activeJoints.size
-                else -> skin.jointNames.size
-            }
-            val jointBounds = if (useGpu && activeJoints != null) {
-                decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, activeJoints) }
             } else {
-                decoded.jointBounds
-            }
+                activeJointIndices = null
+                jointBounds = decoded.jointBounds
+                avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+            } ?: return null
+            val boneCount = if (useGpu) effectiveBoneCount else 0
             val hasInitialBounds = useGpu &&
                 avatarRenderer.evaluateInitialRiggedBounds(
                     ownerAvatarLocalId = ownerAvatar?.localId,
@@ -7944,7 +7929,7 @@ class WorldRenderer(
                     skin = skin,
                     jointBounds = jointBounds,
                     outBounds = initialPosedBoundsScratch,
-                    activeJointIndices = activeJoints,
+                    activeJointIndices = activeJointIndices,
                 )
             val built = buildDrawn(
                 o, sig, faces,
@@ -7959,7 +7944,7 @@ class WorldRenderer(
                 cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
-                activeJointIndices = activeJoints,
+                activeJointIndices = activeJointIndices,
                 castShadows = castShadows,
                 isBodyAttachment = isBodyAttachment,
                 isSelfAttachment = if (isBodyAttachment) isSelfAttachment else false,
@@ -9477,13 +9462,6 @@ class WorldRenderer(
             }
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
-        if (!hud && o.reflectionProbe?.isMirror == true) {
-            return if (Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)) {
-                materials.faceMirror(app, o.localId) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
-            } else {
-                materials.faceLit(app, null) to "prim_lit"
-            }
-        }
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
         val effectiveRawTexId = effectiveBaseColorTexture(
@@ -9617,23 +9595,43 @@ class WorldRenderer(
                 ) to "prim_lit_mask"
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
-                materials.faceLit(
-                    app, tex?.texture, effectivePbr, khr,
-                    effectiveNormalTexture, normalKhr,
-                    mrTex?.texture, mrKhr,
-                    emissiveTex?.texture, emissiveKhr,
-                    emissiveMask = emissiveMask,
-                    legacyNormalUv = legacyNormalUv,
-                    normalMapIsRg8 = normalMapIsRg8,
-                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
-                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
-                    isolationKey = isolationKey,
-                    occlusionTexture = occlusionTex?.texture,
-                    occlusionKhr = occlusionKhr,
-                    specularTexture = specularTex?.texture,
-                    specularKhr = specularKhr,
-                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
-                ) to "prim_lit"
+                if (!hud && o.reflectionProbe?.isMirror == true &&
+                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                ) {
+                    materials.faceMirror(
+                        app = app,
+                        mirrorLocalId = o.localId,
+                        texture = tex?.texture,
+                        pbr = effectivePbr,
+                        khr = khr,
+                        normalTexture = effectiveNormalTexture,
+                        normalKhr = normalKhr,
+                        mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                    ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+                } else {
+                    materials.faceLit(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = specularTex?.texture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    ) to "prim_lit"
+                }
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
                 val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
@@ -11119,10 +11117,11 @@ class WorldRenderer(
                 allowTwoPassBlend = allowTwoPassBlend,
             )
             val gateStateChanged = isRiggedDisplayGated != (d.appliedShaderPath[i] == "hidden_avatar_reveal_gate")
-            val mirrorTierChanged = !hud && o.reflectionProbe?.isMirror == true && (
-                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
-                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
-                )
+            val mirrorTierChanged = !hud && o.reflectionProbe?.isMirror == true &&
+                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR || d.appliedShaderPath[i] == "prim_lit") && (
+                    (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
+                        Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                    )
             if (!gateStateChanged &&
                 !mirrorTierChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
@@ -14646,6 +14645,8 @@ class WorldRenderer(
                 foliageCache.destroyAll { it.destroy(engine) }
                 meshCache.destroyAll { it.destroy(engine) }
                 riggedMeshCache.destroyAll { it.destroy(engine) }
+                riggedCompactedActiveJoints.clear()
+                riggedCompactedJointBounds.clear()
                 sculptCache.destroyAll { it.destroy(engine) }
                 destroyParticleBatches(touchTextures = false)
                 particleStepCoordinator.clear()
