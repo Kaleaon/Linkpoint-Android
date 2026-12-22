@@ -116,6 +116,7 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ParsedLandmarkAsset
@@ -844,23 +845,21 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
-    private val eventQueueTelemetry = app.linkpoint.core.net.EventQueueTelemetryAccumulator()
-
-    private fun recordEventQueuePollElapsed(elapsedMs: Long) = eventQueueTelemetry.recordPollElapsed(elapsedMs)
-
-    private fun recordEventQueueIdleTimeout() = eventQueueTelemetry.recordIdleTimeout()
+    internal val eventQueueTelemetry = EventQueueTelemetryTracker()
 
     /**
      * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
      * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
      * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
      */
-    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.snapshotInto { circuit?.telemetrySnapshot() }
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = eventQueueTelemetry.overlayOnto(circuit?.telemetrySnapshot())
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
-    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.latestLatencyMs
+    val eventQueueLatencyMs: Long? get() = eventQueueTelemetry.lastLatencyMs
 
-    internal fun recordEventQueueLatencyForTest(latencyMs: Long) = eventQueueTelemetry.recordLatencyForTest(latencyMs)
+    internal fun recordEventQueueLatencyForTest(latencyMs: Long) {
+        eventQueueTelemetry.setLatencyForTest(latencyMs)
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -938,6 +937,10 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    internal val _lureReplyEvents = MutableSharedFlow<LureReplyEvent>(extraBufferCapacity = 64)
+
+    /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
+    val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
     private val recentPeopleTracker = RecentPeopleTracker()
     private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
@@ -6908,11 +6911,16 @@ class ViewerSession(
                                     "message=$messageName error=${err.message ?: err::class.simpleName}",
                                 )
                             },
-                            onPollElapsed = { elapsedMs, _ ->
-                                recordEventQueuePollElapsed(elapsedMs)
+                            onPollElapsed = { elapsedMs, status ->
+                                if (status in 200..299) {
+                                    eventQueueTelemetry.recordPollElapsed(elapsedMs)
+                                }
                             },
                             onIdleTimeout = { _, _ ->
-                                recordEventQueueIdleTimeout()
+                                eventQueueTelemetry.recordIdleTimeout()
+                            },
+                            onErrorPoll = { _, _ ->
+                                eventQueueTelemetry.recordErrorPoll()
                             },
                         )
                     } finally {
@@ -8660,18 +8668,7 @@ class ViewerSession(
                         m.hoverHeight
                     }
                     val effectiveVisualParams = if (isSelf) {
-                        val dirtyState = currentAppearanceDirtyState()
-                        when {
-                            dirtyState.allSlotsLegacy -> ByteArray(0)
-
-                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
-                                incoming = m.visualParams,
-                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
-                                dirtySlots = dirtyState.slots,
-                            )
-
-                            else -> m.visualParams
-                        }
+                        resolveSelfPreviewVisualParams(avatarId = m.avatarId, incoming = m.visualParams)
                     } else {
                         m.visualParams
                     }
@@ -8908,14 +8905,26 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
 
             is Incoming.RequestXfer -> {
-                udpAssetUploader.onRequestXfer(m)
+                if (!terrainRawXferManager.onRequestXfer(m)) {
+                    val _ = udpAssetUploader.onRequestXfer(m)
+                }
             }
 
             is Incoming.ConfirmXferPacket -> {
-                udpAssetUploader.onConfirmXferPacket(m)
+                if (!terrainRawXferManager.onConfirmXferPacket(m)) {
+                    val _ = udpAssetUploader.onConfirmXferPacket(m)
+                }
             }
 
-            is Incoming.SendXferPacket -> onSendXferPacket(m)
+            is Incoming.SendXferPacket -> {
+                if (!terrainRawXferManager.onSendXferPacket(m)) {
+                    onSendXferPacket(m)
+                }
+            }
+
+            is Incoming.InitiateDownload -> {
+                val _ = terrainRawXferManager.onInitiateDownload(m)
+            }
 
             is Incoming.TransferInfo -> onTransferInfo(m)
 
@@ -8930,6 +8939,7 @@ class ViewerSession(
             is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
+                val _ = terrainRawXferManager.onAbortXfer(m)
                 udpAssetUploader.onAbortXfer(m)
                 activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
@@ -16974,11 +16984,13 @@ class ViewerSession(
                 if (appliedAnyWearable) {
                     val myId = selfId
                     if (myId != null) {
-                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
                         scene.commitPersistedVisualParams(
                             avatarId = myId,
                             persistedVisualParams = params,
-                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                            previewVisualParams = resolveSelfPreviewVisualParams(
+                                avatarId = myId,
+                                incoming = params,
+                            ),
                         )
                     }
                 }
@@ -21094,6 +21106,13 @@ class ViewerSession(
         xferMaxRetries = udpXferMaxRetries,
     )
 
+    internal val terrainRawXferManager = TerrainRawXferManager(
+        scope = scope,
+        sendPacket = { packet -> circuit?.send(packet) },
+        xferRetryIntervalMs = udpXferRetryIntervalMs,
+        xferMaxRetries = udpXferMaxRetries,
+    )
+
     @Volatile private var hoverPreferencesJob: Job? = null
 
     private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
@@ -21287,6 +21306,24 @@ class ViewerSession(
     ) { current, _ ->
         val next = transform(current)
         WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+    }
+
+    private fun resolveSelfPreviewVisualParams(
+        avatarId: UUID,
+        incoming: ByteArray,
+    ): ByteArray {
+        val dirtyState = currentAppearanceDirtyState()
+        return when {
+            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                incoming = incoming,
+                local = scene.avatarAppearance(avatarId)?.visualParams,
+                dirtySlots = dirtyState.slots,
+            )
+
+            else -> incoming
+        }
     }
 
     private fun mergeIncomingVisualParamsForDirtySlots(
@@ -29766,6 +29803,9 @@ class ViewerSession(
                 else ->
                     "$capitalizedNoun transfer failed (status $status)"
             }
+            if (status == Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS) {
+                throw InsufficientTransferPermissionsException(message)
+            }
             throw java.io.IOException(message)
         } finally {
             val _ = activeUdpTransfers.remove(transferId, pending)
@@ -30002,6 +30042,28 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Sequentially fetch and recompile all [scripts] inside task object [taskId] to [target].
+     *
+     * Delegates to [BulkScriptRecompiler.recompileTaskScripts].
+     */
+    suspend fun recompileTaskScripts(
+        taskId: UUID,
+        scripts: List<TaskInventoryItem>,
+        target: ScriptTarget,
+        onProgress: (BulkScriptRecompileProgress) -> Unit = {},
+    ): BulkScriptRecompileProgress {
+        requireConnected()
+        return BulkScriptRecompiler.recompileTaskScripts(
+            session = this,
+            taskId = taskId,
+            scripts = scripts,
+            target = target,
+            propertiesLookup = { objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId] },
+            onProgress = onProgress,
+        )
+    }
+
     /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
     suspend fun saveTaskScript(
         taskId: UUID,
@@ -30227,6 +30289,14 @@ class ViewerSession(
                     ),
                 )
             }
+            formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)?.let { skippedLibraryNote ->
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Info(
+                        text = skippedLibraryNote,
+                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                    ),
+                )
+            }
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
             _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
@@ -30246,15 +30316,27 @@ class ViewerSession(
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        if (skippedNote != null) {
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
                 ),
             )
-            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNote)")
+        }
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
+                ),
+            )
+        }
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        if (skippedNotes.isNotEmpty()) {
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNotes)")
         } else {
             system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
         }
@@ -30265,6 +30347,7 @@ class ViewerSession(
             unconfirmedItemCount = linkOutcome.unconfirmedCount,
             cofUpdated = cofUpdated,
             skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+            skippedLibraryItemCount = plan.skippedLibraryItemCount,
         )
     }
 
@@ -30483,17 +30566,27 @@ class ViewerSession(
             }
         }
         val totalLinked = desiredLinksByTarget.size
-        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-        val detail = if (skippedNote != null) {
-            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNote)"
+        val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
+        val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
+        val detail = if (skippedNotes.isNotEmpty()) {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
         } else {
             "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
         }
-        if (skippedNote != null) {
+        if (skippedBrokenNote != null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Info(
-                    text = skippedNote,
+                    text = skippedBrokenNote,
                     typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+        }
+        if (skippedLibraryNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedLibraryNote,
+                    typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
                 ),
             )
         }
@@ -30505,6 +30598,12 @@ class ViewerSession(
         null
     } else {
         "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
+    }
+
+    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = if (skippedCount <= 0) {
+        null
+    } else {
+        "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
@@ -31560,6 +31659,38 @@ class ViewerSession(
             params = listOf(yn(disableScripts), yn(disableCollisions), yn(disablePhysics)),
         )
     }
+
+    fun hasModifyRegionCapability(): Boolean = !_capabilities.value["ModifyRegion"].isNullOrBlank()
+
+    fun setRegionTerrainTextures(textureIds: List<UUID>) = setRegionTerrainTexturesInternal(textureIds)
+
+    fun setRegionTerrainHeights(startHeights: FloatArray, heightRanges: FloatArray) = setRegionTerrainHeightsInternal(startHeights, heightRanges)
+
+    fun commitRegionTerrainTextures() = sendEstateOwnerMessage(method = "texturecommit", params = emptyList())
+
+    fun applyRegionTerrainTexturesAndHeights(
+        textureIds: List<UUID>,
+        startHeights: FloatArray,
+        heightRanges: FloatArray,
+    ) {
+        setRegionTerrainTextures(textureIds)
+        setRegionTerrainHeights(startHeights, heightRanges)
+        commitRegionTerrainTextures()
+    }
+
+    fun setRegionTerrain(waterHeight: Float, terrainRaiseLimit: Float, terrainLowerLimit: Float) = setRegionTerrainInternal(waterHeight, terrainRaiseLimit, terrainLowerLimit)
+
+    suspend fun setRegionTerrainMaterials(materialIds: List<UUID?>, transforms: List<TextureTransform>): Boolean = setRegionTerrainMaterialsInternal(materialIds, transforms)
+
+    fun bakeRegionTerrain() = sendEstateOwnerMessage(method = "terrain", params = listOf("bake"))
+
+    suspend fun downloadRawTerrain(filename: String, onProgress: (Float) -> Unit = {}): Result<ByteArray> = downloadRawTerrainInternal(filename, onProgress)
+
+    suspend fun uploadRawTerrain(
+        filename: String,
+        payload: ByteArray,
+        onProgress: (Float) -> Unit = {},
+    ): Result<Unit> = uploadRawTerrainInternal(filename, payload, onProgress)
 
     /**
      * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129) or
@@ -35511,7 +35642,7 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
-        eventQueueTelemetry.resetPolls()
+        eventQueueTelemetry.reset()
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -35663,8 +35794,10 @@ class ViewerSession(
         clearTaskInventoryXfers()
         if (uploadCancelReason != null) {
             udpAssetUploader.cancelAll(uploadCancelReason)
+            terrainRawXferManager.cancelAll(uploadCancelReason)
         } else {
             udpAssetUploader.cancelAll()
+            terrainRawXferManager.cancelAll()
         }
         cancelAllUdpDownloads()
         clearOfferProvenance()

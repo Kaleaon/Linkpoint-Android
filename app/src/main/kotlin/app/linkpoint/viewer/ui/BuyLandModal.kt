@@ -443,7 +443,8 @@ fun BuyLandModal(
     )
     val canConfirm = covenant != null && validation is ParcelPurchaseValidationResult.Valid
 
-    val parcelTitle = parcel.name.ifBlank { "Parcel" }
+    val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
+    val parcelTitle = parcel.name.ifBlank { parcelFallback }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
     val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
