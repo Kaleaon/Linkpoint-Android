@@ -203,8 +203,8 @@ class ThemedToolPanelStyleTest {
         assertEquals(ShadowPolicy.BEVEL, win95Style.shadowPolicy)
         assertFalse("Win95 BEVEL must have elevatedChrome = false", win95Style.elevatedChrome)
 
-        // Brutalist, LCARS, and Metro use NONE shadowPolicy
-        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
+        // Brutalist, LCARS, Metro, and Pip-Boy use NONE shadowPolicy
+        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key, LayoutPacks.PIP_BOY.key)) {
             val style = stylesByKey.getValue(key)
             assertEquals("$key must have ShadowPolicy.NONE", ShadowPolicy.NONE, style.shadowPolicy)
             assertFalse("$key NONE must have elevatedChrome = false", style.elevatedChrome)

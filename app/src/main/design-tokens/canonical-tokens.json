@@ -159,7 +159,7 @@
       "cornerProfile": "SHARP",
       "densityProfile": "STANDARD",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "NONE"
     },
     {
       "canonicalId": "retro_os",
@@ -994,7 +994,7 @@
         "surfaceContainer": "#0A381C",
         "surfaceContainerHigh": "#0E4524",
         "surfaceContainerHighest": "#12522C",
-        "surfaceBright": "#1A6B3C"
+        "surfaceBright": "#14552F"
       },
       "effects": {
         "metallic": {
@@ -4160,7 +4160,7 @@
         "bdg": "#4CE0FF",
         "onbdg": "#040C14",
         "info": "#5CFFE0",
-        "outv": "#275878",
+        "outv": "#327098",
         "ok": "#5CFFE0",
         "onok": "#000000",
         "err": "#FF7085",
@@ -4214,7 +4214,7 @@
         "bdg": "#9AD9C2",
         "onbdg": "#060807",
         "info": "#9AD9C2",
-        "outv": "#495E55",
+        "outv": "#556E63",
         "ok": "#8BE8B5",
         "onok": "#000000",
         "err": "#FF7585",
@@ -4484,7 +4484,7 @@
         "bdg": "#1F688A",
         "onbdg": "#FFFFFF",
         "info": "#1F688A",
-        "outv": "#B8B39C",
+        "outv": "#8E8973",
         "ok": "#166B3B",
         "onok": "#FFFFFF",
         "err": "#B81D24",

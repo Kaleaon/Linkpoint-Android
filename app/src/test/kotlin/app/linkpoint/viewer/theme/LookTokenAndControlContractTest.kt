@@ -317,6 +317,7 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
+            LayoutPacks.PIP_BOY.key,
         )
         val expectedBevelKeys = setOf(LayoutPacks.WIN95.key)
         val palette = Palettes.ALL.first()
@@ -1803,7 +1804,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 17 ShadowPolicy.ELEVATED packs", 17, elevatedCount)
+        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
     }
 
     @Test
