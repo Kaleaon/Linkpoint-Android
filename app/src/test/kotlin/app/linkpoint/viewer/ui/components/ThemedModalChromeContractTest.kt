@@ -147,6 +147,19 @@ class ThemedModalChromeContractTest {
                         tokens.opaqueSurfaceRef,
                         tokens.surfaceColor,
                     )
+                    if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        val modalElevation = chromeElevationFor(
+                            shadowPolicy = tokens.panelStyle.shadowPolicy,
+                            elevatedShadow = 12.dp,
+                            bevelShadow = 3.dp,
+                            isTransparentSurface = tokens.surfaceColor == Color.Transparent,
+                        )
+                        assertEquals(
+                            "$tag AQUA_PORCELAIN modal must preserve elevated shadow",
+                            12.dp,
+                            modalElevation.shadow,
+                        )
+                    }
                 }
                 assertEquals(
                     "$tag opaqueSurfaceRef must remain fully opaque for contrast math",
@@ -249,7 +262,11 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.RULE, CardStyle.QUIET -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp RULE/QUIET) must use RectangleShape", RectangleShape, shape)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    }
                     val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
