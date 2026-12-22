@@ -1420,7 +1420,6 @@ private fun RootSplitCockpitContent(
     when (splitMode) {
         SplitCockpitMode.TABLETOP -> {
             val hingeBounds = currentPosture.hingeBoundsPx
-            val minGapDp = resolveMinHingeGapDp(currentPosture)
             val geometry =
                 hingeBounds?.let { bounds ->
                     with(density) {
@@ -1429,14 +1428,14 @@ private fun RootSplitCockpitContent(
                             containerSizePx = containerMaxHeightPx,
                             hingeStartPx = bounds.top.toFloat(),
                             hingeEndPx = bounds.bottom.toFloat(),
-                            minHingeGapPx = minGapDp.dp.toPx(),
+                            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
                             minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
                         )
                     }
                 }
             val hingeGapDp =
                 with(density) {
-                    geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
+                    geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
                 }
             Column(Modifier.fillMaxSize()) {
                 val topModifier =

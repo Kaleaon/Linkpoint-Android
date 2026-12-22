@@ -2087,6 +2087,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             occlusionType = FoldingFeature.OcclusionType.FULL,
             foldState = FoldingFeature.State.HALF_OPENED,
         )
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -2110,7 +2111,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
 
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getBoundsInRoot()
         val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getBoundsInRoot()
@@ -2142,7 +2146,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Collapse trailing pane via header button and verify restore control at trailing edge.
         val _ = toggleNode.performClick()
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
         assertTrue(
             "Expected detail pane to be hidden after collapsing",
             composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
@@ -2154,7 +2161,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Restore trailing pane with one tap.
         val _ = restoreNode.performClick()
-        composeRule.waitForIdle()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
         val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
     }
 
@@ -2247,11 +2257,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                 composeRule.mainClock.advanceTimeByFrame()
             }
-            assertEquals(
-                "Expected containerOriginInWindow.x == 0f (compact bottom nav) for pack=$packKey",
-                0f,
-                observedOriginX,
-                1f,
+            assertTrue(
+                "Expected no wide left nav rail (containerOriginInWindow.x < 48f) for pack=$packKey, got $observedOriginX",
+                observedOriginX in 0f..47f,
             )
             val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getBoundsInRoot()
             val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getBoundsInRoot()

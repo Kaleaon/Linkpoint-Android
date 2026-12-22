@@ -347,7 +347,6 @@ internal fun NonWorldSplitHost(
     when (splitMode) {
         SplitCockpitMode.TABLETOP -> {
             val hingeBounds = posture.hingeBoundsPx
-            val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
                 with(density) {
                     computeHingeSplitGeometry(
@@ -355,13 +354,13 @@ internal fun NonWorldSplitHost(
                         containerSizePx = containerHeightPx,
                         hingeStartPx = bounds.top.toFloat(),
                         hingeEndPx = bounds.bottom.toFloat(),
-                        minHingeGapPx = minGapDp.dp.toPx(),
+                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
                         minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
                     )
                 }
             }
             val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
+                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
             }
             Column(
                 modifier = modifier
