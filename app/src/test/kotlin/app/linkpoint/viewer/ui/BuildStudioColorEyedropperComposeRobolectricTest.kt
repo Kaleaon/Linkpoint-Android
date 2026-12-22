@@ -1,0 +1,299 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class BuildStudioColorEyedropperComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @After
+    fun tearDown() {
+        BuildStudioRecentSwatchSession.clear()
+    }
+
+    @Test
+    fun pbrColorCardAppliesTargetAwareConversionFromRecentSwatch() {
+        val midGray = SampledSrgbColor.fromRgb8(128, 128, 128)
+        var capturedLinear: FloatArray? = null
+        var capturedDisplay: FloatArray? = null
+        val sampler = BuildStudioColorSamplerState(
+            recentSwatches = listOf(midGray),
+            canSampleViewport = true,
+            onRequestViewportSample = { _, _ -> },
+            onRequestCameraSample = { _, _ -> },
+            onRecordRecentSwatch = {},
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    PbrColorCard(
+                        title = "Base Color",
+                        r = 1f,
+                        g = 1f,
+                        b = 1f,
+                        enabled = true,
+                        onRChange = {},
+                        onGChange = {},
+                        onBChange = {},
+                        onCommit = {},
+                        testTagPrefix = "test_pbr",
+                        colorTarget = ColorSamplingTarget.LINEAR_PBR,
+                        colorSampler = sampler,
+                        onApplySampledColor = { capturedLinear = it },
+                    )
+                    PbrColorCard(
+                        title = "Tint Color",
+                        r = 1f,
+                        g = 1f,
+                        b = 1f,
+                        enabled = true,
+                        onRChange = {},
+                        onGChange = {},
+                        onBChange = {},
+                        onCommit = {},
+                        testTagPrefix = "test_legacy",
+                        colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
+                        colorSampler = sampler,
+                        onApplySampledColor = { capturedDisplay = it },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_pbr_viewport_eyedropper").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("test_pbr_camera_eyedropper").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("test_pbr_recent_swatch_0").assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("test_legacy_recent_swatch_0").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val linear = assertNotNullAndReturn(capturedLinear)
+        val display = assertNotNullAndReturn(capturedDisplay)
+        val expectedSrgb = 128f / 255f
+        val expectedLinear = DynamicSH.srgbToLinear(expectedSrgb.toDouble()).toFloat()
+
+        assertEquals(expectedLinear, linear[0], 1e-4f)
+        assertEquals(expectedSrgb, display[0], 1e-4f)
+    }
+
+    @Test
+    fun buildStudioRendersUpgradedColorCardForLegacyTintAndPointLight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val obj = SimObject(
+            localId = 101L,
+            fullId = UUID.randomUUID(),
+            light = LightParams(
+                colorR = 0.8f,
+                colorG = 0.4f,
+                colorB = 0.2f,
+                intensity = 1f,
+                radius = 10f,
+                falloff = 0.75f,
+                cutoff = 0.01f,
+            ),
+        )
+        BuildStudioRecentSwatchSession.record(SampledSrgbColor.fromRgb8(64, 128, 192))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioSheet(
+                    host = app.host,
+                    selectedObject = obj,
+                    initialTab = BuildStudioTab.TEXTURE,
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_legacy_tint_color").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("build_legacy_tint_color_viewport_eyedropper").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("build_legacy_tint_color_camera_eyedropper").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("build_legacy_tint_color_recent_swatch_0").performScrollTo().assertExists()
+
+        // Switch to Features tab and verify Point Light card also exposes eyedroppers + shared recent swatch
+        val _ = composeRule.onNodeWithTag("build_tab_features").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("features_light_color").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("features_light_color_viewport_eyedropper").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("features_light_color_camera_eyedropper").performScrollTo().assertExists()
+        val _ = composeRule.onNodeWithTag("features_light_color_recent_swatch_0").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun viewportLoupeDialogSamplesCenterColorAndRecyclesBitmapOnDismiss() {
+        val bmp = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(32, 160, 224))
+        }
+        var picked: SampledSrgbColor? = null
+        var showDialog by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    ViewportColorLoupeDialog(
+                        snapshotBitmap = bmp,
+                        onColorSelected = {
+                            picked = it
+                            showDialog = false
+                        },
+                        onDismiss = { showDialog = false },
+                        recycleOnDispose = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("viewport_loupe_hex_readout").assertTextContains("#20A0E0")
+        val _ = composeRule.onNodeWithTag("viewport_loupe_apply_btn").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(picked)
+        assertEquals("#20A0E0", picked?.toHexString())
+        assertTrue(bmp.isRecycled)
+    }
+
+    @Test
+    fun cameraEyedropperBindsUpdatesLiveSwatchFreezesPaletteAndUnbindsOnDismiss() {
+        var onSampleRef: ((CameraColorFrameSample) -> Unit)? = null
+        var unboundCount = 0
+        var torchStates = mutableListOf<Boolean>()
+        var selectedColor: SampledSrgbColor? = null
+        var showDialog by mutableStateOf(true)
+
+        val fakeBinder: CameraColorSessionBinder =
+            { _, _, _, _, _, _, onSample, onBound, _ ->
+                onSampleRef = onSample
+                onBound(
+                    object : CameraColorSessionHandle {
+                        override val hasTorch: Boolean = true
+                        override fun setTorchEnabled(enabled: Boolean) {
+                            torchStates.add(enabled)
+                        }
+                    },
+                )
+                val unbind: () -> Unit = { unboundCount++ }
+                unbind
+            }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    CameraColorEyedropperDialog(
+                        hasCameraHardware = true,
+                        cameraPermissionGranted = true,
+                        cameraPermissionDenied = false,
+                        onRequestCameraPermission = {},
+                        onColorSelected = {
+                            selectedColor = it
+                            showDialog = false
+                        },
+                        onDismiss = { showDialog = false },
+                        cameraSessionBinder = fakeBinder,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val liveSample = CameraColorFrameSample(
+            centerColor = SampledSrgbColor.fromRgb8(200, 80, 40),
+            gridArgbSamples = intArrayOf(
+                Color.rgb(200, 80, 40),
+                Color.rgb(200, 80, 40),
+                Color.rgb(40, 180, 90),
+                Color.rgb(40, 180, 90),
+            ),
+        )
+        composeRule.runOnIdle {
+            onSampleRef?.invoke(liveSample)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_hex_readout").assertTextContains("#C85028")
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_torch_btn").performClick()
+        assertTrue(torchStates.contains(true))
+
+        // Freeze frame and wait for dominant palette chips to appear
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_freeze_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(selectedColor)
+        assertTrue(unboundCount >= 1)
+    }
+
+    @Test
+    fun cameraEyedropperPermissionDeniedShowsGracefulViewportFallback() {
+        var viewportFallbackClicked = false
+        var permissionRequested = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraColorEyedropperDialog(
+                    hasCameraHardware = true,
+                    cameraPermissionGranted = false,
+                    cameraPermissionDenied = true,
+                    onRequestCameraPermission = { permissionRequested = true },
+                    onColorSelected = {},
+                    onDismiss = {},
+                    onFallbackToViewport = { viewportFallbackClicked = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertExists()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_viewport_btn")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertTrue(permissionRequested)
+        assertTrue(viewportFallbackClicked)
+    }
+
+    private fun <T> assertNotNullAndReturn(value: T?): T {
+        assertNotNull(value)
+        return requireNotNull(value)
+    }
+}

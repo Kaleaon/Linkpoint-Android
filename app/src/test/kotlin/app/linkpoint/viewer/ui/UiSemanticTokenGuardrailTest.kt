@@ -608,7 +608,7 @@ class UiSemanticTokenGuardrailTest {
         "AppearancePicker.kt" to 3,
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
-        "BuildStudioSheet.kt" to 2,
+        "BuildStudioSheet.kt" to 1,
         "ClassicAppShells.kt" to 3,
         "CockpitDragAndDrop.kt" to 1,
         "ContactSetsUi.kt" to 2,
@@ -728,7 +728,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldScreen.kt" to 3,
         "components/LiquidGlassShaders.kt" to 1,
         "components/RegionHealthBadge.kt" to 1,
-        "components/SkinNativeControls.kt" to 19,
+        "components/SkinNativeControls.kt" to 18,
         "components/ThemedToolChrome.kt" to 4,
     )
 
