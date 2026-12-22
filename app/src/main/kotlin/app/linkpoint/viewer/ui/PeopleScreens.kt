@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -2285,7 +2284,6 @@ fun RadarScreen(host: ViewerHost) {
     RadarScreenContent(host = host)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private class RadarUiState {
     var selectedObjectLocalId by mutableStateOf<Long?>(null)
     var moderationAvatarId by mutableStateOf<UUID?>(null)

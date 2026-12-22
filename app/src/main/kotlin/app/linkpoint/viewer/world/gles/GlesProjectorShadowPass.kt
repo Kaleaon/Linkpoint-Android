@@ -25,6 +25,7 @@ internal class GlesProjectorShadowPass(
 ) {
     private var fbo = 0
     private var depthTex = 0
+    private var depthBytesPerPixel = 0
     private val lightViewProj = FloatArray(16)
     private val lightViewProjScratch = FloatArray(16)
     private var cacheValid = false
@@ -52,6 +53,12 @@ internal class GlesProjectorShadowPass(
     val mapTexId: Int get() = depthTex
     val mapSize: Int
         get() = if (fbo != 0 && depthTex != 0) GLES_PROJECTOR_SHADOW_MAP_SIZE else 0
+    val targetBytes: Long
+        get() = computeGlesShadowTargetBytes(
+            hasShadowDepthTexture = fbo != 0 && depthTex != 0,
+            shadowSize = GLES_PROJECTOR_SHADOW_MAP_SIZE,
+            depthBytesPerPixel = depthBytesPerPixel,
+        )
     val viewProjMatrix: FloatArray get() = lightViewProj
 
     /**
@@ -86,6 +93,7 @@ internal class GlesProjectorShadowPass(
         deviceTier: DeviceTier,
         structuralVersion: Long,
         hasDynamicSceneMotion: Boolean,
+        counters: GlesFrameCounters? = null,
     ) {
         activeThisFrame = false
         redrawnThisFrame = false
@@ -200,6 +208,7 @@ internal class GlesProjectorShadowPass(
                     )
                 ) {
                     GlesGeometryBuilder.drawMesh(depthProgram, chunk)
+                    counters?.recordIndexedTriangles(chunk.indexCount)
                 }
             }
         }
@@ -225,6 +234,7 @@ internal class GlesProjectorShadowPass(
             uvScratch = shadowUvScratch,
             initialActiveProg = activeProg,
             initialCullEnabled = cullEnabled,
+            counters = counters,
         )
 
         cacheValid = true
@@ -256,6 +266,7 @@ internal class GlesProjectorShadowPass(
         val target = createGlesShadowDepthTarget(GLES_PROJECTOR_SHADOW_MAP_SIZE) ?: return false
         fbo = target.fbo
         depthTex = target.depthTex
+        depthBytesPerPixel = target.depthBytesPerPixel
         return true
     }
 
@@ -283,6 +294,7 @@ internal class GlesProjectorShadowPass(
     fun resetContextLost() {
         fbo = 0
         depthTex = 0
+        depthBytesPerPixel = 0
         activeThisFrame = false
         invalidateCache()
     }
@@ -296,6 +308,7 @@ internal class GlesProjectorShadowPass(
             GLES20.glDeleteTextures(1, intArrayOf(depthTex), 0)
             depthTex = 0
         }
+        depthBytesPerPixel = 0
         activeThisFrame = false
         invalidateCache()
     }
@@ -322,6 +335,7 @@ internal fun renderGlesShadowDepthCasters(
     uvScratch: FloatArray,
     initialActiveProg: GlesProgram?,
     initialCullEnabled: Boolean,
+    counters: GlesFrameCounters? = null,
 ) {
     val riggedAvailable = riggedDepthProgram != null
     val maskedStaticAvailable = maskedDepthProgram != null
@@ -475,6 +489,7 @@ internal fun renderGlesShadowDepthCasters(
                 GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
             }
             GlesGeometryBuilder.drawMesh(prog, item.mesh)
+            counters?.recordIndexedTriangles(item.mesh.indexCount)
         }
     } finally {
         casters.clear()

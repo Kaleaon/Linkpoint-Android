@@ -134,14 +134,40 @@ class CompactHeightAllShellsRobolectricTest {
             val bottomChrome = 360.dp - contentBounds.bottom
             val totalVerticalChrome = topChrome + bottomChrome
 
-            if (contentBounds.left <= 0.dp) {
-                violations += "$chrome: expected start rail (contentBounds.left > 0.dp), got ${contentBounds.left}"
-            }
-            if (bottomChrome > 0.5.dp) {
-                violations += "$chrome: expected bottom bar suppressed (<= 0.5.dp), got bottomChrome=$bottomChrome"
-            }
-            if (totalVerticalChrome > 48.5.dp) {
-                violations += "$chrome: expected total vertical chrome <= 48.dp, got $totalVerticalChrome (top=$topChrome, bottom=$bottomChrome)"
+            if (chrome == NavChrome.ORBITAL_HUD) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isEmpty()) {
+                    violations += "$chrome: expected floating start rail (shell_orbital_rail)"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating bottom dock suppressed (shell_orbital_dock)"
+                }
+                val canopyNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_canopy"),
+                ).fetchSemanticsNodes()
+                if (canopyNodes.isEmpty()) {
+                    violations += "$chrome: expected compact floating canopy (shell_orbital_canopy)"
+                } else {
+                    val canopyHeight = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot().height
+                    if (canopyHeight > 48.5.dp) {
+                        violations += "$chrome: expected floating canopy height <= 48.dp, got $canopyHeight"
+                    }
+                }
+            } else {
+                if (contentBounds.left <= 0.dp) {
+                    violations += "$chrome: expected start rail (contentBounds.left > 0.dp), got ${contentBounds.left}"
+                }
+                if (bottomChrome > 0.5.dp) {
+                    violations += "$chrome: expected bottom bar suppressed (<= 0.5.dp), got bottomChrome=$bottomChrome"
+                }
+                if (totalVerticalChrome > 48.5.dp) {
+                    violations += "$chrome: expected total vertical chrome <= 48.dp, got $totalVerticalChrome (top=$topChrome, bottom=$bottomChrome)"
+                }
             }
             if (contentBounds.width <= 0.dp || contentBounds.height <= 0.dp) {
                 violations += "$chrome: content area collapsed (${contentBounds.width}x${contentBounds.height})"
@@ -229,11 +255,32 @@ class CompactHeightAllShellsRobolectricTest {
             val bottomChrome = 360.dp - contentBounds.bottom
             val totalVerticalChrome = topChrome + bottomChrome
 
-            if (contentBounds.left <= 0.dp) {
-                violations += "$chrome: expected start rail at 800x360dp, got left=${contentBounds.left}"
-            }
-            if (totalVerticalChrome > 0.5.dp) {
-                violations += "$chrome: expected top and bottom bars omitted at 800x360dp (<= 0.5.dp), got $totalVerticalChrome (top=$topChrome, bottom=$bottomChrome)"
+            if (chrome == NavChrome.ORBITAL_HUD) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isEmpty()) {
+                    violations += "$chrome: expected floating start rail at 800x360dp (shell_orbital_rail)"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating bottom dock omitted at 800x360dp"
+                }
+                val canopyNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_canopy"),
+                ).fetchSemanticsNodes()
+                if (canopyNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating canopy omitted at 800x360dp when merged into rail"
+                }
+            } else {
+                if (contentBounds.left <= 0.dp) {
+                    violations += "$chrome: expected start rail at 800x360dp, got left=${contentBounds.left}"
+                }
+                if (totalVerticalChrome > 0.5.dp) {
+                    violations += "$chrome: expected top and bottom bars omitted at 800x360dp (<= 0.5.dp), got $totalVerticalChrome (top=$topChrome, bottom=$bottomChrome)"
+                }
             }
 
             // Verify merged rail header trigger exists with >= 48dp touch target.
