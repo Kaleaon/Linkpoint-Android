@@ -258,7 +258,7 @@ fun LcarsElbowHeader(
                 Text(
                     text = elbowLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,
                     color = elbowLabelColor,
                     maxLines = 1,
