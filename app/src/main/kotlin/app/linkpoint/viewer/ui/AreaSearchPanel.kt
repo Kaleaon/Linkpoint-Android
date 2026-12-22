@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,6 +105,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -868,10 +868,9 @@ fun AreaSearchPanel(
                 }
 
                 item(key = "area_search_filters") {
-                    Row(
+                    FocusableHorizontalStrip(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .testTag("area_search_filter_row"),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -889,6 +888,7 @@ fun AreaSearchPanel(
                             },
                             label = { Text(stringResource(R.string.world_area_search_filter_all)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_all"),
                         )
@@ -897,6 +897,7 @@ fun AreaSearchPanel(
                             onClick = { onlyScripted = !onlyScripted },
                             label = { Text(stringResource(R.string.world_area_search_scripted)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_scripted"),
                         )
@@ -905,6 +906,7 @@ fun AreaSearchPanel(
                             onClick = { filterDraft = filterDraft.copy(onlyMine = !filterDraft.onlyMine) },
                             label = { Text(stringResource(R.string.world_area_search_filter_mine)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_mine"),
                         )
@@ -919,6 +921,7 @@ fun AreaSearchPanel(
                             },
                             label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_physical"),
                         )
@@ -927,6 +930,7 @@ fun AreaSearchPanel(
                             onClick = { filterDraft = filterDraft.copy(onlyPhantom = !filterDraft.onlyPhantom) },
                             label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_phantom"),
                         )
@@ -941,6 +945,7 @@ fun AreaSearchPanel(
                             },
                             label = { Text(stringResource(R.string.world_area_search_filter_temp)) },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_filter_temp"),
                         )
@@ -977,6 +982,7 @@ fun AreaSearchPanel(
                                 }
                             },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_search_filter_button"),
                         )
@@ -1003,6 +1009,7 @@ fun AreaSearchPanel(
                                 )
                             },
                             modifier = Modifier
+                                .stripFocusableItem()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("area_search_select_toggle"),
                         )
@@ -1551,6 +1558,7 @@ fun AreaSearchPanel(
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             BuildStudioSheet(
                 host = host,
@@ -1833,6 +1841,7 @@ private fun AreaSearchFilterSheet(
         subtitle = stringResource(R.string.world_area_search_filters_subtitle),
         scrollableBody = false,
         modifier = Modifier.testTag("area_search_filter_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         BoxWithConstraints(
             modifier = Modifier

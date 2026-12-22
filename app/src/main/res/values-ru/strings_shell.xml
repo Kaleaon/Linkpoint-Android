@@ -29,6 +29,14 @@
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
+    <string name="desktop_floater_close_cd">Закрыть %1$s</string>
+    <string name="desktop_floater_minimise_cd">Свернуть %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Закрыть диалог</string>
+    <string name="desktop_floater_resize_cd">Изменить размер %1$s</string>
+    <string name="desktop_floater_restore_cd">Восстановить %1$s</string>
+    <string name="desktop_floater_shade_cd">Свернуть в заголовок %1$s</string>
+    <string name="desktop_floater_titlebar_cd">Заголовок окна %1$s; перетащите или используйте стрелки для перемещения, Shift и стрелки для размера</string>
+    <string name="desktop_floater_unshade_cd">Развернуть из заголовка %1$s</string>
     <string name="dest_grid_console_all_count">ВСЕ: %1$d</string>
     <string name="dest_grid_console_clear">ОЧИСТИТЬ</string>
     <string name="dest_grid_console_clear_filter">СБРОСИТЬ ФИЛЬТР</string>
@@ -1116,6 +1124,12 @@
         <item quantity="other">Сохранено отчётов: %1$d · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">Экспорт журналов в файл</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Принудительная компактная нижняя навигация и SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Отключено — автоматически следует конфигурации сенсорного экрана, крестовины и 12-кнопочной клавиатуры.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Включено — имитирует кнопочный телефон-раскладушку без сенсорного экрана с компактными нижними вкладками и подсказками софт-клавиш.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Автоматическое определение оборудования</string>
+    <string name="shell_dev_keypad_mode_switch_title">Принудительный режим клавиатуры / раскладушки</string>
+    <string name="shell_dev_keypad_mode_title">Предпросмотр режима клавиатуры / раскладушки</string>
     <string name="shell_dev_manual_export">Ручной экспорт</string>
     <string name="shell_dev_overlays_logging_subtitle">Включите диагностику 3D-сцены, экспорт журналов и телеметрию производительности</string>
     <string name="shell_dev_overlays_logging_title">Оверлеи разработчика и журналы</string>
@@ -1566,6 +1580,10 @@
     <string name="shell_slurl_webview_preview_load_failed">Не удалось загрузить веб-предпросмотр</string>
     <string name="shell_slurl_webview_preview_unavailable">Веб-предпросмотр недоступен</string>
     <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Перезагрузить» или «Открыть в браузере».</string>
+    <string name="shell_soft_key_back">Назад</string>
+    <string name="shell_soft_key_close">Закрыть</string>
+    <string name="shell_soft_key_options">Опции</string>
+    <string name="shell_soft_key_select">Выбрать</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>

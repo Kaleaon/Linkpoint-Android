@@ -24,6 +24,14 @@
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
+    <string name="desktop_floater_close_cd">Close %1$s</string>
+    <string name="desktop_floater_minimise_cd">Minimize %1$s</string>
+    <string name="desktop_floater_modal_close_cd">Close dialog</string>
+    <string name="desktop_floater_resize_cd">Resize %1$s</string>
+    <string name="desktop_floater_restore_cd">Restore %1$s</string>
+    <string name="desktop_floater_shade_cd">Shade %1$s</string>
+    <string name="desktop_floater_titlebar_cd">%1$s window title bar; drag or use arrow keys to move, Shift plus arrows to resize</string>
+    <string name="desktop_floater_unshade_cd">Unshade %1$s</string>
     <string name="dest_grid_console_all_count">ALL: %1$d</string>
     <string name="dest_grid_console_clear">CLEAR</string>
     <string name="dest_grid_console_clear_filter">CLEAR FILTER</string>
@@ -1073,6 +1081,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d stored reports · %2$s</item>
     </plurals>
     <string name="shell_dev_file_log_export_title">File Log Export</string>
+    <string name="shell_dev_keypad_mode_active_subtitle">Forcing compact bottom-tab navigation and SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_disabled_summary">Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.</string>
+    <string name="shell_dev_keypad_mode_enabled_summary">Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.</string>
+    <string name="shell_dev_keypad_mode_inactive_subtitle">Automatic hardware detection</string>
+    <string name="shell_dev_keypad_mode_switch_title">Force Keypad / Flip-Phone Mode</string>
+    <string name="shell_dev_keypad_mode_title">Keypad / Flip-Phone Preview</string>
     <string name="shell_dev_manual_export">Manual export</string>
     <string name="shell_dev_overlays_logging_subtitle">Activate 3D scene diagnostics, file log export, and live performance telemetry</string>
     <string name="shell_dev_overlays_logging_title">Developer Overlays &amp; Logging</string>
@@ -1508,6 +1522,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_preview_load_failed">Unable to load web preview</string>
     <string name="shell_slurl_webview_preview_unavailable">Web preview unavailable</string>
     <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
+    <string name="shell_soft_key_back">Back</string>
+    <string name="shell_soft_key_close">Close</string>
+    <string name="shell_soft_key_options">Options</string>
+    <string name="shell_soft_key_select">Select</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
