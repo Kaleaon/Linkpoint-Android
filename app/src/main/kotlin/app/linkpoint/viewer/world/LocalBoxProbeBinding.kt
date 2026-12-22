@@ -1,10 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.Amblit
-import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
-import com.google.android.filament.MaterialInstance
 
 /**
  * Pure-Kotlin safety guard and state coordinator for oriented box reflection probe parallax
