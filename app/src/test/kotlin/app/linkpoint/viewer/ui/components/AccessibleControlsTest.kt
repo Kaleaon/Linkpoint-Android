@@ -1999,7 +1999,8 @@ class AccessibleControlsTest {
             split.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"),
         )
 
-        val world = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val world = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt").readText()
         assertTrue(
             "WorldScreen HUD toolbar must include AudioMuteHudChip",
             world.contains("AudioMuteHudChip(") && world.contains("world_audio_mute_chip"),
