@@ -170,6 +170,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -1845,7 +1846,7 @@ private fun Messages(
             ) {
                 Row(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1883,7 +1884,7 @@ private fun Messages(
                     query = imInboxSearchQuery,
                     onQueryChange = chatNavigationState::setImInboxSearchQuery,
                     worldInput = host.worldInput,
-                    modifier = Modifier.then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier),
+                    modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
                 )
                 val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
                     conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
@@ -1916,7 +1917,7 @@ private fun Messages(
                 }
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
@@ -3255,7 +3256,7 @@ private fun GroupsChat(
             ) {
                 LazyColumn(
                     modifier = Modifier
-                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
@@ -4633,7 +4634,7 @@ internal fun TranscriptList(
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = Dp.Unspecified,
+            listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -5161,152 +5162,180 @@ private fun Composer(
                     controller = composerAssist,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    leadingControl?.invoke()
-                    ThemedTextField(
-                        value = autoReplace.fieldValue,
-                        onValueChange = composerAssist.onFieldValueChange,
-                        textStyle = if (isPipBoy) {
-                            MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                        leadingIcon = if (isPipBoy) {
-                            { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
-                        } else {
-                            null
-                        },
-                        placeholder = {
-                            Text(
-                                text = hint,
-                                style = if (isPipBoy) {
-                                    MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                                } else {
-                                    MaterialTheme.typography.bodyLarge
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        accessibilityLabel = accessibilityLabel,
-                        isError = errorMessage != null,
-                        supportingText = errorMessage?.let { msg ->
-                            {
-                                Text(
-                                    text = msg,
-                                    modifier = Modifier
-                                        .testTag("chat_composer_error")
-                                        .linkpointAssertiveAlert(),
-                                )
-                            }
-                        },
-                        shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (text.isNotBlank()) sendWithText(text)
+                    val composerInput: @Composable (Modifier) -> Unit = { inputModifier ->
+                        ThemedTextField(
+                            value = autoReplace.fieldValue,
+                            onValueChange = composerAssist.onFieldValueChange,
+                            textStyle = if (isPipBoy) {
+                                MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                            } else {
+                                MaterialTheme.typography.bodyLarge
                             },
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                                onFocusChange(it.isFocused)
-                            }
-                            .linkpointFieldError(errorMessage)
-                            .testTag("chat_composer_input"),
-                        maxLines = 4,
-                    )
-                    if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
-                        ThemedIconButton(
-                            onClick = composerAssist.onRecallPrevious,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_composer_history_recall"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.social_chat_history_prev_cd),
-                                tint = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (speechRecognitionAvailable) {
-                        val isListening = dictationState is DictationState.Listening
-                        val dictateStateLabel = if (isListening) {
-                            stringResource(R.string.world_world_chat_bar_dictate_state_listening)
-                        } else {
-                            stringResource(R.string.world_world_chat_bar_dictate_state_idle)
-                        }
-                        ThemedIconButton(
-                            onClick = {
-                                if (isListening) {
-                                    performHaptic(HapticEffect.TOGGLE_OFF)
-                                    dictationController.stopListening()
-                                } else {
-                                    dictateMicRequester.request(
-                                        onGranted = { startDictation() },
-                                        onDenied = {
-                                            performHaptic(HapticEffect.REJECT)
-                                            onDictationError?.invoke(micPermissionDeniedMsg)
-                                        },
+                            leadingIcon = if (isPipBoy) {
+                                { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
+                            } else {
+                                null
+                            },
+                            placeholder = {
+                                Text(
+                                    text = hint,
+                                    style = if (isPipBoy) {
+                                        MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                                    } else {
+                                        MaterialTheme.typography.bodyLarge
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            accessibilityLabel = accessibilityLabel,
+                            isError = errorMessage != null,
+                            supportingText = errorMessage?.let { msg ->
+                                {
+                                    Text(
+                                        text = msg,
+                                        modifier = Modifier
+                                            .testTag("chat_composer_error")
+                                            .linkpointAssertiveAlert(),
                                     )
                                 }
                             },
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                )
-                                .semantics { stateDescription = dictateStateLabel }
-                                .testTag("chat_composer_dictate"),
-                        ) {
-                            Icon(
-                                imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                contentDescription = if (isListening) {
-                                    stringResource(R.string.world_world_chat_bar_dictate_stop)
-                                } else {
-                                    stringResource(R.string.world_world_chat_bar_dictate_start)
+                            shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (text.isNotBlank()) sendWithText(text)
                                 },
-                                tint = if (isListening) cs.error else cs.onSurfaceVariant,
-                            )
-                        }
+                            ),
+                            modifier = inputModifier
+                                .defaultMinSize(minWidth = 48.dp)
+                                .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                    onFocusChange(it.isFocused)
+                                }
+                                .linkpointFieldError(errorMessage)
+                                .testTag("chat_composer_input"),
+                            maxLines = 4,
+                        )
                     }
-                    if (onToggleReplyTranslate != null) {
+                    val trailingActions: @Composable () -> Unit = {
+                        if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
+                            ThemedIconButton(
+                                onClick = composerAssist.onRecallPrevious,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("chat_composer_history_recall"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.social_chat_history_prev_cd),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (speechRecognitionAvailable) {
+                            val isListening = dictationState is DictationState.Listening
+                            val dictateStateLabel = if (isListening) {
+                                stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                            } else {
+                                stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                            }
+                            ThemedIconButton(
+                                onClick = {
+                                    if (isListening) {
+                                        performHaptic(HapticEffect.TOGGLE_OFF)
+                                        dictationController.stopListening()
+                                    } else {
+                                        dictateMicRequester.request(
+                                            onGranted = { startDictation() },
+                                            onDenied = {
+                                                performHaptic(HapticEffect.REJECT)
+                                                onDictationError?.invoke(micPermissionDeniedMsg)
+                                            },
+                                        )
+                                    }
+                                },
+                                playInteractionSound = false,
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                    )
+                                    .semantics { stateDescription = dictateStateLabel }
+                                    .testTag("chat_composer_dictate"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    contentDescription = if (isListening) {
+                                        stringResource(R.string.world_world_chat_bar_dictate_stop)
+                                    } else {
+                                        stringResource(R.string.world_world_chat_bar_dictate_start)
+                                    },
+                                    tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (onToggleReplyTranslate != null) {
+                            ThemedIconButton(
+                                onClick = onToggleReplyTranslate,
+                                checked = replyTranslateEnabled,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("chat_composer_translate_toggle"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Translate,
+                                    contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
+                                    tint = if (replyTranslateEnabled) {
+                                        cs.primary
+                                    } else {
+                                        cs.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                         ThemedIconButton(
-                            onClick = onToggleReplyTranslate,
-                            checked = replyTranslateEnabled,
+                            onClick = { sendWithText(text) },
+                            enabled = text.isNotBlank(),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_composer_translate_toggle"),
+                                .testTag("chat_composer_send"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Translate,
-                                contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
-                                tint = if (replyTranslateEnabled) {
-                                    cs.primary
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
-                            )
+                            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
                         }
                     }
-                    ThemedIconButton(
-                        onClick = { sendWithText(text) },
-                        enabled = text.isNotBlank(),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("chat_composer_send"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
+                    if (maxWidth < 340.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            composerInput(Modifier.fillMaxWidth())
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                leadingControl?.invoke()
+                                Spacer(Modifier.weight(1f))
+                                trailingActions()
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            leadingControl?.invoke()
+                            composerInput(Modifier.weight(1f))
+                            trailingActions()
+                        }
                     }
                 }
             }
