@@ -139,6 +139,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -3357,12 +3358,14 @@ private fun PolishedGlassShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val glassEnabled = LocalGlassEffectsEnabled.current
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
                 containerColor = resolveChromeSurfaceContainerColor(
                     pack = state.layout,
                     fallbackContainerColor = cs.surfaceContainer,
+                    glassEnabled = glassEnabled,
                 ),
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
@@ -3371,6 +3374,7 @@ private fun PolishedGlassShell(
                         pack = state.layout,
                         accentColor = cs.primary,
                         colorScheme = cs,
+                        glassEnabled = glassEnabled,
                     )
                     .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
                     .testTag("shell_polished_rail"),
