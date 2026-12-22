@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.model.ConnectionState
@@ -161,6 +162,7 @@ fun LiveFaceHudChip(
     state: LiveFacePuppeteerState,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    minHeight: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val streaming = state.isStreaming
@@ -187,7 +189,7 @@ fun LiveFaceHudChip(
         playInteractionSound = false,
         onClick = onToggle,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = minHeight.coerceAtLeast(48.dp))
             .semantics { contentDescription = accessibilityLabel }
             .testTag("world_live_face_chip"),
     )

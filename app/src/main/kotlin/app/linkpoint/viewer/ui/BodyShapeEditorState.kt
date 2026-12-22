@@ -954,7 +954,7 @@ internal data class BodyShapeEditorState(
         newItemId: UUID? = itemId,
     ): BodyShapeEditorState {
         val oldKey = slot to itemId
-        val targetKey = slot to newItemId
+        val targetKey = slot to (newItemId ?: itemId)
         val remainingDirty = if (!slot.allowsMultipleLayers) {
             dirtySlots.filterNot { it.first == slot }.toSet()
         } else {

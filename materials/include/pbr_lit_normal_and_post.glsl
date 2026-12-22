@@ -71,7 +71,11 @@
 #else
                     vec3 projDielectricF0 = vec3(projDielectricBaseF0);
 #endif
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                    vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);
+#else
                     vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);
+#endif
                     vec3 projF = projF0 + (vec3(1.0) - projF0) * pow(1.0 - projHdotV, 5.0);
                     float projA = projRoughness * projRoughness;
                     float projA2 = max(projA * projA, 0.0001);
@@ -161,7 +165,11 @@
                 float probeNdotV = max(dot(worldNormal, probeV), 0.001);
                 float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
                 vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
+#else
                 vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);
+#endif
                 // Analytic split-sum DFG BRDF approximation (Lazarov / Karis) keyed by
                 // perceptual roughness and NdotV — preserves energy conservation on rough
                 // and metallic surfaces without adding a LUT sampler.
