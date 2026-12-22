@@ -1120,6 +1120,15 @@ class WorldChatBarTest {
             glassEnabled = true,
         )
         assertEquals(dockLook.inputShape, dockConfig.shape)
-        assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockConfig.border)
+        assertNull(dockConfig.border)
+
+        val dockNoGlassConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            look = dockLook,
+            inputFocused = false,
+            glassEnabled = false,
+        )
+        assertEquals(dockLook.inputShape, dockNoGlassConfig.shape)
+        assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockNoGlassConfig.border)
     }
 }
