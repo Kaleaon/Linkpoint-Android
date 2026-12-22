@@ -625,6 +625,91 @@ class ReportPssSoakTest(unittest.TestCase):
                 val_rc = report_pss_soak.main(["--validate-baseline", out_baseline])
             self.assertEqual(val_rc, 0)
 
+    def test_upstream_failure_skips_annotations_baseline_write_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = os.path.join(tmp, "empty")
+            os.makedirs(empty_dir, exist_ok=True)
+            baseline_path = os.path.join(tmp, "baseline.json")
+            out_baseline = os.path.join(tmp, "candidate_baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, _sample_baseline())
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", empty_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            self.assertNotIn("::warning", stdout_buf.getvalue())
+            self.assertFalse(os.path.exists(out_baseline))
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("SKIPPED (upstream instrumentation step outcome: failure)", summary)
+            self.assertIn("produced no PSS soak JSON reports", summary)
+            self.assertNotIn("Refreshed baseline candidate written to", summary)
+
+    def test_upstream_failure_with_partial_reports_omits_missing_and_skips_write_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            baseline_path = os.path.join(tmp, "baseline.json")
+            out_baseline = os.path.join(tmp, "candidate_baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, _sample_baseline())
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--step-outcome", "FAILURE",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 0)
+            self.assertNotIn("::error", stdout_buf.getvalue())
+            self.assertNotIn("::warning", stdout_buf.getvalue())
+            self.assertFalse(os.path.exists(out_baseline))
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("SKIPPED (upstream instrumentation step outcome: failure)", summary)
+            self.assertIn("Partial PSS soak results collected before failure", summary)
+            self.assertIn("`filament`", summary)
+            self.assertNotIn("**MISSING**", summary)
+
+    def test_step_outcome_success_still_fails_when_reports_are_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = os.path.join(tmp, "empty")
+            os.makedirs(empty_dir, exist_ok=True)
+            baseline_path = os.path.join(tmp, "baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(baseline_path, _sample_baseline())
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", empty_dir,
+                    "--baseline", baseline_path,
+                    "--step-outcome", "success",
+                    "--summary-file", summary_path,
+                ])
+
+            self.assertEqual(rc, 1)
+            self.assertIn("::error title=PSS Soak Reports::", stdout_buf.getvalue())
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("FAILED (no soak JSON reports found)", summary)
+
     def test_per_metric_threshold_overrides_fail_hard_at_20_pct_while_preserving_global_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = os.path.join(tmp, "reports")
