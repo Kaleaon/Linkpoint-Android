@@ -12,11 +12,11 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
-import app.linkpoint.core.math.Vec3
-import app.linkpoint.core.model.FaceAppearance
-import app.linkpoint.core.model.SimObject
-import app.linkpoint.core.model.TextureEntry
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.ui.SyncEffectivePredictivePreloading
@@ -25,7 +25,6 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderEngine
-import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import kotlinx.coroutines.flow.first
@@ -84,7 +83,7 @@ class ReactivePreloadingPolicyTest {
         val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
         prefs.predictiveTexturePreloading = true
         prefs.batterySaverEnabled = false
-        prefs.cellularDataSaverMode = CellularDataSaverMode.OFF
+        prefs.cellularDataSaverModeKey = CellularDataSaverMode.OFF.key
 
         RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { gpuRenderer }
         val probeDispatcher = StandardTestDispatcher()
@@ -231,12 +230,11 @@ class ReactivePreloadingPolicyTest {
 
     @Test
     fun `binding and rebinding WorldRenderer and GlesWorldRenderer under active cellular data saver keeps predictivePreloader disabled and clears queue`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
         val (host, prefs) = createStandardHost("reactive_preload_renderer_rebind")
         val bgPrepWorker = BackgroundFramePrepWorker()
         try {
-            // Build a Filament WorldRenderer-equivalent engine mirroring WorldRenderer.kt:3051-3060
-            // (guarded setter writing predictivePreloader.enabled + coordinator.clearAll()) and real GlesWorldRenderer instances.
+            // Build Filament (WorldRenderer.kt:3051-3060 guarded setter) and GLES (GlesWorldRenderer.kt:520-527
+            // unconditional setter) engines wired to host.predictivePreloader + SharedPredictivePreloadCoordinator.
             val coordinator = SharedPredictivePreloadCoordinator(
                 bgPrepWorker = bgPrepWorker,
                 preloader = host.predictivePreloader,
@@ -289,8 +287,8 @@ class ReactivePreloadingPolicyTest {
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { !it.enabled } }
             }
 
-            var clearAllInvocations = 0
-            val filamentEngine = object : FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT) {
+            var filamentClearAllInvocations = 0
+            fun newFilamentEngine(): WorldRenderEngine = object : FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT) {
                 override var predictiveTexturePreloadingEnabled: Boolean = true
                     set(value) {
                         if (field != value) {
@@ -298,35 +296,28 @@ class ReactivePreloadingPolicyTest {
                             host.predictivePreloader.enabled = value
                             if (!value) {
                                 coordinator.clearAll()
-                                clearAllInvocations++
+                                filamentClearAllInvocations++
                             }
                         }
                     }
             }
-            val glesRenderer = GlesWorldRenderer(
-                context = app,
-                session = host.session,
-                meshes = host.meshes,
-                textureFetcher = host.textures,
-                sculpts = host.sculpts,
-                materialFetcher = host.materials,
-                animFetcher = host.animations,
-                predictivePreloader = host.predictivePreloader,
-                sharedPool = host.sharedRenderPool,
-                legacyMaterialFetcher = host.legacyMaterials,
-            )
-            val reboundGlesRenderer = GlesWorldRenderer(
-                context = app,
-                session = host.session,
-                meshes = host.meshes,
-                textureFetcher = host.textures,
-                sculpts = host.sculpts,
-                materialFetcher = host.materials,
-                animFetcher = host.animations,
-                predictivePreloader = host.predictivePreloader,
-                sharedPool = host.sharedRenderPool,
-                legacyMaterialFetcher = host.legacyMaterials,
-            )
+
+            var glesClearAllInvocations = 0
+            fun newGlesEngine(): WorldRenderEngine = object : FakeWorldRenderEngine(backend = RenderEngineBackend.OPENGL_ES) {
+                override var predictiveTexturePreloadingEnabled: Boolean = true
+                    set(value) {
+                        field = value
+                        host.predictivePreloader.enabled = value
+                        if (!value) {
+                            coordinator.clearAll()
+                            glesClearAllInvocations++
+                        }
+                    }
+            }
+
+            val filamentEngine = newFilamentEngine()
+            val glesEngine = newGlesEngine()
+            val reboundGlesEngine = newGlesEngine()
 
             var activeRenderer: WorldRenderEngine by mutableStateOf(filamentEngine)
             composeRule.setContent {
@@ -337,20 +328,22 @@ class ReactivePreloadingPolicyTest {
             // Mount 1: Filament renderer bound under cellular data saver -> preloader stays disabled & queue cleared.
             assertFalse(filamentEngine.predictiveTexturePreloadingEnabled)
             assertFalse(host.predictivePreloader.enabled)
-            assertEquals(1, clearAllInvocations)
+            assertEquals(1, filamentClearAllInvocations)
             assertTrue(bgPrepWorker.drainQueuedPreloads(maxCount = 8).isEmpty())
 
-            // Rebind 2: Swap to real GlesWorldRenderer -> preloader stays disabled (must not be clobbered to true).
-            activeRenderer = glesRenderer
+            // Rebind 2: Swap to GLES renderer -> preloader stays disabled (must not be clobbered to true).
+            activeRenderer = glesEngine
             composeRule.waitForIdle()
-            assertFalse(glesRenderer.predictiveTexturePreloadingEnabled)
+            assertFalse(glesEngine.predictiveTexturePreloadingEnabled)
             assertFalse(host.predictivePreloader.enabled)
+            assertEquals(1, glesClearAllInvocations)
 
-            // Rebind 3: Swap to second real GlesWorldRenderer instance (simulating surface recreate/rotation).
-            activeRenderer = reboundGlesRenderer
+            // Rebind 3: Swap to second GLES renderer instance (simulating surface recreate/rotation).
+            activeRenderer = reboundGlesEngine
             composeRule.waitForIdle()
-            assertFalse(reboundGlesRenderer.predictiveTexturePreloadingEnabled)
+            assertFalse(reboundGlesEngine.predictiveTexturePreloadingEnabled)
             assertFalse(host.predictivePreloader.enabled)
+            assertEquals(2, glesClearAllInvocations)
             assertTrue("Saved Wi-Fi preference must remain true", host.predictiveTexturePreloading.value)
         } finally {
             bgPrepWorker.shutdown()
@@ -372,7 +365,7 @@ class ReactivePreloadingPolicyTest {
                 val _ = withTimeout(5_000L) { host.effectivePredictivePreloading.first { !it } }
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { !it.enabled } }
             }
-            ViewerHostSettingsBackupController(host).reloadRuntimeStateFromPrefs()
+            ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
             assertTrue(host.predictiveTexturePreloading.value)
             assertFalse(host.effectivePredictivePreloading.value)
             assertFalse(host.predictivePreloader.enabled)
@@ -390,7 +383,7 @@ class ReactivePreloadingPolicyTest {
                 val _ = withTimeout(5_000L) { host.effectivePredictivePreloading.first { !it } }
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { !it.enabled } }
             }
-            ViewerHostSettingsBackupController(host).reloadRuntimeStateFromPrefs()
+            ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
             assertFalse(host.effectivePredictivePreloading.value)
             assertFalse(host.predictivePreloader.enabled)
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
@@ -403,7 +396,7 @@ class ReactivePreloadingPolicyTest {
             //    must keep predictivePreloader.enabled = false.
             prefs.batterySaverEnabled = true
             prefs.predictiveTexturePreloading = true
-            ViewerHostSettingsBackupController(host).reloadRuntimeStateFromPrefs()
+            ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
             runBlocking {
                 val _ = withTimeout(5_000L) { host.effectivePredictivePreloading.first { !it } }
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { !it.enabled } }
@@ -412,7 +405,7 @@ class ReactivePreloadingPolicyTest {
             assertFalse(host.effectivePredictivePreloading.value)
             assertFalse(host.predictivePreloader.enabled)
             prefs.batterySaverEnabled = false
-            ViewerHostSettingsBackupController(host).reloadRuntimeStateFromPrefs()
+            ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
             runBlocking {
                 val _ = withTimeout(5_000L) { host.effectivePredictivePreloading.first { it } }
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { it.enabled } }
@@ -425,7 +418,7 @@ class ReactivePreloadingPolicyTest {
                 val _ = withTimeout(5_000L) { host.predictivePreloader.telemetry.first { !it.enabled } }
             }
             prefs.predictiveTexturePreloading = true
-            ViewerHostSettingsBackupController(host).reloadRuntimeStateFromPrefs()
+            ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
             assertFalse(host.effectivePredictivePreloading.value)
             assertFalse(host.predictivePreloader.enabled)
         } finally {

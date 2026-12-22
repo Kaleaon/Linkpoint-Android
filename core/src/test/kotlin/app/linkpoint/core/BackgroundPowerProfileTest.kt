@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -890,10 +891,12 @@ class BackgroundPowerProfileTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun startAvatarPrefetcherAppliesReactiveMaxAvatarsDowngradeFrom24To8(): Unit = runBlocking {
+    fun startAvatarPrefetcherAppliesReactiveMaxAvatarsDowngradeFrom24To8(): Unit = runTest {
         val tempDir = Files.createTempDirectory("prefetch-reactive-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
         try {
             val manager = AssetCacheManager(
                 initialRootDir = tempDir,
@@ -903,7 +906,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = dispatcher,
                 sweepIntervalMs = 60_000L,
             )
 
@@ -956,9 +959,9 @@ class BackgroundPowerProfileTest {
                 maxAvatars = maxAvatarsFlow,
             )
 
-            val _ = withTimeout(5_000L) {
-                engine.telemetry.first { it.avatarAssetsPrefetched >= totalAvatars.toLong() }
-            }
+            runCurrent()
+            advanceTimeBy(100L)
+            runCurrent()
             assertEquals(
                 "Initial pass under DEFAULT_PREFETCH_MAX_AVATARS must warm all 24 avatars",
                 BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS,
@@ -968,6 +971,7 @@ class BackgroundPowerProfileTest {
             // Pause briefly, emit reactive tier downgrade to CONSTRAINED (8), swap in a fresh scene
             // with 24 new avatars, and resume without restarting the prefetcher.
             enabledFlow.value = false
+            runCurrent()
             requestedTextures.clear()
             maxAvatarsFlow.value = BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
 
@@ -1002,12 +1006,11 @@ class BackgroundPowerProfileTest {
                 ),
             )
             activeScene = secondPassScene
-            val baselineCount = engine.telemetry.value.avatarAssetsPrefetched
             enabledFlow.value = true
 
-            val _ = withTimeout(5_000L) {
-                engine.telemetry.first { it.avatarAssetsPrefetched > baselineCount }
-            }
+            runCurrent()
+            advanceTimeBy(100L)
+            runCurrent()
             assertEquals(
                 "Downgraded pass must cap requests to CONSTRAINED_PREFETCH_MAX_AVATARS (8)",
                 BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS,
