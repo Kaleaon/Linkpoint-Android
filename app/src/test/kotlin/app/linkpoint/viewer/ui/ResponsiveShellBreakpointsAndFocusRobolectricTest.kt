@@ -82,6 +82,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         onSelect: (NavDestination) -> Unit,
         isCompactHeight: Boolean = false,
         subtitle: String = "Welcome Island · 128,128",
+        onOpenBalance: () -> Unit = {},
+        onOpenMyProfile: () -> Unit = {},
+        onOpenAppearance: () -> Unit = {},
+        onLogout: () -> Unit = {},
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
         subtitle = subtitle,
@@ -90,10 +94,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         isCompactHeight = isCompactHeight,
         snack = SnackbarHostState(),
         host = testHost(),
-        onOpenBalance = {},
-        onOpenMyProfile = {},
-        onOpenAppearance = {},
-        onLogout = {},
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
         selectedDestination = selected,
         onSelectDestination = onSelect,
         layout = LocalLinkpointLayout.current,
@@ -277,15 +281,122 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
-        // Wide (840dp): 12-item wide rail without duplicate tags
+        // Wide (840dp): bottom Start taskbar stays visible with Start button + 11 primary tabs; no left rail
         composeRule.runOnUiThread {
             isWide = true
             selected = NavDestination.CHAT
         }
         composeRule.waitForIdle()
-        for (dest in NavDestination.ALL_ITEMS) {
+        composeRule.onNodeWithTag("shell_win95_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_win95_taskbar").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
+        val expectedWideTabs = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }
+        assertEquals(11, expectedWideTabs.size)
+        for (dest in expectedWideTabs) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
+    }
+
+    @Test
+    fun win95ClassicShell_interactiveMenuBarOpensDropdownsAndInvokesBoundActions() {
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        var balanceOpened = 0
+        var profileOpened = 0
+        var appearanceOpened = 0
+        var logoutClicked = 0
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            onOpenBalance = { balanceOpened++ },
+                            onOpenMyProfile = { profileOpened++ },
+                            onOpenAppearance = { appearanceOpened++ },
+                            onLogout = { logoutClicked++ },
+                        ),
+                    ) {
+                        Text("Win95 menu body")
+                    }
+                }
+            }
+        }
+
+        // Verify all 4 triggers meet >= 48dp touch target on compact screen.
+        for (key in listOf("file", "view", "world", "help")) {
+            val bounds = composeRule.onNodeWithTag("win95_menu_$key").getUnclippedBoundsInRoot()
+            assertTrue("win95_menu_$key width ${bounds.width} >= 48.dp", bounds.width >= 47.5.dp)
+            assertTrue("win95_menu_$key height ${bounds.height} >= 48.dp", bounds.height >= 47.5.dp)
+        }
+
+        // File menu: Balance, My Profile, Log Out
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_file_dropdown").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_balance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, profileOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_logout").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, logoutClicked)
+
+        // Switch to wide screen and verify View, World, and Help menus
+        composeRule.runOnUiThread { isWide = true }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceOpened)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, selected)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, selected)
+
+        for ((itemTag, dest) in listOf(
+            "win95_menu_item_world" to NavDestination.WORLD,
+            "win95_menu_item_map" to NavDestination.MAP,
+            "win95_menu_item_radar" to NavDestination.RADAR,
+            "win95_menu_item_friends" to NavDestination.FRIENDS,
+        )) {
+            val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(itemTag).performClick()
+            composeRule.waitForIdle()
+            assertEquals(dest, selected)
+        }
+
+        val _ = composeRule.onNodeWithTag("win95_menu_help").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selected)
     }
 
     @Test
@@ -333,8 +444,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 }
 
-                // Wide layout always exposes all 12 ALL_ITEMS destinations
-                if (wide) {
+                // Wide layout always exposes all 12 ALL_ITEMS destinations (Win95 uses win95_start_button for MORE)
+                if (wide && chrome == NavChrome.WIN95_CLASSIC) {
+                    for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                        val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                    }
+                    val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
+                } else if (wide) {
                     for (dest in NavDestination.ALL_ITEMS) {
                         val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
                     }
@@ -538,12 +654,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 NavChrome.LIQUID_GLASS to "shell_liquid_glass_rail",
                 NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
                 NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
-                NavChrome.WIN95_CLASSIC to "shell_win95_rail",
                 NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_rail",
                 NavChrome.PSP_XMB to "shell_psp_xmb_rail",
                 NavChrome.MAC_AQUA to "shell_mac_aqua_rail",
             )
-        assertEquals("Expected rail tags for all 21 NavChrome shells", 21, railTags.size)
+        assertEquals("Expected rail tags for 20 wide-rail NavChrome shells", 20, railTags.size)
 
         for (chrome in NavChrome.entries) {
             composeRule.runOnUiThread {
@@ -566,27 +681,45 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 chatBounds.height >= 47.5.dp,
             )
 
-            // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
-            val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
-            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-            val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
-                SHELL_TEXT_RAIL_MIN_WIDTH
+            if (chrome == NavChrome.WIN95_CLASSIC) {
+                composeRule.onNodeWithTag("shell_win95_rail").assertDoesNotExist()
+                val taskbarBounds = composeRule.onNodeWithTag("shell_win95_taskbar").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "WIN95_CLASSIC wide taskbar height ${taskbarBounds.height} must be >= 48.dp",
+                    taskbarBounds.height >= 47.5.dp,
+                )
+                val startBounds = composeRule.onNodeWithTag("win95_start_button").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "WIN95_CLASSIC wide Start button width ${startBounds.width} must be >= 48.dp",
+                    startBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "WIN95_CLASSIC wide Start button height ${startBounds.height} must be >= 48.dp",
+                    startBounds.height >= 47.5.dp,
+                )
             } else {
-                SHELL_PACK_RAIL_MIN_WIDTH
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
+                val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
+                val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+                val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                    SHELL_TEXT_RAIL_MIN_WIDTH
+                } else {
+                    SHELL_PACK_RAIL_MIN_WIDTH
+                }
+                val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                    SHELL_TEXT_RAIL_MAX_WIDTH
+                } else {
+                    SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+                }
+                assertTrue(
+                    "$chrome rail ($railTag) width ${railBounds.width} must be >= $minRailWidth",
+                    railBounds.width >= minRailWidth - 0.5.dp,
+                )
+                assertTrue(
+                    "$chrome rail ($railTag) width ${railBounds.width} must be <= $maxRailWidth",
+                    railBounds.width <= maxRailWidth + 0.5.dp,
+                )
             }
-            val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
-                SHELL_TEXT_RAIL_MAX_WIDTH
-            } else {
-                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
-            }
-            assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be >= $minRailWidth",
-                railBounds.width >= minRailWidth - 0.5.dp,
-            )
-            assertTrue(
-                "$chrome rail ($railTag) width ${railBounds.width} must be <= $maxRailWidth",
-                railBounds.width <= maxRailWidth + 0.5.dp,
-            )
         }
     }
 
