@@ -1773,6 +1773,12 @@
     <string name="social_voice_chat_bar_mode_muted">مكتوم</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT جاهز</string>
     <string name="social_voice_chat_bar_mode_speaking">يتحدث</string>
+    <string name="social_voice_hardware_ptt_headset_hook">زر سماعة الرأس</string>
+    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
+    <string name="social_voice_hardware_ptt_off">إيقاف</string>
+    <string name="social_voice_hardware_ptt_title">زر PTT الفعلي</string>
+    <string name="social_voice_hardware_ptt_volume_down">خفض الصوت</string>
+    <string name="social_voice_hardware_ptt_volume_up">رفع الصوت</string>
     <string name="social_voice_head_tracking_active">نشط على سماعات الصوت المكاني</string>
     <string name="social_voice_head_tracking_disabled">معطل في إعدادات الصوت</string>
     <string name="social_voice_head_tracking_no_sensor">صل سماعات تدعم تتبع الرأس</string>
