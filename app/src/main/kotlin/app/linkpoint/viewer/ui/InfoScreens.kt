@@ -165,6 +165,8 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -175,7 +177,6 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -240,8 +241,12 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
-    val initialLayoutMode = remember(host) {
-        InventoryLayoutMode.fromPrefValue(host.prefs.inventoryLayoutMode)
+    val defaultLayoutMode = rememberPackDefaultInventoryLayoutMode()
+    val initialLayoutMode = remember(host, defaultLayoutMode) {
+        InventoryLayoutMode.fromPrefValue(
+            value = host.prefs.inventoryLayoutModeOverride,
+            defaultMode = defaultLayoutMode,
+        )
     }
     val initialRecentsStripCollapsed = remember(host) {
         host.prefs.inventoryRecentsStripCollapsed
@@ -256,7 +261,7 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
         mutableStateOf<LinkManagerLaunchRequest?>(null)
     }
-    return remember(host) {
+    val state = remember(host) {
         InventoryUiState(
             initialLayoutMode = initialLayoutMode,
             onPersistLayoutMode = { host.prefs.inventoryLayoutMode = it.prefValue },
@@ -270,6 +275,8 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setLinkManagerRequest = { linkManagerRequest = it },
         )
     }
+    SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
+    return state
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2727,504 +2734,6 @@ internal fun ColumnScope.InventoryContentListSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun InventoryContextualActionSheetHost(
-    host: ViewerHost,
-    ctx: android.content.Context,
-    uiState: InventoryUiState,
-    inv: InventoryState,
-    isOutfitSwapBusy: Boolean,
-    crawlProgress: InventoryCrawlProgress,
-    uiScope: CoroutineScope,
-    filterState: InventoryFilterState,
-    clearActiveSelection: () -> Unit,
-    clearSearchAndFilters: () -> Unit,
-    applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
-    runMutation: (String, suspend () -> Unit) -> Unit,
-    onPasteClipboard: (InventoryFolder) -> Unit,
-    onPasteClipboardAsLink: (InventoryFolder) -> Unit,
-    folders: List<InventoryFolder>,
-    items: List<InventoryItem>,
-) {
-    with(uiState) {
-        if (showFilterSheet) {
-            InventoryFilterSheet(
-                filterState = filterState,
-                selectedAssetTypes = selectedAssetTypes,
-                enabled = !mutationBusy,
-                onSelectAssetFilter = { assetFilter ->
-                    clearActiveSelection()
-                    val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
-                        .selectAssetFilter(assetFilter)
-                    baseFilterState = next.filterState
-                    selectedAssetTypes = next.selectedAssetTypes
-                },
-                onToggleExtraAssetType = { chip ->
-                    clearActiveSelection()
-                    val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
-                        .toggleExtraAssetType(chip.assetType)
-                    baseFilterState = next.filterState
-                    selectedAssetTypes = next.selectedAssetTypes
-                },
-                onTogglePermissionFilter = { permFilter ->
-                    clearActiveSelection()
-                    val next = if (permFilter in baseFilterState.permissionFilters) {
-                        baseFilterState.permissionFilters - permFilter
-                    } else {
-                        baseFilterState.permissionFilters + permFilter
-                    }
-                    baseFilterState = baseFilterState.copy(permissionFilters = next)
-                },
-                onToggleIncludeTrash = { checked ->
-                    clearActiveSelection()
-                    baseFilterState = baseFilterState.copy(includeTrash = checked)
-                },
-                onToggleDemosOnly = { checked ->
-                    clearActiveSelection()
-                    baseFilterState = baseFilterState.copy(demosOnly = checked)
-                },
-                onReset = { clearSearchAndFilters() },
-                onDismiss = { showFilterSheet = false },
-            )
-        }
-
-        // Long-press / More contextual ModalBottomSheet for folders & items
-        activeSheetTarget?.let { target ->
-            val clipboard = LocalClipboard.current
-            val ctx = LocalContext.current
-            val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
-            val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
-            val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-            InventoryActionBottomSheet(
-                target = target,
-                inv = inv,
-                host = host,
-                onDismiss = { activeSheetTarget = null },
-                onPrimaryLandmarkTeleport = { item ->
-                    activeSheetTarget = null
-                    confirmLandmarkTeleport = item
-                },
-                onAboutLandmark = { item ->
-                    activeSheetTarget = null
-                    confirmLandmarkTeleport = item
-                },
-                onShowLandmarkOnMap = { item ->
-                    activeSheetTarget = null
-                    uiScope.launch {
-                        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
-                            item = item,
-                            inv = inv,
-                            resolvedLandmarks = host.session.resolvedLandmarks.value,
-                            mapBlocks = host.session.mapBlocks.value,
-                            currentRegion = host.session.region.value,
-                            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
-                        )
-                        if (resolvedDest != null) {
-                            host.openLocationOnMap(resolvedDest.destination)
-                        } else {
-                            outfitNotice = unresolvedLandmarkMsg
-                        }
-                    }
-                },
-                onCopyLandmarkSlurl = { item ->
-                    activeSheetTarget = null
-                    uiScope.launch {
-                        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
-                            item = item,
-                            inv = inv,
-                            resolvedLandmarks = host.session.resolvedLandmarks.value,
-                            mapBlocks = host.session.mapBlocks.value,
-                            currentRegion = host.session.region.value,
-                            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
-                        )
-                        if (resolvedDest != null) {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText("SLurl", resolvedDest.slurl).toClipEntry(),
-                            )
-                            outfitNotice = slurlCopiedMsg
-                        } else {
-                            outfitNotice = unresolvedLandmarkMsg
-                        }
-                    }
-                },
-                onToggleLandmarkFavorite = { item, currentlyPinned ->
-                    activeSheetTarget = null
-                    if (host.session.state.value != ConnectionState.CONNECTED) {
-                        outfitNotice = disconnectedMsg
-                    } else if (currentlyPinned) {
-                        host.session.unpinLandmarkFromFavorites(item.id)
-                        outfitNotice = ctx.getString(R.string.inventory_landmark_unpinned_notice, item.name)
-                    } else {
-                        host.session.pinLandmarkToFavorites(item.id)
-                        outfitNotice = ctx.getString(R.string.inventory_landmark_pinned_notice, item.name)
-                    }
-                },
-                onPrimaryReadNotecard = { item ->
-                    activeSheetTarget = null
-                    notecardReloadNonce = 0
-                    readingNotecard = item
-                },
-                onPreviewTexture = { item ->
-                    activeSheetTarget = null
-                    previewingTexture = item
-                },
-                onPreviewMedia = { item ->
-                    activeSheetTarget = null
-                    previewingMedia = item
-                },
-                onEditNotecard = { item ->
-                    activeSheetTarget = null
-                    editingNotecardReloadNonce = 0
-                    editingNotecardError = null
-                    editingNotecardItem = item
-                },
-                onOpenScript = { item ->
-                    activeSheetTarget = null
-                    editingScriptIsNewState.value = false
-                    editingScript = item
-                },
-                onEditGesture = { item ->
-                    activeSheetTarget = null
-                    editingGestureItem = item
-                },
-                onNewNotecard = { folderId ->
-                    activeSheetTarget = null
-                    notecardEditorMode = NotecardEditMode.Create(folderId)
-                },
-                onNewScript = { folderId ->
-                    activeSheetTarget = null
-                    runMutation("create script") {
-                        val created = host.session.createScriptAsync(folderId = folderId)
-                        editingScriptIsNewState.value = true
-                        editingScript = created
-                    }
-                },
-                onNewClothes = { folderId ->
-                    activeSheetTarget = null
-                    createMenuStateHolder.value = InventoryCreateMenuState(
-                        folderId = folderId,
-                        initialPage = InventoryCreateMenuPage.CLOTHES,
-                    )
-                },
-                onNewBodyParts = { folderId ->
-                    activeSheetTarget = null
-                    createMenuStateHolder.value = InventoryCreateMenuState(
-                        folderId = folderId,
-                        initialPage = InventoryCreateMenuPage.BODY_PARTS,
-                    )
-                },
-                onWearFolderOutfit = { folder, replace ->
-                    if (!InventoryActionLogic.canMutateOutfit(
-                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
-                            isOutfitMutationBusy = isOutfitSwapBusy,
-                        )
-                    ) {
-                        return@InventoryActionBottomSheet
-                    }
-                    activeSheetTarget = null
-                    val isLibraryFolder = inv.isLibraryFolder(folder.id)
-                    uiScope.launch {
-                        val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
-                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
-                            val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
-                            if (libraryDetail != null) {
-                                libraryDetail
-                            } else {
-                                if (ok.itemCount > 0) {
-                                    ctx.resources.getQuantityString(
-                                        if (replace) {
-                                            R.plurals.social_info_outfit_wearing_items
-                                        } else {
-                                            R.plurals.social_info_outfit_added_items
-                                        },
-                                        ok.itemCount,
-                                        ok.itemCount,
-                                        folder.name,
-                                    )
-                                } else {
-                                    ctx.getString(R.string.social_info_outfit_no_wearables, folder.name)
-                                }
-                            }
-                        }
-                        InventoryActionLogic.dispatchOutfitActionOutcome(
-                            outcome = outcome,
-                            onNotice = ::showOutfitNotice,
-                            onError = ::showOutfitError,
-                        )
-                    }
-                },
-                onRemoveFolderOutfit = { folder ->
-                    if (!InventoryActionLogic.canMutateOutfit(
-                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
-                            isOutfitMutationBusy = isOutfitSwapBusy,
-                        )
-                    ) {
-                        return@InventoryActionBottomSheet
-                    }
-                    activeSheetTarget = null
-                    val removeFailedFallback = ctx.getString(
-                        R.string.social_info_remove_folder_failed_fallback,
-                        LocaleFormatters.isolateBidi(folder.name),
-                    )
-                    uiScope.launch {
-                        try {
-                            val result = host.session.removeOutfitFolderResult(folder.id)
-                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
-                                context = ctx,
-                                result = result,
-                                fallbackErrorMessage = removeFailedFallback,
-                            ) { ok ->
-                                ok.detail?.takeIf { it.isNotBlank() }
-                                    ?: ctx.resources.getQuantityString(
-                                        R.plurals.social_info_remove_folder_success_fallback,
-                                        ok.itemCount,
-                                        ok.itemCount,
-                                        LocaleFormatters.isolateBidi(folder.name),
-                                    )
-                            }
-                            InventoryActionLogic.dispatchOutfitActionOutcome(
-                                outcome = outcome,
-                                onNotice = ::showOutfitNotice,
-                                onError = ::showOutfitError,
-                            )
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            showOutfitError(
-                                e.toUserFacingError(
-                                    ctx,
-                                    fallbackMessage = removeFailedFallback,
-                                ),
-                            )
-                        }
-                    }
-                },
-                onOpenAttachmentPicker = { item ->
-                    activeSheetTarget = null
-                    attachPickerItem = item
-                },
-                onOutfitNotice = ::showOutfitNotice,
-                onOutfitError = ::showOutfitError,
-                onUnpackBox = { item ->
-                    if (host.unpackProgress.value !is UnpackProgressState.Working) {
-                        activeSheetTarget = null
-                        host.unpackBoxItem(item)
-                    }
-                },
-                onRezItem = { item ->
-                    activeSheetTarget = null
-                    val result = host.session.rezInventoryItemResult(item)
-                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
-                    }
-                },
-                onAddAnimationToAo = { item ->
-                    activeSheetTarget = null
-                    addToAoItem = item
-                },
-                onCreateSubfolder = { parentId ->
-                    activeSheetTarget = null
-                    newFolderName = ""
-                    createFolderParentId = parentId
-                },
-                onRename = { t ->
-                    activeSheetTarget = null
-                    renameText = t.name
-                    renamingTarget = t
-                },
-                onMove = { t ->
-                    activeSheetTarget = null
-                    movingTarget = t
-                },
-                onCopy = { item ->
-                    activeSheetTarget = null
-                    copyingTarget = item
-                },
-                onCopyToClipboard = { item ->
-                    activeSheetTarget = null
-                    val clipboardItem = InventoryClipboardItem.from(
-                        item,
-                        gridCacheKey = host.activeGridCacheKey.value,
-                        agentId = host.session.selfId,
-                    )
-                    host.inventoryClipboard.value = listOf(clipboardItem)
-                    outfitNotice = formatInventoryClipboardCopiedNotice(ctx, listOf(clipboardItem))
-                },
-                onPasteIntoFolder = { folder ->
-                    activeSheetTarget = null
-                    onPasteClipboard(folder)
-                },
-                onPasteLinkIntoFolder = { folder ->
-                    activeSheetTarget = null
-                    onPasteClipboardAsLink(folder)
-                },
-                onShare = { t ->
-                    activeSheetTarget = null
-                    sharingTarget = t
-                },
-                onFindOriginal = { item ->
-                    activeSheetTarget = null
-                    val isCrawlComplete = !crawlProgress.isCrawling &&
-                        inv.unloadedFolderCount == 0 &&
-                        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
-                    applyFindOriginalResolution(
-                        InventoryActionLogic.resolveFindOriginal(
-                            state = inv,
-                            item = item,
-                            isCrawlComplete = isCrawlComplete,
-                        ),
-                    )
-                },
-                onFindAllLinks = { t ->
-                    activeSheetTarget = null
-                    val defaultRootLabel = ctx.getString(R.string.social_info_my_inventory)
-                    val defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback)
-                    val src = when (t) {
-                        is InventoryTarget.Item -> linkManagerSourceForItem(
-                            state = inv,
-                            item = t.item,
-                            defaultRootLabel = defaultRootLabel,
-                            defaultFolderLabel = defaultFolderLabel,
-                        )
-
-                        is InventoryTarget.Folder -> linkManagerSourceForFolder(
-                            state = inv,
-                            folderId = t.folder.id,
-                            defaultRootLabel = defaultRootLabel,
-                            defaultFolderLabel = defaultFolderLabel,
-                        )
-                    }
-                    linkManagerRequest = LinkManagerLaunchRequest(
-                        initialTab = LinkManagerTab.FIND_LINKS,
-                        source = src,
-                    )
-                },
-                onReplaceLinks = { item ->
-                    activeSheetTarget = null
-                    linkManagerRequest = LinkManagerLaunchRequest(
-                        initialTab = LinkManagerTab.REPLACE,
-                        source = linkManagerSourceForItem(
-                            state = inv,
-                            item = item,
-                            defaultRootLabel = ctx.getString(R.string.social_info_my_inventory),
-                            defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback),
-                        ),
-                    )
-                },
-                onCleanupBrokenLinks = {
-                    activeSheetTarget = null
-                    linkManagerRequest = LinkManagerLaunchRequest(
-                        initialTab = LinkManagerTab.BROKEN_LINKS,
-                        source = null,
-                    )
-                },
-                onProperties = { item ->
-                    activeSheetTarget = null
-                    propertiesFeedback = AsyncActionFeedback.Idle
-                    propertiesItem = item
-                },
-                onToggleProtection = { folder, protect ->
-                    val _ = host.setFolderProtected(folder.id, protect)
-                },
-                onCreateLink = { item ->
-                    activeSheetTarget = null
-                    linkingTarget = item
-                },
-                onRestoreFromTrash = { t ->
-                    activeSheetTarget = null
-                    runMutation("restore from Trash") {
-                        val destId = when (t) {
-                            is InventoryTarget.Folder -> host.session.restoreFolderFromTrashAsync(t.folder.id)
-                            is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
-                        }
-                        val myInventoryLabel = ctx.getString(R.string.social_info_my_inventory)
-                        val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { myInventoryLabel } ?: myInventoryLabel
-                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
-                    }
-                },
-                onMoveToTrash = { t ->
-                    activeSheetTarget = null
-                    host.inventoryClipboard.value = when (t) {
-                        is InventoryTarget.Item ->
-                            InventoryClipboardPolicy.pruneOnItemsDeleted(
-                                host.inventoryClipboard.value,
-                                listOf(t.item.id),
-                            )
-
-                        is InventoryTarget.Folder ->
-                            InventoryClipboardPolicy.pruneOnFolderDeleted(
-                                inv,
-                                host.inventoryClipboard.value,
-                                t.folder.id,
-                            )
-                    }
-                    runMutation("move to Trash") {
-                        when (t) {
-                            is InventoryTarget.Folder -> host.session.trashInventoryFolderAsync(t.folder.id)
-                            is InventoryTarget.Item -> host.session.trashInventoryItemAsync(t.item.id)
-                        }
-                    }
-                },
-                onDeletePermanentlyRequest = { t ->
-                    activeSheetTarget = null
-                    confirmPermanentDelete = t
-                },
-                onEmptyTrashRequest = {
-                    activeSheetTarget = null
-                    confirmEmptyTrash = true
-                },
-                onEmptyLostAndFoundRequest = {
-                    activeSheetTarget = null
-                    confirmEmptyLostAndFound = true
-                },
-                onApplySettingsLocally = { item ->
-                    activeSheetTarget = null
-                    uiScope.launch {
-                        try {
-                            val applied = host.applyInventorySettingsLocally(item)
-                            outfitNotice = if (applied != null) {
-                                ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
-                            } else {
-                                ctx.getString(R.string.social_info_notice_env_restricted_rlva)
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_apply_settings_failed)
-                        }
-                    }
-                },
-                onApplySettingsToParcelRequest = { item ->
-                    activeSheetTarget = null
-                    confirmApplySettingsParcel = item
-                },
-                onOpenSettingsInEepEditor = { item ->
-                    activeSheetTarget = null
-                    if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
-                    } else {
-                        host.openEepEditorWithSettingsItem(item)
-                    }
-                },
-                onUseSharedEnvironment = {
-                    activeSheetTarget = null
-                    if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
-                    } else {
-                        host.useSharedEnvironment()
-                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
-                    }
-                },
-                onChangeThumbnail = { t ->
-                    activeSheetTarget = null
-                    changeThumbnailTarget = t
-                },
-            )
-        }
-    }
-}
-
 @Composable
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
@@ -3763,7 +3272,7 @@ internal fun ItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InventoryFilterSheet(
+internal fun InventoryFilterSheet(
     filterState: InventoryFilterState,
     selectedAssetTypes: Set<Int>,
     enabled: Boolean,

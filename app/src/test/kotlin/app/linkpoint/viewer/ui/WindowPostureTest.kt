@@ -97,6 +97,7 @@ class WindowPostureTest {
                         state = FoldingFeature.State.HALF_OPENED,
                         orientation = FoldingFeature.Orientation.HORIZONTAL,
                         isSeparating = true,
+                        occlusionType = FoldingFeature.OcclusionType.NONE,
                     ),
                 ),
             )
@@ -104,6 +105,9 @@ class WindowPostureTest {
         assertEquals(DevicePostureKind.TABLETOP, tabletop.kind)
         assertTrue(tabletop.isTabletop)
         assertNotNull(tabletop.hingeBoundsPx)
+        assertEquals(FoldingFeature.OcclusionType.NONE, tabletop.occlusionType)
+        assertEquals(FoldingFeature.State.HALF_OPENED, tabletop.foldState)
+        assertFalse(tabletop.isOccluding)
 
         val bookLayout =
             WindowLayoutInfo(
@@ -112,6 +116,7 @@ class WindowPostureTest {
                         state = FoldingFeature.State.HALF_OPENED,
                         orientation = FoldingFeature.Orientation.VERTICAL,
                         isSeparating = true,
+                        occlusionType = FoldingFeature.OcclusionType.NONE,
                     ),
                 ),
             )
@@ -119,6 +124,112 @@ class WindowPostureTest {
         assertEquals(DevicePostureKind.BOOK, book.kind)
         assertTrue(book.isBook)
         assertNotNull(book.hingeBoundsPx)
+        assertEquals(FoldingFeature.OcclusionType.NONE, book.occlusionType)
+        assertEquals(FoldingFeature.State.HALF_OPENED, book.foldState)
+        assertFalse(book.isOccluding)
+
+        val opaqueFlatHingeLayout =
+            WindowLayoutInfo(
+                listOf(
+                    FakeFoldingFeature(
+                        state = FoldingFeature.State.FLAT,
+                        orientation = FoldingFeature.Orientation.VERTICAL,
+                        isSeparating = true,
+                        occlusionType = FoldingFeature.OcclusionType.FULL,
+                        bounds = Rect(350, 0, 370, 900),
+                    ),
+                ),
+            )
+        val opaqueFlatHinge = classifyWindowLayoutInfo(opaqueFlatHingeLayout)
+        assertEquals(DevicePostureKind.BOOK, opaqueFlatHinge.kind)
+        assertTrue(opaqueFlatHinge.isBook)
+        assertTrue(opaqueFlatHinge.isOccluding)
+        assertEquals(FoldingFeature.OcclusionType.FULL, opaqueFlatHinge.occlusionType)
+        assertEquals(FoldingFeature.State.FLAT, opaqueFlatHinge.foldState)
+
+        val opaqueHalfOpenedLayout =
+            WindowLayoutInfo(
+                listOf(
+                    FakeFoldingFeature(
+                        state = FoldingFeature.State.HALF_OPENED,
+                        orientation = FoldingFeature.Orientation.VERTICAL,
+                        isSeparating = true,
+                        occlusionType = FoldingFeature.OcclusionType.FULL,
+                        bounds = Rect(350, 0, 370, 900),
+                    ),
+                ),
+            )
+        val opaqueHalfOpened = classifyWindowLayoutInfo(opaqueHalfOpenedLayout)
+        assertEquals(DevicePostureKind.BOOK, opaqueHalfOpened.kind)
+        assertTrue(opaqueHalfOpened.isBook)
+        assertTrue(opaqueHalfOpened.isOccluding)
+        assertEquals(FoldingFeature.OcclusionType.FULL, opaqueHalfOpened.occlusionType)
+        assertEquals(FoldingFeature.State.HALF_OPENED, opaqueHalfOpened.foldState)
+    }
+
+    @Test
+    fun shouldUseWideNavChrome_defersBookPostureBelow840dpAndPreservesFlatAndWideTablets() {
+        val bookPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(350, 0, 370, 900),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        val tabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+
+        // Flat viewports use the unified 720dp wide rail threshold.
+        assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(600f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(719.9f, WindowPostureState.FLAT))
+        assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
+        assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
+
+        // Tabletop foldables use the unified 720dp wide rail threshold.
+        assertFalse(shouldUseWideNavChrome(599.9f, tabletopPosture))
+        assertFalse(shouldUseWideNavChrome(719.9f, tabletopPosture))
+        assertTrue(shouldUseWideNavChrome(720f, tabletopPosture))
+
+        // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
+        assertFalse(shouldUseWideNavChrome(600f, bookPosture))
+        assertFalse(shouldUseWideNavChrome(720f, bookPosture))
+        assertFalse(shouldUseWideNavChrome(839.9f, bookPosture))
+        assertTrue(shouldUseWideNavChrome(840f, bookPosture))
+        assertTrue(shouldUseWideNavChrome(1024f, bookPosture))
+
+        // classifyLinkpointWindowClass.useWideRail delegates to the same book deferral rule.
+        assertFalse(classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f, posture = bookPosture).useWideRail)
+        assertTrue(classifyLinkpointWindowClass(widthDp = 840f, heightDp = 900f, posture = bookPosture).useWideRail)
+    }
+
+    @Test
+    fun resolveMinHingeGapDp_distinguishesOpaquePhysicalHingesFromFlexibleCreases() {
+        val flexibleBook =
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(360, 0, 360, 900),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        val opaqueBook =
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(350, 0, 370, 900),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.FLAT,
+            )
+        assertEquals(COMPACT_MIN_CREASE_GAP_DP, resolveMinHingeGapDp(flexibleBook), 0.01f)
+        assertEquals(DEFAULT_MIN_CREASE_GAP_DP, resolveMinHingeGapDp(opaqueBook), 0.01f)
     }
 
     @Test
@@ -444,6 +555,33 @@ class WindowPostureTest {
                 minPaneSizePx = 200f,
             )
         assertNull(outOfBounds)
+
+        // Book posture enforces BOOK_MIN_PANE_WIDTH_DP so a crowded leading pane falls back.
+        val crowdedBook =
+            computeHingeSplitGeometry(
+                containerOriginPx = 160f,
+                containerSizePx = 560f,
+                hingeStartPx = 350f,
+                hingeEndPx = 370f,
+                minHingeGapPx = COMPACT_MIN_CREASE_GAP_DP,
+                minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+            )
+        assertNull(crowdedBook)
+
+        // Full-width 720dp book posture with origin at 0px splits cleanly into two 350px panes.
+        val usableBook =
+            computeHingeSplitGeometry(
+                containerOriginPx = 0f,
+                containerSizePx = 720f,
+                hingeStartPx = 350f,
+                hingeEndPx = 370f,
+                minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP,
+                minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+            )
+        assertNotNull(usableBook)
+        assertEquals(350f, usableBook!!.leadingSizePx, 0.01f)
+        assertEquals(20f, usableBook.hingeGapPx, 0.01f)
+        assertEquals(350f, usableBook.trailingSizePx, 0.01f)
     }
 
     @Test

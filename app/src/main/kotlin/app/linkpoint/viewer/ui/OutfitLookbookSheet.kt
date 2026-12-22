@@ -568,7 +568,7 @@ fun OutfitLookbookSheet(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = 156.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)

@@ -931,8 +931,21 @@ fun LinkpointTheme(
     val extra = remember(effectivePalette.key, effectivePalette.c, customTheme, layout.key, scheme) {
         buildLinkpointExtraColors(effectivePalette, layout, scheme)
     }
-    val resolvedLook = remember(effectivePalette.key, effectivePalette.c, effectivePalette.effects, customTheme, layout.key) {
-        LookResolver.resolve(layout, scheme, extra, effectivePalette.effects)
+    val resolvedLook = remember(
+        effectivePalette.key,
+        effectivePalette.c,
+        effectivePalette.effects,
+        effectivePalette.desktopAdaptation,
+        customTheme,
+        layout.key,
+    ) {
+        LookResolver.resolve(
+            layout = layout,
+            colorScheme = scheme,
+            extra = extra,
+            paletteEffects = effectivePalette.effects,
+            paletteDesktopAdaptation = effectivePalette.desktopAdaptation,
+        )
     }
     val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {
         glassEffectsEnabled && uiEffectsState.glassEffectsEnabled

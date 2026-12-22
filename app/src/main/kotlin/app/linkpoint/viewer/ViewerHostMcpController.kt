@@ -6,6 +6,7 @@ import android.os.Build
 import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
 import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStorageCodec
 import app.linkpoint.core.mcp.BuiltInRoutines

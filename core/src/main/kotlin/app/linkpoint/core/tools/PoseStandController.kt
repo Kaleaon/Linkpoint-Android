@@ -82,6 +82,8 @@ data class PoseStandState(
     val aoPausedByStand: Boolean = false,
     val autoStandOnShapeStudio: Boolean = false,
     val autoStandActivated: Boolean = false,
+    /** Stance shown as offline local preview (no packets sent); null when connected or inactive. */
+    val localPreviewStance: PoseStandStance? = null,
 )
 
 /**
@@ -146,6 +148,7 @@ class PoseStandController(
             rememberedAoEnabled = currentAoEnabled,
             aoPausedByStand = shouldPauseAo,
             autoStandActivated = triggeredByAutoStand,
+            localPreviewStance = if (!connected) stance else null,
         )
         currentState = nextState
 
@@ -190,6 +193,7 @@ class PoseStandController(
             rememberedAoEnabled = null,
             aoPausedByStand = false,
             autoStandActivated = false,
+            localPreviewStance = null,
         )
         currentState = nextState
 
@@ -216,11 +220,22 @@ class PoseStandController(
         connected: Boolean = true,
     ): PoseStandTransition {
         val previous = currentState.selectedStance
-        val nextState = currentState.copy(selectedStance = stance)
+        val previousPreviewStance = currentState.localPreviewStance
+        val nextState = currentState.copy(
+            selectedStance = stance,
+            localPreviewStance = when {
+                connected -> null
+                currentState.active -> stance
+                else -> currentState.localPreviewStance
+            },
+        )
         currentState = nextState
 
         if (!nextState.active || previous == stance) {
-            return PoseStandTransition(state = nextState)
+            return PoseStandTransition(
+                state = nextState,
+                clearLocalPreview = connected && previousPreviewStance != null,
+            )
         }
 
         val updates = if (connected) {
@@ -236,6 +251,7 @@ class PoseStandController(
             state = nextState,
             animationUpdates = updates,
             localPreviewAnimationId = if (!connected) stance.animationId else null,
+            clearLocalPreview = connected && previousPreviewStance != null,
         )
     }
 
