@@ -1908,8 +1908,11 @@ class InventoryActionLogicTest {
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
         val infoSrc = listOf(
             "InfoScreens.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
+            "InventoryContentListSection.kt",
             "InventoryModalsHost.kt",
             "InventoryFolderAndItemRows.kt",
+            "InventorySearchAndStatusSection.kt",
         ).joinToString("\n") { fileName ->
             listOf(
                 File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
@@ -2789,12 +2792,17 @@ class InventoryActionLogicTest {
         assertFalse("Current Outfit subfolder must disable canCreateInFolder", cofSubContext.canCreateInFolder)
         assertFalse("Current Outfit subfolder must disable canWearFolderOutfit", cofSubContext.canWearFolderOutfit)
 
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
-        )
-        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InfoScreens.kt")
+        val infoSrc = listOf(
+            "InfoScreens.kt",
+            "InventoryHeaderAndBreadcrumbs.kt",
+            "InventorySearchAndStatusSection.kt",
+        ).joinToString("\n") { fileName ->
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+            ).firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate $fileName")
+        }
         assertTrue(
             "InventoryScreen must resolve tabContext via InventoryActionLogic.resolveTabFolderContext",
             infoSrc.contains("InventoryActionLogic.resolveTabFolderContext("),
