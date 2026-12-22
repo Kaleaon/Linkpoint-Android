@@ -5315,72 +5315,72 @@ private fun Composer(
                     overflowButtonTestTag = "chat_composer_more_button",
                     overflowMenuTestTag = "chat_composer_more_menu",
                     input = {
-                    ThemedTextField(
-                        value = autoReplace.fieldValue,
-                        onValueChange = composerAssist.onFieldValueChange,
-                        textStyle = if (isPipBoy) {
-                            MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                        leadingIcon = if (isPipBoy) {
-                            { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
-                        } else {
-                            null
-                        },
-                        placeholder = {
-                            Text(
-                                text = hint,
-                                style = if (isPipBoy) {
-                                    MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
-                                } else {
-                                    MaterialTheme.typography.bodyLarge
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        accessibilityLabel = accessibilityLabel,
-                        isError = errorMessage != null,
-                        supportingText = errorMessage?.let { msg ->
-                            {
-                                Text(
-                                    text = msg,
-                                    modifier = Modifier
-                                        .testTag("chat_composer_error")
-                                        .linkpointAssertiveAlert(),
-                                )
-                            }
-                        },
-                        shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (text.isNotBlank()) sendWithText(text)
+                        ThemedTextField(
+                            value = autoReplace.fieldValue,
+                            onValueChange = composerAssist.onFieldValueChange,
+                            textStyle = if (isPipBoy) {
+                                MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                            } else {
+                                MaterialTheme.typography.bodyLarge
                             },
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                                onFocusChange(it.isFocused)
-                            }
-                            .linkpointFieldError(errorMessage)
-                            .testTag("chat_composer_input"),
-                        maxLines = 4,
-                    )
+                            leadingIcon = if (isPipBoy) {
+                                { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
+                            } else {
+                                null
+                            },
+                            placeholder = {
+                                Text(
+                                    text = hint,
+                                    style = if (isPipBoy) {
+                                        MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
+                                    } else {
+                                        MaterialTheme.typography.bodyLarge
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            accessibilityLabel = accessibilityLabel,
+                            isError = errorMessage != null,
+                            supportingText = errorMessage?.let { msg ->
+                                {
+                                    Text(
+                                        text = msg,
+                                        modifier = Modifier
+                                            .testTag("chat_composer_error")
+                                            .linkpointAssertiveAlert(),
+                                    )
+                                }
+                            },
+                            shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (text.isNotBlank()) sendWithText(text)
+                                },
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                                .onFocusChanged {
+                                    isFocused = it.isFocused
+                                    onFocusChange(it.isFocused)
+                                }
+                                .linkpointFieldError(errorMessage)
+                                .testTag("chat_composer_input"),
+                            maxLines = 4,
+                        )
                     },
                     primarySubmit = {
-                    ThemedIconButton(
-                        onClick = { sendWithText(text) },
-                        enabled = text.isNotBlank(),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("chat_composer_send"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
-                    }
+                        ThemedIconButton(
+                            onClick = { sendWithText(text) },
+                            enabled = text.isNotBlank(),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("chat_composer_send"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_composer_send_cd))
+                        }
                     },
                 )
             }

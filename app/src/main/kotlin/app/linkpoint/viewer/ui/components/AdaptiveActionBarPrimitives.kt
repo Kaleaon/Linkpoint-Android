@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
  * Shared breakpoints and sizing guarantees for adaptive action bars, composers, card actions,
@@ -357,7 +358,7 @@ fun AdaptiveComposerInputBar(
     primarySubmit: @Composable (isCompact: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    horizontalSpacing: Dp = 6.dp,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
     compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
     leadingContent: (@Composable () -> Unit)? = null,
     leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
@@ -486,8 +487,8 @@ fun AdaptiveCardActionBar(
     actions: List<AdaptiveCardButtonAction>,
     modifier: Modifier = Modifier,
     strategy: AdaptiveCardActionStrategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
-    horizontalSpacing: Dp = 6.dp,
-    verticalSpacing: Dp = 6.dp,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(6.dp),
     compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
     overflowContentDescription: String = stringResource(R.string.tab_more),
     overflowButtonTestTag: String? = null,
@@ -650,8 +651,8 @@ fun AdaptiveContentActionRow(
     actions: @Composable FlowRowScope.() -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    horizontalSpacing: Dp = 8.dp,
-    verticalSpacing: Dp = 4.dp,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceAtLeast(4.dp),
     compactActionArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
     compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
 ) {
@@ -718,7 +719,7 @@ fun AdaptiveCoordinateInputGroup(
     yField: @Composable (Modifier) -> Unit,
     zField: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
-    spacing: Dp = 8.dp,
+    spacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
