@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -1353,6 +1354,7 @@ private fun RoutineBuilderSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("routine_builder_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
@@ -2002,6 +2004,7 @@ private fun AutomationRuleEditorSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("rule_editor_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier

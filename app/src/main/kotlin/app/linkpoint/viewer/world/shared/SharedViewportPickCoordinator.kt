@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
@@ -54,6 +55,8 @@ class SharedViewportPickCoordinator(
     private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
     private val onEmptyWorldTap: () -> Unit = {},
     private val mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
+    private val mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
+    private val isHeadRiggedMesh: (UUID) -> Boolean = { false },
 ) {
     constructor(
         threadName: String,
@@ -78,6 +81,8 @@ class SharedViewportPickCoordinator(
         onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
         onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
         mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
+        mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
+        isHeadRiggedMesh: (UUID) -> Boolean = { false },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -106,6 +111,8 @@ class SharedViewportPickCoordinator(
         onWorldDoubleTapProvider = onWorldDoubleTapProvider,
         onEmptyWorldTap = session::clearObjectMediaFocus,
         mouselookSelfVisibilityProvider = mouselookSelfVisibilityProvider,
+        mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
+        isHeadRiggedMesh = isHeadRiggedMesh,
     )
 
     private val pickGeneration = AtomicLong(0L)
@@ -179,6 +186,7 @@ class SharedViewportPickCoordinator(
         }
 
         val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -201,6 +209,7 @@ class SharedViewportPickCoordinator(
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
+                mouselookSelfVisibility = selfVisibility,
             )
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 if (hit != null) {
@@ -385,6 +394,7 @@ class SharedViewportPickCoordinator(
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
+            mouselookSelfVisibility = resolveMouselookSelfVisibilitySnapshot(),
         )?.copy(screenX = xPx, screenY = yPx)
     }
 
@@ -443,6 +453,7 @@ class SharedViewportPickCoordinator(
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
+            mouselookSelfVisibility = resolveMouselookSelfVisibilitySnapshot(),
         )
     }
 
@@ -542,6 +553,7 @@ class SharedViewportPickCoordinator(
         val activePose = eyeMap.pose
         val gen = pickGeneration.incrementAndGet()
         val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -564,6 +576,7 @@ class SharedViewportPickCoordinator(
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
+                mouselookSelfVisibility = selfVisibility,
             )
             if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
                 val anchoredHit = hit.copy(screenX = tapX, screenY = tapY)
@@ -618,6 +631,7 @@ class SharedViewportPickCoordinator(
         val activePose = eyeMap.pose
         val gen = focusGeneration.incrementAndGet()
         val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || focusGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -640,6 +654,7 @@ class SharedViewportPickCoordinator(
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
+                mouselookSelfVisibility = selfVisibility,
             ) ?: return@execute
             if (!isDestroyed() && focusGeneration.get() == gen) {
                 val dx = hit.worldPoint.x - activePose.eye.x
@@ -712,6 +727,7 @@ class SharedViewportPickCoordinator(
         )
         val activePose = eyeMap.pose
         val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || hoverGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -734,6 +750,7 @@ class SharedViewportPickCoordinator(
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
+                mouselookSelfVisibility = selfVisibility,
             )
             if (!isDestroyed() && hoverGeneration.get() == gen) {
                 val target = hit?.let {
@@ -769,18 +786,51 @@ class SharedViewportPickCoordinator(
     }
 
     /**
-     * Resolve the avatar localId to exclude from non-double-tap picking.
+     * Resolve the avatar localId to exclude unconditionally from non-double-tap picking.
      *
      * Outside [CameraMode.MOUSELOOK], returns `null` so the user can tap, hover, right-click,
      * and alt-focus their own avatar and worn body attachments. In [CameraMode.MOUSELOOK],
-     * suppresses self picking unless [MouselookSelfVisibility.SHOW_ALL] is active.
+     * returns `ownLocalIdProvider()` only for [MouselookSelfVisibility.HIDE_ALL]; for
+     * [MouselookSelfVisibility.HIDE_HEAD_ONLY], selective self-avatar and head-attachment
+     * filtering is handled via [resolveMouselookSelfVisibilitySnapshot] so visible body and hand
+     * attachments remain pickable.
      */
     internal fun effectiveIgnoreLocalId(): Long? {
         if (cameraRig.mode != CameraMode.MOUSELOOK) return null
         return when (mouselookSelfVisibilityProvider()) {
-            MouselookSelfVisibility.SHOW_ALL -> null
-            MouselookSelfVisibility.HIDE_ALL, MouselookSelfVisibility.HIDE_HEAD_ONLY -> ownLocalIdProvider()
+            MouselookSelfVisibility.HIDE_ALL -> ownLocalIdProvider()
+            MouselookSelfVisibility.HIDE_HEAD_ONLY, MouselookSelfVisibility.SHOW_ALL -> null
         }
+    }
+
+    /**
+     * Resolve the immutable [MouselookSelfVisibilitySnapshot] for a viewport pick, reusing the
+     * renderer's latest published per-frame snapshot when its camera mode, visibility setting, and
+     * self avatar ID match, and resolving on demand otherwise.
+     */
+    internal fun resolveMouselookSelfVisibilitySnapshot(): MouselookSelfVisibilitySnapshot {
+        if (cameraRig.mode != CameraMode.MOUSELOOK) return MouselookSelfVisibilitySnapshot.INACTIVE
+        val visibility = mouselookSelfVisibilityProvider()
+        if (visibility == MouselookSelfVisibility.SHOW_ALL) return MouselookSelfVisibilitySnapshot.SHOW_ALL
+        val ownId = ownLocalIdProvider()
+        val selfUuid = selfAvatarIdProvider()
+        val published = mouselookSelfVisibilitySnapshotProvider?.invoke()
+        if (published != null &&
+            published.isMouselook &&
+            published.visibility == visibility &&
+            published.selfLocalId == ownId &&
+            (selfUuid == null || published.selfAvatarId == selfUuid)
+        ) {
+            return published
+        }
+        return MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = visibility,
+            selfLocalId = ownId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = isHeadRiggedMesh,
+        )
     }
 
     private fun resolveStereoEyes(viewWidth: Int): Pair<CameraPose, CameraPose>? = if (isStereoPreviewEnabled() && viewWidth >= 2) {

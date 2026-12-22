@@ -69,7 +69,7 @@ class LcarsChromeTokensTest {
         val resolved = LookResolver.resolve(lcarsLayout, scheme, extra)
 
         val inactiveBg = hudChipBackgroundColor(
-            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+            pack = lcarsLayout,
             isActive = false,
             enabled = true,
             activeBaseBg = scheme.primary,
