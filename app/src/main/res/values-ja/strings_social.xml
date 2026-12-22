@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_live_face_title">ライブ表情トラッキング用のカメラアクセス</string>
     <string name="camera_permission_recovery_passthrough_body">カメラの権限がオフになっています。フォトツールでカメラパススルーを使用するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -479,7 +481,6 @@
     <string name="social_chat_announce_you_sender">あなた</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
-    <string name="social_chat_auto_translate_cd">受信メッセージを自動翻訳</string>
     <string name="social_chat_auto_translate_chip">自動翻訳</string>
     <string name="social_chat_auto_translate_pair">自動翻訳: %1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自動翻訳 -&gt; %1$s</string>

@@ -605,6 +605,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">Speichern von Caches im App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Älterer Suchindex</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
+    <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
@@ -1605,6 +1606,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Blendet Kopf, Augen und Kopfanhänge aus, während Körper und gehaltene Anhänge im Mouselook sichtbar bleiben.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Zeigt deinen gesamten Avatar-Körper und alle Anhänge im Mouselook an.</string>
     <string name="settings_mouselook_self_visibility_title">Eigene Sichtbarkeit im Mouselook</string>
+    <string name="settings_music_beat_haptics_intensity_label">Intensität der Rhythmus-Haptik</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Skaliert die Stärke rhythmischer Bassimpulse auf Smartphone oder Bluetooth-Gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Aus — Parzellen-Musikstreams lösen keine rhythmischen Vibrationen aus</string>
+    <string name="settings_music_beat_haptics_summary_on">Aktiviert — Bassimpulse von Live-Parzellenmusik pulsieren im Vordergrund auf Smartphone oder Gamepad</string>
+    <string name="settings_music_beat_haptics_title">Rhythmus-Haptik für Musik</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
     <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>

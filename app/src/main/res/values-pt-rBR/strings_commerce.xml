@@ -65,6 +65,7 @@
     <string name="commerce_grid_search_badge_auction">Leilão</string>
     <string name="commerce_grid_search_badge_for_sale">À venda</string>
     <string name="commerce_grid_search_badge_member">Membro</string>
+    <string name="commerce_grid_search_badge_offered">Enviado</string>
     <string name="commerce_grid_search_cancel">Cancelar</string>
     <string name="commerce_grid_search_category_any">Qualquer</string>
     <string name="commerce_grid_search_category_chip">Categoria: %1$s</string>

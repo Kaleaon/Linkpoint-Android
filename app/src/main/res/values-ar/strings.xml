@@ -1062,7 +1062,11 @@
     <string name="inventory_marketplace_status_unassociated">غير مرتبط</string>
     <string name="inventory_marketplace_stock_synced_notice">تمت مزامنة المخزون لـ \"%1$s\" (%2$d في المخزون).</string>
     <plurals name="inventory_marketplace_unassociated_subtitle">
+        <item quantity="zero">بلا معرّف قائمة · لا توجد مجلدات إصدار (%1$d)</item>
         <item quantity="one">بلا معرّف قائمة · مجلد إصدار واحد (%1$d)</item>
+        <item quantity="two">بلا معرّف قائمة · مجلدا إصدار (%1$d)</item>
+        <item quantity="few">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
+        <item quantity="many">بلا معرّف قائمة · %1$d مجلد إصدار</item>
         <item quantity="other">بلا معرّف قائمة · %1$d مجلدات إصدار</item>
     </plurals>
     <string name="inventory_marketplace_unlist_confirm_body">هل تريد إلغاء إدراج \"%1$s\" (المعرّف #%2$d) من Second Life Marketplace؟ لن يظهر للبيع حتى تتم إعادة تفعيله.</string>

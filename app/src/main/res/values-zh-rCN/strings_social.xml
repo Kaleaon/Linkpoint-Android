@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
     <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
     <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
@@ -479,7 +481,6 @@
     <string name="social_chat_announce_you_sender">你</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
-    <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
     <string name="social_chat_auto_translate_chip">自动翻译</string>
     <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自动翻译 -&gt; %1$s</string>

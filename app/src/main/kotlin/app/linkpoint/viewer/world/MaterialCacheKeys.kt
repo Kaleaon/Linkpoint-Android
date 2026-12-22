@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 
@@ -143,6 +144,8 @@ internal data class LitMaterialKey(
     val khrOcclusion: TextureTransform = TextureTransform(),
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
+    val specularNative: Long = 0L,
+    val khrSpecular: TextureTransform = TextureTransform(),
     val doubleSided: Boolean,
     val twoPassBlend: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -150,9 +153,15 @@ internal data class LitMaterialKey(
     val normalMapIsRg8: Boolean = false,
     val baseTextureRequiresShaderSrgbDecode: Boolean = false,
     val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+    val specularTextureRequiresShaderSrgbDecode: Boolean = false,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 0f,
     val emissiveStrength: Float = 1f,
+    val ior: Float = GltfMaterial.DEFAULT_IOR,
+    val specularFactor: Float = 1f,
+    val specularColorR: Float = 1f,
+    val specularColorG: Float = 1f,
+    val specularColorB: Float = 1f,
     val legacySpecularMode: Boolean = false,
     val specColorR: Float = 1f,
     val specColorG: Float = 1f,
@@ -184,6 +193,9 @@ internal data class LitMaterialKey(
             isolationKey: Long,
             occlusionNative: Long,
             khrOcclusion: TextureTransform,
+            specularNative: Long = 0L,
+            khrSpecular: TextureTransform = TextureTransform(),
+            specularTextureRequiresShaderSrgbDecode: Boolean = false,
             twoPassBlend: Boolean = false,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -223,6 +235,8 @@ internal data class LitMaterialKey(
                 khrOcclusion = khrOcclusion,
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
+                specularNative = specularNative,
+                khrSpecular = khrSpecular,
                 doubleSided = resolved.doubleSided,
                 twoPassBlend = blended && resolved.doubleSided && twoPassBlend,
                 emissiveMask = emissiveMask,
@@ -230,9 +244,15 @@ internal data class LitMaterialKey(
                 normalMapIsRg8 = normalMapIsRg8,
                 baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                 emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                 normalScale = resolved.normalScale,
                 occlusionStrength = resolved.occlusionStrength,
                 emissiveStrength = resolved.emissiveStrength,
+                ior = resolved.ior,
+                specularFactor = resolved.specularFactor,
+                specularColorR = resolved.specularColorFactor.getOrElse(0) { 1f },
+                specularColorG = resolved.specularColorFactor.getOrElse(1) { 1f },
+                specularColorB = resolved.specularColorFactor.getOrElse(2) { 1f },
                 legacySpecularMode = legacySpec != null,
                 specColorR = legacySpec?.specColorR ?: 1f,
                 specColorG = legacySpec?.specColorG ?: 1f,
@@ -262,6 +282,9 @@ internal data class LitMaterialKey(
             isolationKey: Long = 0L,
             occlusionNative: Long = 0L,
             khrOcclusion: TextureTransform = TextureTransform(),
+            specularNative: Long = 0L,
+            khrSpecular: TextureTransform = TextureTransform(),
+            specularTextureRequiresShaderSrgbDecode: Boolean = false,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -284,6 +307,9 @@ internal data class LitMaterialKey(
             isolationKey = isolationKey,
             occlusionNative = occlusionNative,
             khrOcclusion = khrOcclusion,
+            specularNative = specularNative,
+            khrSpecular = khrSpecular,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         )
 
         fun ofMasked(
@@ -306,6 +332,9 @@ internal data class LitMaterialKey(
             isolationKey: Long = 0L,
             occlusionNative: Long = 0L,
             khrOcclusion: TextureTransform = TextureTransform(),
+            specularNative: Long = 0L,
+            khrSpecular: TextureTransform = TextureTransform(),
+            specularTextureRequiresShaderSrgbDecode: Boolean = false,
         ): LitMaterialKey = create(
             masked = true,
             blended = false,
@@ -328,6 +357,9 @@ internal data class LitMaterialKey(
             isolationKey = isolationKey,
             occlusionNative = occlusionNative,
             khrOcclusion = khrOcclusion,
+            specularNative = specularNative,
+            khrSpecular = khrSpecular,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         )
 
         fun ofBlend(
@@ -350,6 +382,9 @@ internal data class LitMaterialKey(
             occlusionNative: Long = 0L,
             khrOcclusion: TextureTransform = TextureTransform(),
             twoPassBlend: Boolean = false,
+            specularNative: Long = 0L,
+            khrSpecular: TextureTransform = TextureTransform(),
+            specularTextureRequiresShaderSrgbDecode: Boolean = false,
         ): LitMaterialKey = create(
             masked = false,
             blended = true,
@@ -372,7 +407,112 @@ internal data class LitMaterialKey(
             isolationKey = isolationKey,
             occlusionNative = occlusionNative,
             khrOcclusion = khrOcclusion,
+            specularNative = specularNative,
+            khrSpecular = khrSpecular,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             twoPassBlend = twoPassBlend,
         )
+    }
+}
+
+/**
+ * Value-typed structural cache key for planar mirror (`prim_mirror.mat`) [Materials] instances.
+ *
+ * Scopes each entry to [mirrorLocalId] so active reflection binding and despawn retirement remain
+ * per-mirror, while keying on all resolved PBR / legacy appearance attributes, textures, and UV
+ * transforms so distinct faces on the same mirror prim never overwrite each other's uniforms.
+ */
+internal data class MirrorMaterialKey(
+    val mirrorLocalId: Long,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val textureNative: Long,
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+    val rotation: Float,
+    val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
+    val shininess: Int = 0,
+    val bumpiness: Int = 0,
+    val roughness: Float,
+    val metallic: Float,
+    val baseColorR: Float,
+    val baseColorG: Float,
+    val baseColorB: Float,
+    val khrBase: TextureTransform,
+    val normalNative: Long,
+    val khrNormal: TextureTransform,
+    val mrNative: Long,
+    val khrMr: TextureTransform,
+    val doubleSided: Boolean,
+    val legacyNormalUv: Boolean = false,
+    val normalMapIsRg8: Boolean = false,
+    val baseTextureRequiresShaderSrgbDecode: Boolean = false,
+    val normalScale: Float = 1f,
+    val legacySpecularMode: Boolean = false,
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specExp: Float = 0f,
+    val envIntensity: Float = 0f,
+    override val isolationKey: Long = 0L,
+) : MaterialCacheKey {
+    companion object {
+        fun of(
+            mirrorLocalId: Long,
+            app: FaceAppearance,
+            textureNative: Long,
+            resolved: ResolvedPbr,
+            khrBase: TextureTransform,
+            normalNative: Long,
+            khrNormal: TextureTransform,
+            mrNative: Long,
+            khrMr: TextureTransform,
+            legacyNormalUv: Boolean = false,
+            normalMapIsRg8: Boolean = false,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
+            isolationKey: Long = 0L,
+        ): MirrorMaterialKey {
+            val legacySpec = resolved.legacySpecular
+            return MirrorMaterialKey(
+                mirrorLocalId = mirrorLocalId,
+                colorR = app.color.getOrElse(0) { 1f },
+                colorG = app.color.getOrElse(1) { 1f },
+                colorB = app.color.getOrElse(2) { 1f },
+                textureNative = textureNative,
+                repeatU = app.repeatU,
+                repeatV = app.repeatV,
+                offsetU = app.offsetU,
+                offsetV = app.offsetV,
+                rotation = app.rotation,
+                texGen = app.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
+                shininess = app.shininess and FaceAppearance.TEM_SHINY_MASK,
+                bumpiness = app.bumpiness and FaceAppearance.TEM_BUMP_MASK,
+                roughness = resolved.roughness,
+                metallic = resolved.metallic,
+                baseColorR = resolved.baseColor.getOrElse(0) { 1f },
+                baseColorG = resolved.baseColor.getOrElse(1) { 1f },
+                baseColorB = resolved.baseColor.getOrElse(2) { 1f },
+                khrBase = khrBase,
+                normalNative = normalNative,
+                khrNormal = khrNormal,
+                mrNative = mrNative,
+                khrMr = khrMr,
+                doubleSided = resolved.doubleSided,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                normalScale = resolved.normalScale,
+                legacySpecularMode = legacySpec != null,
+                specColorR = legacySpec?.specColorR ?: 1f,
+                specColorG = legacySpec?.specColorG ?: 1f,
+                specColorB = legacySpec?.specColorB ?: 1f,
+                specExp = legacySpec?.normalizedSpecExp ?: 0f,
+                envIntensity = legacySpec?.normalizedEnvIntensity ?: 0f,
+                isolationKey = isolationKey,
+            )
+        }
     }
 }
