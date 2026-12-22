@@ -55,13 +55,14 @@ internal fun resolveWorldChatBarSurfaceConfig(
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
-    val containerColor = if (navChrome == NavChrome.LIQUID_GLASS) {
+    val isLiquidGlassActive = navChrome == NavChrome.LIQUID_GLASS && glassEnabled
+    val containerColor = if (isLiquidGlassActive) {
         Color.Transparent
     } else {
         look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
-        navChrome == NavChrome.LIQUID_GLASS -> null
+        isLiquidGlassActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
         else -> defaultBorder
     }
