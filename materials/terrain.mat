@@ -7,7 +7,7 @@
 // already linear, matching pbr_lit_base_sample.glsl (prim_lit.mat). Normal (uNormalArray) and
 // metallic-roughness + occlusion (uMrArray: RGB = ORM/MR, A = separate occlusion) texture arrays
 // are uploaded in linear RGBA8 space, keeping Filament Feature Level 1 / OpenGL ES 3.0 usage at
-// 7 user samplers <= 9 with screenspace reflections enabled. Fallback colours (uFallback0..3) are
+// 8 user samplers <= 9 with screenspace reflections enabled. Fallback colours (uFallback0..3) are
 // pre-linearized on the CPU, and uEmissiveFactor0..3 are pre-multiplied by emissiveStrength on the
 // CPU. Receives Filament CSM sun shadows, dynamic-sky IBL, local point/spot lights, spot projector
 // illumination, analytic amblit, and underwater fog below uWaterHeight.
@@ -101,9 +101,27 @@ material {
         { type : float3, name : uProjCenter },
         { type : float,  name : uProjShadow },
         { type : float,  name : uUseProjShadowMap },
+        { type : float4, name : uProjShadowTexelSize },
         { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : mat4,   name : uProjLightSpaceMatrix1 },
         { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
+        { type : float,  name : uUseProjector1 },
+        { type : float3, name : uProjOrigin1 },
+        { type : float3, name : uProjAxis1 },
+        { type : float3, name : uProjRight1 },
+        { type : float3, name : uProjUp1 },
+        { type : float,  name : uProjTanHalfFov1 },
+        { type : float,  name : uProjAspect1 },
+        { type : float,  name : uProjNear1 },
+        { type : float,  name : uProjRange1 },
+        { type : float,  name : uProjFocus1 },
+        { type : float,  name : uProjAmbiance1 },
+        { type : float,  name : uProjLod1 },
+        { type : float3, name : uProjColor1 },
+        { type : float,  name : uProjFalloff1 },
+        { type : float,  name : uProjSize1 },
+        { type : float3, name : uProjCenter1 },
         // Analytic amblit term (matching prim_lit.mat).
         { type : float,  name : uAmblitGrey },
         { type : float3, name : uAmblitLightDir },

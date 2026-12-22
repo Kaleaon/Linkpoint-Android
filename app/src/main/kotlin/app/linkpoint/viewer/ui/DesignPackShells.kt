@@ -181,7 +181,7 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val dockTelemetryInRail = state.isWide && state.isCompactHeight
-    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
@@ -775,7 +775,6 @@ internal fun StargateCommandShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
@@ -832,29 +831,40 @@ internal fun StargateCommandShell(
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                    iconSize = 15.dp,
+                                StargateChevronLockBar(
                                     active = active,
+                                    activeColor = activeTabColors.content,
+                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                        iconSize = 15.dp,
+                                        active = active,
+                                    )
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        softWrap = true,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
                             }
                         } else {
                             Column(
@@ -862,6 +872,12 @@ internal fun StargateCommandShell(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
+                                StargateChevronLockBar(
+                                    active = active,
+                                    activeColor = activeTabColors.content,
+                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
+                                )
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
@@ -951,7 +967,6 @@ internal fun StargateCommandShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
-                    border = chromeBorder,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_stargate_dock"),
@@ -992,11 +1007,11 @@ internal fun StargateCommandShell(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (active) 18.dp else 8.dp)
-                                        .height(2.5.dp)
-                                        .background(if (active) activeTabColors.content else cs.outlineVariant.copy(alpha = 0.45f)),
+                                StargateChevronLockBar(
+                                    active = active,
+                                    activeColor = activeTabColors.content,
+                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -1022,6 +1037,21 @@ internal fun StargateCommandShell(
             content = content,
         )
     }
+}
+
+@Composable
+private fun StargateChevronLockBar(
+    active: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .width(if (active) 18.dp else 8.dp)
+            .height(2.5.dp)
+            .background(if (active) activeColor else inactiveColor),
+    )
 }
 
 @Composable
@@ -1194,7 +1224,7 @@ internal fun LiquidGlassShell(
                                             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                             .border(
                                                 chromeRuleWidth,
-                                                cs.outlineVariant,
+                                                look.liquidGlassActivePillBorder,
                                                 navShape,
                                             )
                                     } else {
@@ -1218,7 +1248,7 @@ internal fun LiquidGlassShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
@@ -1226,7 +1256,7 @@ internal fun LiquidGlassShell(
                                         text = localizedTabLabel(dest, useRailLabel = true),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                         textAlign = TextAlign.Center,
                                         softWrap = true,
                                         maxLines = 2,
@@ -1243,7 +1273,7 @@ internal fun LiquidGlassShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                         iconSize = 20.dp,
                                         active = active,
                                     )
@@ -1251,7 +1281,7 @@ internal fun LiquidGlassShell(
                                         text = localizedTabLabel(dest, useRailLabel = true),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                         textAlign = TextAlign.Center,
                                         softWrap = true,
                                         maxLines = 2,
@@ -1290,7 +1320,7 @@ internal fun LiquidGlassShell(
                             ShellHeaderRow(
                                 state = state,
                                 titleStyle = MaterialTheme.typography.titleMedium,
-                                titleColor = cs.onSurface,
+                                titleColor = look.liquidGlassForeground,
                                 titleFontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                             )
@@ -1338,7 +1368,7 @@ internal fun LiquidGlassShell(
                                                 .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
-                                                    cs.outlineVariant,
+                                                    look.liquidGlassActivePillBorder,
                                                     navShape,
                                                 )
                                         } else {
@@ -1358,7 +1388,7 @@ internal fun LiquidGlassShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     iconSize = 19.dp,
                                     active = active,
                                 )
@@ -1366,7 +1396,7 @@ internal fun LiquidGlassShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

@@ -120,6 +120,8 @@ class FilamentAtmosphereMaterialsTest {
             "stars.mat",
             "particle.mat",
             "particle_add.mat",
+            "particle_multiply.mat",
+            "particle_screen.mat",
         )
         for (name in unlitMainViewShaders) {
             val src = readCanonicalMat(name)
@@ -254,7 +256,7 @@ class FilamentAtmosphereMaterialsTest {
             "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
             materialsSrc.contains("preferSourceOverAsset = true"),
         )
-        for (name in listOf("prim_blend", "particle", "particle_add", "sky", "water", "underwater", "clouds", "stars")) {
+        for (name in listOf("prim_blend", "particle", "particle_add", "particle_multiply", "particle_screen", "sky", "water", "underwater", "clouds", "stars")) {
             assertTrue(
                 "Materials.kt must load precompiled '$name.filamat'",
                 materialsSrc.contains("load(\"$name\")"),
@@ -328,6 +330,8 @@ class FilamentAtmosphereMaterialsTest {
             "god_rays.mat",
             "particle.mat",
             "particle_add.mat",
+            "particle_multiply.mat",
+            "particle_screen.mat",
             "weather_precip.mat",
             "beacon.mat",
         )
@@ -342,8 +346,10 @@ class FilamentAtmosphereMaterialsTest {
 
         val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
         assertTrue(
-            "prim_mirror.mat must scale reflected postAdd by getExposure() without scaling postLightingColor.a",
-            "material.postLightingColor = vec4(postAdd * getExposure(), 0.0);" in mirrorFragment,
+            "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
+            "float exposure = getExposure();" in mirrorFragment &&
+                "material.postLightingColor = vec4(postAdd * exposure, 0.0);" in mirrorFragment &&
+                "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
         )
 
         for (hudName in listOf("flat.mat")) {

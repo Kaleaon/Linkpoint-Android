@@ -1359,8 +1359,8 @@ class PredictiveTexturePreloaderTest {
                             overrideNormalTex, // NORMAL (1)
                             null, // METALLIC_ROUGHNESS (2) - null gap
                             overrideEmissiveTex, // EMISSIVE (3)
-                            overrideOccTex, // OCCLUSION (4)
-                            outOfBoundsTex, // index 5 outside TextureSlot.entries - must be skipped
+                            overrideOccTex, // SPECULAR (wire index 4 -> TextureSlot.SPECULAR)
+                            outOfBoundsTex, // index 5 outside WIRE_OVERRIDE_TEXTURE_SLOTS - must be skipped
                         ),
                     ),
                     1 to MaterialOverride(
@@ -1390,7 +1390,7 @@ class PredictiveTexturePreloaderTest {
         assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[overrideEmissiveTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[overrideNormalTex])
         assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[overrideMrTex])
-        assertEquals(PredictiveTextureUsageHint.LINEAR_DATA, hintsById[overrideOccTex])
+        assertEquals(PredictiveTextureUsageHint.SRGB_COLOR, hintsById[overrideOccTex])
         assertFalse("Out-of-range override index must be skipped", outOfBoundsTex in hintsById)
 
         // BASE_COLOR is emitted first before secondary override channels.
@@ -1478,9 +1478,8 @@ class PredictiveTexturePreloaderTest {
                     textures = listOf(
                         AvatarTextureSlots.BOM_UPPER, // BASE_COLOR -> SRGB_COLOR
                         overrideNormalTex, // NORMAL -> LINEAR_DATA
-                        null, // METALLIC_ROUGHNESS
+                        AvatarTextureSlots.BOM_HEAD, // METALLIC_ROUGHNESS -> LINEAR_DATA
                         AvatarTextureSlots.BOM_LOWER, // EMISSIVE -> invisible after appearance
-                        AvatarTextureSlots.BOM_HEAD, // OCCLUSION -> LINEAR_DATA
                     ),
                 ),
             ),

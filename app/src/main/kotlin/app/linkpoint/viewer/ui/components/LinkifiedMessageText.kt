@@ -5,9 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -100,11 +103,16 @@ fun LinkifiedMessageText(
     val profileSuffix = stringResource(R.string.uri_label_profile_suffix)
     val groupSuffix = stringResource(R.string.uri_label_group_suffix)
     val copyMenuA11yLabel = stringResource(R.string.chat_link_open_copy_menu_a11y)
+    val linkMenuTriggerCd = stringResource(R.string.chat_link_menu_trigger_cd)
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
+    val openLinkLabel = stringResource(R.string.chat_link_open_link)
     val copyLinkLabel = stringResource(R.string.chat_link_copy_link)
     val copyMessageLabel = stringResource(R.string.chat_link_copy_message)
     val clipboardLabelMessage = stringResource(R.string.chat_link_clipboard_message_label)
     val clipboardLabelLink = stringResource(R.string.chat_link_clipboard_link_label)
+    val menuExpandedState = stringResource(
+        if (menuExpanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
 
     val effectiveKeywordStyle =
         remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
@@ -270,13 +278,43 @@ fun LinkifiedMessageText(
                     )
             },
     ) {
-        Text(
-            text = parsed.annotatedString,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = overflow,
-        )
+        if (parsed.links.isEmpty()) {
+            Text(
+                text = parsed.annotatedString,
+                style = style,
+                color = color,
+                maxLines = maxLines,
+                overflow = overflow,
+            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = parsed.annotatedString,
+                    style = style,
+                    color = color,
+                    maxLines = maxLines,
+                    overflow = overflow,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                ThemedIconButton(
+                    onClick = { menuExpanded = true },
+                    stateDescription = menuExpandedState,
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("chat_link_menu_trigger"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Link,
+                        contentDescription = linkMenuTriggerCd,
+                        tint = linkColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
 
         ThemedDropdownMenu(
             expanded = menuExpanded,
@@ -285,6 +323,31 @@ fun LinkifiedMessageText(
         ) {
             if (parsed.links.size == 1) {
                 val singleLink = parsed.links[0]
+                ThemedDropdownMenuItem(
+                    text = {
+                        Text(
+                            text = openLinkLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        currentOnLinkClick(singleLink.rawUri)
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("chat_open_link_action"),
+                )
                 ThemedDropdownMenuItem(
                     text = {
                         Text(
@@ -317,11 +380,39 @@ fun LinkifiedMessageText(
                             .removePrefix("https://")
                             .removePrefix("http://")
                             .take(28)
-                    val label = stringResource(R.string.chat_link_copy_specific_link, shortTarget)
+                    val openLabel = stringResource(R.string.chat_link_open_specific_link, shortTarget)
+                    val copyLabel = stringResource(R.string.chat_link_copy_specific_link, shortTarget)
                     ThemedDropdownMenuItem(
                         text = {
                             Text(
-                                text = label,
+                                text = openLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            currentOnLinkClick(link.rawUri)
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("chat_open_link_action_$idx"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                text = copyLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurface,
                                 maxLines = 1,

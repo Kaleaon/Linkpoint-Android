@@ -843,6 +843,14 @@ class WorldInputController(
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
 
+    private val _viewportFocusEscapeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
+    /**
+     * One-shot requests emitted when a hardware keypad escape key (`Menu`, `Soft Left`, `Soft Right`)
+     * is pressed while the 3D viewport holds focus with no overlay or text input active.
+     */
+    val viewportFocusEscapeRequests: SharedFlow<Unit> = _viewportFocusEscapeRequests.asSharedFlow()
+
     private val _movementPulses = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
 
     /**
@@ -1681,6 +1689,16 @@ class WorldInputController(
         // Always allow Shift+Tab to leave the 3D viewport even if bare Tab was explicitly bound.
         if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB && shift && !ctrl && !alt) return false
 
+        // Always bypass keypad escape keys (Menu, Soft Keys, and Back) while the 3D viewport holds
+        // focus so D-pad-only / flip-phone users without a Shift key can exit to HUD controls.
+        if (!isGamepad && !shift && !ctrl && !alt && isViewportEscapeKeyCode(keyCode)) {
+            if (action == KeyEvent.ACTION_DOWN && repeatCount == 0 && isDirectViewportFocusEscapeKeyCode(keyCode)) {
+                clearHeld()
+                val _ = _viewportFocusEscapeRequests.tryEmit(Unit)
+            }
+            return false
+        }
+
         val matchedAction: WorldAction
         val heldSource: HeldInputSource
         if (isGamepad) {
@@ -2062,3 +2080,21 @@ class WorldInputController(
         KeyEvent.KEYCODE_META_RIGHT,
     )
 }
+
+/**
+ * Hardware keypad keys that must never be consumed by 3D viewport movement/action bindings
+ * so flip-phone and D-pad-only users without a Shift key can always escape viewport focus.
+ */
+internal fun isViewportEscapeKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_MENU ||
+    keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
+    keyCode == KeyEvent.KEYCODE_SOFT_RIGHT ||
+    keyCode == KeyEvent.KEYCODE_BACK
+
+/**
+ * Keypad escape keys that directly request releasing 3D viewport focus to the HUD
+ * (excluding [KeyEvent.KEYCODE_BACK], which flows through `PredictiveBackHandler` to preserve
+ * overlay and decoupled-camera dismissal priority).
+ */
+internal fun isDirectViewportFocusEscapeKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_MENU ||
+    keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
+    keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
