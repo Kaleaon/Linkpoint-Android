@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Build
@@ -445,6 +446,7 @@ fun WorldActionSheet(
     val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val isOutfitMutationBusy by session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -454,6 +456,7 @@ fun WorldActionSheet(
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
     val overrides by host.avatarOverrides.collectAsStateWithLifecycle()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
@@ -567,6 +570,7 @@ fun WorldActionSheet(
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
+    var showDropHudConfirm by remember(hit) { mutableStateOf(false) }
     var pendingDerenderPermTarget by remember(hit) { mutableStateOf<Pair<UUID, AssetBlacklistType>?>(null) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
@@ -846,49 +850,21 @@ fun WorldActionSheet(
                 }
 
                 if (targetId != null) {
-                    val arcLabel =
-                        avatarComplexity?.let {
-                            pluralStringResource(
-                                if (it.isJellyDoll) {
-                                    R.plurals.world_action_arc_label_jellydoll
-                                } else {
-                                    R.plurals.world_action_arc_label
-                                },
-                                it.attachmentCount,
-                                it.score,
-                                it.attachmentCount,
-                            )
-                        } ?: stringResource(R.string.world_action_section_render_override)
-                    WorldActionAccordionSection(
-                        title = arcLabel,
-                        icon = Icons.Filled.Tune,
-                        count = 3,
-                        expanded = showRenderOverride,
-                        onToggle = { showRenderOverride = !showRenderOverride },
-                        modifier = Modifier.testTag("world_action_accordion_render_override"),
-                    ) {
-                        val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = 6.dp,
-                            verticalSpacing = 6.dp,
-                        ) {
-                            for ((ov, lblRes) in listOf(
-                                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
-                                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
-                                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
-                            )) {
-                                ThemedChip(
-                                    selected = curOverride == ov,
-                                    onClick = { host.setAvatarOverride(targetId, ov) },
-                                    label = { Text(stringResource(lblRes)) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("avatar_override_${ov.name.lowercase()}"),
-                                )
+                    WorldActionAvatarComplexitySection(
+                        targetId = targetId,
+                        isSelf = targetId == session.selfId,
+                        avatarComplexity = avatarComplexity,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                        currentOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO,
+                        showRenderOverride = showRenderOverride,
+                        onToggleRenderOverride = { showRenderOverride = !showRenderOverride },
+                        onSelectOverride = { ov -> host.setAvatarOverride(targetId, ov) },
+                        onDerenderTemporary = {
+                            if (host.derenderTemporary(targetId, displayName, AssetBlacklistType.AVATAR)) {
+                                onDismiss()
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             } else {
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_action_touch_fallback)
@@ -1119,6 +1095,9 @@ fun WorldActionSheet(
 
                 val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
                 val isWornAttachment = isLocalWornAttachment(attachRoot, selfAvatarLocalId)
+                val isTempAttachment = attachRoot?.isTemporaryOnRez == true || obj.isTemporaryOnRez
+                val isHudAttachment = attachRoot != null && app.linkpoint.core.scene.BeaconClassifier.isHudAttachment(session.scene, attachRoot)
+                val canShowDrop = isWornAttachment && !isTempAttachment
                 val canAttach = !isWornAttachment && canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)
                 val unpackTargetProps = if (worldActionRoot.localId != obj.localId) {
                     (worldActionRoot.fullId?.let { propsMap[it] })
@@ -1139,6 +1118,7 @@ fun WorldActionSheet(
                 val buildInventoryCount =
                     3 +
                         (if (isWornAttachment || canAttach) 1 else 0) +
+                        (if (canShowDrop) 1 else 0) +
                         (if (canUnpack) 1 else 0) +
                         (if (showWorldInventoryActions) 2 else 0)
 
@@ -1198,6 +1178,24 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
                             )
+                            if (canShowDrop) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_hud_action_drop),
+                                    icon = Icons.Filled.ArrowDownward,
+                                    enabled = isConnected && !isOutfitMutationBusy,
+                                    onClick = {
+                                        if (isHudAttachment) {
+                                            showDropHudConfirm = true
+                                        } else {
+                                            val result = session.dropWornObjectResult(attachRoot!!.localId)
+                                            statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                                                context.getString(R.string.world_hud_status_drop_requested, displayName)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_drop"),
+                                )
+                            }
                         } else if (canAttach) {
                             ThemedHudChip(
                                 label = stringResource(R.string.notecard_attach_picker_attach),
@@ -1687,6 +1685,22 @@ fun WorldActionSheet(
             },
             onDismiss = { showReturnConfirmDialog = false },
             confirmTestTag = "world_action_return_confirm",
+        )
+    }
+
+    if (showDropHudConfirm && attachRoot != null) {
+        DropHudConfirmDialog(
+            hudName = displayName,
+            confirmTestTag = "world_action_drop_hud_confirm",
+            cancelTestTag = "world_action_drop_hud_cancel",
+            onConfirm = {
+                showDropHudConfirm = false
+                val result = session.dropWornObjectResult(attachRoot.localId)
+                statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                    context.getString(R.string.world_hud_status_drop_requested, displayName)
+                }
+            },
+            onDismiss = { showDropHudConfirm = false },
         )
     }
 
@@ -2295,6 +2309,72 @@ private fun WorldDetailsProfileButtons(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.world_world_action_creator_profile))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldActionAvatarComplexitySection(
+    targetId: UUID,
+    isSelf: Boolean,
+    avatarComplexity: AvatarComplexityReport?,
+    maxAvatarComplexity: Int,
+    currentOverride: AvatarRenderOverride,
+    showRenderOverride: Boolean,
+    onToggleRenderOverride: () -> Unit,
+    onSelectOverride: (AvatarRenderOverride) -> Unit,
+    onDerenderTemporary: () -> Unit,
+) {
+    if (!isSelf && avatarComplexity != null) {
+        AvatarComplexityTriageSection(
+            report = avatarComplexity,
+            maxAvatarComplexity = maxAvatarComplexity,
+            currentOverride = currentOverride,
+            onSelectOverride = onSelectOverride,
+            onTempDerender = onDerenderTemporary,
+        )
+        return
+    }
+    val arcLabel =
+        avatarComplexity?.let {
+            pluralStringResource(
+                if (it.isJellyDoll) {
+                    R.plurals.world_action_arc_label_jellydoll
+                } else {
+                    R.plurals.world_action_arc_label
+                },
+                it.attachmentCount,
+                it.score,
+                it.attachmentCount,
+            )
+        } ?: stringResource(R.string.world_action_section_render_override)
+    WorldActionAccordionSection(
+        title = arcLabel,
+        icon = Icons.Filled.Tune,
+        count = 3,
+        expanded = showRenderOverride,
+        onToggle = onToggleRenderOverride,
+        modifier = Modifier.testTag("world_action_accordion_render_override"),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            for ((ov, lblRes) in listOf(
+                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
+                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
+                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
+            )) {
+                ThemedChip(
+                    selected = currentOverride == ov,
+                    onClick = { onSelectOverride(ov) },
+                    label = { Text(stringResource(lblRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("avatar_override_${ov.name.lowercase()}"),
+                )
             }
         }
     }

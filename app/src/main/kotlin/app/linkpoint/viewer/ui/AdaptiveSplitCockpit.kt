@@ -109,11 +109,11 @@ internal fun isSplitCockpitEligible(windowClass: LinkpointWindowClass): Boolean 
 /**
  * Evaluates split-cockpit eligibility using window dimensions and foldable [posture] via
  * [classifyLinkpointWindowClass] (portrait tablets `>= 768.dp x >= 900.dp`, landscape/square
- * tablets `>= 840.dp`, or separating `TABLETOP`/`BOOK` postures).
+ * tablets `>= 840.dp x >= 480.dp`, or separating `TABLETOP`/`BOOK` postures).
  */
 internal fun isSplitCockpitEligible(
     windowWidthDp: Dp,
-    windowHeightDp: Dp = 0.dp,
+    windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): Boolean = classifyLinkpointWindowClass(
     widthDp = windowWidthDp.value,

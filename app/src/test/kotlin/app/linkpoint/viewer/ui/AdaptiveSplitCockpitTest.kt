@@ -100,6 +100,14 @@ class AdaptiveSplitCockpitTest {
         assertTrue(isSplitCockpitEligible(960.dp))
         assertTrue(isSplitCockpitEligible(1280.dp))
 
+        // Compact-height landscape phones stay ineligible even at wide widths.
+        assertFalse(isSplitCockpitEligible(640.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(800.dp, 360.dp))
+        assertFalse(isSplitCockpitEligible(844.dp, 384.dp))
+        assertFalse(isSplitCockpitEligible(915.dp, 412.dp))
+        assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
+        assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
+
         assertEquals(0.56f to 0.44f, splitCockpitWeights(768.dp))
         assertEquals(0.56f to 0.44f, splitCockpitWeights(800.dp))
         assertEquals(0.56f to 0.44f, splitCockpitWeights(840.dp))

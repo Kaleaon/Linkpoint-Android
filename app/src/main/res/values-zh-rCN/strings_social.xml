@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
     <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
     <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
@@ -360,6 +362,8 @@
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
+    <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
     </plurals>
@@ -379,9 +383,14 @@
     <string name="radar_filter_attachments">附件</string>
     <string name="radar_filter_chat_range">聊天 ≤20米</string>
     <string name="radar_filter_friends">好友</string>
+    <string name="radar_filter_heavy">高负载</string>
     <string name="radar_filter_lights">光源</string>
     <string name="radar_filter_same_altitude">同高度</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_jellydoll_toggle_enable">果冻人</string>
+    <string name="radar_jellydoll_toggle_enable_cd">将 %1$s 简化为果冻人</string>
+    <string name="radar_jellydoll_toggle_restore">恢复</string>
+    <string name="radar_jellydoll_toggle_restore_cd">恢复 %1$s 的完整渲染</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
     <string name="radar_moderation_object_header">物体 — 长按</string>
@@ -411,6 +420,7 @@
     <string name="radar_search_objects_placeholder">搜索物体…</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">排序：%1$s</string>
+    <string name="radar_sort_complexity">复杂度 (ARC)</string>
     <string name="radar_sort_distance">距离</string>
     <string name="radar_sort_friends_first">好友优先</string>
     <string name="radar_sort_name">名称</string>
@@ -479,7 +489,6 @@
     <string name="social_chat_announce_you_sender">你</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
-    <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
     <string name="social_chat_auto_translate_chip">自动翻译</string>
     <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自动翻译 -&gt; %1$s</string>
@@ -546,7 +555,9 @@
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">提及 %1$s，距离 %2$d 米</string>
+    <plurals name="social_chat_mention_chip_distance_cd">
+        <item quantity="other">提及 %1$s，距离 %2$d 米</item>
+    </plurals>
     <string name="social_chat_mention_distance_short">· %1$d米</string>
     <string name="social_chat_message_actions">信件动作</string>
     <string name="social_chat_messages">信件</string>
@@ -1036,6 +1047,13 @@
     <string name="social_profile_copy_name">复制名称</string>
     <string name="social_profile_create_classified_ad">创建分类广告</string>
     <string name="social_profile_current_region">当前区域：%1$s</string>
+    <string name="social_profile_delete_classified_confirm">删除分类广告</string>
+    <string name="social_profile_delete_classified_message">确定要永久删除分类广告“%1$s”吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_message_with_fee">确定要永久删除分类广告“%1$s”（每周 L$%2$d）吗？此操作会将其从您的个人资料和搜索中移除。每周 L$ 刊登费用不予退还。</string>
+    <string name="social_profile_delete_classified_title">删除分类广告？</string>
+    <string name="social_profile_delete_pick_confirm">删除精选</string>
+    <string name="social_profile_delete_pick_message">确定要永久删除精选“%1$s”吗？此操作会将其从您的个人资料中移除且无法撤销。</string>
+    <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>

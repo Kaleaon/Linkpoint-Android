@@ -376,4 +376,44 @@ class RiggedMeshGpuCacheTest {
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, highEndProfile.gpuRiggedMeshCacheBytes)
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES, highEndProfile.gpuRiggedMeshCacheEntries)
     }
+
+    @Test
+    fun `meshLevelCompacted keeps Filament mesh-level and GLES per-face RiggedMesh keys collision-free during backend swap pin`() {
+        val pool = SharedRenderResourcePool()
+        try {
+            val assetId = UUID.randomUUID()
+            val filamentCompactedKey = SharedGeometryKey.RiggedMesh(
+                assetId = assetId,
+                lod = "high_lod",
+                maxBoneIndex = 31,
+                maxBonesLimit = 255,
+                meshLevelCompacted = true,
+            )
+            val glesPerFaceKey = SharedGeometryKey.RiggedMesh(
+                assetId = assetId,
+                lod = "high_lod",
+                maxBoneIndex = 31,
+                maxBonesLimit = 255,
+                meshLevelCompacted = false,
+            )
+            assertFalse(
+                "Filament mesh-level compacted key must not equal GLES per-face key",
+                filamentCompactedKey == glesPerFaceKey,
+            )
+
+            pool.beginBackendSwapPin()
+            val filamentPacked = listOf(minimalPackedFilamentFace(0))
+            val glesPacked = listOf(minimalPackedGlesFace(0))
+            pool.attachFilamentPacked(filamentCompactedKey, AvatarBodyMesh.FACES, filamentPacked)
+            pool.attachGlesPacked(glesPerFaceKey, AvatarBodyMesh.FACES, glesPacked)
+
+            assertNotNull(pool.getGeometry(filamentCompactedKey)?.currentFilamentPacked())
+            assertNull(pool.getGeometry(filamentCompactedKey)?.currentGlesPacked())
+            assertNotNull(pool.getGeometry(glesPerFaceKey)?.currentGlesPacked())
+            assertNull(pool.getGeometry(glesPerFaceKey)?.currentFilamentPacked())
+            pool.endBackendSwapPin()
+        } finally {
+            pool.shutdown()
+        }
+    }
 }

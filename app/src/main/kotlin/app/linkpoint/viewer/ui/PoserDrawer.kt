@@ -13,16 +13,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,12 +43,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.scene.AvatarPoseState
+import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
@@ -56,6 +66,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -119,9 +130,24 @@ fun PoserDrawer(
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
     val poseState by host.avatarPoseState.collectAsState()
+    val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
     val canUndoPose by host.canUndoAvatarPose.collectAsState()
     val canRedoPose by host.canRedoAvatarPose.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
+
+    LaunchedEffect(timelineState.isPlaying) {
+        if (!timelineState.isPlaying) return@LaunchedEffect
+        var lastFrameNs = 0L
+        while (true) {
+            withFrameNanos { frameNs ->
+                if (lastFrameNs != 0L) {
+                    val deltaSec = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    host.stepTimelinePlayback(deltaSec)
+                }
+                lastFrameNs = frameNs
+            }
+        }
+    }
 
     var localSelectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
     var localSelectedBone by remember { mutableStateOf(localSelectedGroup.joints.first().boneName) }
@@ -203,7 +229,9 @@ fun PoserDrawer(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             PoserPublishAndCaptureSection(
                 host = host,
-                hasActiveBones = poseState.activeBoneCount > 0,
+                poseState = poseState,
+                timelineState = timelineState,
+                hasActiveBones = poseState.activeBoneCount > 0 || timelineState.hasAnyActiveBones,
                 suggestedName = saveName.ifBlank {
                     poseState.activePresetName ?: stringResource(R.string.world_poser_publish_default_name)
                 },
@@ -216,6 +244,12 @@ fun PoserDrawer(
                 liveFaceFrameOverride = liveFaceFrameOverride,
                 liveCameraPreviewOverride = liveCameraPreviewOverride,
                 onLiveCaptureCallbacksReadyOverride = onLiveCaptureCallbacksReadyOverride,
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            PoserTimelineSection(
+                host = host,
+                timelineState = timelineState,
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -467,6 +501,8 @@ fun PoserDrawer(
 @Composable
 private fun PoserPublishAndCaptureSection(
     host: ViewerHost,
+    poseState: AvatarPoseState,
+    timelineState: AvatarPoseTimelineState,
     hasActiveBones: Boolean,
     suggestedName: String,
     suggestedFileBaseName: String,
@@ -619,6 +655,7 @@ private fun PoserPublishAndCaptureSection(
         PoserPublishDialog(
             initialName = suggestedName,
             actions = publishActions,
+            initialLoop = if (timelineState.hasMultiKeyframeTrack) timelineState.loopEnabled else true,
             onDismiss = { showPublishDialog.value = false },
             onPublished = { uploadedName, _, playedInWorld ->
                 showPublishDialog.value = false
@@ -666,6 +703,21 @@ private fun PoserPublishAndCaptureSection(
                     scope.launch { val _ = snack.showSnackbar(msg) }
                 }
             },
+            onMocapClipCaptured = { clipResult ->
+                host.applyProcessedMocapClip(clipResult)
+                showCaptureDialog.value = false
+                if (snack != null) {
+                    val durText = LocaleFormatters.formatDecimal(clipResult.durationSec, decimals = 1)
+                    val msg = ctx.resources.getQuantityString(
+                        R.plurals.world_poser_capture_clip_imported,
+                        clipResult.decimatedKeyframeCount,
+                        clipResult.decimatedKeyframeCount,
+                        durText,
+                    )
+                    scope.launch { val _ = snack.showSnackbar(msg) }
+                }
+            },
+            basePoseForRecording = poseState,
             onDismiss = { showCaptureDialog.value = false },
             hasCameraHardwareOverride = hasCameraHardwareOverride,
             cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
@@ -677,5 +729,260 @@ private fun PoserPublishAndCaptureSection(
             liveCameraPreviewOverride = liveCameraPreviewOverride,
             onLiveCaptureCallbacksReady = onLiveCaptureCallbacksReadyOverride,
         )
+    }
+}
+
+@Composable
+private fun PoserTimelineSection(
+    host: ViewerHost,
+    timelineState: AvatarPoseTimelineState,
+) {
+    val cs = MaterialTheme.colorScheme
+    val keyframes = timelineState.keyframes
+    val selectedKf = timelineState.selectedKeyframe
+    val durationSec = timelineState.durationSec
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("poser_timeline_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedSectionTitle(stringResource(R.string.world_poser_timeline_section_title))
+            if (keyframes.isNotEmpty()) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.world_poser_timeline_summary,
+                        keyframes.size,
+                        keyframes.size,
+                        LocaleFormatters.formatDecimal(durationSec, decimals = 1),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("poser_timeline_summary_text"),
+                )
+            }
+        }
+
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            ThemedButton(
+                onClick = { host.setTimelinePlaying(!timelineState.isPlaying) },
+                enabled = timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f,
+                variant = if (timelineState.isPlaying) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_timeline_play_button"),
+            ) {
+                Icon(
+                    imageVector = if (timelineState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(
+                        if (timelineState.isPlaying) {
+                            R.string.world_poser_timeline_pause
+                        } else {
+                            R.string.world_poser_timeline_play
+                        },
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = { val _ = host.addTimelineKeyframe() },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_timeline_add_keyframe_button"),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.world_poser_timeline_add_keyframe))
+            }
+            ThemedButton(
+                onClick = { val _ = host.duplicateSelectedTimelineKeyframe() },
+                enabled = keyframes.isNotEmpty(),
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_timeline_duplicate_keyframe_button"),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.world_poser_timeline_duplicate_keyframe))
+            }
+            if (selectedKf != null) {
+                ThemedButton(
+                    onClick = { host.deleteTimelineKeyframe(selectedKf.id) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_timeline_delete_keyframe_button"),
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.world_poser_timeline_delete_keyframe))
+                }
+            }
+        }
+
+        if (keyframes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.world_poser_timeline_empty_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("poser_timeline_empty_hint"),
+            )
+            return@Column
+        }
+
+        if (timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f) {
+            ThemedLabeledSlider(
+                label = stringResource(
+                    R.string.world_poser_timeline_scrubber_label,
+                    LocaleFormatters.formatDecimal(timelineState.playheadSec, decimals = 2),
+                    LocaleFormatters.formatDecimal(durationSec, decimals = 2),
+                ),
+                value = timelineState.playheadSec.coerceIn(0f, durationSec),
+                onValueChange = { host.scrubTimeline(it) },
+                valueRange = 0f..durationSec,
+                valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)}s" },
+                precisionStep = 0.05f,
+                defaultValue = 0f,
+                testTagPrefix = "poser_timeline_scrubber",
+                sliderModifier = Modifier.testTag("poser_timeline_scrubber"),
+            )
+        }
+
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            keyframes.forEachIndexed { idx, kf ->
+                ThemedChip(
+                    selected = timelineState.selectedKeyframeId == kf.id,
+                    onClick = { host.selectTimelineKeyframe(kf.id) },
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.world_poser_timeline_keyframe_chip,
+                                idx + 1,
+                                LocaleFormatters.formatDecimal(kf.timeSec, decimals = 1),
+                            ),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_timeline_keyframe_$idx"),
+                )
+            }
+        }
+
+        if (selectedKf != null) {
+            val selectedIndex = keyframes.indexOfFirst { it.id == selectedKf.id }.coerceAtLeast(0)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.world_poser_timeline_selected_time,
+                        selectedIndex + 1,
+                        LocaleFormatters.formatDecimal(selectedKf.timeSec, decimals = 2),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedButton(
+                    onClick = {
+                        host.moveTimelineKeyframe(
+                            selectedKf.id,
+                            (selectedKf.timeSec - 0.1f).coerceAtLeast(0f),
+                        )
+                    },
+                    enabled = selectedKf.timeSec > 0f,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("poser_timeline_move_earlier_button"),
+                ) {
+                    Text(stringResource(R.string.world_poser_timeline_move_earlier))
+                }
+                ThemedButton(
+                    onClick = {
+                        host.moveTimelineKeyframe(
+                            selectedKf.id,
+                            (selectedKf.timeSec + 0.1f).coerceAtMost(BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC),
+                        )
+                    },
+                    enabled = selectedKf.timeSec < BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("poser_timeline_move_later_button"),
+                ) {
+                    Text(stringResource(R.string.world_poser_timeline_move_later))
+                }
+            }
+        }
+
+        if (timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_poser_timeline_loop_title),
+                summary = stringResource(R.string.world_poser_timeline_loop_summary),
+                checked = timelineState.loopEnabled,
+                onCheckedChange = { host.setTimelineLoopEnabled(it) },
+                modifier = Modifier.testTag("poser_timeline_loop_switch"),
+            )
+            if (timelineState.loopEnabled) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_poser_timeline_seamless_loop_title),
+                    summary = stringResource(R.string.world_poser_timeline_seamless_loop_summary),
+                    checked = timelineState.seamlessLoopBlend,
+                    onCheckedChange = { host.setTimelineSeamlessLoopBlend(it) },
+                    modifier = Modifier.testTag("poser_timeline_seamless_loop_switch"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_timeline_loop_in_label),
+                    value = timelineState.loopInSec.coerceIn(0f, durationSec),
+                    onValueChange = { nextIn ->
+                        host.setTimelineLoopBounds(
+                            loopInSec = nextIn,
+                            loopOutSec = timelineState.loopOutSec.coerceAtLeast(nextIn),
+                        )
+                    },
+                    valueRange = 0f..durationSec,
+                    valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)}s" },
+                    precisionStep = 0.05f,
+                    defaultValue = 0f,
+                    testTagPrefix = "poser_timeline_loop_in",
+                    sliderModifier = Modifier.testTag("poser_timeline_loop_in_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_timeline_loop_out_label),
+                    value = timelineState.loopOutSec.coerceIn(0f, durationSec),
+                    onValueChange = { nextOut ->
+                        host.setTimelineLoopBounds(
+                            loopInSec = timelineState.loopInSec.coerceAtMost(nextOut),
+                            loopOutSec = nextOut,
+                        )
+                    },
+                    valueRange = 0f..durationSec,
+                    valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)}s" },
+                    precisionStep = 0.05f,
+                    defaultValue = durationSec,
+                    testTagPrefix = "poser_timeline_loop_out",
+                    sliderModifier = Modifier.testTag("poser_timeline_loop_out_slider"),
+                )
+            }
+        }
     }
 }

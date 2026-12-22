@@ -633,6 +633,237 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun chatAnnouncementCoalescerMapOverloadSkipsScrollbackUnchangedGroupsAndSortsMultiGroupBursts() {
+        val groupA = UUID(0L, 1L)
+        val groupB = UUID(0L, 2L)
+        val groupC = UUID(0L, 3L)
+        val alice = UUID(0L, 10L)
+        val bob = UUID(0L, 11L)
+        val carol = UUID(0L, 12L)
+        val mutedSender = UUID(0L, 13L)
+        val groupNames = mapOf(
+            groupA to "Alpha",
+            groupB to "Beta",
+            groupC to "Gamma",
+        )
+
+        val initialMap = linkedMapOf(
+            groupA to listOf(
+                GroupChatEntry(
+                    id = 10L,
+                    groupId = groupA,
+                    fromName = "HistoryA",
+                    fromId = alice,
+                    text = "Old Alpha message",
+                    outgoing = false,
+                    timestampMs = 1_000L,
+                    isHistorical = true,
+                ),
+                GroupChatEntry(
+                    id = 100L,
+                    groupId = groupA,
+                    fromName = "Alice",
+                    fromId = alice,
+                    text = "Initial Alpha",
+                    outgoing = false,
+                    timestampMs = 1_100L,
+                ),
+            ),
+            groupB to listOf(
+                GroupChatEntry(
+                    id = 101L,
+                    groupId = groupB,
+                    fromName = "Bob",
+                    fromId = bob,
+                    text = "Initial Beta",
+                    outgoing = false,
+                    timestampMs = 1_200L,
+                ),
+            ),
+            groupC to emptyList(),
+        )
+
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        // First call skips existing scrollback
+        assertFalse(coalescer.ingestGroupChat(initialMap, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_500L))
+
+        // Unchanged map skips all groups in O(1) and emits nothing
+        assertFalse(coalescer.ingestGroupChat(initialMap, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_600L))
+
+        // Outgoing, muted, blank, and historical additions are ignored
+        val withIgnored = linkedMapOf(
+            groupA to (
+                initialMap.getValue(groupA) + listOf(
+                    GroupChatEntry(id = 102L, groupId = groupA, fromId = alice, fromName = "Me", text = "Outgoing", outgoing = true, timestampMs = 1_700L),
+                    GroupChatEntry(id = 103L, groupId = groupA, fromId = mutedSender, fromName = "Spammer", text = "Muted", outgoing = false, timestampMs = 1_750L),
+                    GroupChatEntry(id = 104L, groupId = groupA, fromId = alice, fromName = "Alice", text = "   ", outgoing = false, timestampMs = 1_800L),
+                    GroupChatEntry(id = 105L, groupId = groupA, fromId = alice, fromName = "History", text = "Hydrated", outgoing = false, timestampMs = 1_850L, isHistorical = true),
+                )
+                ),
+            groupB to initialMap.getValue(groupB),
+            groupC to initialMap.getValue(groupC),
+        )
+        assertFalse(coalescer.ingestGroupChat(withIgnored, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_900L))
+
+        // Single new message in Group A while Group B and C are unchanged
+        val singleNew = linkedMapOf(
+            groupA to (
+                withIgnored.getValue(groupA) +
+                    GroupChatEntry(id = 106L, groupId = groupA, fromId = alice, fromName = "Alice", text = "Ping Alpha", outgoing = false, timestampMs = 2_000L)
+                ),
+            groupB to withIgnored.getValue(groupB),
+            groupC to withIgnored.getValue(groupC),
+        )
+        assertTrue(coalescer.ingestGroupChat(singleNew, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertEquals(
+            "Incoming in Alpha from Alice: Ping Alpha",
+            coalescer.flush(nowMs = 2_000L),
+        )
+
+        // Multi-group burst with interleaved IDs across A, B, C (map order A -> B -> C, ID order B(201) -> A(202) -> C(203))
+        val multiGroupBurst = linkedMapOf(
+            groupA to (
+                singleNew.getValue(groupA) +
+                    GroupChatEntry(id = 202L, groupId = groupA, fromId = alice, fromName = "Alice", text = "Second in burst", outgoing = false, timestampMs = 2_200L)
+                ),
+            groupB to (
+                singleNew.getValue(groupB) +
+                    GroupChatEntry(id = 201L, groupId = groupB, fromId = bob, fromName = "Bob", text = "First in burst", outgoing = false, timestampMs = 2_100L)
+                ),
+            groupC to listOf(
+                GroupChatEntry(id = 203L, groupId = groupC, fromId = carol, fromName = "Carol", text = "Latest in burst", outgoing = false, timestampMs = 2_300L),
+            ),
+        )
+        assertTrue(coalescer.ingestGroupChat(multiGroupBurst, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 2_500L))
+        assertEquals(
+            "3 new group messages. Latest in Gamma from Carol: Latest in burst",
+            coalescer.flush(nowMs = 3_500L),
+        )
+
+        // Suppression advances high-water marks and prevents replay after unsuppressing
+        val whileSuppressed = linkedMapOf(
+            groupA to multiGroupBurst.getValue(groupA),
+            groupB to (
+                multiGroupBurst.getValue(groupB) +
+                    GroupChatEntry(id = 204L, groupId = groupB, fromId = bob, fromName = "Bob", text = "Suppressed", outgoing = false, timestampMs = 4_000L)
+                ),
+            groupC to multiGroupBurst.getValue(groupC),
+        )
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = true,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 6_000L))
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = false,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 7_000L))
+    }
+
+    @Test
+    fun chatAnnouncementCoalescerMapOverloadMatchesListOverloadAcrossSequences() {
+        val group1 = UUID(1L, 1L)
+        val group2 = UUID(1L, 2L)
+        val group3 = UUID(1L, 3L)
+        val alice = UUID(2L, 1L)
+        val bob = UUID(2L, 2L)
+        val muted = UUID(2L, 3L)
+        val names = mapOf(group1 to "Builders", group2 to "Scripters", group3 to "Explorers")
+        val mutedSet = setOf(muted)
+
+        val listCoalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+        val mapCoalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        val snapshots: List<Triple<Map<UUID, List<GroupChatEntry>>, Long, Boolean>> = listOf(
+            Triple(
+                linkedMapOf(
+                    group1 to listOf(GroupChatEntry(id = 1L, groupId = group1, fromId = alice, fromName = "Alice", text = "Scrollback 1", timestampMs = 1_000L)),
+                    group2 to listOf(GroupChatEntry(id = 2L, groupId = group2, fromId = bob, fromName = "Bob", text = "Scrollback 2", timestampMs = 1_050L)),
+                ),
+                1_100L,
+                false,
+            ),
+            Triple(
+                linkedMapOf(
+                    group1 to listOf(
+                        GroupChatEntry(id = 1L, groupId = group1, fromId = alice, fromName = "Alice", text = "Scrollback 1", timestampMs = 1_000L),
+                        GroupChatEntry(id = 3L, groupId = group1, fromId = alice, fromName = "Alice", text = "Hello builders", timestampMs = 2_000L),
+                    ),
+                    group2 to listOf(GroupChatEntry(id = 2L, groupId = group2, fromId = bob, fromName = "Bob", text = "Scrollback 2", timestampMs = 1_050L)),
+                ),
+                2_000L,
+                false,
+            ),
+            Triple(
+                linkedMapOf(
+                    group1 to listOf(
+                        GroupChatEntry(id = 1L, groupId = group1, fromId = alice, fromName = "Alice", text = "Scrollback 1", timestampMs = 1_000L),
+                        GroupChatEntry(id = 3L, groupId = group1, fromId = alice, fromName = "Alice", text = "Hello builders", timestampMs = 2_000L),
+                        GroupChatEntry(id = 5L, groupId = group1, fromId = alice, fromName = "Alice", text = "Second burst item", timestampMs = 2_400L),
+                    ),
+                    group2 to listOf(
+                        GroupChatEntry(id = 2L, groupId = group2, fromId = bob, fromName = "Bob", text = "Scrollback 2", timestampMs = 1_050L),
+                        GroupChatEntry(id = 4L, groupId = group2, fromId = bob, fromName = "Bob", text = "First burst item", timestampMs = 2_200L),
+                    ),
+                    group3 to listOf(
+                        GroupChatEntry(id = 6L, groupId = group3, fromId = muted, fromName = "Spam", text = "Ignored muted", timestampMs = 2_500L),
+                        GroupChatEntry(id = 7L, groupId = group3, fromId = bob, fromName = "Bob", text = "Third burst item", timestampMs = 2_600L),
+                    ),
+                ),
+                3_600L,
+                false,
+            ),
+            Triple(
+                linkedMapOf(
+                    group1 to listOf(
+                        GroupChatEntry(id = 1L, groupId = group1, fromId = alice, fromName = "Alice", text = "Scrollback 1", timestampMs = 1_000L),
+                        GroupChatEntry(id = 3L, groupId = group1, fromId = alice, fromName = "Alice", text = "Hello builders", timestampMs = 2_000L),
+                        GroupChatEntry(id = 5L, groupId = group1, fromId = alice, fromName = "Alice", text = "Second burst item", timestampMs = 2_400L),
+                        GroupChatEntry(id = 8L, groupId = group1, fromId = alice, fromName = "Alice", text = "Suppressed item", timestampMs = 4_000L),
+                    ),
+                    group2 to listOf(
+                        GroupChatEntry(id = 2L, groupId = group2, fromId = bob, fromName = "Bob", text = "Scrollback 2", timestampMs = 1_050L),
+                        GroupChatEntry(id = 4L, groupId = group2, fromId = bob, fromName = "Bob", text = "First burst item", timestampMs = 2_200L),
+                    ),
+                    group3 to listOf(
+                        GroupChatEntry(id = 6L, groupId = group3, fromId = muted, fromName = "Spam", text = "Ignored muted", timestampMs = 2_500L),
+                        GroupChatEntry(id = 7L, groupId = group3, fromId = bob, fromName = "Bob", text = "Third burst item", timestampMs = 2_600L),
+                    ),
+                ),
+                5_500L,
+                true,
+            ),
+        )
+
+        for ((index, step) in snapshots.withIndex()) {
+            val (map, nowMs, suppress) = step
+            val flattenedSorted = map.values.flatten().sortedBy { it.id }
+            val listResult = listCoalescer.ingestGroupChat(flattenedSorted, names, mutedSet, suppress = suppress)
+            val mapResult = mapCoalescer.ingestGroupChat(map, names, mutedSet, suppress = suppress)
+            assertEquals("ingestGroupChat return value mismatch at step $index", listResult, mapResult)
+            assertEquals(
+                "flush output mismatch at step $index",
+                listCoalescer.flush(nowMs = nowMs),
+                mapCoalescer.flush(nowMs = nowMs),
+            )
+        }
+    }
+
+    @Test
     fun chatAnnouncementCoalescerHandlesConferenceChatAndSuppressionWithoutReplay() {
         val sessionId = UUID.randomUUID()
         val mutedSender = UUID.randomUUID()
@@ -1768,7 +1999,8 @@ class AccessibleControlsTest {
             split.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"),
         )
 
-        val world = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val world = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt").readText()
         assertTrue(
             "WorldScreen HUD toolbar must include AudioMuteHudChip",
             world.contains("AudioMuteHudChip(") && world.contains("world_audio_mute_chip"),
