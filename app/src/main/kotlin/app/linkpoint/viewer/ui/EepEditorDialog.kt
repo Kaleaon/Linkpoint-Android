@@ -162,6 +162,14 @@ internal data class EepDraftState(
             rainbowId = base.rainbowId,
             haloId = base.haloId,
             reflectionProbeAmbiance = probeAmbiance.toDouble(),
+            skyVersion = base.skyVersion,
+            ambientSkySaturation = base.ambientSkySaturation,
+            sunBrightness = base.sunBrightness,
+            hdrTonemapper = base.hdrTonemapper,
+            hdrTonemapperAmount = base.hdrTonemapperAmount,
+            hdrMin = base.hdrMin,
+            hdrMax = base.hdrMax,
+            hdrOffset = base.hdrOffset,
         )
     }
 

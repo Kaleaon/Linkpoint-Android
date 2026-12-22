@@ -1518,6 +1518,8 @@
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
     <string name="social_voice_captions_cycle_position_cd">Переключить положение живых субтитров</string>
+    <string name="social_voice_captions_display_bilingual">Двуязычный</string>
+    <string name="social_voice_captions_display_translated_only">Только перевод</string>
     <string name="social_voice_captions_drag_cd">Перетащить окно живых субтитров</string>
     <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
     <string name="social_voice_captions_error_language_unavailable">Языковой пакет распознавания речи на устройстве недоступен.</string>
@@ -1525,6 +1527,11 @@
     <string name="social_voice_captions_error_unavailable">Живые субтитры временно недоступны.</string>
     <string name="social_voice_captions_hide_cd">Скрыть живые субтитры</string>
     <string name="social_voice_captions_listening">Прослушивание входящего голоса…</string>
+    <string name="social_voice_captions_model_download_confirm">Скачать</string>
+    <string name="social_voice_captions_model_download_dismiss">Скрыть</string>
+    <string name="social_voice_captions_model_download_low_storage">Недостаточно свободного места для загрузки этого офлайн-пакета языка.</string>
+    <string name="social_voice_captions_model_download_metered">Загрузка только по Wi-Fi включена при лимитном подключении.</string>
+    <string name="social_voice_captions_model_download_title">Требуется офлайн-пакет (%1$s → %2$s, ~%3$d МБ)</string>
     <string name="social_voice_captions_move_down">Переместить субтитры вниз</string>
     <string name="social_voice_captions_move_up">Переместить субтитры вверх</string>
     <string name="social_voice_captions_position_bottom">Нижнее положение</string>
@@ -1536,8 +1543,14 @@
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>
     <string name="social_voice_captions_saved">Стенограмма сохранена</string>
+    <string name="social_voice_captions_spoken_language_auto">По умолчанию</string>
+    <string name="social_voice_captions_spoken_language_chip">Речь: %1$s</string>
+    <string name="social_voice_captions_spoken_language_label">Язык речи</string>
     <string name="social_voice_captions_subtitle">Субтитры на устройстве для входящего голоса</string>
     <string name="social_voice_captions_title">Живые субтитры</string>
+    <string name="social_voice_captions_translate_cd">Переключить перевод субтитров</string>
+    <string name="social_voice_captions_translate_subtitle">Переводить завершенные субтитры на устройстве</string>
+    <string name="social_voice_captions_translate_title">Перевод субтитров</string>
     <string name="social_voice_channel_nearby_spatial">Пространственный рядом</string>
     <string name="social_voice_chat_bar_action_mute">Выкл. звук</string>
     <string name="social_voice_chat_bar_action_unmute">Вкл. звук</string>
