@@ -1950,6 +1950,7 @@ private fun WorldMapCanvasPanel(
         }
         val inputModeManager = LocalInputModeManager.current
         var canvasHasKeyboardFocus by remember { mutableStateOf(false) }
+        var canvasDirectlyFocused by remember { mutableStateOf(false) }
         var mapNavigationActive by remember { mutableStateOf(false) }
         BackHandler(enabled = mapNavigationActive) { mapNavigationActive = false }
         val showDirectionalPanBar = MapScreenAccessibility.shouldShowDirectionalPanBar(
@@ -2018,12 +2019,14 @@ private fun WorldMapCanvasPanel(
                 .clipToBounds()
                 .onFocusChanged { focusState ->
                     canvasHasKeyboardFocus = focusState.hasFocus
-                    if (!focusState.hasFocus) {
+                    canvasDirectlyFocused = focusState.isFocused
+                    if (!focusState.isFocused) {
                         mapNavigationActive = false
                     }
                 }
                 .linkpointFocusable()
                 .onKeyEvent { event ->
+                    if (!canvasDirectlyFocused) return@onKeyEvent false
                     MapScreenAccessibility.handleWorldMapKeyEvent(
                         key = event.key,
                         type = event.type,
@@ -2039,13 +2042,18 @@ private fun WorldMapCanvasPanel(
                         onSelectCenter = {
                             val w = canvasSize.width.toFloat().coerceAtLeast(1f)
                             val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            val currentEffectiveViewport = if (latestTileSpan == 1) {
+                                viewport
+                            } else {
+                                viewport.copy(tileSizePx = viewport.tileSizePx / latestTileSpan.toFloat())
+                            }
                             selectWorldMapPoint(
                                 xPx = w / 2f,
                                 yPx = h / 2f,
                                 widthPx = w,
                                 heightPx = h,
                                 showPhotoMemories = latestShowPhotoMemories,
-                                viewport = latestViewport,
+                                viewport = currentEffectiveViewport,
                                 photoMemoryPins = latestPhotoMemoryPins,
                                 photoPinHitRadiusPx = photoPinHitRadiusPx,
                                 blocks = latestMapBlocks,

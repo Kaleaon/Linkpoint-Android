@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -361,6 +363,7 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 var viewport by remember { mutableStateOf(latestViewport) }
+                var canvasDirectlyFocused by remember { mutableStateOf(false) }
                 var navActive by remember { mutableStateOf(false) }
                 var scale by remember { mutableFloatStateOf(1f) }
                 Column(modifier = Modifier.size(width = 320.dp, height = 533.dp)) {
@@ -373,8 +376,15 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
                     Box(
                         modifier = Modifier
                             .size(width = 320.dp, height = 320.dp)
+                            .onFocusChanged { focusState ->
+                                canvasDirectlyFocused = focusState.isFocused
+                                if (!focusState.isFocused) {
+                                    navActive = false
+                                }
+                            }
                             .linkpointFocusable()
                             .onKeyEvent { event ->
+                                if (!canvasDirectlyFocused) return@onKeyEvent false
                                 MapScreenAccessibility.handleWorldMapKeyEvent(
                                     key = event.key,
                                     type = event.type,
@@ -437,13 +447,16 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
         val _ = canvas.requestFocus()
         composeRule.waitForIdle()
 
-        // Before activation: reticle hidden, arrow key does not pan.
+        // Before activation: reticle hidden, arrow key moves focus to neighbor_control without panning.
         composeRule.onNodeWithTag("world_map_reticle").assertDoesNotExist()
-        val _ = canvas.performKeyInput { pressKey(Key.DirectionRight) }
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        assertEquals(1000.5f, latestViewport.centerGridX, 0.001f)
+        val _ = composeRule.onNodeWithTag("neighbor_control").assertIsFocused()
+        assertEquals(1000.5f, latestViewport.centerGridY, 0.001f)
 
-        // Activate navigation with Center key -> reticle appears.
+        // Return focus to canvas and activate navigation with Center key -> reticle appears.
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
         val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_map_reticle").assertIsDisplayed()
@@ -476,6 +489,99 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
 
         // Exit navigation mode with Escape -> reticle hides.
         val _ = canvas.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_map_reticle").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapChildOverlayFocusDoesNotActivateModalNavigationOrTrapArrows() {
+        var panCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var canvasDirectlyFocused by remember { mutableStateOf(false) }
+                var navActive by remember { mutableStateOf(false) }
+                Column(modifier = Modifier.size(width = 320.dp, height = 533.dp)) {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("neighbor_control"),
+                    ) {
+                        Text("Neighbor")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(width = 320.dp, height = 320.dp)
+                            .onFocusChanged { focusState ->
+                                canvasDirectlyFocused = focusState.isFocused
+                                if (!focusState.isFocused) {
+                                    navActive = false
+                                }
+                            }
+                            .linkpointFocusable()
+                            .onKeyEvent { event ->
+                                if (!canvasDirectlyFocused) return@onKeyEvent false
+                                MapScreenAccessibility.handleWorldMapKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    isNavigationActive = navActive,
+                                    onActivateNavigation = { navActive = true },
+                                    onDeactivateNavigation = { navActive = false },
+                                    onPanNorth = { panCount++ },
+                                    onPanSouth = { panCount++ },
+                                    onPanEast = { panCount++ },
+                                    onPanWest = { panCount++ },
+                                    onZoomIn = {},
+                                    onZoomOut = {},
+                                    onSelectCenter = {},
+                                )
+                            }
+                            .testTag("world_map_canvas"),
+                    ) {
+                        if (navActive) {
+                            WorldMapReticleOverlay(modifier = Modifier.align(Alignment.Center))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(48.dp)
+                                .linkpointFocusable()
+                                .testTag("map_child_overlay"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val canvas = composeRule.onNodeWithTag("world_map_canvas")
+        val childOverlay = composeRule.onNodeWithTag("map_child_overlay")
+
+        // Key events sent while a focusable child overlay has focus must NOT activate modal navigation.
+        val _ = childOverlay.requestFocus()
+        composeRule.waitForIdle()
+        val _ = childOverlay.assertIsFocused()
+        val _ = childOverlay.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.Enter)
+            pressKey(Key.Spacebar)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_map_reticle").assertDoesNotExist()
+        assertEquals(0, panCount)
+
+        // Arrow up from child overlay is not trapped by the map canvas and can move focus out.
+        val _ = childOverlay.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("neighbor_control").assertIsFocused()
+
+        // Moving focus from active canvas into child overlay deactivates modal navigation.
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_map_reticle").assertIsDisplayed()
+
+        val _ = childOverlay.requestFocus()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_map_reticle").assertDoesNotExist()
     }
