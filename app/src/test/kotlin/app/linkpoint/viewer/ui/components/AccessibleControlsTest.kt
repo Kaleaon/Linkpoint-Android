@@ -1087,10 +1087,15 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenDialogs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
@@ -1098,6 +1103,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             )
@@ -1120,8 +1126,16 @@ class AccessibleControlsTest {
         assertTrue(cacheSource.contains("onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) }"))
         assertTrue(cacheSource.contains("settings_cache_clear_\${bucket.dirName}"))
 
-        // Verify GroupsScreen clickable Surface rows in InfoScreens.kt carry Role.Button and 48.dp minimum height
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        // Verify GroupsScreen clickable Surface rows carry Role.Button and 48.dp minimum height
+        val infoSource =
+            listOf(
+                "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsActiveTitleBanner.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsListAndDialogsHost.kt",
+            ).joinToString("\n") { resolveAppFile(it).readText() }
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))

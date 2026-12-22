@@ -80,7 +80,7 @@ class RlvaUiGatesTest {
 
     @Test
     fun `screens and drawers enforce rlva gates without hiding emergency release controls`() {
-        val infoScreens = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val infoScreens = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
