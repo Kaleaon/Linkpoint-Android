@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -166,7 +166,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoJournal
+import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -949,7 +949,7 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -1042,6 +1042,7 @@ fun BuildStudioSheet(
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
+    var showRezStudioPlanWizard by remember { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
@@ -1201,11 +1202,8 @@ fun BuildStudioSheet(
         }
     }
 
-    val undoJournal = rememberBuildStudioUndoJournal(LocalContext.current)
-    val historyByObject = remember(undoJournal) { undoJournal.restoreAllHistories() }
-    val activeHistory = selectedObjectId?.let { id ->
-        historyByObject.getOrPut(id) { EditHistoryStack() }
-    }
+    val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
+    val activeHistory = selectedObjectId?.let { id -> undoState.historyByObject.getOrCreate(id) }
     val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
@@ -1268,7 +1266,7 @@ fun BuildStudioSheet(
         }
     }
     val historyRevision = extendedFields.historyRevision
-    val historyUiState = remember(activeHistory, historyRevision) {
+    val historyUiState = remember(activeHistory, historyRevision, undoState.hydrationRevision) {
         resolveBuildHistoryUiState(activeHistory)
     }
     val canUndoBuild = historyUiState.canUndo
@@ -1303,7 +1301,11 @@ fun BuildStudioSheet(
             kind = kind,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
-            onRecorded = { pre, post -> selectedObjectId?.let { id -> undoJournal.enqueueTransition(scope, id, pre, post) } },
+            onRecorded = { pre, post ->
+                if (undoState.isLocalGridSession) {
+                    selectedObjectId?.let { id -> undoState.journal.enqueueTransition(scope, id, pre, post) }
+                }
+            },
         )
         lastEditWasBatch = false
     }
@@ -1719,6 +1721,7 @@ fun BuildStudioSheet(
                         onClearMultiSelect = onClearMultiSelect,
                         onLinkSelected = onLinkSelected,
                         onRequestDelete = { showDeleteConfirm = true },
+                        onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onStatus = ::setStatus,
                     )
                 }
@@ -2029,6 +2032,15 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showRezStudioPlanWizard) {
+        RezStudioPlanWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = { showRezStudioPlanWizard = false },
+            onStatus = ::setStatus,
+        )
+    }
+
     BuildStudioGroupDeedDialogs(
         session = session,
         selectedObject = selectedObject,
@@ -2315,6 +2327,7 @@ internal fun BuildStudioCreateTab(
     onClearMultiSelect: () -> Unit,
     onLinkSelected: () -> Unit,
     onRequestDelete: () -> Unit,
+    onOpenRezStudioPlan: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2358,6 +2371,17 @@ internal fun BuildStudioCreateTab(
                     ).testTag("build_rez_${preset.name.lowercase()}"),
             )
         }
+    }
+    if (isConnected) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_build_rez_studio_plan_here),
+            icon = Icons.Filled.AddBox,
+            enabled = rlvaAllowsRez,
+            onClick = onOpenRezStudioPlan,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_rez_studio_plan_here"),
+        )
     }
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
@@ -4485,6 +4509,9 @@ internal fun BuildStudioContentsTab(
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
+    var showRecompileSheet by remember(selectedObject.localId) {
+        mutableStateOf(false)
+    }
     val runningLabel = stringResource(R.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(R.string.world_build_studio_script_status_stopped)
     val checkingLabel = stringResource(R.string.world_build_studio_script_status_checking)
@@ -4668,6 +4695,27 @@ internal fun BuildStudioContentsTab(
                             modifier = Modifier.padding(end = 6.dp),
                         )
                         Text(stringResource(R.string.world_build_studio_scripts_stop_all))
+                    }
+                    ThemedButton(
+                        enabled = canMutateContents,
+                        onClick = {
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else if (!isConnected) {
+                                onStatus(disconnectedMsg, true)
+                            } else {
+                                showRecompileSheet = true
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_recompile_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
                     }
                 }
             }
@@ -5135,6 +5183,18 @@ internal fun BuildStudioContentsTab(
         disconnectedMsg = disconnectedMsg,
         onStatus = onStatus,
     )
+    if (showRecompileSheet && scriptItems.isNotEmpty() && objId != null) {
+        BuildStudioBulkScriptRecompileSheet(
+            scriptItems = scriptItems,
+            objId = objId,
+            boxName = boxName,
+            session = session,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            onStatus = onStatus,
+            onDismiss = { showRecompileSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -5379,7 +5439,22 @@ private fun BuildStudioTextureTab(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val localTextureEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
+        if (sessionLocalEntries.isEmpty()) {
+            studioLocalEntries
+        } else if (studioLocalEntries.isEmpty()) {
+            sessionLocalEntries
+        } else {
+            val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
+                studioLocalEntries.size + sessionLocalEntries.size,
+            )
+            for (entry in studioLocalEntries) merged[entry.id] = entry
+            for (entry in sessionLocalEntries) merged.putIfAbsent(entry.id, entry)
+            merged.values.toList()
+        }
+    }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
@@ -5815,6 +5890,7 @@ private fun BuildStudioTextureTab(
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                onClose = onClose,
             )
         }
 
@@ -6020,6 +6096,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
+        textureStore = host.studioLocalAssetStore,
         onApplyLocalTexture = { entry ->
             val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
@@ -6253,6 +6330,24 @@ private fun BuildStudioLegacyTextureCard(
 }
 
 @Composable
+private fun BuildStudioPbrCapabilityBanner(message: String) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onErrorContainer,
+            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+        )
+    }
+}
+
+@Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
@@ -6266,6 +6361,7 @@ private fun BuildStudioPbrSection(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -6491,21 +6587,18 @@ private fun BuildStudioPbrSection(
         }
     }
 
-    if (!hasModifyCap) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.errorContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
-        ) {
-            Text(
-                text = capabilityUnavailableMsg,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onErrorContainer,
-                modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
-            )
-        }
-    }
+    if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
+
+    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
+    BuildStudioPbrScannerCard(
+        host = host,
+        liveObject = liveObject,
+        faceIdx = faceIdx,
+        inspectionFaceIdx = inspectionFaceIdx,
+        onStatus = onStatus,
+        onSceneVersionRefresh = onSceneVersionRefresh,
+        onClose = onClose,
+    )
 
     // Base Material Card
     ThemedSurface(

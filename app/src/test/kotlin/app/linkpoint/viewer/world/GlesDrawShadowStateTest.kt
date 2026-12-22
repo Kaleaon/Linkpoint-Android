@@ -41,6 +41,8 @@ class GlesDrawShadowStateTest {
                 "uKhrMrRot",
                 "uKhrEmissiveXform",
                 "uKhrEmissiveRot",
+                "uKhrOcclusionXform",
+                "uKhrOcclusionRot",
                 "uEmissiveFactor",
                 "uEmissiveMask",
                 "uLegacyNormalUv",
@@ -112,24 +114,26 @@ class GlesDrawShadowStateTest {
         assertEquals(12, prog.uKhrMrRotLoc)
         assertEquals(13, prog.uKhrEmissiveXformLoc)
         assertEquals(14, prog.uKhrEmissiveRotLoc)
-        assertEquals(15, prog.uEmissiveFactorLoc)
-        assertEquals(16, prog.uEmissiveMaskLoc)
-        assertEquals(17, prog.uLegacyNormalUvLoc)
-        assertEquals(18, prog.uLegacySpecularModeLoc)
-        assertEquals(19, prog.uSpecColorLoc)
-        assertEquals(20, prog.uSpecExpLoc)
-        assertEquals(21, prog.uEnvIntensityLoc)
-        assertEquals(22, prog.uModelLoc)
-        assertEquals(23, prog.uColorLoc)
-        assertEquals(24, prog.uUvTransformLoc)
-        assertEquals(25, prog.uUvRotLoc)
-        assertEquals(26, prog.uTexFlipYLoc)
-        assertEquals(27, prog.uColorTexLinearLoc)
-        assertEquals(28, prog.uAlphaCutoffLoc)
-        assertEquals(29, prog.uGlowLoc)
-        assertEquals(30, prog.uFullbrightLoc)
-        assertEquals(31, prog.uOrthoProjLoc)
-        assertEquals(32, prog.uTexLoc)
+        assertEquals(15, prog.uKhrOcclusionXformLoc)
+        assertEquals(16, prog.uKhrOcclusionRotLoc)
+        assertEquals(17, prog.uEmissiveFactorLoc)
+        assertEquals(18, prog.uEmissiveMaskLoc)
+        assertEquals(19, prog.uLegacyNormalUvLoc)
+        assertEquals(20, prog.uLegacySpecularModeLoc)
+        assertEquals(21, prog.uSpecColorLoc)
+        assertEquals(22, prog.uSpecExpLoc)
+        assertEquals(23, prog.uEnvIntensityLoc)
+        assertEquals(24, prog.uModelLoc)
+        assertEquals(25, prog.uColorLoc)
+        assertEquals(26, prog.uUvTransformLoc)
+        assertEquals(27, prog.uUvRotLoc)
+        assertEquals(28, prog.uTexFlipYLoc)
+        assertEquals(29, prog.uColorTexLinearLoc)
+        assertEquals(30, prog.uAlphaCutoffLoc)
+        assertEquals(31, prog.uGlowLoc)
+        assertEquals(32, prog.uFullbrightLoc)
+        assertEquals(33, prog.uOrthoProjLoc)
+        assertEquals(34, prog.uTexLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -143,6 +147,8 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uPbrParamsLoc)
         assertEquals(-1, prog.uNormalScaleLoc)
         assertEquals(-1, prog.uOcclusionStrengthLoc)
+        assertEquals(-1, prog.uKhrOcclusionXformLoc)
+        assertEquals(-1, prog.uKhrOcclusionRotLoc)
         assertEquals(-1, prog.uEmissiveMaskLoc)
         assertEquals(-1, prog.uLegacyNormalUvLoc)
         assertEquals(-1, prog.uLegacySpecularModeLoc)
@@ -236,6 +242,117 @@ class GlesDrawShadowStateTest {
         assertTrue(state.shouldUploadAlphaCutoff(13, 0.5f))
         assertTrue(state.shouldUploadGlow(14, 0.25f))
         assertTrue(state.shouldUploadFullbright(15, true))
+    }
+
+    @Test
+    fun shadowStateDeduplicatesOcclusionModeFlipYAndKhrSlot() {
+        val state = GlesDrawShadowState()
+
+        // 3-mode occlusion selector on uPbrMapFlags.w transitions NONE -> PACKED_ORM -> SEPARATE.
+        assertTrue(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_NONE,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_NONE,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_PACKED_ORM,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_PACKED_ORM,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_SEPARATE,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadPbrMapFlags(
+                3,
+                hasNormalMap = false,
+                hasMrMap = true,
+                hasEmissiveMap = false,
+                occlusionMode = LitMaterial.OCCLUSION_MODE_SEPARATE,
+            ),
+        )
+
+        // Occlusion flip-Y bit on uPbrMapFlipY.w is tracked independently.
+        assertTrue(
+            state.shouldUploadPbrMapFlipY(
+                4,
+                normalFlip = false,
+                mrFlip = false,
+                emissiveFlip = false,
+                occlusionFlip = false,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadPbrMapFlipY(
+                4,
+                normalFlip = false,
+                mrFlip = false,
+                emissiveFlip = false,
+                occlusionFlip = false,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadPbrMapFlipY(
+                4,
+                normalFlip = false,
+                mrFlip = false,
+                emissiveFlip = false,
+                occlusionFlip = true,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadPbrMapFlipY(
+                4,
+                normalFlip = false,
+                mrFlip = false,
+                emissiveFlip = false,
+                occlusionFlip = true,
+            ),
+        )
+
+        // KHR_SLOT_OCCLUSION deduplicates xform and rotation independently of other slots.
+        assertTrue(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 30, 0.25f, 0.5f, 2f, 3f))
+        assertFalse(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 30, 0.25f, 0.5f, 2f, 3f))
+        assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 31, 0.75f))
+        assertFalse(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 31, 0.75f))
+
+        // Unit 7 activation triggers restore to unit 0.
+        assertTrue(state.shouldActivateTextureUnit(7))
+        assertFalse(state.shouldActivateTextureUnit(7))
+        assertTrue(state.shouldRestoreTextureUnit0())
+        assertEquals(0, state.activeTextureUnit)
     }
 
     @Test

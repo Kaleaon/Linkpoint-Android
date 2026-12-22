@@ -54,6 +54,9 @@
         <item quantity="one">FORTSETZEN (+%1$d neu)</item>
         <item quantity="other">FORTSETZEN (+%1$d neu)</item>
     </plurals>
+    <string name="dest_grid_console_severity_error">FEHLER</string>
+    <string name="dest_grid_console_severity_info">INFO</string>
+    <string name="dest_grid_console_severity_warn">WARNUNG</string>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live-Telemetrieprotokoll (%1$d-Eintrag)</item>
         <item quantity="other">Live-Telemetrieprotokoll (%1$d-Einträge)</item>
@@ -541,6 +544,9 @@
     <string name="parcel_audio_bar_badge_live">LIVE</string>
     <string name="parcel_audio_bar_badge_paused">PAUSIERT</string>
     <string name="parcel_audio_bar_badge_stopped">GESTOPPT</string>
+    <string name="parcel_audio_bar_beat_haptics_cd">Rhythmus-Haptik für Musik umschalten</string>
+    <string name="parcel_audio_bar_beat_haptics_off_state">Rhythmus-Haptik aus</string>
+    <string name="parcel_audio_bar_beat_haptics_on_state">Rhythmus-Haptik ein</string>
     <string name="parcel_audio_bar_collapse_cd">Parzellen-Musiksteuerung einklappen</string>
     <string name="parcel_audio_bar_collapsed_state">Eingeklappt</string>
     <string name="parcel_audio_bar_error_fallback">Stream-Fehler. Zum erneuten Verbinden antippen.</string>
@@ -659,6 +665,8 @@
     <string name="service_live_update_chip_voice_connecting">Sprach…</string>
     <string name="service_live_update_chip_voice_listen_only">Zuhören</string>
     <string name="service_live_update_chip_voice_muted">Stumm</string>
+    <string name="service_live_update_rally_content">Sammlung · %1$s · %2$d/%3$d angekommen</string>
+    <string name="service_live_update_rally_content_short">Sammlung · %1$d/%2$d angekommen</string>
     <string name="service_region_restart_content">Region startet neu</string>
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
     <string name="service_status_connected">Verbunden</string>
@@ -958,7 +966,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_crystal_loader_content_description">Wird geladen</string>
     <string name="shell_crystal_logo_content_description">Linkpoint-Kristall-Logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // GESPERRT</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // GESPERRT</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
@@ -1437,6 +1445,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
+    <string name="shell_stargate_chevron_strip_state">Chevron %1$d von %2$d verriegelt: %3$s (%4$s)</string>
+    <string name="shell_stargate_sector_armory">Waffenkammer</string>
+    <string name="shell_stargate_sector_cartography">Kartografie</string>
+    <string name="shell_stargate_sector_command">Kommando</string>
+    <string name="shell_stargate_sector_comms">Kommunikation</string>
+    <string name="shell_stargate_sector_contacts">Kontakte</string>
+    <string name="shell_stargate_sector_gate_room">Torraum</string>
+    <string name="shell_stargate_sector_operations">Einsatzleitung</string>
     <string name="shell_state_off">AUS</string>
     <string name="shell_state_on">EIN</string>
     <plurals name="shell_tab_unread_count">
