@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import java.util.UUID
 
 /**
  * Dismissible top-center HUD warning chip rendered when parcel prim usage reaches 90%
@@ -794,6 +795,21 @@ internal fun LandWatchdogTopBanner(
         },
         onDismiss = host.landWatchdog::dismissActiveQuotaAlert,
     )
+}
+
+private fun ViewerHost.openGroupLandAndMoney(groupId: UUID) {
+    val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
+    pendingGroupLandNavigation.value = stamp to groupId
+}
+
+private fun ViewerHost.consumeGroupLandNavigation(requestId: Long) {
+    if (pendingGroupLandNavigation.value?.first == requestId) {
+        pendingGroupLandNavigation.value = null
+    }
+}
+
+private fun ViewerHost.openParcelAdminFromWatchdog() {
+    val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
 }
 
 internal enum class GroupDetailTab {

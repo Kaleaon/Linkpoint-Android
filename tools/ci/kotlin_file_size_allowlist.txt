@@ -39,7 +39,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 2855
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2695
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt 9701
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 4159
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt 2883
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt 2939
 app/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt 4240
 app/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2774
 app/src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt 3405

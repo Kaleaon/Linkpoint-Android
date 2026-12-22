@@ -11491,21 +11491,6 @@ class ViewerHost(
         return stamp
     }
 
-    fun openGroupLandAndMoney(groupId: UUID) {
-        val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
-        pendingGroupLandNavigation.value = stamp to groupId
-    }
-
-    fun consumeGroupLandNavigation(requestId: Long) {
-        if (pendingGroupLandNavigation.value?.first == requestId) {
-            pendingGroupLandNavigation.value = null
-        }
-    }
-
-    fun openParcelAdminFromWatchdog() {
-        val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
-    }
-
     fun reportAppTab(tabName: String) {
         val pending = pendingTabNavigation.value
         if (pending != null && !pending.second.equals(tabName, ignoreCase = true)) {
