@@ -2014,7 +2014,7 @@
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
-    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기 typing animation indicator</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>

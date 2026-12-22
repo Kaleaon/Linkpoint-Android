@@ -937,6 +937,13 @@
     <string name="inventory_marketplace_associate_id_label">ID d\'annonce Marketplace</string>
     <string name="inventory_marketplace_associate_invalid_id">Saisissez un ID d\'annonce numérique valide supérieur à 0.</string>
     <string name="inventory_marketplace_associated_notice">\"%1$s\" associé à l\'annonce #%2$d.</string>
+    <string name="inventory_marketplace_error_http">Échec de la requête Marketplace (HTTP %1$d).</string>
+    <string name="inventory_marketplace_error_http_detail">Échec de la requête Marketplace (HTTP %1$d) : %2$s</string>
+    <string name="inventory_marketplace_error_invalid_response">Réponse non valide reçue de Marketplace.</string>
+    <string name="inventory_marketplace_error_load_failed">Impossible de charger les annonces Marketplace.</string>
+    <string name="inventory_marketplace_error_missing_capability">Direct Delivery n\'est pas disponible sur cette région.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace n\'est pas pris en charge sur cette grille.</string>
+    <string name="inventory_marketplace_fallback_listing_title">Annonce #%1$d</string>
     <string name="inventory_marketplace_filter_active">Actives</string>
     <string name="inventory_marketplace_filter_all">Toutes</string>
     <string name="inventory_marketplace_filter_inactive">Inactives</string>

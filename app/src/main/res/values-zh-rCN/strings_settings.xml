@@ -2014,7 +2014,7 @@
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
     <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络</string>
-    <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写 打字 输入 动画 指示器 typing animation indicator</string>
+    <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写 打字 输入 动画 指示器</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿</string>
