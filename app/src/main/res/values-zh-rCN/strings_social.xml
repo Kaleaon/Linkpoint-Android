@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
+    <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
     <string name="camera_permission_recovery_live_face_title">用于实时面部驱动的相机权限</string>
     <string name="camera_permission_recovery_passthrough_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在摄影工具中使用相机透视。</string>
@@ -434,6 +436,14 @@
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
+    <string name="social_batch_teleport_adhoc_title">已选好友</string>
+    <plurals name="social_batch_teleport_offline_only_body">
+        <item quantity="other">所选的 %1$d 位好友当前离线。开启下方开关以改为发送 SLURL 私聊。</item>
+    </plurals>
+    <plurals name="social_batch_teleport_offline_skipped_toggle">
+        <item quantity="other">已跳过 %1$d 位离线好友 — 改为发送 SLURL 私聊</item>
+    </plurals>
+    <string name="social_batch_teleport_offline_slurl_hint">包含您当前区域的 SLURL（在 20 位收件人上限内限速发送）。</string>
     <string name="social_blocked_list_empty">没有已屏蔽的人员或对象。</string>
     <string name="social_blocked_list_filter_empty">没有符合当前筛选条件的已屏蔽条目。</string>
     <string name="social_calendar_error_minutes_required">请输入时长（分钟）。</string>
@@ -471,7 +481,6 @@
     <string name="social_chat_announce_you_sender">你</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
-    <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
     <string name="social_chat_auto_translate_chip">自动翻译</string>
     <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
     <string name="social_chat_auto_translate_target">自动翻译 -&gt; %1$s</string>
@@ -584,6 +593,8 @@
     <string name="social_conference_selected_hint">选择 2 位或更多居民</string>
     <string name="social_conference_start">开始会议</string>
     <string name="social_conference_start_count">开始会议 (%1$d)</string>
+    <string name="social_conference_teleport">传送</string>
+    <string name="social_conference_teleport_count">传送 (%1$d)</string>
     <string name="social_confirm_remove_account_action">删除账户</string>
     <string name="social_confirm_remove_account_message">删除\"%1$s\"(%2$s)和存储在这个设备上的任何键盘加密密码.</string>
     <string name="social_confirm_remove_account_title">删除已保存的账户吗 ?</string>
@@ -1231,6 +1242,23 @@
     <string name="social_radar_summary_nearest_here_roles">区域雷达：%1$s，当前位置最近 %2$s，%3$s</string>
     <string name="social_radar_summary_nearest_roles">区域雷达：%1$s，最近 %2$s，%3$s</string>
     <string name="social_radar_summary_with_roles">区域雷达：%1$s，%2$s</string>
+    <string name="social_rally_action_conference">群聊</string>
+    <string name="social_rally_action_details">详情</string>
+    <string name="social_rally_action_dismiss">关闭</string>
+    <string name="social_rally_action_resend">重发</string>
+    <string name="social_rally_card_title">传送集结</string>
+    <plurals name="social_rally_offline_sent_badge">
+        <item quantity="other">已发送 %1$d 条离线 SLURL</item>
+    </plurals>
+    <string name="social_rally_progress_summary">已到达 %1$d / %2$d</string>
+    <string name="social_rally_sheet_message_label">邀请：%1$s</string>
+    <string name="social_rally_sheet_region_label">所在区域：%1$s</string>
+    <string name="social_rally_status_accepted">已接受</string>
+    <string name="social_rally_status_arrived">已到达</string>
+    <string name="social_rally_status_declined">已拒绝</string>
+    <string name="social_rally_status_invited">已邀请</string>
+    <string name="social_rally_status_offline_slurl_sent">已发送离线 SLURL</string>
+    <string name="social_rally_status_queued">排队中</string>
     <string name="social_recent_clear">清除</string>
     <string name="social_recent_clear_confirm_action">清除最近</string>
     <string name="social_recent_clear_confirm_message">这将从此设备上的当前账号中移除所有最近遇到的居民。</string>

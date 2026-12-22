@@ -179,6 +179,10 @@ internal fun PipBoyConsoleShell(
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val dockTelemetryInRail = state.isWide && state.isCompactHeight
+    val linkStatusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault())
+    val formattedBalance = formatPipBoyBalanceValue(state.balance)
+    val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
     Box(
         modifier = Modifier
@@ -253,6 +257,21 @@ internal fun PipBoyConsoleShell(
                             )
                         }
                     }
+                    if (dockTelemetryInRail) {
+                        ThemedHorizontalDivider(
+                            thickness = chromeRuleWidth,
+                            color = cs.primary.copy(alpha = 0.7f),
+                        )
+                        PipBoyRailTelemetryBlock(
+                            statusLabel = linkStatusLabel,
+                            balanceValue = formattedBalance,
+                            crtStateLabel = crtStateLabel,
+                            borderWidth = chromeRuleWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shell_pipboy_rail_telemetry"),
+                        )
+                    }
                 }
                 ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
             }
@@ -261,7 +280,7 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                hideBottomBarOnWide = false,
+                hideBottomBarOnWide = state.isCompactHeight,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
@@ -276,7 +295,12 @@ internal fun PipBoyConsoleShell(
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.primary,
                             titleFontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(
+                                start = 10.dp,
+                                end = 4.dp,
+                                top = if (dockTelemetryInRail) 0.dp else 4.dp,
+                                bottom = if (dockTelemetryInRail) 0.dp else 2.dp,
+                            ),
                         )
                         // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
                         if (!state.isWide) {
@@ -544,6 +568,38 @@ internal fun resolvePipBoyLinkGaugeBars(
         else -> 0
     }
     return (baseBars - lossPenalty - fpsPenalty).coerceIn(1, 8)
+}
+
+@Composable
+private fun PipBoyRailTelemetryBlock(
+    statusLabel: String,
+    balanceValue: String,
+    crtStateLabel: String,
+    borderWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PipBoyLinkGaugeCell(
+            statusLabel = statusLabel,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PipBoyTelemetryCell(
+            label = "L$",
+            value = balanceValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_crt),
+            value = crtStateLabel,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

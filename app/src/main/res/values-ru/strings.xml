@@ -291,6 +291,12 @@
     <string name="core_notice_library_item_move_trash">Нельзя перемещать предметы Библиотеки в Корзину.</string>
     <string name="core_notice_library_item_rename">Нельзя переименовывать предметы в Библиотеке.</string>
     <string name="core_notice_library_item_share">Нельзя делиться предметами напрямую из Библиотеки.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Пропущен %1$d предмет из Библиотеки, который нельзя связать в наряде.</item>
+        <item quantity="few">Пропущены %1$d предмета из Библиотеки, которые нельзя связать в наряде.</item>
+        <item quantity="many">Пропущено %1$d предметов из Библиотеки, которые нельзя связать в наряде.</item>
+        <item quantity="other">Пропущено %1$d предметов из Библиотеки, которые нельзя связать в наряде.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Не удалось загрузить связанный предмет «%1$s».</string>
     <string name="core_notice_max_worn_wearables">Достигнут лимит надетых предметов одежды (%1$d).</string>
     <string name="core_notice_no_copy_permission">Нельзя скопировать «%1$s», так как предмет не подлежит копированию.</string>

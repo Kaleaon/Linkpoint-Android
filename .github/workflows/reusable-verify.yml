@@ -133,8 +133,29 @@ jobs:
 
       - name: Run CI and OpenSim helper unit tests
         run: |
-          python3 -m unittest discover -s tools/ci
-          python3 -m unittest discover -s tools/opensim
+          set -euo pipefail
+          stop_token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+          log_file="$(mktemp)"
+          cleanup() {
+            printf '::%s::\n' "${stop_token}"
+            rm -f "${log_file}"
+          }
+          trap cleanup EXIT
+          printf '::stop-commands::%s\n' "${stop_token}"
+
+          status=0
+          python3 -m unittest discover -s tools/ci >"${log_file}" 2>&1 || status=$?
+          if [ "${status}" -eq 0 ]; then
+            python3 -m unittest discover -s tools/opensim >>"${log_file}" 2>&1 || status=$?
+          fi
+          cat "${log_file}"
+          if [ "${status}" -ne 0 ]; then
+            exit "${status}"
+          fi
+          if grep -nE '::(error|warning|notice)([[:space:]:]|$)' "${log_file}"; then
+            echo "ERROR: Helper unit tests emitted raw GitHub Actions workflow commands to stdout/stderr. Capture sys.stdout/sys.stderr in tests instead." >&2
+            exit 1
+          fi
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
@@ -341,14 +362,15 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Restore shared Gradle build cache (app)
+      - name: Restore shared Gradle build cache (app-debug)
         id: restore-build-cache
         if: needs.preflight.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -365,6 +387,7 @@ jobs:
         if: needs.preflight.outputs.app == 'true'
         run: >-
           ./gradlew
+          --init-script tools/ci/gradle-cache-retention.init.gradle.kts
           :app:verifyDesignTokensParity
           :app:testNativeTexcomp
           :app:testNativeJ2k
@@ -408,6 +431,17 @@ jobs:
             app/build/outputs/roborazzi/**
             app/build/reports/roborazzi/**
           if-no-files-found: ignore
+
+      - name: Prune local Gradle build cache (app-debug)
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
+
+      - name: Save shared Gradle build cache (app-debug)
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-test-and-lint)
         if: success() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
@@ -455,8 +489,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -772,8 +807,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -956,8 +992,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1234,8 +1271,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1349,8 +1387,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1393,6 +1432,7 @@ jobs:
             --results-dir core/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
+            --fail-on-new \
             --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
             --summary-file "${SUMMARY_PASS1}" \
@@ -1473,7 +1513,8 @@ jobs:
             --results-dir build/reports/benchmarks-pass1/core \
             --results-dir build/reports/benchmarks-pass1/app \
             --confirm-results-dir build/reports/benchmarks-confirm \
-            --baseline tools/ci/benchmark_baseline.json
+            --baseline tools/ci/benchmark_baseline.json \
+            --fail-on-new
 
       - name: Upload benchmark JSON reports
         if: ${{ !cancelled() }}

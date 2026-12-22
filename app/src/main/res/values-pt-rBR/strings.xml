@@ -284,6 +284,11 @@
     <string name="core_notice_library_item_move_trash">Não é possível mover itens da Biblioteca para a Lixeira.</string>
     <string name="core_notice_library_item_rename">Não é possível renomear itens da Biblioteca.</string>
     <string name="core_notice_library_item_share">Não é possível compartilhar itens diretamente da Biblioteca.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">%1$d item da Biblioteca ignorado porque não pode ser vinculado em um traje.</item>
+        <item quantity="many">%1$d itens da Biblioteca ignorados porque não podem ser vinculados em um traje.</item>
+        <item quantity="other">%1$d itens da Biblioteca ignorados porque não podem ser vinculados em um traje.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Não foi possível carregar o item vinculado %1$s.</string>
     <string name="core_notice_max_worn_wearables">Limite máximo de vestíveis vestidos (%1$d) atingido.</string>
     <string name="core_notice_no_copy_permission">Não é possível copiar %1$s porque não permite cópia.</string>

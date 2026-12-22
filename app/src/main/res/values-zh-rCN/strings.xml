@@ -270,6 +270,9 @@
     <string name="core_notice_library_item_move_trash">无法将库项目移至回收站。</string>
     <string name="core_notice_library_item_rename">无法重命名库中的项目。</string>
     <string name="core_notice_library_item_share">无法直接分享库中的项目。</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="other">已跳过 %1$d 个无法在服装中链接的库项目。</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">无法加载链接项目 %1$s。</string>
     <string name="core_notice_max_worn_wearables">已达到最大穿戴物品数量限制（%1$d）。</string>
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>

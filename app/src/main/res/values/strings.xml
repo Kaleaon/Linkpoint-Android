@@ -281,6 +281,10 @@
     <string name="core_notice_library_item_move_trash">Cannot move Library items to Trash.</string>
     <string name="core_notice_library_item_rename">Cannot rename items in Library.</string>
     <string name="core_notice_library_item_share">Cannot share items directly from Library.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="one">Skipped %1$d Library item that cannot be linked in an outfit.</item>
+        <item quantity="other">Skipped %1$d Library items that cannot be linked in an outfit.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">Could not load linked item %1$s.</string>
     <string name="core_notice_max_worn_wearables">Maximum worn wearables limit (%1$d) reached.</string>
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>

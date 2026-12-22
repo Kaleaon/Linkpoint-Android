@@ -305,6 +305,14 @@
     <string name="core_notice_library_item_move_trash">لا يمكن نقل عناصر المكتبة إلى سلة المهملات.</string>
     <string name="core_notice_library_item_rename">لا يمكن إعادة تسمية عناصر في المكتبة.</string>
     <string name="core_notice_library_item_share">لا يمكن مشاركة العناصر مباشرة من المكتبة.</string>
+    <plurals name="core_notice_library_outfit_items_skipped">
+        <item quantity="zero">تم تخطي %1$d عناصر من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="one">تم تخطي عنصر واحد (%1$d) من المكتبة لا يمكن ربطه في الزي.</item>
+        <item quantity="two">تم تخطي عنصرين (%1$d) من المكتبة لا يمكن ربطهما في الزي.</item>
+        <item quantity="few">تم تخطي %1$d عناصر من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="many">تم تخطي %1$d عنصراً من المكتبة لا يمكن ربطها في الزي.</item>
+        <item quantity="other">تم تخطي %1$d عنصر من المكتبة لا يمكن ربطها في الزي.</item>
+    </plurals>
     <string name="core_notice_linked_item_load_failed">تعذر تحميل العنصر المرتبط %1$s.</string>
     <string name="core_notice_max_worn_wearables">تم بلوغ الحد الأقصى للملابس المرتداة (%1$d).</string>
     <string name="core_notice_no_copy_permission">لا يمكن نسخ %1$s لأنه غير قابل للنسخ.</string>
