@@ -1,17 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.ButtonColors
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
@@ -352,50 +345,3 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
-
-@Composable
-internal fun themedContainerOutlinedButtonColors(
-    contentColor: Color,
-    look: ResolvedLook = LocalLinkpointLook.current,
-    colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): ButtonColors = ButtonDefaults.outlinedButtonColors(
-    containerColor = Color.Transparent,
-    contentColor = contentColor,
-    disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-    disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-)
-
-internal fun resolveThemedContainerOutlinedButtonBorder(
-    borderColor: Color,
-    enabled: Boolean = true,
-    isRetroBevel: Boolean,
-    look: ResolvedLook,
-    stateTokens: ThemedControlStateTokens,
-): BorderStroke? = if (isRetroBevel) {
-    null
-} else {
-    BorderStroke(
-        width = look.controlBorderWidth,
-        color = if (enabled) {
-            borderColor
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
-    )
-}
-
-@Composable
-internal fun themedContainerOutlinedButtonBorder(
-    borderColor: Color,
-    enabled: Boolean = true,
-    look: ResolvedLook = LocalLinkpointLook.current,
-    colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
-    borderColor = borderColor,
-    enabled = enabled,
-    isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC,
-    look = look,
-    stateTokens = stateTokens,
-)
