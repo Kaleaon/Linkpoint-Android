@@ -210,6 +210,7 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun LinkpointApp(
@@ -4158,12 +4159,17 @@ private fun LcarsSplitFrameShell(
                                             .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                         verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                                     ) {
+                                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                                         subEntries.forEach { entry ->
                                             val isSubActive = entry.id == selectedSubId
                                             val segColors = lcarsColors.subViewBlockFor(isSubActive)
                                             val segBg = segColors.background
                                             val segFg = segColors.foreground
                                             val segCodeColor = segColors.codeColor
+                                            val fullLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
+                                            val shortLabel = (entry.shortLabelRes ?: entry.labelRes)
+                                                ?.let { stringResource(it) }
+                                                ?: entry.shortLabel
                                             Row(
                                                 modifier =
                                                 Modifier
@@ -4180,13 +4186,17 @@ private fun LcarsSplitFrameShell(
                                                             }
                                                             host.subViews.select(subViewKey, entry.id)
                                                         },
-                                                    ).padding(horizontal = 6.dp, vertical = 4.dp)
+                                                    )
+                                                    .semantics(mergeDescendants = true) {
+                                                        contentDescription = fullLabel
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = entry.shortLabel.uppercase(),
+                                                    text = shortLabel.uppercase(activeLocale),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = segFg,
@@ -5468,31 +5478,7 @@ internal fun SubViewBarHost(
         modifier = modifier,
         hideOnLcars = hideOnLcars && isHostedByLcarsRail,
         labelProvider = { entry ->
-            when (screenKey) {
-                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                    "local" -> stringResource(R.string.social_chat_local)
-                    "im" -> stringResource(R.string.social_chat_messages)
-                    else -> stringResource(R.string.social_chat_groups)
-                }
-
-                ScreenSubViewRegistry.SCREEN_INVENTORY -> when (entry.id) {
-                    "all" -> stringResource(R.string.inventory_tab_all)
-                    "recent" -> stringResource(R.string.inventory_tab_recent)
-                    "worn" -> stringResource(R.string.inventory_tab_worn)
-                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
-                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
-                    "library" -> stringResource(R.string.inventory_tab_library)
-                    else -> entry.label
-                }
-
-                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_worn)
-                    "saved" -> stringResource(R.string.settings_outfits_appearance_saved)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                }
-
-                else -> entry.label
-            }
+            entry.labelRes?.let { stringResource(it) } ?: entry.label
         },
         badgeCountProvider = { entry ->
             when (screenKey) {

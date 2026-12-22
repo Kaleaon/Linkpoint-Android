@@ -968,6 +968,7 @@ internal fun macAquaGelColorStops(
         )
     }
     val baseAlpha = base.alpha.coerceIn(0f, 1f)
+    val highlightScale = baseAlpha * highlight.alpha.coerceIn(0f, 1f)
     return MacAquaGelPalette(
         bodyStops = listOf(
             0.0f to base.copy(alpha = baseAlpha * 0.96f),
@@ -975,12 +976,12 @@ internal fun macAquaGelColorStops(
             1.0f to base.copy(alpha = baseAlpha * 0.88f),
         ),
         specularStops = listOf(
-            highlight.copy(alpha = 0.46f * baseAlpha),
-            highlight.copy(alpha = 0.04f * baseAlpha),
+            highlight.copy(alpha = 0.46f * highlightScale),
+            highlight.copy(alpha = 0.04f * highlightScale),
         ),
         bottomBounceStops = listOf(
             Color.Transparent,
-            highlight.copy(alpha = 0.18f * baseAlpha),
+            highlight.copy(alpha = 0.18f * highlightScale),
         ),
         flatFillColor = null,
     )

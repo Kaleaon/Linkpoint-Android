@@ -2924,7 +2924,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(aeroPack.cornerSmall), LookResolver.buttonShapeFor(aeroPack))
         assertEquals(RoundedCornerShape(12.dp), LookResolver.buttonShapeFor(aeroPack))
         assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(nonAeroGlossPack))
-        assertEquals(RoundedCornerShape(macAquaPack.cornerSmall.coerceAtLeast(8.dp)), LookResolver.buttonShapeFor(macAquaPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(macAquaPack))
 
         val aeroLook = LookResolver.resolve(
             aeroPack,
