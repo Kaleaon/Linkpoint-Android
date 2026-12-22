@@ -669,6 +669,7 @@
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
     <string name="settings_cache_shared_appsearch_index_label">فهرس البحث القديم</string>
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
+    <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات L$</string>
@@ -1755,6 +1756,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">يخفي الرأس والعينين وملحقات منطقة الرأس مع إبقاء الجسم والملحقات المحمولة مرئية في منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">يعرض جسم الأفاتار بالكامل وجميع الملحقات أثناء منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_title">رؤية الذات في منظور الشخص الأول</string>
+    <string name="settings_music_beat_haptics_intensity_label">شدة اهتزاز الإيقاع</string>
+    <string name="settings_music_beat_haptics_intensity_summary">يضبط قوة نبضات الباص الإيقاعية على الهاتف أو ذراع تحكم بلوتوث</string>
+    <string name="settings_music_beat_haptics_summary_off">متوقف — لن تؤدي تدفقات موسيقى القطعة إلى تشغيل اهتزازات الإيقاع</string>
+    <string name="settings_music_beat_haptics_summary_on">مفعّل — تنبض ضربات الباص المباشرة لموسيقى القطعة على الهاتف أو ذراع التحكم أثناء وجود التطبيق في المقدمة</string>
+    <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
@@ -2225,7 +2231,7 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
     <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
-    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر typing animation indicator</string>
+    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
