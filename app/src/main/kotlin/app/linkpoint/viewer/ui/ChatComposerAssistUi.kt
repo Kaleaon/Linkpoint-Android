@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -519,7 +520,7 @@ private fun MentionSuggestionChip(
     val density = LocalLinkpointLook.current.densityTokens
     val roundedMeters = candidate.distanceMeters?.roundToInt()
     val chipDescription = if (roundedMeters != null) {
-        stringResource(R.string.social_chat_mention_chip_distance_cd, candidate.displayName, roundedMeters)
+        pluralStringResource(R.plurals.social_chat_mention_chip_distance_cd, roundedMeters, candidate.displayName, roundedMeters)
     } else {
         stringResource(R.string.social_chat_mention_chip_cd, candidate.displayName)
     }

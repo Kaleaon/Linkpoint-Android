@@ -1036,7 +1036,11 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Falha ao baixar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terreno RAW salvo (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Baixando terreno RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Tamanho de arquivo RAW inválido (%1$d byte). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="many">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+        <item quantity="other">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Falha ao atualizar materiais PBR do terreno via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Falha ao enviar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW enviado (%1$s)</string>
@@ -1822,7 +1826,11 @@
     <string name="settings_outfits_group_clothing_layers">Roupas e camadas</string>
     <string name="settings_outfits_hero_active_badge">ATIVO</string>
     <string name="settings_outfits_hero_custom_look">Visual personalizado</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="many">%1$d HUDs</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Redefinir esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Redefinir esqueleto e pose do avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto e pose do avatar redefinidos.</string>

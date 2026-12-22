@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:c23befb8942a4656400763419a68ebe938a38e440143f8f888cecd124bbdf552",
-  "sourceContentHash": "sha256:c23befb8942a4656400763419a68ebe938a38e440143f8f888cecd124bbdf552",
+  "contentHash": "sha256:e7271d252bc7b4d376925a660c8c8e3794c2283309229c452ee6d1750952ed52",
+  "sourceContentHash": "sha256:e7271d252bc7b4d376925a660c8c8e3794c2283309229c452ee6d1750952ed52",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -180,7 +180,7 @@
       "surfaceTreatment": "STANDARD",
       "webCardLook": "box",
       "requiresExplicitControlBranch": true,
-      "description": "High-contrast thick-border brutalist chrome with zero border radius."
+      "description": "High-contrast sharp 1dp-bordered brutalist chrome with zero border radius."
     },
     {
       "name": "COMPACT_DOCK",
@@ -396,7 +396,7 @@
       },
       {
         "name": "BRUTALIST_BLOCK",
-        "description": "Heavy black-bordered brutalist header block."
+        "description": "Sharp 1dp-bordered brutalist header block."
       },
       {
         "name": "SKEUOMORPH_BEZEL",
@@ -450,7 +450,7 @@
       },
       {
         "name": "BRUTALIST_FRAME",
-        "description": "Sharp thick-bordered brutalist preview card frame."
+        "description": "Sharp 1dp-bordered brutalist preview card frame."
       },
       {
         "name": "SKEUOMORPH_TACTILE",

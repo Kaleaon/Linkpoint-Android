@@ -1017,7 +1017,10 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW terrain download failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Saved RAW terrain (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Downloading RAW terrain (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="one">Invalid RAW file size (%1$d byte). Expected %2$d bytes for a 256×256 region.</item>
+        <item quantity="other">Invalid RAW file size (%1$d bytes). Expected %2$d bytes for a 256×256 region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Failed to update PBR terrain materials via ModifyRegion.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW terrain upload failed: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Uploaded RAW terrain (%1$s)</string>
@@ -1786,7 +1789,10 @@
     <string name="settings_outfits_group_clothing_layers">Clothing &amp; Layers</string>
     <string name="settings_outfits_hero_active_badge">ACTIVE</string>
     <string name="settings_outfits_hero_custom_look">Custom Look</string>
-    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="one">%1$d HUD</item>
+        <item quantity="other">%1$d HUDs</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>

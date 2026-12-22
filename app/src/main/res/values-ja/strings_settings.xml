@@ -992,7 +992,9 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_invalid_raw_size">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</string>
+    <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
+        <item quantity="other">RAW ファイルサイズが無効です (%1$d バイト)。256×256 リージョンでは %2$d バイトが必要です。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
@@ -1740,7 +1742,9 @@
     <string name="settings_outfits_group_clothing_layers">衣装とレイヤー</string>
     <string name="settings_outfits_hero_active_badge">使用中</string>
     <string name="settings_outfits_hero_custom_look">カスタムスタイル</string>
-    <string name="settings_outfits_hero_hud_count">HUD %1$d個</string>
+    <plurals name="settings_outfits_hero_hud_count">
+        <item quantity="other">HUD %1$d個</item>
+    </plurals>
     <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
