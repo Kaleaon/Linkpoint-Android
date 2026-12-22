@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -940,14 +941,17 @@ fun NoticesScreen(host: ViewerHost) {
             .fillMaxSize()
             .testTag("notices_screen"),
     ) {
-        NotificationHubContent(
-            host = host,
-            fullScreen = true,
-            snack = snack,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(LocalLinkpointLook.current.densityTokens.screenContentPadding),
-        )
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            contentModifier = Modifier.testTag("notices_screen_content"),
+        ) {
+            NotificationHubContent(
+                host = host,
+                fullScreen = true,
+                snack = snack,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
                 hostState = localSnack,

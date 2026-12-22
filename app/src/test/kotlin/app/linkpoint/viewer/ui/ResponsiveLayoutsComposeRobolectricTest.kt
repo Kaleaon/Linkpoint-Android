@@ -43,10 +43,18 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -55,6 +63,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,6 +71,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Robolectric Compose layout tests verifying:
@@ -82,6 +92,20 @@ class ResponsiveLayoutsComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    private fun setSessionSelfId(session: ViewerSession, selfId: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
+    }
 
     private fun assertNodeWidthAtMost(tag: String, maxWidthDp: Float) {
         val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -181,6 +205,172 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertNodeWidthAtMost("transactions_screen_content", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun chatScreenConstrainsTranscriptImInboxAndGroupsTo760dpOnNonPressAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val peerId = UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000003")
+        val imSessionId = Messages.imSessionId(selfId, peerId)
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = peerId,
+                    fromName = "Alice Resident",
+                    text = "Hello from local chat on tablet.",
+                    outgoing = false,
+                    timestampMs = 1_000L,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Alice Resident",
+                    text = "Hello from IM inbox on tablet.",
+                    sessionId = imSessionId,
+                    outgoing = false,
+                    timestampMs = 2_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Alpha Builders", acceptNotices = true)),
+        )
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.chatTabTarget.value = null
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatScreen(host = host)
+            }
+        }
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+            }
+            composeRule.waitForIdle()
+            assertNodeWidthAtMost("chat_transcript_list", expectedMaxWidth)
+
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            }
+            composeRule.waitForIdle()
+            assertNodeWidthAtMost("im_inbox_list", expectedMaxWidth)
+
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            }
+            composeRule.waitForIdle()
+            assertNodeWidthAtMost("group_conversations_list", expectedMaxWidth)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun noticesScreenConstrainsContentTo760dpOnNonPressAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                NoticesScreen(host = app.host)
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("notices_screen_content", 760f)
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("notices_screen_content", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun embeddedPlacesDrawerConstrainsPanelTo760dpOnNonPressAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                PlacesDrawer(
+                    host = app.host,
+                    onDismiss = {},
+                    embeddedInSheet = true,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("places_drawer", 760f)
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("places_drawer", 520f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun friendsScreenConstrainsUnselectedListAndPreservesSelectedTwoPaneLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000010")
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = friendId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                FriendsScreen(host = host)
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("friends_screen_content", 760f)
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("friends_screen_content", 520f)
+
+        // Selecting a friend on an expanded viewport switches to the side-by-side two-pane layout.
+        composeRule.runOnUiThread { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friend_row_$friendId").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("friends_screen_content", useUnmergedTree = true).assertDoesNotExist()
+        val listBounds = composeRule.onNodeWithTag("friend_row_$friendId").getUnclippedBoundsInRoot()
+        val detailBounds = composeRule.onNodeWithTag("friend_detail_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected selected friend detail pane (${detailBounds.left}) to render to the right of friend list (${listBounds.right})",
+            detailBounds.left >= listBounds.right - 1.dp,
+        )
     }
 
     @Test
