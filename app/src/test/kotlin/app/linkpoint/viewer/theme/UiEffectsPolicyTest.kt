@@ -1,16 +1,30 @@
 package app.linkpoint.viewer.theme
 
 import android.content.SharedPreferences
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.abs
 
 /**
  * Exhaustive JVM unit and contract tests for [UiEffectsPolicy], startup hardware-tier defaults
@@ -357,25 +371,186 @@ class UiEffectsPolicyTest {
     }
 
     @Test
-    fun winampEqProceduralWaveMatchesSeamlesslyAtZeroAndTwoPiAcrossAllBands() {
+    fun winampEqSyntheticPhaseMatchesAtZeroAndTwoPiWithoutLoopSeam() {
+        val twoPi = (2.0 * PI).toFloat()
         for (band in 0 until WinampEqMath.MAX_BANDS) {
-            val atStart = WinampEqMath.proceduralBandLevel(bandIndex = band, phase = 0f)
-            val atEnd = WinampEqMath.proceduralBandLevel(
-                bandIndex = band,
-                phase = WinampEqMath.FULL_CYCLE_RADIANS,
-            )
+            val harmonic = WinampEqMath.harmonicMultiplier(band)
+            assertTrue("Expected positive integer harmonic for band $band", harmonic in 1..3)
+
+            val atStart = WinampEqMath.syntheticBandLevel(band, 0f)
+            val atWrap = WinampEqMath.syntheticBandLevel(band, twoPi)
             assertEquals(
-                "Band $band must match seamlessly at 0 and 2*PI",
+                "Band $band must match across 0 and 2*PI loop boundary",
                 atStart,
-                atEnd,
+                atWrap,
                 1e-4f,
             )
-            assertTrue("Band $band level must stay in 0.16..1.0", atStart in 0.16f..1f)
+
+            val justBeforeWrap = WinampEqMath.syntheticBandLevel(band, twoPi - 0.001f)
+            assertTrue(
+                "Band $band must transition continuously into 0 without a jump (delta=${abs(justBeforeWrap - atStart)})",
+                abs(justBeforeWrap - atStart) < 0.01f,
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun winampEqDeferringPhaseReadToDrawLambdaAvoidsRecomposition() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val frameClock = object : MonotonicFrameClock {
+            private var frameTimeNanos = 0L
+
+            override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
+                frameTimeNanos += 16_000_000L
+                return onFrame(frameTimeNanos)
+            }
+        }
+        val emptyApplier = object : AbstractApplier<Unit>(Unit) {
+            override fun insertTopDown(index: Int, instance: Unit) = Unit
+            override fun insertBottomUp(index: Int, instance: Unit) = Unit
+            override fun remove(index: Int, count: Int) = Unit
+            override fun move(from: Int, to: Int, count: Int) = Unit
+            override fun onClear() = Unit
+        }
+        val frameContext = dispatcher + frameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(emptyApplier, recomposer)
+
+        val tickState = mutableFloatStateOf(0f)
+        var compositionCount = 0
+        var drawPhaseReader: (() -> Float)? = null
+
+        try {
+            composition.setContent {
+                compositionCount++
+                val deferredState: State<Float> = tickState
+                drawPhaseReader = {
+                    WinampEqMath.resolveBandLevel(
+                        bandIndex = 0,
+                        tick = deferredState.value,
+                        levels = null,
+                    )
+                }
+            }
+            Snapshot.sendApplyNotifications()
+            advanceUntilIdle()
+            val baselineCompositions = compositionCount
+            assertTrue("Expected at least one initial composition", baselineCompositions >= 1)
+
+            val reader = requireNotNull(drawPhaseReader)
+            val initialLevel = reader()
+            assertTrue(initialLevel in 0.16f..1f)
+
+            for (step in 1..20) {
+                tickState.floatValue = (2.0 * PI * step / 20.0).toFloat()
+                Snapshot.sendApplyNotifications()
+                advanceUntilIdle()
+                val sampled = reader()
+                assertTrue("Draw-phase level must stay bounded", sampled in 0.16f..1f)
+            }
+            assertEquals(
+                "Deferred State<Float> read inside draw scope must cause 0 recompositions across phase updates",
+                baselineCompositions,
+                compositionCount,
+            )
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
         }
     }
 
     @Test
-    fun winampEqBandCountRetainsFourteenBarsAndClampsBounds() {
+    fun winampEqResolveBandLevelClampsTelemetryAndHandlesEdgeCases() {
+        val syntheticFallback = WinampEqMath.syntheticBandLevel(bandIndex = 2, tick = 1.2f)
+        assertEquals(
+            syntheticFallback,
+            WinampEqMath.resolveBandLevel(bandIndex = 2, tick = 1.2f, levels = null),
+            1e-6f,
+        )
+        assertEquals(
+            syntheticFallback,
+            WinampEqMath.resolveBandLevel(bandIndex = 2, tick = 1.2f, levels = FloatArray(0)),
+            1e-6f,
+        )
+
+        val telemetry = floatArrayOf(
+            0.42f,
+            -0.5f,
+            1.75f,
+            Float.NaN,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(0.42f, WinampEqMath.resolveBandLevel(0, 0f, telemetry), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(1, 0f, telemetry), 1e-6f)
+        assertEquals(1f, WinampEqMath.resolveBandLevel(2, 0f, telemetry), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(3, 0f, telemetry), 1e-6f)
+        assertEquals(1f, WinampEqMath.resolveBandLevel(4, 0f, telemetry), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(5, 0f, telemetry), 1e-6f)
+        // Bands beyond a shorter telemetry array fall back cleanly to 0f without throwing
+        assertEquals(0f, WinampEqMath.resolveBandLevel(6, 0f, telemetry), 1e-6f)
+        assertEquals(0f, WinampEqMath.resolveBandLevel(13, 0f, telemetry), 1e-6f)
+
+        assertEquals(0, WinampEqMath.litSegmentCount(0f))
+        assertEquals(0, WinampEqMath.litSegmentCount(Float.NaN))
+        assertEquals(3, WinampEqMath.litSegmentCount(0.5f))
+        assertEquals(WinampEqMath.SEGMENTS, WinampEqMath.litSegmentCount(1.5f))
+    }
+
+    @Test
+    fun winampEqPeakHoldDecaysGraduallyAndFreezesWhenAnimationDisabled() {
+        val peaks = FloatArray(4)
+
+        val rising = WinampEqMath.updatePeakHold(peaks, bandIndex = 0, currentLevel = 0.85f, animate = true)
+        assertEquals(0.85f, rising, 1e-6f)
+        assertEquals(0.85f, peaks[0], 1e-6f)
+
+        val decayStep = 0.05f
+        val afterOneDrop = WinampEqMath.updatePeakHold(
+            peaks = peaks,
+            bandIndex = 0,
+            currentLevel = 0.25f,
+            animate = true,
+            decayStep = decayStep,
+        )
+        assertEquals(0.80f, afterOneDrop, 1e-6f)
+
+        val afterSecondDrop = WinampEqMath.updatePeakHold(
+            peaks = peaks,
+            bandIndex = 0,
+            currentLevel = 0.25f,
+            animate = true,
+            decayStep = decayStep,
+        )
+        assertEquals(0.75f, afterSecondDrop, 1e-6f)
+
+        // Peak never decays below current level
+        val clampedToFloor = WinampEqMath.updatePeakHold(
+            peaks = peaks,
+            bandIndex = 0,
+            currentLevel = 0.72f,
+            animate = true,
+            decayStep = decayStep,
+        )
+        assertEquals(0.72f, clampedToFloor, 1e-6f)
+
+        // Reduced motion / decorative motion disabled freezes peak directly on static level
+        val frozen = WinampEqMath.updatePeakHold(
+            peaks = peaks,
+            bandIndex = 0,
+            currentLevel = 0.30f,
+            animate = false,
+            decayStep = decayStep,
+        )
+        assertEquals(0.30f, frozen, 1e-6f)
+        assertEquals(0.30f, peaks[0], 1e-6f)
+    }
+
+    @Test
+    fun winampEqClampBandCountRetainsFourteenAndBoundsThreeToSixteen() {
         assertEquals(3, WinampEqMath.clampBandCount(0))
         assertEquals(3, WinampEqMath.clampBandCount(2))
         assertEquals(8, WinampEqMath.clampBandCount(8))
@@ -383,76 +558,6 @@ class UiEffectsPolicyTest {
         assertEquals(14, WinampEqMath.clampBandCount(14))
         assertEquals(16, WinampEqMath.clampBandCount(16))
         assertEquals(16, WinampEqMath.clampBandCount(24))
-    }
-
-    @Test
-    fun winampEqResolveBandLevelClampsSanitizesAndFallsBackCleanly() {
-        val emptyFallback = WinampEqMath.resolveBandLevel(
-            bandIndex = 0,
-            phase = WinampEqMath.STATIC_PHASE,
-            levels = floatArrayOf(),
-        )
-        val nullFallback = WinampEqMath.resolveBandLevel(
-            bandIndex = 0,
-            phase = WinampEqMath.STATIC_PHASE,
-            levels = null,
-        )
-        assertEquals(nullFallback, emptyFallback, 1e-6f)
-
-        val liveLevels = floatArrayOf(
-            -0.5f,
-            0.42f,
-            1.75f,
-            Float.NaN,
-            Float.POSITIVE_INFINITY,
-            Float.NEGATIVE_INFINITY,
-        )
-        assertEquals(0f, WinampEqMath.resolveBandLevel(0, 0f, liveLevels), 1e-6f)
-        assertEquals(0.42f, WinampEqMath.resolveBandLevel(1, 0f, liveLevels), 1e-6f)
-        assertEquals(1f, WinampEqMath.resolveBandLevel(2, 0f, liveLevels), 1e-6f)
-        assertEquals(0f, WinampEqMath.resolveBandLevel(3, 0f, liveLevels), 1e-6f)
-        assertEquals(1f, WinampEqMath.resolveBandLevel(4, 0f, liveLevels), 1e-6f)
-        assertEquals(0f, WinampEqMath.resolveBandLevel(5, 0f, liveLevels), 1e-6f)
-        // Shorter levels array falls back cleanly to 0f for out-of-bounds bands
-        assertEquals(0f, WinampEqMath.resolveBandLevel(13, 0f, liveLevels), 1e-6f)
-    }
-
-    @Test
-    fun winampEqPeakHoldRisesDecaysAcrossWraparoundAndFreezesWhenStatic() {
-        // Rising to a new high immediately snaps peak up
-        val risen = WinampEqMath.updatePeak(
-            previousPeak = 0.25f,
-            currentLevel = 0.90f,
-            phaseDelta = 0.1f,
-            shouldAnimate = true,
-        )
-        assertEquals(0.90f, risen, 1e-6f)
-
-        // When signal drops, peak decays gradually rather than snapping down
-        val decayed = WinampEqMath.updatePeak(
-            previousPeak = risen,
-            currentLevel = 0.10f,
-            phaseDelta = 0.5f,
-            shouldAnimate = true,
-        )
-        assertTrue("Decayed peak should stay above dropped level", decayed > 0.10f && decayed < risen)
-        assertEquals(0.90f - 0.5f * WinampEqMath.PEAK_DECAY_PER_RADIAN, decayed, 1e-5f)
-
-        // Wraparound phase delta across 2*PI -> 0 remains small and positive
-        val wrapDelta = WinampEqMath.computePhaseDelta(
-            previousPhase = WinampEqMath.FULL_CYCLE_RADIANS - 0.12f,
-            currentPhase = 0.08f,
-        )
-        assertEquals(0.20f, wrapDelta, 1e-4f)
-
-        // When motion is disabled, peak freezes to current static level without decay
-        val frozen = WinampEqMath.updatePeak(
-            previousPeak = 0.95f,
-            currentLevel = 0.35f,
-            phaseDelta = 1.0f,
-            shouldAnimate = false,
-        )
-        assertEquals(0.35f, frozen, 1e-6f)
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

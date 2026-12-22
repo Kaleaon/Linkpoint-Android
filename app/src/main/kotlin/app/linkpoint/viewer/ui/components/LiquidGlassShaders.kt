@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -1664,12 +1664,10 @@ fun XmbSilkWaveBackdrop(
 /**
  * Iconic Winamp segmented LED spectrum equalizer bar readout with falling peak-hold caps.
  * Uses theme semantic `ok` (bottom), `warn` (mid), `error` (peak), and `onSurface` (peak cap)
- * colors so it stays 100% palette-orthogonal and contrast-safe. Respects
- * [rememberReducedMotionEnabled] and [LocalDecorativeMotionAllowed] by freezing bars and peak
- * caps on its static pattern when decorative motion is disabled.
- *
- * When [levels] is provided and non-empty, each band reads its clamped `0f..1f` value directly;
- * otherwise seamless integer-harmonic wave motion drives the bands.
+ * colors so it stays 100% palette-orthogonal and contrast-safe. Reads the animation phase
+ * [State] only inside [Canvas] draw scope to avoid per-frame recompositions, accepts optional
+ * live telemetry [levels], and respects [rememberReducedMotionEnabled] and
+ * [LocalDecorativeMotionAllowed] by freezing bars and peak caps on the static pattern.
  */
 @Composable
 fun WinampEqVisualizer(
@@ -1688,11 +1686,11 @@ fun WinampEqVisualizer(
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
-    val phaseState: State<Float> = if (shouldAnimate) {
+    val tickState: State<Float>? = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "winamp_eq")
         transition.animateFloat(
             initialValue = 0f,
-            targetValue = WinampEqMath.FULL_CYCLE_RADIANS,
+            targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 2_400, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
@@ -1700,54 +1698,38 @@ fun WinampEqVisualizer(
             label = "eq_phase",
         )
     } else {
-        remember { mutableFloatStateOf(WinampEqMath.STATIC_PHASE) }
+        null
     }
     val bandCount = WinampEqMath.clampBandCount(bars)
     val peaks = remember(bandCount) { FloatArray(bandCount) }
-    val lastPhase = remember(bandCount) { FloatArray(1) { Float.NaN } }
     val peakCapColor = cs.onSurface.copy(alpha = 0.88f)
-    val unlitSegmentColor = cs.outlineVariant.copy(alpha = 0.22f)
+    val unlitColor = cs.outlineVariant.copy(alpha = 0.22f)
 
     Canvas(
         modifier = modifier.testTag("winamp_eq_visualizer"),
     ) {
-        if (size.width <= 0f || size.height <= 0f) return@Canvas
-
-        val tick = phaseState.value
-        val phaseDelta = if (shouldAnimate) {
-            val delta = WinampEqMath.computePhaseDelta(previousPhase = lastPhase[0], currentPhase = tick)
-            lastPhase[0] = tick
-            delta
-        } else {
-            lastPhase[0] = Float.NaN
-            0f
-        }
-
+        val tick = tickState?.value ?: WinampEqMath.STATIC_PHASE
         val bands = bandCount
         val segments = WinampEqMath.SEGMENTS
         val gapX = 2.dp.toPx()
         val gapY = 1.5.dp.toPx()
         val barW = ((size.width - gapX * (bands - 1)) / bands).coerceAtLeast(2f)
         val segH = ((size.height - gapY * (segments - 1)) / segments).coerceAtLeast(1.5f)
-        val peakCapH = (segH * 0.55f).coerceAtLeast(1.5f).coerceAtMost(size.height)
-        val hasLiveLevels = levels != null && levels.isNotEmpty()
+        val peakCapH = (segH * 0.55f).coerceAtLeast(1.5f)
 
         for (b in 0 until bands) {
             val level = WinampEqMath.resolveBandLevel(
                 bandIndex = b,
-                phase = tick,
+                tick = tick,
                 levels = levels,
             )
-            val peakLevel = WinampEqMath.updatePeak(
-                previousPeak = peaks[b],
+            val peak = WinampEqMath.updatePeakHold(
+                peaks = peaks,
+                bandIndex = b,
                 currentLevel = level,
-                phaseDelta = phaseDelta,
-                shouldAnimate = shouldAnimate,
+                animate = shouldAnimate,
             )
-            peaks[b] = peakLevel
-
-            val minLit = if (hasLiveLevels) 0 else 1
-            val litCount = (level * segments).toInt().coerceIn(minLit, segments)
+            val litCount = WinampEqMath.litSegmentCount(level, segments)
             val left = b * (barW + gapX)
 
             for (s in 0 until segments) {
@@ -1758,14 +1740,14 @@ fun WinampEqVisualizer(
                     else -> lp.ok
                 }
                 drawRect(
-                    color = if (s < litCount) segColor else unlitSegmentColor,
+                    color = if (s < litCount) segColor else unlitColor,
                     topLeft = Offset(left, top),
                     size = Size(barW, segH),
                 )
             }
 
-            if (peakLevel > 0f) {
-                val peakTop = ((1f - peakLevel) * (size.height - peakCapH))
+            if (peak > 0f) {
+                val peakTop = (size.height * (1f - peak))
                     .coerceIn(0f, (size.height - peakCapH).coerceAtLeast(0f))
                 drawRect(
                     color = peakCapColor,
@@ -1800,64 +1782,6 @@ fun MacAquaTrafficLights(
                     .macAquaGel(base = color, highlight = lp.specularHighlight, cornerRadius = 6.dp),
             )
         }
-    }
-}
-
-internal object WinampEqMath {
-    const val MIN_BANDS = 3
-    const val MAX_BANDS = 16
-    const val SEGMENTS = 6
-    const val STATIC_PHASE = 0.5f
-    const val PEAK_DECAY_PER_RADIAN = 0.28f
-    val FULL_CYCLE_RADIANS: Float = (2.0 * PI).toFloat()
-
-    private val baseWeights = floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f)
-
-    fun clampBandCount(bars: Int): Int = bars.coerceIn(MIN_BANDS, MAX_BANDS)
-
-    fun proceduralBandLevel(bandIndex: Int, phase: Float): Float {
-        val weight = baseWeights[bandIndex % baseWeights.size]
-        val primaryHarmonic = 1 + (bandIndex % 3)
-        val secondaryHarmonic = 2 + ((bandIndex / 3) % 2)
-        val phaseOffset = bandIndex * 0.9f
-        val primaryWave = abs(sin(phase * primaryHarmonic + phaseOffset))
-        val secondaryWave = abs(sin(phase * secondaryHarmonic - phaseOffset * 0.5f))
-        val wave = primaryWave * 0.68f + secondaryWave * 0.32f
-        return ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
-    }
-
-    fun resolveBandLevel(bandIndex: Int, phase: Float, levels: FloatArray?): Float {
-        if (levels == null || levels.isEmpty()) {
-            return proceduralBandLevel(bandIndex = bandIndex, phase = phase)
-        }
-        if (bandIndex !in levels.indices) {
-            return 0f
-        }
-        val raw = levels[bandIndex]
-        return if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)
-    }
-
-    fun computePhaseDelta(previousPhase: Float, currentPhase: Float): Float {
-        if (previousPhase.isNaN() || currentPhase.isNaN()) return 0f
-        val rawDelta = currentPhase - previousPhase
-        val wrapped = if (rawDelta >= 0f) rawDelta else rawDelta + FULL_CYCLE_RADIANS
-        return wrapped.coerceIn(0f, FULL_CYCLE_RADIANS)
-    }
-
-    fun updatePeak(
-        previousPeak: Float,
-        currentLevel: Float,
-        phaseDelta: Float,
-        shouldAnimate: Boolean,
-    ): Float {
-        val safeLevel = if (currentLevel.isNaN()) 0f else currentLevel.coerceIn(0f, 1f)
-        if (!shouldAnimate) {
-            return safeLevel
-        }
-        val safePrevious = if (previousPeak.isNaN()) 0f else previousPeak.coerceIn(0f, 1f)
-        val safeDelta = if (phaseDelta.isNaN()) 0f else phaseDelta.coerceAtLeast(0f)
-        val decayed = (safePrevious - safeDelta * PEAK_DECAY_PER_RADIAN).coerceAtLeast(0f)
-        return maxOf(safeLevel, decayed).coerceIn(0f, 1f)
     }
 }
 
@@ -2158,5 +2082,73 @@ internal fun Modifier.themedSurfaceTreatment(
         }
 
         else -> this
+    }
+}
+
+internal object WinampEqMath {
+    const val MIN_BANDS: Int = 3
+    const val MAX_BANDS: Int = 16
+    const val SEGMENTS: Int = 6
+    const val STATIC_PHASE: Float = 0.5f
+    const val PEAK_DECAY_PER_FRAME: Float = 0.018f
+
+    private val baseWeights = floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f)
+
+    fun clampBandCount(bars: Int): Int = bars.coerceIn(MIN_BANDS, MAX_BANDS)
+
+    fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)
+
+    fun syntheticBandLevel(bandIndex: Int, tick: Float): Float {
+        val safeBand = bandIndex.coerceAtLeast(0)
+        val weight = baseWeights[safeBand % baseWeights.size]
+        val harmonic = harmonicMultiplier(safeBand)
+        val phase = tick.toDouble() * harmonic + safeBand * 0.9
+        val wave = abs(sin(phase)).toFloat()
+        return ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
+    }
+
+    fun sanitizeLevel(raw: Float): Float = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)
+
+    fun resolveBandLevel(
+        bandIndex: Int,
+        tick: Float,
+        levels: FloatArray?,
+    ): Float {
+        if (levels == null || levels.isEmpty()) {
+            return syntheticBandLevel(bandIndex, tick)
+        }
+        return if (bandIndex in levels.indices) {
+            sanitizeLevel(levels[bandIndex])
+        } else {
+            0f
+        }
+    }
+
+    fun litSegmentCount(level: Float, segments: Int = SEGMENTS): Int {
+        val safeSegments = segments.coerceAtLeast(1)
+        return (sanitizeLevel(level) * safeSegments).roundToInt().coerceIn(0, safeSegments)
+    }
+
+    fun updatePeakHold(
+        peaks: FloatArray,
+        bandIndex: Int,
+        currentLevel: Float,
+        animate: Boolean,
+        decayStep: Float = PEAK_DECAY_PER_FRAME,
+    ): Float {
+        val level = sanitizeLevel(currentLevel)
+        if (bandIndex !in peaks.indices) return level
+        val nextPeak = if (!animate) {
+            level
+        } else {
+            val previous = sanitizeLevel(peaks[bandIndex])
+            if (level >= previous) {
+                level
+            } else {
+                (previous - decayStep.coerceAtLeast(0f)).coerceAtLeast(level)
+            }
+        }
+        peaks[bandIndex] = nextPeak
+        return nextPeak
     }
 }
