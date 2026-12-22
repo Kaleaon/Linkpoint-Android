@@ -874,20 +874,37 @@ internal fun hudSurfaceColors(
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val refBg = when {
+    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val baseBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
+        pack.navChrome == NavChrome.LIQUID_GLASS || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.viewportOverlaySurface.copy(alpha = 1f)
     }
+    val refBg = if (isGloss) {
+        ColorContrast.aeroGlossCompositedSurface(base = baseBg, highlight = glossHighlight)
+    } else {
+        baseBg
+    }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
-    val fg = ColorContrast.bestOnColor(
-        container = refBg,
-        preferred = preferredFg,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val fg = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
+            base = baseBg,
+            highlight = glossHighlight,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = refBg,
+            preferred = preferredFg,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
     return fg to refBg
 }
 
