@@ -2,7 +2,9 @@ package app.linkpoint.viewer.world
 
 import android.util.Log
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentAsynchronousMode
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
+import app.linkpoint.core.scene.FilamentEngineAsyncTuning
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.viewer.MemoryBudgetProfile
 import com.google.android.filament.Engine
@@ -65,19 +67,88 @@ object FilamentEngineConfigFactory {
     )
 
     /**
-     * Maps a pure-JVM [FilamentEngineArenaBudget] onto a Filament [Engine.Config].
-     *
-     * When [budget] is [FilamentEngineArenaBudget.DEFAULT], every field matches `Engine.Config()`'s
-     * built-in defaults (`resourceAllocatorCacheSizeMB = 64`, `driverHandleArenaSizeMB = 0`,
-     * `commandBufferSizeMB = 3`, `perRenderPassArenaSizeMB = 3`, `perFrameCommandsSizeMB = 2`).
+     * Resolves the pure-JVM [FilamentEngineAsyncTuning] from [deviceTier], [memoryBudgetProfile],
+     * and renderer [workload].
      */
-    fun createEngineConfig(budget: FilamentEngineArenaBudget): Engine.Config = Engine.Config().apply {
+    fun resolveAsyncTuning(
+        deviceTier: DeviceTier,
+        memoryBudgetProfile: MemoryBudgetProfile,
+        workload: FilamentEngineWorkload,
+    ): FilamentEngineAsyncTuning = FilamentEngineAsyncTuning.resolve(
+        deviceTier = deviceTier,
+        workload = workload,
+        isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+        totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+    )
+
+    /** Maps Linkpoint's pure-JVM [FilamentAsynchronousMode] to Filament's [Engine.AsynchronousMode]. */
+    fun toFilamentAsynchronousMode(mode: FilamentAsynchronousMode): Engine.AsynchronousMode = when (mode) {
+        FilamentAsynchronousMode.NONE -> Engine.AsynchronousMode.NONE
+        FilamentAsynchronousMode.THREAD_PREFERRED -> Engine.AsynchronousMode.THREAD_PREFERRED
+        FilamentAsynchronousMode.AMORTIZATION -> Engine.AsynchronousMode.AMORTIZATION
+    }
+
+    /**
+     * Maps a pure-JVM [FilamentEngineArenaBudget] and [FilamentEngineAsyncTuning] onto a Filament
+     * [Engine.Config].
+     */
+    fun createEngineConfig(
+        budget: FilamentEngineArenaBudget,
+        asyncTuning: FilamentEngineAsyncTuning,
+    ): Engine.Config = Engine.Config().apply {
         resourceAllocatorCacheSizeMB = budget.resourceAllocatorCacheSizeMB
         driverHandleArenaSizeMB = budget.driverHandleArenaSizeMB
         commandBufferSizeMB = budget.commandBufferSizeMB
         perRenderPassArenaSizeMB = budget.perRenderPassArenaSizeMB
         perFrameCommandsSizeMB = budget.perFrameCommandsSizeMB
+        asynchronousMode = toFilamentAsynchronousMode(asyncTuning.asynchronousMode)
+        asynchronousFrameBudget = asyncTuning.asynchronousFrameBudgetNanos
+        jobSystemThreadCount = asyncTuning.jobSystemThreadCount
     }
+
+    /**
+     * Maps a pure-JVM [FilamentEngineArenaBudget] onto a Filament [Engine.Config], inferring
+     * default async/worker tuning from [budget].
+     */
+    fun createEngineConfig(budget: FilamentEngineArenaBudget): Engine.Config {
+        val inferredAsyncTuning = when (budget) {
+            FilamentEngineArenaBudget.CONSTRAINED_PLANET,
+            FilamentEngineArenaBudget.CONSTRAINED_DRESSING_ROOM,
+            FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO,
+            -> FilamentEngineAsyncTuning.LIGHTWEIGHT_WORKLOAD
+
+            FilamentEngineArenaBudget.CONSTRAINED_WORLD -> FilamentEngineAsyncTuning.CONSTRAINED_WORLD
+
+            else -> if (budget.useFilamentDefaults) {
+                FilamentEngineAsyncTuning.STANDARD_WORLD
+            } else {
+                FilamentEngineAsyncTuning.CONSTRAINED_WORLD
+            }
+        }
+        return createEngineConfig(budget = budget, asyncTuning = inferredAsyncTuning)
+    }
+
+    /**
+     * Resolves both [FilamentEngineArenaBudget] and [FilamentEngineAsyncTuning] for [deviceTier],
+     * [memoryBudgetProfile], and [workload], returning a fully populated Filament [Engine.Config].
+     */
+    fun createEngineConfig(
+        deviceTier: DeviceTier,
+        memoryBudgetProfile: MemoryBudgetProfile,
+        workload: FilamentEngineWorkload,
+    ): Engine.Config = createEngineConfig(
+        budget = resolveArenaBudget(
+            deviceTier = deviceTier,
+            memoryBudgetProfile = memoryBudgetProfile,
+            workload = workload,
+        ),
+        asyncTuning = resolveAsyncTuning(
+            deviceTier = deviceTier,
+            memoryBudgetProfile = memoryBudgetProfile,
+            workload = workload,
+        ),
+    )
 
     /** Maps Linkpoint's [FilamentBackendApi] to Filament's native [Engine.Backend]. */
     fun toFilamentBackend(api: FilamentBackendApi): Engine.Backend = when (api) {
@@ -136,9 +207,10 @@ object FilamentEngineConfigFactory {
     }
 
     /**
-     * Pure-JVM testable core for [createEngine]: resolves [FilamentEngineArenaBudget], constructs
-     * [Engine.Config], resolves any software-GLES feature flags, invokes [buildConfiguredEngine],
-     * and falls back to [createDefaultEngine] if config creation or configured engine building throws.
+     * Pure-JVM testable core for [createEngine]: resolves [FilamentEngineArenaBudget] and
+     * [FilamentEngineAsyncTuning], constructs [Engine.Config], resolves any software-GLES feature
+     * flags, invokes [buildConfiguredEngine], and falls back to [createDefaultEngine] if config
+     * creation or configured engine building throws.
      */
     internal fun <E> createEngineInternal(
         api: FilamentBackendApi,
@@ -146,7 +218,7 @@ object FilamentEngineConfigFactory {
         memoryBudgetProfile: MemoryBudgetProfile,
         workload: FilamentEngineWorkload,
         isSoftwareOpenGlEs: Boolean = false,
-        buildConfig: (FilamentEngineArenaBudget) -> Engine.Config = ::createEngineConfig,
+        buildConfig: ((FilamentEngineArenaBudget) -> Engine.Config)? = null,
         buildConfiguredEngine: (FilamentBackendApi, Engine.Config) -> E,
         createDefaultEngine: (FilamentBackendApi) -> E,
         onConfigFallback: (Throwable) -> Unit = {},
@@ -157,13 +229,21 @@ object FilamentEngineConfigFactory {
             memoryBudgetProfile = memoryBudgetProfile,
             workload = workload,
         )
+        val asyncTuning = resolveAsyncTuning(
+            deviceTier = deviceTier,
+            memoryBudgetProfile = memoryBudgetProfile,
+            workload = workload,
+        )
         val features = resolveEngineFeatures(
             api = api,
             isSoftwareOpenGlEs = isSoftwareOpenGlEs,
         )
         onFeaturesResolved(features)
         return try {
-            val config = buildConfig(budget)
+            val config = buildConfig?.invoke(budget) ?: createEngineConfig(
+                budget = budget,
+                asyncTuning = asyncTuning,
+            )
             buildConfiguredEngine(api, config)
         } catch (t: Throwable) {
             onConfigFallback(t)
@@ -182,12 +262,13 @@ object FilamentEngineConfigFactory {
         memoryBudgetProfile: MemoryBudgetProfile,
         workload: FilamentEngineWorkload,
         isSoftwareOpenGlEs: Boolean = false,
-        buildConfig: (FilamentEngineArenaBudget) -> Engine.Config = ::createEngineConfig,
+        buildConfig: ((FilamentEngineArenaBudget) -> Engine.Config)? = null,
         buildConfiguredEngine: (FilamentBackendApi, Engine.Config) -> E,
         createDefaultEngine: (FilamentBackendApi) -> E,
         onConfigFallback: (Throwable) -> Unit = {},
         onVulkanInitFailed: (Throwable) -> Unit = {},
         onFeaturesResolved: (FilamentBackendApi, List<Pair<String, Boolean>>) -> Unit = { _, _ -> },
+        isAsynchronousModeEnabled: (E) -> Boolean = { false },
     ): FilamentEngineInitResult<E> = createFilamentEngineWithFallback(
         requestedApi = requestedApi,
         createEngine = { api ->
@@ -205,5 +286,84 @@ object FilamentEngineConfigFactory {
             )
         },
         onVulkanInitFailed = onVulkanInitFailed,
+        isAsynchronousModeEnabled = isAsynchronousModeEnabled,
+    )
+}
+
+/**
+ * Zero-allocation frame-pacing gate shared by [WorldRenderer] and [PlanetRenderer].
+ *
+ * When a Choreographer frame is skipped by app-level frame pacing (30 FPS cap, battery saver, or
+ * adaptive V-Sync), invokes [onSkipFrame] (typically `renderer.skipFrame(frameTimeNanos)`) so
+ * Filament continues running transform maintenance, resource GC, and amortized async tasks.
+ *
+ * Never invokes [onSkipFrame] when [destroyed] is `true`, when [hasRenderer] is `false`, or when
+ * [shouldRender] is `true` (so callers never call `skipFrame` inside `beginFrame`/`endFrame` or
+ * when `beginFrame` returns `false`).
+ */
+internal inline fun shouldRenderOrSkipFilamentFrame(
+    destroyed: Boolean,
+    hasRenderer: Boolean,
+    shouldRender: Boolean,
+    frameTimeNanos: Long,
+    onSkipFrame: (Long) -> Unit,
+): Boolean {
+    if (destroyed || !hasRenderer) return false
+    if (!shouldRender) {
+        onSkipFrame(frameTimeNanos)
+        return false
+    }
+    return true
+}
+
+/**
+ * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
+ */
+internal data class FilamentEngineInitResult<E>(
+    val engine: E,
+    val activeApi: FilamentBackendApi,
+    val fallbackReason: RenderFallbackReason? = null,
+    val asynchronousModeEnabled: Boolean = false,
+)
+
+/**
+ * Pure-Kotlin guarded factory that attempts [FilamentBackendApi.VULKAN] when requested and falls
+ * back cleanly to [FilamentBackendApi.OPENGL_ES] with a structured [RenderFallbackReason.VulkanInitFailed]
+ * if native Vulkan initialization throws.
+ */
+internal fun <E> createFilamentEngineWithFallback(
+    requestedApi: FilamentBackendApi,
+    createEngine: (FilamentBackendApi) -> E,
+    onVulkanInitFailed: (Throwable) -> Unit = {},
+    isAsynchronousModeEnabled: (E) -> Boolean = { false },
+): FilamentEngineInitResult<E> {
+    if (requestedApi == FilamentBackendApi.VULKAN) {
+        return try {
+            val engine = createEngine(FilamentBackendApi.VULKAN)
+            FilamentEngineInitResult(
+                engine = engine,
+                activeApi = FilamentBackendApi.VULKAN,
+                fallbackReason = null,
+                asynchronousModeEnabled = isAsynchronousModeEnabled(engine),
+            )
+        } catch (t: Throwable) {
+            onVulkanInitFailed(t)
+            val detail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+                ?: t::class.java.simpleName
+            val fallbackEngine = createEngine(FilamentBackendApi.OPENGL_ES)
+            FilamentEngineInitResult(
+                engine = fallbackEngine,
+                activeApi = FilamentBackendApi.OPENGL_ES,
+                fallbackReason = RenderFallbackReason.VulkanInitFailed(detail),
+                asynchronousModeEnabled = isAsynchronousModeEnabled(fallbackEngine),
+            )
+        }
+    }
+    val engine = createEngine(FilamentBackendApi.OPENGL_ES)
+    return FilamentEngineInitResult(
+        engine = engine,
+        activeApi = FilamentBackendApi.OPENGL_ES,
+        fallbackReason = null,
+        asynchronousModeEnabled = isAsynchronousModeEnabled(engine),
     )
 }

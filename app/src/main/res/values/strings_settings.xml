@@ -1607,6 +1607,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">Renders your full avatar body and all body attachments during Mouselook.</string>
     <string name="settings_mouselook_self_visibility_title">Mouselook Self Visibility</string>
+    <string name="settings_music_beat_haptics_intensity_label">Beat Haptics Intensity</string>
+    <string name="settings_music_beat_haptics_intensity_summary">Scales the strength of rhythmic bass pulses on your phone or Bluetooth gamepad</string>
+    <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
+    <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
+    <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
@@ -1930,6 +1935,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">Parcel #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parcel Media URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel Music Stream URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
@@ -2127,6 +2133,13 @@
     <string name="settings_tactile_haptic_feedback">Tactile Haptic Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">Glossy wet-glass sheen, aurora glow &amp; Vista/7 luminous dock</string>
+    <string name="settings_theme_palette_aero_aurora_name">Aero Aurora Glass</string>
+    <string name="settings_theme_palette_aero_aurora_note">aero-aurora, luminous Vista/7 aurora cyan and spring-leaf highlights over midnight glass</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">frutiger-aero, sky and nature, light-first</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>

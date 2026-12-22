@@ -1754,6 +1754,11 @@
     <string name="settings_mouselook_self_visibility_summary_hide_head_only">يخفي الرأس والعينين وملحقات منطقة الرأس مع إبقاء الجسم والملحقات المحمولة مرئية في منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_summary_show_all">يعرض جسم الأفاتار بالكامل وجميع الملحقات أثناء منظور الشخص الأول.</string>
     <string name="settings_mouselook_self_visibility_title">رؤية الذات في منظور الشخص الأول</string>
+    <string name="settings_music_beat_haptics_intensity_label">شدة اهتزاز الإيقاع</string>
+    <string name="settings_music_beat_haptics_intensity_summary">يضبط قوة نبضات الباص الإيقاعية على الهاتف أو ذراع تحكم بلوتوث</string>
+    <string name="settings_music_beat_haptics_summary_off">متوقف — لن تؤدي تدفقات موسيقى القطعة إلى تشغيل اهتزازات الإيقاع</string>
+    <string name="settings_music_beat_haptics_summary_on">مفعّل — تنبض ضربات الباص المباشرة لموسيقى القطعة على الهاتف أو ذراع التحكم أثناء وجود التطبيق في المقدمة</string>
+    <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
@@ -2097,6 +2102,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">المجموعة · المجسمات: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">المجسمات: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">مالك: %1$s</string>
+    <string name="settings_parcel_admin_parcel_fallback_with_id">القطعة #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
@@ -2289,7 +2295,7 @@
     </plurals>
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
-    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية وهوائية ومدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
@@ -2302,6 +2308,13 @@
     <string name="settings_tactile_haptic_feedback">الاستجابة اللمسية الحسية</string>
     <string name="settings_tactile_haptics_disabled_summary">معطّل — لا يوجد اهتزاز للعرض ثلاثي الأبعاد أو عناصر الإعدادات</string>
     <string name="settings_tactile_haptics_enabled_summary">مفعّل — استجابة لمسية واضحة لاختيار الأجسام ثلاثية الأبعاد وHUD والحركة ومفاتيح الإعدادات (يتبع إعدادات النظام)</string>
+    <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_pack_frutiger_aero_subtitle">لمعان زجاجي رطب ووهج الشفق القطبي وشريط Vista/7 المضيء</string>
+    <string name="settings_theme_palette_aero_aurora_name">زجاج Aero الشفقي</string>
+    <string name="settings_theme_palette_aero_aurora_note">Aero شفق، سيان الشفق القطبي المضيء بأسلوب Vista/7 ولمسات أوراق الربيع فوق زجاج منتصف الليل</string>
+    <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
+    <string name="settings_theme_palette_aero_note">Frutiger Aero، السماء والطبيعة، فاتح أولاً</string>
     <string name="settings_world_haptics_intensity_label">شدة اهتزازات العالم</string>
     <string name="settings_world_haptics_intensity_summary">يضبط قوة موجات اهتزاز الهاتف واهتزاز وحدة تحكم Bluetooth لأحداث العالم</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">متوقف — تتبع اهتزازات أحداث العالم شريط الشدة وحالة عدم الإزعاج</string>
