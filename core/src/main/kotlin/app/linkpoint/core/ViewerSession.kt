@@ -8668,18 +8668,7 @@ class ViewerSession(
                         m.hoverHeight
                     }
                     val effectiveVisualParams = if (isSelf) {
-                        val dirtyState = currentAppearanceDirtyState()
-                        when {
-                            dirtyState.allSlotsLegacy -> ByteArray(0)
-
-                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
-                                incoming = m.visualParams,
-                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
-                                dirtySlots = dirtyState.slots,
-                            )
-
-                            else -> m.visualParams
-                        }
+                        resolveSelfPreviewVisualParams(avatarId = m.avatarId, incoming = m.visualParams)
                     } else {
                         m.visualParams
                     }
@@ -16995,11 +16984,13 @@ class ViewerSession(
                 if (appliedAnyWearable) {
                     val myId = selfId
                     if (myId != null) {
-                        val preserveDirtyPreview = dirtyAppearanceSlots.value.isNotEmpty() || isAppearanceEditingDirty.value
                         scene.commitPersistedVisualParams(
                             avatarId = myId,
                             persistedVisualParams = params,
-                            previewVisualParams = if (preserveDirtyPreview) ByteArray(0) else params,
+                            previewVisualParams = resolveSelfPreviewVisualParams(
+                                avatarId = myId,
+                                incoming = params,
+                            ),
                         )
                     }
                 }
@@ -21315,6 +21306,24 @@ class ViewerSession(
     ) { current, _ ->
         val next = transform(current)
         WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+    }
+
+    private fun resolveSelfPreviewVisualParams(
+        avatarId: UUID,
+        incoming: ByteArray,
+    ): ByteArray {
+        val dirtyState = currentAppearanceDirtyState()
+        return when {
+            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                incoming = incoming,
+                local = scene.avatarAppearance(avatarId)?.visualParams,
+                dirtySlots = dirtyState.slots,
+            )
+
+            else -> incoming
+        }
     }
 
     private fun mergeIncomingVisualParamsForDirtySlots(
