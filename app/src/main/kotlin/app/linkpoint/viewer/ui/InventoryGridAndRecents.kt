@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -266,7 +265,6 @@ private fun InventoryQuickRecentTile(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderGridCard(
     host: ViewerHost,
@@ -376,7 +374,6 @@ internal fun FolderGridCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ItemGridCard(
     host: ViewerHost,

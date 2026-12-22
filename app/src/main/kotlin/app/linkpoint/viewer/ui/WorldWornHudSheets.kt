@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package app.linkpoint.viewer.ui
 
 import android.content.Context
@@ -15,14 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -45,9 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorldWornHudSheet(
     host: ViewerHost,
@@ -213,6 +217,25 @@ internal fun WorldWornHudSheet(
                     if (errorMessage == null) {
                         onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
                         hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
+                    }
+                },
+                canDropHud = { option ->
+                    host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+                },
+                onDropHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
+                    val result = host.session.dropWornObjectResult(
+                        localId = option.localId,
+                        attachmentPointName = option.pointName,
+                    )
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_status_drop_requested, option.label)
                         hudPanelStatusIsError = false
                     } else {
                         hudPanelStatusMessage = errorMessage

@@ -139,7 +139,7 @@ class MultiHudPersistenceTest {
         focusedHudNodeProvider = { null },
         surfaceSizeProvider = { 1080 to 1920 },
         pickAt = { _, _, _, _ -> null },
-        pickHud = { _, _, _, _, _ -> null },
+        pickHud = { _, _, _, _, _, _ -> null },
         onTap = { _, _, _, _ -> app.linkpoint.viewer.world.shared.HudTapOutcome.MISS },
         activateVirtualPrim = { _, _, _, _, _ -> false },
         beginTouchObject = { _, _, _, _, _, _, _ -> false },
