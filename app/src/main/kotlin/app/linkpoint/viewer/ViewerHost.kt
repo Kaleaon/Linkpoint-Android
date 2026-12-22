@@ -4411,7 +4411,6 @@ class ViewerHost(
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val buildGridSettings = MutableStateFlow(prefs.loadBuildGridSettings())
-
     fun updateBuildGridSettings(
         transform: (app.linkpoint.core.scene.BuildGridSettings) -> app.linkpoint.core.scene.BuildGridSettings,
     ) {
@@ -4422,9 +4421,8 @@ class ViewerHost(
     }
 
     /**
-     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
-     * entries from the last Copy, single item or multi-selection; empty
-     * when nothing is copied. Never persisted.
+     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the entries from the last
+     * Copy, single item or multi-selection; empty when nothing is copied. Never persisted.
      */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
