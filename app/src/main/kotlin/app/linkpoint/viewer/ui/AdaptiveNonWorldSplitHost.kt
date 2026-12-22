@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -532,23 +533,47 @@ internal fun PersistentRadarMapPane(
         ThemedHorizontalDivider()
         when (paneMode) {
             PersistentSidePaneMode.BOTH -> {
-                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_radar_section"),
-                    ) {
-                        RadarScreen(host = host)
-                    }
-                    ThemedHorizontalDivider()
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_map_section"),
-                    ) {
-                        MapScreen(host = host)
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (maxWidth > maxHeight) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("persistent_pane_radar_section"),
+                            ) {
+                                RadarScreen(host = host)
+                            }
+                            ThemedVerticalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("persistent_pane_map_section"),
+                            ) {
+                                MapScreen(host = host)
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("persistent_pane_radar_section"),
+                            ) {
+                                RadarScreen(host = host)
+                            }
+                            ThemedHorizontalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("persistent_pane_map_section"),
+                            ) {
+                                MapScreen(host = host)
+                            }
+                        }
                     }
                 }
             }

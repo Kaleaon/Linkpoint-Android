@@ -2172,14 +2172,14 @@ private fun WorldMapCanvasPanel(
                     containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
                     borderColor = cs.outlineVariant,
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
                                 .audioClickable(role = Role.Button) {
                                     onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
@@ -2748,7 +2748,10 @@ internal fun WorldMapDirectionalPanBar(
         containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
         borderColor = cs.outlineVariant,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.Center,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             ThemedIconButton(
                 onClick = onPanWest,
                 modifier = Modifier

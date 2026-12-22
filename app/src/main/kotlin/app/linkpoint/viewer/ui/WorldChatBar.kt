@@ -2155,15 +2155,6 @@ fun WorldChatBar(
                             .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (text.isEmpty()) {
-                            Text(
-                                text = stringResource(range.placeholderRes),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
-                                color = lp.mutedOnSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                         BasicTextField(
                             value = autoReplace.fieldValue,
                             onValueChange = {
@@ -2184,8 +2175,28 @@ fun WorldChatBar(
                                     if (canSend) sendCurrentMessage()
                                 },
                             ),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (text.isEmpty()) {
+                                        Text(
+                                            text = stringResource(range.placeholderRes),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
+                                            color = lp.mutedOnSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
                                 .focusRequester(focusRequester)
                                 .worldTextInputFocus(host.worldInput)
                                 .onPreviewKeyEvent { keyEvent ->

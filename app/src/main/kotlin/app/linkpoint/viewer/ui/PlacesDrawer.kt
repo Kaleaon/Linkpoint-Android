@@ -1690,53 +1690,56 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     onMove: (InventoryItem) -> Unit,
     onDelete: (InventoryItem) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_places_favorites_bar_toggle),
-                checked = showFavoritesBar,
-                onCheckedChange = { host.setShowFavoritesBar(it) },
-                modifier = Modifier.testTag("places_favorites_bar_switch"),
-            )
-        }
-        if (favorites.size > 1 || favoritesReorderMode) {
-            ThemedButton(
-                onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
-                checked = favoritesReorderMode,
-                variant = if (favoritesReorderMode) {
-                    ThemedButtonVariant.PRIMARY
-                } else {
-                    ThemedButtonVariant.OUTLINED
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_favorites_reorder_toggle"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SwapVert,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+    val favoritesControlsRow: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_places_favorites_bar_toggle),
+                    checked = showFavoritesBar,
+                    onCheckedChange = { host.setShowFavoritesBar(it) },
+                    modifier = Modifier.testTag("places_favorites_bar_switch"),
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(
-                        if (favoritesReorderMode) {
-                            R.string.world_places_favorites_done
-                        } else {
-                            R.string.world_places_favorites_reorder
-                        },
-                    ),
-                    maxLines = 1,
-                )
+            }
+            if (favorites.size > 1 || favoritesReorderMode) {
+                ThemedButton(
+                    onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
+                    checked = favoritesReorderMode,
+                    variant = if (favoritesReorderMode) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.OUTLINED
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("places_favorites_reorder_toggle"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SwapVert,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(
+                            if (favoritesReorderMode) {
+                                R.string.world_places_favorites_done
+                            } else {
+                                R.string.world_places_favorites_reorder
+                            },
+                        ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
-    Spacer(Modifier.height(6.dp))
     if (favorites.isEmpty()) {
+        favoritesControlsRow()
+        Spacer(Modifier.height(6.dp))
         LinkpointStateBlock(
             message = stringResource(R.string.world_places_empty_favorites),
             modifier = Modifier
@@ -1749,6 +1752,9 @@ private fun ColumnScope.PlacesFavoritesTabContent(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "places_favorites_controls") {
+                favoritesControlsRow()
+            }
             items(favorites.size, key = { idx -> favorites[idx].id }) { idx ->
                 val item = favorites[idx]
                 val assetId = remember(item, inv) {
