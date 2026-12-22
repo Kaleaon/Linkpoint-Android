@@ -210,12 +210,16 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(
-        topStart = pack.cornerMedium,
-        topEnd = pack.cornerMedium,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerMedium,
+            topEnd = pack.cornerMedium,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
 
     CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
         RectangleShape
@@ -269,12 +273,16 @@ internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look
         )
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(
-        topStart = pack.cornerMedium,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = pack.cornerMedium,
-    )
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerMedium,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = pack.cornerMedium,
+        )
+    }
 
     CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
         RectangleShape
