@@ -74,6 +74,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -93,6 +94,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -139,6 +141,8 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalBackdropBlurController
+import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -147,6 +151,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -154,6 +159,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -188,6 +194,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -309,11 +316,15 @@ fun LinkpointApp(
                             androidx.compose.runtime.withFrameNanos { }
                             onInitialContentReady()
                         }
-                        LoginScreen(host)
+                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                            LoginScreen(host)
+                        }
                     }
 
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
-                        ConnectingScreen(host, state)
+                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                            ConnectingScreen(host, state)
+                        }
 
                     else -> Main(host, state, isInPip, onFirstViewportFrameReady = onInitialContentReady)
                 }
@@ -806,6 +817,11 @@ private fun Main(
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
+                val backdropLook = LocalLinkpointLook.current
+                val backdropGlassEnabled = LocalGlassEffectsEnabled.current
+                val backdropBlurAllowed = LocalBackdropBlurEnabled.current
+                val backdropBlurActive = (LocalBackdropBlurController.current?.hasActiveOverlay == true || hasOpenModal) &&
+                    currentDestination != NavDestination.WORLD
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -834,7 +850,17 @@ private fun Main(
                             }
                         },
                 ) {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .liquidGlassBackdropBlur(
+                                active = backdropBlurActive,
+                                surfaceTreatment = backdropLook.surfaceTreatment,
+                                glassEffectsEnabled = backdropGlassEnabled,
+                                backdropBlurAllowed = backdropBlurAllowed,
+                                blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
+                            ),
+                    ) {
                         if (showFavoritesBar) {
                             FavoritesBar(host = host)
                         }
@@ -1046,9 +1072,9 @@ private fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = maxWidth >= 680.dp
-                    val isCompactHeight = maxHeight < 480.dp
+                    val isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
                     val shellHeight = maxHeight
+                    val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -3748,9 +3774,7 @@ private fun LcarsSplitFrameShell(
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
-    val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
-    val blockOnColors =
-        listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+    val lcarsColors = remember(cs) { resolveLcarsChromeColors(cs) }
     val lcarsCodes =
         listOf(
             "01-CHT",
@@ -3812,15 +3836,9 @@ private fun LcarsSplitFrameShell(
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
                         val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
-                        val pillBg = if (active) cs.onBackground else blockColors[blockIndex % blockColors.size]
-                        val preferredPillFg = if (active) cs.background else blockOnColors[blockIndex % blockOnColors.size]
-                        val pillFg =
-                            ColorContrast.bestOnColor(
-                                container = pillBg,
-                                preferred = preferredPillFg,
-                                alternate = cs.scrim,
-                                minRatio = ColorContrast.WCAG_AA_TEXT,
-                            )
+                        val blockColor = lcarsColors.primaryBlockFor(blockIndex, active)
+                        val pillBg = blockColor.background
+                        val pillFg = blockColor.foreground
                         Column(
                             modifier =
                             itemModifier
@@ -4038,8 +4056,10 @@ private fun LcarsSplitFrameShell(
                             val isPrimaryActive = state.selectedDestination == dest
                             val active = state.isDestinationActive(dest)
                             val badgeCount = state.badgeCount(dest)
-                            val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
-                            val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
+                            val blockColors = lcarsColors.primaryBlockFor(idx, active)
+                            val bg = blockColors.background
+                            val fg = blockColors.foreground
+                            val codeColor = blockColors.codeColor
                             val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
                             Column(
                                 modifier =
@@ -4073,7 +4093,7 @@ private fun LcarsSplitFrameShell(
                                         text = code,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = fg.copy(alpha = 0.8f),
+                                        color = codeColor,
                                         maxLines = 1,
                                     )
                                     Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
@@ -4097,14 +4117,6 @@ private fun LcarsSplitFrameShell(
                                 }
                                 if (subViewKey != null && subEntries.isNotEmpty()) {
                                     val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
-                                    val activeSubBg = cs.primaryContainer
-                                    val activeSubFg =
-                                        ColorContrast.bestOnColor(
-                                            container = activeSubBg,
-                                            preferred = cs.onPrimaryContainer,
-                                            alternate = cs.scrim,
-                                            minRatio = ColorContrast.WCAG_AA_TEXT,
-                                        )
                                     val performSubViewAudio = rememberUiAudioPerformer()
                                     Column(
                                         modifier =
@@ -4117,8 +4129,10 @@ private fun LcarsSplitFrameShell(
                                     ) {
                                         subEntries.forEach { entry ->
                                             val isSubActive = entry.id == selectedSubId
-                                            val segBg = if (isSubActive) activeSubBg else cs.surfaceContainerHigh
-                                            val segFg = if (isSubActive) activeSubFg else cs.onSurfaceVariant
+                                            val segColors = lcarsColors.subViewBlockFor(isSubActive)
+                                            val segBg = segColors.background
+                                            val segFg = segColors.foreground
+                                            val segCodeColor = segColors.codeColor
                                             Row(
                                                 modifier =
                                                 Modifier
@@ -4155,7 +4169,7 @@ private fun LcarsSplitFrameShell(
                                                         text = entry.code,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = segFg.copy(alpha = 0.75f),
+                                                        color = segCodeColor,
                                                         maxLines = 1,
                                                     )
                                                 }
@@ -4172,7 +4186,7 @@ private fun LcarsSplitFrameShell(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 22.dp)
                                 .clip(lcars.lowerSpineCapShape)
-                                .background(cs.tertiary.copy(alpha = 0.72f))
+                                .background(lcarsColors.lowerSpineBackground)
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             contentAlignment = Alignment.BottomEnd,
                         ) {
@@ -4180,7 +4194,7 @@ private fun LcarsSplitFrameShell(
                                 text = stringResource(R.string.shell_root_47_ok),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onTertiary,
+                                color = lcarsColors.lowerSpineForeground,
                             )
                         }
                     }
@@ -4211,6 +4225,117 @@ private fun LcarsSplitFrameShell(
             }
         }
     }
+}
+
+@Immutable
+internal data class LcarsRailBlockColors(
+    val background: Color,
+    val foreground: Color,
+    val codeColor: Color,
+)
+
+@Immutable
+internal data class LcarsChromeColors(
+    val activePrimaryBlock: LcarsRailBlockColors,
+    val inactivePrimaryBlocks: List<LcarsRailBlockColors>,
+    val activeSubViewBlock: LcarsRailBlockColors,
+    val inactiveSubViewBlock: LcarsRailBlockColors,
+    val lowerSpineBackground: Color,
+    val lowerSpineForeground: Color,
+) {
+    fun primaryBlockFor(index: Int, active: Boolean): LcarsRailBlockColors = if (active) {
+        activePrimaryBlock
+    } else {
+        inactivePrimaryBlocks[index.mod(inactivePrimaryBlocks.size)]
+    }
+
+    fun subViewBlockFor(active: Boolean): LcarsRailBlockColors = if (active) activeSubViewBlock else inactiveSubViewBlock
+}
+
+internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColors {
+    val activePrimaryBg = colorScheme.onBackground.copy(alpha = 1f)
+    val activePrimaryFg = ColorContrast.ensureMinContrast(
+        colorScheme.background,
+        activePrimaryBg,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val activePrimaryBlock = LcarsRailBlockColors(
+        background = activePrimaryBg,
+        foreground = activePrimaryFg,
+        codeColor = resolveDimmedLcarsForeground(activePrimaryFg, activePrimaryBg, alpha = 0.8f),
+    )
+
+    val inactivePrimaryPairs = listOf(
+        colorScheme.primary to colorScheme.onPrimary,
+        colorScheme.secondary to colorScheme.onSecondary,
+        colorScheme.tertiary to colorScheme.onTertiary,
+        colorScheme.primaryContainer to colorScheme.onPrimaryContainer,
+        colorScheme.secondary to colorScheme.onSecondary,
+        colorScheme.tertiary to colorScheme.onTertiary,
+    )
+    val inactivePrimaryBlocks = inactivePrimaryPairs.map { (rawBg, rawFg) ->
+        val bg = rawBg.copy(alpha = 1f)
+        val fg = ColorContrast.ensureMinContrast(rawFg, bg, ColorContrast.WCAG_AA_TEXT)
+        LcarsRailBlockColors(
+            background = bg,
+            foreground = fg,
+            codeColor = resolveDimmedLcarsForeground(fg, bg, alpha = 0.8f),
+        )
+    }
+
+    val activeSubBg = colorScheme.primaryContainer.copy(alpha = 1f)
+    val activeSubFg = ColorContrast.bestOnColor(
+        container = activeSubBg,
+        preferred = colorScheme.onPrimaryContainer,
+        alternate = colorScheme.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val activeSubViewBlock = LcarsRailBlockColors(
+        background = activeSubBg,
+        foreground = activeSubFg,
+        codeColor = resolveDimmedLcarsForeground(activeSubFg, activeSubBg, alpha = 0.75f),
+    )
+
+    val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val inactiveSubFg = ColorContrast.ensureMinContrast(
+        colorScheme.onSurfaceVariant,
+        inactiveSubBg,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val inactiveSubViewBlock = LcarsRailBlockColors(
+        background = inactiveSubBg,
+        foreground = inactiveSubFg,
+        codeColor = resolveDimmedLcarsForeground(inactiveSubFg, inactiveSubBg, alpha = 0.75f),
+    )
+
+    val lowerSpineBackground = ColorContrast.compositeOver(
+        foreground = colorScheme.tertiary.copy(alpha = 0.72f),
+        background = colorScheme.background,
+    )
+    val lowerSpineForeground = ColorContrast.ensureMinContrast(
+        colorScheme.onTertiary,
+        lowerSpineBackground,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+
+    return LcarsChromeColors(
+        activePrimaryBlock = activePrimaryBlock,
+        inactivePrimaryBlocks = inactivePrimaryBlocks,
+        activeSubViewBlock = activeSubViewBlock,
+        inactiveSubViewBlock = inactiveSubViewBlock,
+        lowerSpineBackground = lowerSpineBackground,
+        lowerSpineForeground = lowerSpineForeground,
+    )
+}
+
+private fun resolveDimmedLcarsForeground(
+    foreground: Color,
+    background: Color,
+    alpha: Float,
+): Color {
+    val opaqueBg = background.copy(alpha = 1f)
+    val dimmed = ColorContrast.compositeOver(foreground.copy(alpha = alpha), opaqueBg)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
 /**
@@ -4555,11 +4680,11 @@ private fun RuleAndRailShell(
                         subtitleText = state.subtitle.uppercase(),
                         titleStyle = MaterialTheme.typography.titleSmall,
                     )
-                    // Signature double hairline architectural rule
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = cs.primary,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    // Signature double hairline architectural stepped rule with metallic gold highlights
+                    ArtDecoRuleHeaderDivider(
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
                     )
                 }
             },
@@ -4650,7 +4775,6 @@ private fun PressEditorialShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -4741,7 +4865,6 @@ private fun PressEditorialShell(
                 ShellBottomBarContainer(
                     minHeight = dockBarHeight,
                     color = cs.surface,
-                    border = chromeBorder,
                     modifier = Modifier.testTag("shell_press_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
@@ -4778,7 +4901,7 @@ private fun PressEditorialShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = badgeCount,
-                                tint = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -4787,7 +4910,7 @@ private fun PressEditorialShell(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                color = if (active) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -4863,9 +4986,11 @@ private fun OrbitalHudShell(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                             .clip(navShape)
-                            .border(
-                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                                color = if (active) cs.primary else cs.outlineVariant,
+                            .orbitalNavPillBorder(
+                                active = active,
+                                chromeRuleWidth = chromeRuleWidth,
+                                activeColor = cs.primary,
+                                inactiveColor = cs.outlineVariant,
                                 shape = navShape,
                             ).background(
                                 if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -4946,7 +5071,7 @@ private fun OrbitalHudShell(
                         .fillMaxWidth()
                         .background(cs.background)
                         .safeBottomBarPadding()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
@@ -4980,12 +5105,19 @@ private fun OrbitalHudShell(
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
-                                    .background(if (active) cs.primaryContainer else Color.Transparent)
+                                    .orbitalNavPillBorder(
+                                        active = active,
+                                        chromeRuleWidth = chromeRuleWidth,
+                                        activeColor = cs.primary,
+                                        inactiveColor = cs.outlineVariant,
+                                        shape = navShape,
+                                    ).background(if (active) cs.primaryContainer else Color.Transparent)
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    ).shellChatDropTarget(state, dest, capsuleShape)
+                                    .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -5014,6 +5146,18 @@ private fun OrbitalHudShell(
         )
     }
 }
+
+private fun Modifier.orbitalNavPillBorder(
+    active: Boolean,
+    chromeRuleWidth: Dp,
+    activeColor: Color,
+    inactiveColor: Color,
+    shape: Shape,
+): Modifier = this.border(
+    width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+    color = if (active) activeColor else inactiveColor,
+    shape = shape,
+)
 
 /** 8. Compact Dock: ultra-slim spatial rail & micro top header for maximum 3D viewport area. */
 @Composable
@@ -5191,6 +5335,30 @@ internal fun SubViewBarHost(
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
     val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
     val isInventory = screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    val gridProfile = if (isInventory) {
+        host.session.gridCapabilityProfile.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val hideMarketplaceTab = isInventory &&
+        (
+            gridProfile?.platform == app.linkpoint.core.net.GridPlatform.LOCAL ||
+                gridProfile?.platform == app.linkpoint.core.net.GridPlatform.OPENSIM
+            )
+    val visibleSubEntries = remember(subEntries, hideMarketplaceTab) {
+        if (hideMarketplaceTab) subEntries.filterNot { it.id == "marketplace" } else subEntries
+    }
+    if (visibleSubEntries.isEmpty()) return
+    LaunchedEffect(hideMarketplaceTab, activeSubId) {
+        if (hideMarketplaceTab && activeSubId == "marketplace") {
+            host.subViews.select(screenKey, "all")
+        }
+    }
+    val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
+        visibleSubEntries.first().id
+    } else {
+        activeSubId
+    }
     val unreadLocal: Int
     val unreadImTotal: Int
     val unreadGroupTotal: Int
@@ -5213,8 +5381,8 @@ internal fun SubViewBarHost(
     }
 
     ThemedSegmentedSubViewBar(
-        entries = subEntries,
-        selectedId = activeSubId,
+        entries = visibleSubEntries,
+        selectedId = effectiveActiveSubId,
         onSelect = { selected ->
             host.subViews.select(screenKey, selected)
             if (isChat && selected == "local") {
@@ -5236,6 +5404,7 @@ internal fun SubViewBarHost(
                     "recent" -> stringResource(R.string.inventory_tab_recent)
                     "worn" -> stringResource(R.string.inventory_tab_worn)
                     "inbox" -> stringResource(R.string.inventory_tab_inbox)
+                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
                     "library" -> stringResource(R.string.inventory_tab_library)
                     else -> entry.label
                 }

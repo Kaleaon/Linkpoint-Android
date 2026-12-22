@@ -412,7 +412,7 @@ private class ParcelAdminScreenState(
                 } else {
                     ctx.getString(
                         R.string.settings_parcel_admin_parcel_switched_notice,
-                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                        liveParcel.name.ifBlank { ctx.getString(R.string.settings_parcel_admin_parcel_fallback_with_id, liveParcel.localId) },
                     )
                 },
             )
@@ -524,7 +524,7 @@ private class ParcelAdminScreenState(
                 } else {
                     ctx.getString(
                         R.string.settings_parcel_admin_parcel_switched_notice,
-                        liveParcel.name.ifBlank { "Parcel #${liveParcel.localId}" },
+                        liveParcel.name.ifBlank { ctx.getString(R.string.settings_parcel_admin_parcel_fallback_with_id, liveParcel.localId) },
                     )
                 },
             )

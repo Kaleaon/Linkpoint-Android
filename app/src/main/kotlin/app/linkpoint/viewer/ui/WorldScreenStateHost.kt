@@ -148,6 +148,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -453,6 +454,8 @@ internal data class WorldHudLayoutMetrics(
     val hudBottomClearance: Dp,
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
+    val imeBottomInsetDp: Dp,
+    val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
 )
 
 internal class WorldScreenState(
@@ -510,6 +513,7 @@ internal class WorldScreenState(
     var performUiAudio: (UiInteractionSound) -> Unit = {}
     var worldReducedMotion by mutableStateOf(false)
     var imeVisible by mutableStateOf(false)
+    var imeBottomInsetDp by mutableStateOf(0.dp)
     var currentSplitCockpitDocked by mutableStateOf(false)
     var currentOnOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
     var currentAnyOverlayOpen by mutableStateOf(false)
@@ -603,6 +607,20 @@ internal class WorldScreenState(
     var hudEditLayoutMode by mutableStateOf(false)
     var hud2dEditLayoutMode by mutableStateOf(false)
     var active2dDragGuide by mutableStateOf<Hud2dActiveDragGuide?>(null)
+    val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+
+    fun reportHud2dClusterSize(clusterId: Hud2dClusterId, widthDp: Float, heightDp: Float) {
+        val clampedW = widthDp.coerceAtLeast(48f)
+        val clampedH = heightDp.coerceAtLeast(48f)
+        val previous = hud2dClusterSizesDp[clusterId]
+        if (
+            previous == null ||
+            kotlin.math.abs(previous.first - clampedW) > 0.5f ||
+            kotlin.math.abs(previous.second - clampedH) > 0.5f
+        ) {
+            hud2dClusterSizesDp[clusterId] = clampedW to clampedH
+        }
+    }
     var hudPanExpanded by mutableStateOf(false)
     var hudScalePercent by mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt())
     var detachedSessionHuds by mutableStateOf<List<HudOption>>(emptyList())
@@ -1995,4 +2013,87 @@ internal fun WorldScreenState.SyncSessionAndControlFlows() {
         }
     }
     this.syncWorldRenderState = syncWorldRenderState
+}
+
+internal fun WorldScreenState.solveActive2dClusterPlacements(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    anyBottomSheetExpanded: Boolean,
+    dockedTrailingDrawerActive: Boolean,
+    chatBarVisible: Boolean,
+    liveCaptionHeightPx: Int,
+    protectedTopEndBounds: HudRect,
+    trailingDrawerClearance: Dp,
+): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
+    if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
+        return emptyMap()
+    }
+    val activeSpecs = buildList {
+        for (clusterId in Hud2dClusterId.entries) {
+            val isClusterActive = when (clusterId) {
+                Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+                Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+                Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
+                Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+                Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+                Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+            }
+            val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+            if (isClusterActive && usesGrid) {
+                val measured = hud2dClusterSizesDp[clusterId]
+                add(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = clusterId,
+                        widthDp = measured?.first ?: 48f,
+                        heightDp = measured?.second ?: 48f,
+                        customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                    ),
+                )
+            }
+        }
+    }
+    return WorldHudSlotLayout.solve2dClusterLayout(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+        clusters = activeSpecs,
+        layoutSettings = hudOverlayLayout,
+        thumbstickPlacement = thumbstickPlacement,
+        protectedTopEndBounds = protectedTopEndBounds,
+        trailingDrawerClearanceDp = trailingDrawerClearance.value,
+        imeBottomInsetDp = imeBottomInsetDp.value,
+    )
+}
+
+@Composable
+internal fun WorldScreenState.WorldHud2dClusterSlot(
+    boxScope: BoxScope,
+    metrics: WorldHudLayoutMetrics,
+    clusterId: Hud2dClusterId,
+    defaultAlignment: Alignment,
+    modifier: Modifier = Modifier,
+    defaultModeModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    with(boxScope) {
+        Hud2dClusterSlotBox(
+            clusterId = clusterId,
+            editMode = hud2dEditLayoutMode,
+            viewportWidthDp = metrics.maxWidth,
+            viewportHeightDp = metrics.maxHeight,
+            layoutSettings = hudOverlayLayout,
+            thumbstickPlacement = thumbstickPlacement,
+            protectedTopEndBounds = metrics.protectedTopEndBounds,
+            defaultAlignment = defaultAlignment,
+            modifier = modifier,
+            defaultModeModifier = defaultModeModifier,
+            trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
+            imeBottomInsetDp = metrics.imeBottomInsetDp,
+            resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
+            onCommitPosition = host::setHud2dClusterPosition,
+            onResetClusterPosition = host::clearHud2dClusterPosition,
+            onDragGuideChange = { active2dDragGuide = it },
+            content = content,
+        )
+    }
 }

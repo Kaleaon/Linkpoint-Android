@@ -33,6 +33,8 @@ import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.registerOnSharedPreferenceChangeListener
+import app.linkpoint.viewer.data.unregisterOnSharedPreferenceChangeListener
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 /**
@@ -218,6 +220,9 @@ open class ViewerService : Service() {
 
     @Volatile
     internal var lastBackgroundTaskState: BackgroundTaskLiveUpdateState? = null
+
+    @Volatile
+    internal var lastTeleportRallyState: TeleportRallyLiveUpdateState? = null
 
     @Volatile
     internal var lastEventCountdownState: EventCountdownLiveUpdateState? = null
@@ -483,6 +488,7 @@ open class ViewerService : Service() {
         lastTeleportState = null
         lastRegionRestartState = null
         lastBackgroundTaskState = null
+        lastTeleportRallyState = null
         lastEventCountdownState = null
     }
 
@@ -672,6 +678,7 @@ open class ViewerService : Service() {
         regionRestartState = lastRegionRestartState,
         backgroundTaskState = lastBackgroundTaskState,
         eventCountdownState = lastEventCountdownState,
+        teleportRallyState = lastTeleportRallyState,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
     )
@@ -1630,6 +1637,7 @@ open class ViewerService : Service() {
             eventCountdownState: EventCountdownLiveUpdateState? = null,
             nowMs: Long = System.currentTimeMillis(),
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
+            teleportRallyState: TeleportRallyLiveUpdateState? = null,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
@@ -1646,6 +1654,7 @@ open class ViewerService : Service() {
                 backgroundTaskState = backgroundTaskState,
                 eventCountdownState = eventCountdownState,
                 nowMs = nowMs,
+                teleportRallyState = teleportRallyState,
             )
             if (voiceActive) {
                 val state = computeForegroundState(
@@ -1752,6 +1761,8 @@ open class ViewerService : Service() {
                 is LiveUpdatePayload.RegionRestart -> payload.state.formatContentText(localized)
 
                 is LiveUpdatePayload.Teleport -> payload.state.formatContentText(localized)
+
+                is LiveUpdatePayload.TeleportRally -> payload.state.formatContentText(localized)
 
                 is LiveUpdatePayload.BackgroundTask -> payload.state.formatContentText(localized)
 
@@ -2115,6 +2126,43 @@ open class ViewerService : Service() {
                 nowPlaying = null,
                 regionRestartState = resolvedRestart,
                 nowMs = nowMs,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes active group teleport rally arrival progress with the running
+         * [ViewerService] notification in place without calling `startForegroundService`.
+         */
+        internal fun syncTeleportRallyState(
+            context: Context,
+            rallyState: TeleportRallyLiveUpdateState?,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            if (instance != null) {
+                if (instance.lastTeleportRallyState == rallyState) return true
+                instance.lastTeleportRallyState = rallyState
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                teleportRallyState = rallyState,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
