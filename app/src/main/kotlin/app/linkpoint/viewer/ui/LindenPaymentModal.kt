@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -140,6 +141,19 @@ sealed class PaymentTarget {
     ) : PaymentTarget() {
         override val targetId: UUID get() = ASSET_UPLOAD_TARGET_ID
         override val initialName: String get() = assetName
+        override val isResident: Boolean get() = false
+    }
+
+    data class BulkAssetUploadFee(
+        val itemCount: Int,
+        val assetTypeBreakdown: String,
+        val totalFeeLinden: Int,
+        val targetFolderName: String? = null,
+        val onConfirmUpload: () -> Unit,
+        val onCancelUpload: () -> Unit = {},
+    ) : PaymentTarget() {
+        override val targetId: UUID get() = ASSET_UPLOAD_TARGET_ID
+        override val initialName: String get() = assetTypeBreakdown
         override val isResident: Boolean get() = false
     }
 
@@ -393,7 +407,7 @@ fun LindenPaymentModal(
     val targetKey = remember(target) { paymentTargetSaveKey(target) }
     var step by rememberSaveable(targetKey) {
         mutableStateOf(
-            if (target is PaymentTarget.AssetUploadFee) PaymentModalStep.CONFIRM else PaymentModalStep.ENTRY,
+            if (target.isAssetUploadFeeTarget()) PaymentModalStep.CONFIRM else PaymentModalStep.ENTRY,
         )
     }
     var payPrice by remember(targetKey) { mutableStateOf<ObjectPayPrice?>(null) }
@@ -421,8 +435,12 @@ fun LindenPaymentModal(
 
     val handleDismiss: () -> Unit = {
         biometricAttemptGuard.invalidate()
-        if (!uploadConfirmed && target is PaymentTarget.AssetUploadFee) {
-            target.onCancelUpload()
+        if (!uploadConfirmed) {
+            when (target) {
+                is PaymentTarget.AssetUploadFee -> target.onCancelUpload()
+                is PaymentTarget.BulkAssetUploadFee -> target.onCancelUpload()
+                else -> Unit
+            }
         }
         onDismiss()
     }
@@ -482,7 +500,9 @@ fun LindenPaymentModal(
                 }
             }
 
-            is PaymentTarget.AssetUploadFee -> {
+            is PaymentTarget.AssetUploadFee,
+            is PaymentTarget.BulkAssetUploadFee,
+            -> {
                 loadingPayPrice = false
                 payPriceLoadFailed = false
             }
@@ -490,10 +510,12 @@ fun LindenPaymentModal(
     }
 
     val recipientName = remember(target, knownNames) {
-        if (target is PaymentTarget.AssetUploadFee) {
-            target.assetName.ifBlank { "—" }
-        } else {
-            knownNames[target.targetId]?.takeIf { it.isNotBlank() }
+        when (target) {
+            is PaymentTarget.AssetUploadFee -> target.assetName.ifBlank { "—" }
+
+            is PaymentTarget.BulkAssetUploadFee -> target.assetTypeBreakdown.ifBlank { "—" }
+
+            else -> knownNames[target.targetId]?.takeIf { it.isNotBlank() }
                 ?: target.initialName.ifBlank { "—" }
         }
     }
@@ -515,6 +537,18 @@ fun LindenPaymentModal(
                 )
                 PaymentDraftEvaluation(
                     effectiveAmount = target.quotedFeeLinden,
+                    usingCustomInput = false,
+                    validation = validation,
+                )
+            }
+
+            is PaymentTarget.BulkAssetUploadFee -> {
+                val validation = LindenPaymentModalDefaults.evaluateAssetUploadFee(
+                    quotedFeeLinden = target.totalFeeLinden,
+                    currentBalance = balance,
+                )
+                PaymentDraftEvaluation(
+                    effectiveAmount = target.totalFeeLinden,
                     usingCustomInput = false,
                     validation = validation,
                 )
@@ -552,7 +586,7 @@ fun LindenPaymentModal(
             targetName = recipientName,
             ledger = ledgerNotices,
             config = spendGuardrails,
-            checkDuplicate = target !is PaymentTarget.AssetUploadFee,
+            checkDuplicate = !target.isAssetUploadFeeTarget(),
         )
     }
     val currentGuardrailKey = "${evaluation.effectiveAmount}:$step"
@@ -574,11 +608,14 @@ fun LindenPaymentModal(
 
     ThemedCommerceConfirmationDialog(
         title = when {
+            target is PaymentTarget.BulkAssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_bulk_upload_confirm_title)
             target is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_confirm_upload_fee)
             step == PaymentModalStep.CONFIRM -> stringResource(R.string.commerce_linden_payment_modal_confirm_title)
             else -> stringResource(R.string.commerce_linden_payment_modal_pay_title)
         },
         subtitle = when (target) {
+            is PaymentTarget.BulkAssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_bulk_upload_subtitle)
+
             is PaymentTarget.AssetUploadFee -> stringResource(
                 R.string.commerce_linden_payment_modal_asset_upload_subtitle,
                 LocaleFormatters.isolateBidi(target.assetTypeLabel),
@@ -888,82 +925,14 @@ fun LindenPaymentModal(
                             .fillMaxWidth()
                             .testTag("payment_confirmation_summary"),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = if (target is PaymentTarget.AssetUploadFee) {
-                                    stringResource(R.string.commerce_linden_payment_modal_please_confirm_upload_fee)
-                                } else {
-                                    stringResource(R.string.commerce_linden_payment_modal_please_confirm_exact_payment_details)
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            when (target) {
-                                is PaymentTarget.AssetUploadFee -> {
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_asset),
-                                        value = LocaleFormatters.isolateBidi(recipientName),
-                                    )
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_asset_type),
-                                        value = LocaleFormatters.isolateBidi(target.assetTypeLabel),
-                                    )
-                                    target.targetFolderName?.takeIf { it.isNotBlank() }?.let { folder ->
-                                        ConfirmationDetailRow(
-                                            label = stringResource(R.string.commerce_linden_payment_modal_target_folder),
-                                            value = LocaleFormatters.isolateBidi(folder),
-                                        )
-                                    }
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_upload_fee),
-                                        value = LocaleFormatters.formatLinden(confirmedAmount),
-                                        emphasize = true,
-                                    )
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
-                                        value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
-                                            ?: LocaleFormatters.isolateLtr("L$ —"),
-                                    )
-                                }
-
-                                else -> {
-                                    ConfirmationDetailRow(
-                                        label = if (target.isResident) {
-                                            stringResource(R.string.commerce_linden_payment_modal_recipient)
-                                        } else {
-                                            stringResource(R.string.commerce_linden_payment_modal_object)
-                                        },
-                                        value = LocaleFormatters.isolateBidi(recipientName),
-                                    )
-                                    if (target is PaymentTarget.InWorldObject) {
-                                        ConfirmationDetailRow(
-                                            label = stringResource(R.string.commerce_linden_payment_modal_owner),
-                                            value = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
-                                        )
-                                    }
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_exact_amount),
-                                        value = LocaleFormatters.formatLinden(confirmedAmount),
-                                        emphasize = true,
-                                    )
-                                    ConfirmationDetailRow(
-                                        label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
-                                        value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
-                                            ?: LocaleFormatters.isolateLtr("L$ —"),
-                                    )
-                                    if (target.isResident && cleanNote.isNotEmpty()) {
-                                        ConfirmationDetailRow(
-                                            label = stringResource(R.string.commerce_linden_payment_modal_note),
-                                            value = cleanNote,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        PaymentConfirmationSummaryRows(
+                            target = target,
+                            recipientName = recipientName,
+                            ownerDisplayName = ownerDisplayName,
+                            confirmedAmount = confirmedAmount,
+                            balance = balance,
+                            cleanNote = cleanNote,
+                        )
                     }
 
                     val confirmIssue = submitError ?: validationText
@@ -985,7 +954,7 @@ fun LindenPaymentModal(
                         biometricPaymentThreshold,
                         target,
                     ) {
-                        if (target is PaymentTarget.AssetUploadFee) {
+                        if (target.isAssetUploadFeeTarget()) {
                             GateDecision.AllowDirectly
                         } else {
                             BiometricGatePolicy.evaluatePaymentGate(
@@ -1096,7 +1065,7 @@ fun LindenPaymentModal(
                     ThemedFlowActionRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        if (target is PaymentTarget.AssetUploadFee) {
+                        if (target.isAssetUploadFeeTarget()) {
                             ThemedButton(
                                 onClick = handleDismiss,
                                 enabled = !authenticatingBiometric,
@@ -1127,6 +1096,10 @@ fun LindenPaymentModal(
                             enabled = canConfirmSend,
                             onClick = {
                                 if (target is PaymentTarget.AssetUploadFee) {
+                                    uploadConfirmed = true
+                                    onDismiss()
+                                    target.onConfirmUpload()
+                                } else if (target is PaymentTarget.BulkAssetUploadFee) {
                                     uploadConfirmed = true
                                     onDismiss()
                                     target.onConfirmUpload()
@@ -1184,7 +1157,7 @@ fun LindenPaymentModal(
                                 LocaleFormatters.formatInteger(confirmedAmount),
                             )
                             Text(
-                                if (target is PaymentTarget.AssetUploadFee) {
+                                if (target.isAssetUploadFeeTarget()) {
                                     stringResource(R.string.commerce_linden_payment_modal_confirm_upload_l, formattedConfirmedAmount)
                                 } else {
                                     stringResource(R.string.commerce_linden_payment_modal_confirm_pay_l, formattedConfirmedAmount)
@@ -1216,10 +1189,139 @@ fun LindenPaymentModal(
     )
 }
 
+private fun PaymentTarget.isAssetUploadFeeTarget(): Boolean = this is PaymentTarget.AssetUploadFee || this is PaymentTarget.BulkAssetUploadFee
+
+@Composable
+private fun PaymentConfirmationSummaryRows(
+    target: PaymentTarget,
+    recipientName: String,
+    ownerDisplayName: String?,
+    confirmedAmount: Int,
+    balance: Int?,
+    cleanNote: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = when (target) {
+                is PaymentTarget.BulkAssetUploadFee ->
+                    stringResource(R.string.commerce_linden_payment_modal_please_confirm_bulk_upload_fee)
+
+                is PaymentTarget.AssetUploadFee ->
+                    stringResource(R.string.commerce_linden_payment_modal_please_confirm_upload_fee)
+
+                else ->
+                    stringResource(R.string.commerce_linden_payment_modal_please_confirm_exact_payment_details)
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+            fontWeight = FontWeight.Bold,
+        )
+        when (target) {
+            is PaymentTarget.BulkAssetUploadFee -> {
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_bulk_upload_items_label),
+                    value = pluralStringResource(
+                        R.plurals.upload_bulk_items_count,
+                        target.itemCount,
+                        target.itemCount,
+                    ),
+                )
+                if (target.assetTypeBreakdown.isNotBlank()) {
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_asset_types),
+                        value = LocaleFormatters.isolateBidi(target.assetTypeBreakdown),
+                    )
+                }
+                target.targetFolderName?.takeIf { it.isNotBlank() }?.let { folder ->
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_target_folder),
+                        value = LocaleFormatters.isolateBidi(folder),
+                    )
+                }
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_total_upload_fee),
+                    value = LocaleFormatters.formatLinden(confirmedAmount),
+                    emphasize = true,
+                )
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
+                    value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
+                        ?: LocaleFormatters.isolateLtr("L$ —"),
+                )
+            }
+
+            is PaymentTarget.AssetUploadFee -> {
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_asset),
+                    value = LocaleFormatters.isolateBidi(recipientName),
+                )
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_asset_type),
+                    value = LocaleFormatters.isolateBidi(target.assetTypeLabel),
+                )
+                target.targetFolderName?.takeIf { it.isNotBlank() }?.let { folder ->
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_target_folder),
+                        value = LocaleFormatters.isolateBidi(folder),
+                    )
+                }
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_upload_fee),
+                    value = LocaleFormatters.formatLinden(confirmedAmount),
+                    emphasize = true,
+                )
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
+                    value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
+                        ?: LocaleFormatters.isolateLtr("L$ —"),
+                )
+            }
+
+            else -> {
+                ConfirmationDetailRow(
+                    label = if (target.isResident) {
+                        stringResource(R.string.commerce_linden_payment_modal_recipient)
+                    } else {
+                        stringResource(R.string.commerce_linden_payment_modal_object)
+                    },
+                    value = LocaleFormatters.isolateBidi(recipientName),
+                )
+                if (target is PaymentTarget.InWorldObject) {
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_owner),
+                        value = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
+                    )
+                }
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_exact_amount),
+                    value = LocaleFormatters.formatLinden(confirmedAmount),
+                    emphasize = true,
+                )
+                ConfirmationDetailRow(
+                    label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
+                    value = balance?.let { LocaleFormatters.formatSignedLinden(it - confirmedAmount) }
+                        ?: LocaleFormatters.isolateLtr("L$ —"),
+                )
+                if (target.isResident && cleanNote.isNotEmpty()) {
+                    ConfirmationDetailRow(
+                        label = stringResource(R.string.commerce_linden_payment_modal_note),
+                        value = cleanNote,
+                    )
+                }
+            }
+        }
+    }
+}
+
 private fun paymentTargetSaveKey(target: PaymentTarget): String = when (target) {
     is PaymentTarget.Resident -> "resident:${target.id}"
     is PaymentTarget.InWorldObject -> "object:${target.id}:${target.ownerId}"
     is PaymentTarget.AssetUploadFee -> "upload:${target.assetName}:${target.assetTypeLabel}:${target.quotedFeeLinden}"
+    is PaymentTarget.BulkAssetUploadFee -> "bulk_upload:${target.itemCount}:${target.assetTypeBreakdown}:${target.totalFeeLinden}"
 }
 
 private fun hasPaymentUnsavedDraft(
@@ -1231,7 +1333,7 @@ private fun hasPaymentUnsavedDraft(
     paymentNote: String,
     guardrailAcknowledged: Boolean,
 ): Boolean {
-    if (target is PaymentTarget.AssetUploadFee) return false
+    if (target.isAssetUploadFeeTarget()) return false
     val initialCustom = if (target is PaymentTarget.InWorldObject && payPrice != null) {
         LindenPaymentModalDefaults.initialCustomInput(false, payPrice)
     } else {
@@ -1282,6 +1384,7 @@ private fun PaymentTargetRecipientHeader(
 ) {
     Text(
         text = when (target) {
+            is PaymentTarget.BulkAssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_bulk_upload_subtitle)
             is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_asset)
             is PaymentTarget.Resident -> stringResource(R.string.commerce_linden_payment_modal_recipient)
             is PaymentTarget.InWorldObject -> stringResource(R.string.commerce_linden_payment_modal_object)
