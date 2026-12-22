@@ -58,6 +58,7 @@ class GlesEngineTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
+                File(file.parentFile, "WorldScriptDebugAndGyro.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

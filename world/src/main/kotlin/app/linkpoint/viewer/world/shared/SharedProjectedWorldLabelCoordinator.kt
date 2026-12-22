@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -209,6 +210,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
         positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
         nowMs: Long = System.currentTimeMillis(),
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ) {
@@ -253,6 +255,7 @@ class SharedProjectedWorldLabelCoordinator {
             positionChangeThresholdPx = positionChangeThresholdPx,
             overheadChatUtterances = activeUtterances,
             nowMs = nowMs,
+            mouselookSelfVisibility = mouselookSelfVisibility,
             avatarComplexityProvider = avatarComplexityProvider,
             maxAvatarComplexity = maxAvatarComplexity,
         )
@@ -293,6 +296,7 @@ class SharedProjectedWorldLabelCoordinator {
         positionChangeThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>> = emptyMap(),
         nowMs: Long = 0L,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
     ) {
@@ -372,6 +376,7 @@ class SharedProjectedWorldLabelCoordinator {
                 chatBubbleFadeDurationMs = chatBubbleFadeDurationMs,
                 nowMs = nowMs,
                 overheadChatUtterances = overheadChatUtterances,
+                mouselookSelfVisibility = mouselookSelfVisibility,
                 showComplexityXRay = xrayEnabled,
                 avatarComplexityProvider = avatarComplexityProvider,
                 maxAvatarComplexity = maxAvatarComplexity,
@@ -421,6 +426,7 @@ class SharedProjectedWorldLabelCoordinator {
                 avatarPoseProvider = avatarPoseProvider,
                 hideSelfAttachments = hideSelfAttachments,
                 hideSelfHeadOnly = hideSelfHeadOnly,
+                mouselookSelfVisibility = mouselookSelfVisibility,
             )
         } else {
             emptyList()

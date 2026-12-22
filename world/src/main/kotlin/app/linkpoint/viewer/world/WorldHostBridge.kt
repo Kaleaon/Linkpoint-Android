@@ -99,6 +99,18 @@ interface RenderBackendPrefs {
     var cachedGpuRenderer: String
     var cachedGpuRendererFingerprint: String
     var vulkanAutoFallbackFingerprint: String
+    var vulkanAutoFallbackAppVersion: String
+    var vulkanAutoFallbackReason: String
+    var vulkanAutoFallbackDetail: String
+
+    fun setVulkanAutoFallbackLatch(
+        fingerprint: String,
+        appVersion: String,
+        reason: String,
+        detail: String,
+    )
+
+    fun clearVulkanAutoFallbackLatch()
 }
 
 /** Minimal snapshot journal sink implemented by `SnapshotJournalStore` in `:app`. */
@@ -417,16 +429,21 @@ object WorldHostBridge {
     @Volatile
     private var stringProviderImpl: WorldStringResourceProvider? = null
 
+    @Volatile
+    private var appVersionTokenProviderImpl: (Context?) -> String = { "" }
+
     fun install(
         performHaptic: (View?, WorldHapticCue, Boolean) -> Unit,
         localeFormatter: WorldLocaleFormatter,
         renderBackendPrefsFactory: (Context) -> RenderBackendPrefs?,
         stringProvider: WorldStringResourceProvider,
+        appVersionTokenProvider: (Context?) -> String = { "" },
     ) {
         hapticHandler = performHaptic
         localeFormatterImpl = localeFormatter
         renderBackendPrefsFactoryImpl = renderBackendPrefsFactory
         stringProviderImpl = stringProvider
+        appVersionTokenProviderImpl = appVersionTokenProvider
         installed = true
         appBridgeDiscoveryAttempted = true
     }
@@ -463,6 +480,11 @@ object WorldHostBridge {
     fun resolveRenderBackendPrefs(context: Context): RenderBackendPrefs? {
         ensureDiscovered()
         return runCatching { renderBackendPrefsFactoryImpl(context) }.getOrNull()
+    }
+
+    fun resolveAppVersionToken(context: Context?): String {
+        ensureDiscovered()
+        return runCatching { appVersionTokenProviderImpl(context) }.getOrDefault("")
     }
 
     @StringRes

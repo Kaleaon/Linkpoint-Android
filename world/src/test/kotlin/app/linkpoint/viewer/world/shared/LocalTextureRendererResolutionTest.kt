@@ -14,9 +14,10 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -228,7 +229,11 @@ class LocalTextureRendererResolutionTest {
         }
         val compressCalls = AtomicInteger(0)
         val compressThread = AtomicReference<Thread?>(null)
+        val allowCompression = java.util.concurrent.CountDownLatch(1)
         val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            check(allowCompression.await(5L, java.util.concurrent.TimeUnit.SECONDS)) {
+                "Timed out waiting to release local texture compression"
+            }
             val _ = compressCalls.incrementAndGet()
             compressThread.set(Thread.currentThread())
             listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
@@ -281,12 +286,12 @@ class LocalTextureRendererResolutionTest {
             )
             assertTrue(backend.uploadedIds.isEmpty())
 
-            // Wait for background preparation to finish on Dispatchers.Default.
+            // Release and wait for background preparation to finish on Dispatchers.Default.
+            allowCompression.countDown()
             withTimeout(5_000L) {
-                while (fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR) == null) {
-                    delay(5L)
-                }
+                scope.coroutineContext[Job]!!.children.toList().joinAll()
             }
+            assertNotNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
             assertEquals(1, compressCalls.get())
             assertNotEquals("Local compression must run off the render thread", callerThread, compressThread.get())
             assertEquals(0, httpCalls.get())

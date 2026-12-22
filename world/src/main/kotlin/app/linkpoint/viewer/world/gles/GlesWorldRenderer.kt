@@ -58,6 +58,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -76,6 +77,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
@@ -90,6 +92,7 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
@@ -546,6 +549,8 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
+
+    @Volatile override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
 
     @Volatile
     override var avatarPoseState: app.linkpoint.core.scene.AvatarPoseState =
@@ -1060,7 +1065,12 @@ class GlesWorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
+        mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
+        isHeadRiggedMesh = meshes::peekIsHeadRigged,
     )
+
+    @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
+        MouselookSelfVisibilitySnapshot.INACTIVE
 
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
@@ -1294,6 +1304,8 @@ class GlesWorldRenderer(
                 maxRenderScalePercent = appliedRenderScalePercent(),
                 auroraSkyActive =
                 renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
+                shaderVariantsWarmed = shaders?.warmedVariantCount ?: 0,
+                shaderVariantsScheduled = shaders?.scheduledWarmupCount ?: 0,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,
@@ -2362,6 +2374,15 @@ class GlesWorldRenderer(
             forceSync = true
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = session.scene,
+            isMouselook = isMouselookNow,
+            visibility = renderDebugFilter.mouselookSelfVisibility,
+            selfLocalId = selfAv?.localId,
+            selfAvatarId = session.selfId,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            previous = mouselookSelfVisibilitySnapshot,
+        )
         val _ = hudControls.syncHudVisibilityIfChanged()
         if (isMouselookNow != lastSyncedMouselook &&
             renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
@@ -2415,7 +2436,7 @@ class GlesWorldRenderer(
 
         if (frameSkinDistances != null) {
             val dynGeoStartNs = System.nanoTime()
-            glesTraceSection("Linkpoint.AvatarPoseSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
+            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.AvatarSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
             frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
@@ -2450,6 +2471,7 @@ class GlesWorldRenderer(
                 maxScriptErrorBadges = labelEffectsBudget.maxVisibleScriptErrorBadges,
                 maxDistanceMeters = labelEffectsBudget.maxWorldLabelDistanceMeters,
                 positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
             )
@@ -2772,6 +2794,7 @@ class GlesWorldRenderer(
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                 reflectionCuller = reflCuller,
+                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -4060,6 +4083,8 @@ class GlesWorldRenderer(
                 )?.let { it.first to it.second }
             },
             outBatches = particleBatches,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
             onSpritesEmitted = { textureId, d2 ->
                 if (textureId != FaceAppearance.NULL_ID &&
                     textureId != FaceAppearance.BLANK_ID &&
@@ -4195,7 +4220,7 @@ class GlesWorldRenderer(
         frameSyncPhaseNs += (System.nanoTime() - drawListStartNs).coerceAtLeast(0L)
 
         val lookSnap = cinematicLook
-        val grade = CinematicLook.resolve(lookSnap)
+        val grade = resolveEffectiveGlesCinematicGrade(lookSnap, cinematicLookComparison)
         val effectiveFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly, ownLocalId)
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
@@ -7457,6 +7482,24 @@ fun resolveEffectiveGlesRenderFilter(
     )
 } else {
     baseFilter
+}
+
+/**
+ * Pure-Kotlin helper resolving the active GLES post-process [ResolvedCinematicGrade] while
+ * honoring press-and-hold [CinematicLookComparisonState.bypassActive] against the pinned
+ * reference look (or neutral [CinematicLookSettings.DEFAULT]).
+ */
+fun resolveEffectiveGlesCinematicGrade(
+    look: CinematicLookSettings,
+    comparison: CinematicLookComparisonState,
+): ResolvedCinematicGrade {
+    val safeComparison = comparison.sanitized()
+    val effectiveLook = if (safeComparison.bypassActive) {
+        safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
+    } else {
+        look
+    }
+    return CinematicLook.resolve(effectiveLook)
 }
 
 /**

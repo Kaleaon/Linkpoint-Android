@@ -1621,6 +1621,11 @@ class Prefs(
         get() = sp.getBoolean("developer_mode_enabled", false)
         set(v) = sp.edit { putBoolean("developer_mode_enabled", v) }
 
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    var keypadModeOverrideEnabled: Boolean
+        get() = sp.getBoolean("keypad_mode_override_enabled", false)
+        set(v) = sp.edit { putBoolean("keypad_mode_override_enabled", v) }
+
     /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
     var performanceMonitorEnabled: Boolean
         get() = sp.getBoolean("performance_monitor_enabled", false)
@@ -2448,6 +2453,27 @@ class Prefs(
                 putString(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT, v)
             }
         }
+
+    override var vulkanAutoFallbackAppVersion: String
+        get() = readVulkanAutoFallbackAppVersion()
+        set(v) = writeVulkanAutoFallbackAppVersion(v)
+
+    override var vulkanAutoFallbackReason: String
+        get() = readVulkanAutoFallbackReason()
+        set(v) = writeVulkanAutoFallbackReason(v)
+
+    override var vulkanAutoFallbackDetail: String
+        get() = readVulkanAutoFallbackDetail()
+        set(v) = writeVulkanAutoFallbackDetail(v)
+
+    override fun setVulkanAutoFallbackLatch(
+        fingerprint: String,
+        appVersion: String,
+        reason: String,
+        detail: String,
+    ) = persistVulkanAutoFallbackLatch(fingerprint, appVersion, reason, detail)
+
+    override fun clearVulkanAutoFallbackLatch() = eraseVulkanAutoFallbackLatch()
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean

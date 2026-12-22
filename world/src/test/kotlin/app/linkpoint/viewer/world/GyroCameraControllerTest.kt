@@ -380,6 +380,7 @@ class GyroCameraControllerTest {
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 file,
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldHudTopOverlay.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

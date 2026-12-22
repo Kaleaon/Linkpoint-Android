@@ -2354,7 +2354,13 @@ class AutoBugReporter(
                     message = exitMessage,
                 )
             ) {
-                RenderBackendProbe.recordVulkanAutoFallback(prefs)
+                RenderBackendProbe.recordVulkanAutoFallback(
+                    prefs,
+                    currentAppVersion = RenderBackendProbe.formatAppVersionToken(
+                        versionName = appVersion.versionName,
+                        versionCode = appVersion.versionCode,
+                    ),
+                )
                 Log.w(
                     TAG,
                     "Detected Filament Vulkan native crash in previous run; latching Auto mode to Filament OpenGL ES for current build fingerprint",

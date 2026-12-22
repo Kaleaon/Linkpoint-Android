@@ -1818,7 +1818,46 @@ class WorldRenderOptimizationTest {
                 ),
             )
         }
-        // isolatedLocalId still overrides HIDE_HEAD_ONLY for a head-region emitter.
+        // Rigged-head attachment worn on non-head slots (Avatar Center = 40, Pelvis = 10) is suppressed in HIDE_HEAD_ONLY Mouselook.
+        for (nonHeadSlot in listOf(10, 40)) {
+            assertFalse(
+                "Expected rigged-head attachment on non-head slot $nonHeadSlot to suppress particles in HIDE_HEAD_ONLY Mouselook",
+                WorldRenderOptimization.shouldEmitParticles(
+                    localId = 103L,
+                    filter = hideHeadFilter,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    ownerJellyDolled = false,
+                    distSq = 1f,
+                    maxDistanceMeters = 64f,
+                    attachmentPoint = nonHeadSlot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+            assertTrue(
+                "Expected non-head-rigged attachment on slot $nonHeadSlot to keep emitting in HIDE_HEAD_ONLY Mouselook",
+                WorldRenderOptimization.shouldEmitParticles(
+                    localId = 104L,
+                    filter = hideHeadFilter,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    ownerJellyDolled = false,
+                    distSq = 1f,
+                    maxDistanceMeters = 64f,
+                    attachmentPoint = nonHeadSlot,
+                    isRiggedHeadAttachment = false,
+                ),
+            )
+        }
+        // isolatedLocalId still overrides HIDE_HEAD_ONLY for a head-region or rigged-head emitter.
         assertTrue(
             WorldRenderOptimization.shouldEmitParticles(
                 localId = 102L,
@@ -1833,6 +1872,23 @@ class WorldRenderOptimizationTest {
                 distSq = 1f,
                 maxDistanceMeters = 64f,
                 attachmentPoint = 2,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 103L,
+                filter = hideHeadFilter.copy(isolatedLocalId = 103L),
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 40,
+                isRiggedHeadAttachment = true,
             ),
         )
     }

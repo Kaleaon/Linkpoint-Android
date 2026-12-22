@@ -396,7 +396,7 @@ object SharedSceneDiagnostics {
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit
         val liveRtt = sim.pingRttMs ?: circuit?.lastPingRttMs?.takeIf { it >= 0L }
-        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.packetLossRatio
+        val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
         return NetworkDiagnosticsTelemetry(
             simFps = sim.simFps,
             timeDilation = sim.timeDilation,
@@ -420,6 +420,8 @@ object SharedSceneDiagnostics {
             j2kP95DecodeMs = j2k.p95DecodeMs,
             j2kLastDecodeMs = j2k.lastDecodeMs,
             j2kNativeDecodeCount = j2k.nativeDecodeCount,
+            j2kDecodeMegapixelsPerSec = j2k.decodeMegapixelsPerSec,
+            j2kDecodeMegabytesPerSec = j2k.decodeMegabytesPerSec,
             textureCacheHits = textureFetcher.cacheHitCount,
             textureCacheMisses = textureFetcher.cacheMissCount,
             textureCacheHitRate = textureFetcher.cacheHitRate,

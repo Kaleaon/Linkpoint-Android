@@ -85,7 +85,6 @@ import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginTransportException
 import app.linkpoint.core.login.LoginValidationException
-import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationRuleEngine
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -159,6 +158,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -355,6 +355,7 @@ import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -4494,9 +4495,7 @@ class ViewerHost(
                     glesMinor = minor,
                     filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
-                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                        prefs.vulkanAutoFallbackFingerprint,
-                    ),
+                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
                 )
             }
         },
@@ -4511,6 +4510,16 @@ class ViewerHost(
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+
+    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+
+    /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
+    val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = {
+            worldInput.textInputFocused || worldInput.captureListener != null
+        },
+    )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
@@ -4794,6 +4803,9 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
+    val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
@@ -12126,9 +12138,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = filamentGraphicsApi.value,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12145,9 +12155,7 @@ class ViewerHost(
             glesMinor = cur.detectedGlesMinor,
             filamentApiPreference = api,
             vulkanCapability = cur.vulkanCapability,
-            vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                prefs.vulkanAutoFallbackFingerprint,
-            ),
+            vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
         )
     }
 
@@ -12188,9 +12196,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 vulkanCapability = vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
@@ -12430,9 +12436,7 @@ class ViewerHost(
                 glesMinor = cur.detectedGlesMinor,
                 filamentApiPreference = filamentGraphicsApi.value,
                 vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
-                    prefs.vulkanAutoFallbackFingerprint,
-                ),
+                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
             ).copy(noticeDismissed = true)
         } else if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
@@ -12828,6 +12832,12 @@ class ViewerHost(
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        prefs.keypadModeOverrideEnabled = enabled
+        keypadModeOverrideEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setPerformanceMonitorEnabled(enabled: Boolean) {
@@ -13314,6 +13324,9 @@ class ViewerHost(
 
     /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
+
+    /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.

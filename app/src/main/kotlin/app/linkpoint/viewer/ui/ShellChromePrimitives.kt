@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -374,6 +376,7 @@ internal fun AdaptiveCompactNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .focusGroup()
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -399,8 +402,8 @@ internal fun AdaptiveCompactNavBar(
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
-                                if (focusState.isFocused) {
-                                    scope.launch { bringIntoViewRequester.bringIntoView() }
+                                if (focusState.hasFocus) {
+                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
                                 }
                             }
                     } else {
@@ -465,6 +468,7 @@ internal fun <T> AdaptiveCompactNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .focusGroup()
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -485,8 +489,8 @@ internal fun <T> AdaptiveCompactNavBar(
                         .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { focusState ->
-                            if (focusState.isFocused) {
-                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            if (focusState.hasFocus) {
+                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
                             }
                         }
                 } else {
@@ -503,6 +507,59 @@ internal fun <T> AdaptiveCompactNavBar(
             fadeColor = overflowFadeColor,
             modifier = Modifier.matchParentSize(),
         )
+    }
+}
+
+/**
+ * Scope for [FocusableHorizontalStrip] providing [stripFocusableItem] so each focusable child
+ * automatically scrolls into the horizontal viewport when it (or any descendant) gains focus.
+ */
+internal interface FocusableHorizontalStripScope : RowScope {
+    @Composable
+    fun Modifier.stripFocusableItem(): Modifier
+}
+
+/**
+ * Shared focus-aware horizontally scrollable strip container for tool pills, filter chips,
+ * breadcrumbs, and horizontal carousels. Groups focus traversal with [Modifier.focusGroup] and
+ * ensures every focused child stays visible inside the viewport via [BringIntoViewRequester] on
+ * `focusState.hasFocus` (WCAG 2.2 SC 2.4.7, SC 2.4.11).
+ */
+@Composable
+internal fun FocusableHorizontalStrip(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.Top,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable FocusableHorizontalStripScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier = modifier
+            .focusGroup()
+            .horizontalScroll(scrollState)
+            .padding(contentPadding),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        val rowScope: RowScope = this
+        val stripScope = remember(rowScope, scope) {
+            object : FocusableHorizontalStripScope, RowScope by rowScope {
+                @Composable
+                override fun Modifier.stripFocusableItem(): Modifier {
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    return this
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.hasFocus) {
+                                val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
+                }
+            }
+        }
+        stripScope.content()
     }
 }
 
@@ -911,6 +968,8 @@ internal data class ShellChromeState(
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
+    val desktopCameraHudVisible: Boolean = true,
+    val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
@@ -1181,6 +1240,8 @@ private fun DecoratedChromeSurface(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isRectangularEdgeChrome = shape == RectangleShape
+    val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius
     val surfaceStyle = resolveDecoratedChromeSurfaceStyle(
         pack = pack,
         color = color,
@@ -1198,8 +1259,9 @@ private fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
-                    cornerRadius = cornerRadius,
-                    drawRim = border == null,
+                    cornerRadius = resolvedCornerRadius,
+                    bottomCornerRadius = if (isRectangularEdgeChrome) 0.dp else null,
+                    drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                 )
         } else {
@@ -1430,6 +1492,58 @@ internal fun ShellTopBarFrame(
 }
 
 /**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
+
+/**
+ * Determines whether `worldViewport` should remain composed in `Root`.
+ * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
+ * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
+ * `renderer.destroy()` for both Filament and OpenGL ES backends.
+ */
+internal fun shouldMountWorldViewport(
+    isWorldDestination: Boolean,
+    worldVisited: Boolean,
+    keepWorldInBackground: Boolean,
+    appInForeground: Boolean,
+    backgroundWorldTeardownActive: Boolean,
+): Boolean {
+    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
+        return false
+    }
+    return isWorldDestination || (keepWorldInBackground && worldVisited)
+}
+
+/**
  * Shared region title text composable that attaches `Modifier.semantics { heading() }`
  * for consistent TalkBack heading navigation across all 17 shells.
  */
@@ -1489,58 +1603,6 @@ internal fun ShellTabSurface(
             content()
         }
     }
-}
-
-/**
- * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
- * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
- * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootLovenseConsentBanner(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen && destination != NavDestination.WORLD
-
-/**
- * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
- * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
- * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
- */
-internal fun shouldShowRootAutoPilotChip(
-    isZen: Boolean,
-    destination: NavDestination,
-): Boolean = !isZen &&
-    destination != NavDestination.WORLD &&
-    destination != NavDestination.RADAR &&
-    destination != NavDestination.FRIENDS
-
-/**
- * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
- * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
- * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
- */
-internal fun shouldShowRootPlacesDrawerOverlay(
-    placesDrawerOpen: Boolean,
-    destination: NavDestination,
-): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
-
-/**
- * Determines whether `worldViewport` should remain composed in `Root`.
- * Unmounts the 3D viewport once the background grace timer expires while [appInForeground] is false
- * and [keepWorldInBackground] is false, so `WorldScreen`'s `DisposableEffect(renderer)` invokes
- * `renderer.destroy()` for both Filament and OpenGL ES backends.
- */
-internal fun shouldMountWorldViewport(
-    isWorldDestination: Boolean,
-    worldVisited: Boolean,
-    keepWorldInBackground: Boolean,
-    appInForeground: Boolean,
-    backgroundWorldTeardownActive: Boolean,
-): Boolean {
-    if (!appInForeground && !keepWorldInBackground && backgroundWorldTeardownActive) {
-        return false
-    }
-    return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
 
 internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
