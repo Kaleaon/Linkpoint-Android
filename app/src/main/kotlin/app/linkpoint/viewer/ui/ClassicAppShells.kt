@@ -1050,7 +1050,10 @@ internal fun FrutigerAeroShell(
             .testTag("shell_frutiger_aero_root"),
     ) {
         if (state.isWide) {
-            Box(
+            val railHorizontalPadding = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
+            val railVerticalPadding = spacingUnit.coerceIn(6.dp, 10.dp)
+            val railItemGap = (panelGap * 0.6f).coerceIn(4.dp, 8.dp)
+            Column(
                 modifier = Modifier
                     .safeStartRailPadding()
                     .padding(start = panelGap, top = panelGap, bottom = panelGap)
@@ -1066,22 +1069,20 @@ internal fun FrutigerAeroShell(
                         glassEnabled = glassEnabled,
                     )
                     .testTag("shell_frutiger_aero_rail"),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ScrollableShellRail(
-                    modifier = Modifier.fillMaxSize(),
-                    applySystemBarPadding = false,
-                    contentPadding = PaddingValues(
-                        vertical = spacingUnit.coerceIn(6.dp, 10.dp),
-                        horizontal = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
-                    ),
-                    baseGap = (panelGap * 0.6f).coerceIn(4.dp, 8.dp),
-                    baseItemHeight = 68.dp,
-                    baseHeaderHeight = if (mergeHeaderIntoRail) 72.dp else 0.dp,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    overflowFadeColor = cs.surfaceContainerHigh,
-                ) {
-                    val isCompressed = fitMetrics.compressionPass > 0
-                    if (mergeHeaderIntoRail) {
+                if (mergeHeaderIntoRail) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = railHorizontalPadding,
+                                end = railHorizontalPadding,
+                                top = railVerticalPadding,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(railItemGap),
+                    ) {
                         FrutigerAeroRailHeaderSection(
                             state = state,
                         )
@@ -1090,6 +1091,26 @@ internal fun FrutigerAeroShell(
                             color = lp.specularHighlight.copy(alpha = 0.35f),
                         )
                     }
+                }
+                ScrollableShellRail(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    applySystemBarPadding = false,
+                    contentPadding = PaddingValues(
+                        top = if (mergeHeaderIntoRail) railItemGap else railVerticalPadding,
+                        bottom = railVerticalPadding,
+                        start = railHorizontalPadding,
+                        end = railHorizontalPadding,
+                    ),
+                    baseGap = railItemGap,
+                    itemCount = NavDestination.ALL_ITEMS.size - 1,
+                    baseItemHeight = 68.dp,
+                    baseHeaderHeight = 48.dp,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    overflowFadeColor = cs.surfaceContainerHigh,
+                ) {
+                    val isCompressed = fitMetrics.compressionPass > 0
                     FrutigerAeroStartOrb(
                         selected = state.isDestinationActive(NavDestination.MORE),
                         glassEnabled = glassEnabled,
