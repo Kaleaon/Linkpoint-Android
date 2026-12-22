@@ -2092,6 +2092,7 @@ class WorldRenderer(
      * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
+    private val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     private val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
         engine = engine,
@@ -2162,6 +2163,7 @@ class WorldRenderer(
             rightRefractionTargetValid = false
         }
         refractionPass.setGuardBandEnabled(enabled)
+        sceneDepthPass.setGuardBandEnabled(enabled)
         refractionPassLeft?.setGuardBandEnabled(enabled)
         refractionPassRight?.setGuardBandEnabled(enabled)
     }
@@ -2410,6 +2412,7 @@ class WorldRenderer(
     private val particleBatches = ArrayList<FilamentParticleBatchSlot>()
     private val particleSceneIrradiance = FloatArray(3) { 1f }
     private var activeParticleSceneDepthTexture: Texture? = null
+    private var hasActiveParticlesThisFrame: Boolean = false
 
     private fun findParticleBatchSlot(textureId: UUID, blendMode: Int): FilamentParticleBatchSlot? {
         for (i in 0 until particleBatches.size) {
@@ -3634,6 +3637,16 @@ class WorldRenderer(
             return
         }
         bindWaterRefractionMap(null)
+        val boundParticleDepth = activeParticleSceneDepthTexture
+        if (boundParticleDepth != null &&
+            (
+                boundParticleDepth === refractionPass.depthTexture ||
+                    boundParticleDepth === refractionPassLeft?.depthTexture ||
+                    boundParticleDepth === refractionPassRight?.depthTexture
+                )
+        ) {
+            bindParticleSceneDepthMap(null)
+        }
         refractionPass.releaseTarget()
         refractionPassLeft?.releaseTarget()
         refractionPassRight?.releaseTarget()
@@ -3649,6 +3662,16 @@ class WorldRenderer(
         rightRefractionLastPose = null
         rightRefractionFramesSinceRedraw = 0
         refractionPassActiveNow = false
+    }
+
+    private fun releaseSceneDepthTarget() {
+        val boundParticleDepth = activeParticleSceneDepthTexture
+        if (boundParticleDepth != null && boundParticleDepth === sceneDepthPass.depthTexture) {
+            bindParticleSceneDepthMap(null)
+        }
+        if (sceneDepthPass.isReady) {
+            sceneDepthPass.releaseTarget()
+        }
     }
 
     private val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
@@ -4473,18 +4496,22 @@ class WorldRenderer(
         val _ = monoOffscreenTargetSize.syncIfNeeded(
             targetWidth = width,
             targetHeight = height,
-            targetsHaveViewportSize = refractionPass.hasViewportSize && planarMirrorPass.hasViewportSize,
+            targetsHaveViewportSize = refractionPass.hasViewportSize &&
+                planarMirrorPass.hasViewportSize &&
+                sceneDepthPass.hasViewportSize,
         ) { targetW, targetH ->
-            // Unbind before resizing so no water or mirror MaterialInstance retains a
-            // reference to a texture destroyed inside RefractionPass.resize() or
-            // PlanarMirrorPass.resize().
+            // Unbind before resizing so no water, particle, or mirror MaterialInstance retains a
+            // reference to a texture destroyed inside RefractionPass.resize(), SceneDepthPass.resize(),
+            // or PlanarMirrorPass.resize().
             bindWaterRefractionMap(null)
+            bindParticleSceneDepthMap(null)
             refractionPassActiveNow = false
             monoRefractionTargetValid = false
             monoRefractionLastPose = null
             monoRefractionFramesSinceRedraw = 0
             monoRefractionLastWaterBoundsCount = -1
             refractionPass.resize(targetW, targetH)
+            sceneDepthPass.resize(targetW, targetH)
             materials.bindPlanarMirrorMap(null, null)
             planarMirrorTargetValid = false
             planarMirrorWasActive = false
@@ -4542,21 +4569,113 @@ class WorldRenderer(
                 eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
                 near = CAMERA_NEAR,
             )
+        val redrawMonoRefraction = runRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+            hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
+            wasActivePreviousFrame = refractionPassActiveNow,
+            framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
+            previousPose = monoRefractionLastPose,
+            currentPose = lastCameraPose,
+            moderateLoad = moderateLoad,
+            waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
+        )
+        val allowLocalProbe = gpuMipmapGenerationSupported &&
+            postProcessingSupported &&
+            FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+            )
+        var probeObj: SimObject? = null
+        var probeParams: ReflectionProbeParams? = null
+        var probeTransform: Pair<Vec3, Quat>? = null
+        var probeCenter: Vec3? = null
+        val redrawLocalProbe = if (allowLocalProbe) {
+            val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
+                deviceTier = deviceTier,
+                presetLevel = currentGraphicsPreset().level,
+                powerPolicy = powerPolicy,
+                moderateLoad = moderateLoad,
+            )
+            val _ = localProbeCapturePass.updateResolution(
+                size = probeResolution.size,
+                levels = probeResolution.mipLevels,
+                onBeforeRelease = {
+                    materials.unbindLocalBoxProbeToWhiteCubemap()
+                    detachLocalProbeFromIbl()
+                },
+            )
+            probeObj = enclosingLocalProbeObj
+            probeParams = probeObj?.reflectionProbe
+            probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                session.scene.worldTransform(probeObj)
+            } else {
+                null
+            }
+            probeCenter = probeTransform?.first
+            localProbeCapturePass.willCaptureFace(
+                probeLocalId = probeObj?.localId,
+                probeCenter = probeCenter,
+                probe = probeParams,
+                structuralVersion = session.scene.structuralVersion,
+                moderateLoad = moderateLoad,
+                allowCapture = true,
+                allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+            )
+        } else {
+            false
+        }
+        val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+            isolatedObject = renderDebugFilter.isolatedLocalId != null,
+            shadowDetail = effectiveShadowDetail,
+            deviceTier = deviceTier,
+            powerPolicy = powerPolicy,
+            allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+        ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+        val visibleMirror = if (allowPlanarMirror) {
+            val mirrorCuller = FrustumCuller.fromCamera(
+                pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
+                aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                near = CAMERA_NEAR,
+                far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
+            )
+            PlanarMirrorMath.findNearestVisibleMirror(
+                scene = session.scene,
+                cameraEye = lastCameraPose.eye,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                culler = mirrorCuller,
+            )
+        } else {
+            null
+        }
+        val structuralVer = session.scene.structuralVersion
+        val redrawMirror = visibleMirror != null && FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+            hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
+            wasActivePreviousFrame = planarMirrorWasActive,
+            framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+            previousMirrorLocalId = planarMirrorLastLocalId,
+            currentMirrorLocalId = visibleMirror.localId,
+            previousPose = planarMirrorLastPose,
+            currentPose = lastCameraPose,
+            structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
+            moderateLoad = moderateLoad,
+        )
+        val anyOffscreenSceneRedraw = redrawMonoRefraction || redrawLocalProbe || redrawMirror
+        if (anyOffscreenSceneRedraw) {
+            // Keep main-view depth unbound while any offscreen scene pass redraws so RefractionPass
+            // never triggers a depth read-write feedback loop and probes/mirrors do not sample main depth.
+            bindParticleSceneDepthMap(null)
+        }
         WaterRefractionPassScope.renderMonoPasses(
             runRefraction = runRefraction,
+            redrawRefraction = redrawMonoRefraction,
+            redrawLocalProbe = redrawLocalProbe,
+            redrawPlanarMirror = redrawMirror,
             unbindRefraction = { bindWaterRefractionMap(null) },
             renderRefractionPass = {
                 if (runRefraction) {
-                    val redrawMono = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                        hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
-                        wasActivePreviousFrame = refractionPassActiveNow,
-                        framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
-                        previousPose = monoRefractionLastPose,
-                        currentPose = lastCameraPose,
-                        moderateLoad = moderateLoad,
-                        waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
-                    )
-                    if (redrawMono) {
+                    if (redrawMonoRefraction) {
                         refractionPass.render(renderer)
                         monoRefractionTargetValid = refractionPass.isReady
                         monoRefractionLastPose = lastCameraPose
@@ -4577,38 +4696,7 @@ class WorldRenderer(
             },
             renderLocalProbePass = {
                 // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
-                val allowLocalProbe = gpuMipmapGenerationSupported &&
-                    postProcessingSupported &&
-                    FilamentRenderPolicy.shouldRunLocalProbeCapture(
-                        dynamicSkyIbl = effectiveDynamicSkyIbl,
-                        isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                        deviceTier = deviceTier,
-                        powerPolicy = powerPolicy,
-                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                    )
                 if (allowLocalProbe) {
-                    val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
-                        deviceTier = deviceTier,
-                        presetLevel = currentGraphicsPreset().level,
-                        powerPolicy = powerPolicy,
-                        moderateLoad = moderateLoad,
-                    )
-                    val _ = localProbeCapturePass.updateResolution(
-                        size = probeResolution.size,
-                        levels = probeResolution.mipLevels,
-                        onBeforeRelease = {
-                            materials.unbindLocalBoxProbeToWhiteCubemap()
-                            detachLocalProbeFromIbl()
-                        },
-                    )
-                    val probeObj = enclosingLocalProbeObj
-                    val probeParams = probeObj?.reflectionProbe
-                    val probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                        session.scene.worldTransform(probeObj)
-                    } else {
-                        null
-                    }
-                    val probeCenter = probeTransform?.first
                     val nextLocalProbe = localProbeCapturePass.stepAndRender(
                         renderer = renderer,
                         probeLocalId = probeObj?.localId,
@@ -4643,14 +4731,16 @@ class WorldRenderer(
                         }
                     }
                     val activeBoxTexture = if (probeParams?.isBox == true) nextLocalCubemap else null
-                    if (activeBoxTexture != null && probeTransform != null && probeObj != null) {
+                    val activeProbeObj = probeObj
+                    val activeProbeTransform = probeTransform
+                    if (activeBoxTexture != null && activeProbeTransform != null && activeProbeObj != null) {
                         val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
-                            center = probeTransform.first,
-                            rotation = probeTransform.second,
+                            center = activeProbeTransform.first,
+                            rotation = activeProbeTransform.second,
                             halfExtents = Vec3(
-                                probeObj.scale.x * 0.5f,
-                                probeObj.scale.y * 0.5f,
-                                probeObj.scale.z * 0.5f,
+                                activeProbeObj.scale.x * 0.5f,
+                                activeProbeObj.scale.y * 0.5f,
+                                activeProbeObj.scale.z * 0.5f,
                             ),
                             maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
                             iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale),
@@ -4687,42 +4777,7 @@ class WorldRenderer(
             },
             renderPlanarMirrorPass = {
                 // Dedicated half-res planar mirror reflection pass (MIRROR_LAYER excluded on pass view).
-                val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    shadowDetail = effectiveShadowDetail,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowPlanarMirrors = currentBudget.allowPlanarMirrors,
-                ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
-                val visibleMirror = if (allowPlanarMirror) {
-                    val mirrorCuller = FrustumCuller.fromCamera(
-                        pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
-                        aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
-                        near = CAMERA_NEAR,
-                        far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
-                    )
-                    PlanarMirrorMath.findNearestVisibleMirror(
-                        scene = session.scene,
-                        cameraEye = lastCameraPose.eye,
-                        drawDistanceMeters = effectiveDrawDistanceMeters(),
-                        culler = mirrorCuller,
-                    )
-                } else {
-                    null
-                }
                 if (visibleMirror != null) {
-                    val structuralVer = session.scene.structuralVersion
-                    val redrawMirror = FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
-                        hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
-                        wasActivePreviousFrame = planarMirrorWasActive,
-                        framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
-                        previousMirrorLocalId = planarMirrorLastLocalId,
-                        currentMirrorLocalId = visibleMirror.localId,
-                        previousPose = planarMirrorLastPose,
-                        currentPose = lastCameraPose,
-                        structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
-                        moderateLoad = moderateLoad,
-                    )
                     if (redrawMirror) {
                         // Unbind before writing to prevent a read/write feedback loop.
                         materials.bindPlanarMirrorMap(null, null)
@@ -4786,7 +4841,36 @@ class WorldRenderer(
                 }
             },
             bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
-            renderMainView = { renderer.render(view) },
+            renderMainView = {
+                val particleDepthDecision = resolveParticleSceneDepthPlan(
+                    hasActiveParticles = hasActiveParticlesThisFrame,
+                    deviceTier = deviceTier,
+                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+                    refractionRedrawnThisFrame = redrawMonoRefraction && refractionPass.isReady,
+                    hasRefractionDepthTexture = refractionPass.depthTexture != null,
+                    sceneDepthPassHasViewportSize = postProcessingSupported && sceneDepthPass.hasViewportSize,
+                    sceneDepthPassReady = sceneDepthPass.isReady,
+                )
+                if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
+                    releaseSceneDepthTarget()
+                }
+                if (particleDepthDecision.shouldRunSceneDepthPass) {
+                    if (activeParticleSceneDepthTexture != null &&
+                        activeParticleSceneDepthTexture === sceneDepthPass.depthTexture
+                    ) {
+                        bindParticleSceneDepthMap(null)
+                    }
+                    sceneDepthPass.render(renderer)
+                }
+                val nextParticleDepth = selectParticleSceneDepthTexture(
+                    decision = particleDepthDecision,
+                    refractionDepthTexture = refractionPass.depthTexture,
+                    sceneDepthTexture = sceneDepthPass.depthTexture,
+                )
+                bindParticleSceneDepthMap(nextParticleDepth)
+                renderer.render(view)
+            },
         )
     }
 
@@ -5134,6 +5218,7 @@ class WorldRenderer(
         // then immediately rebind the new mono target instead of waiting up
         // to ~1 s for the next throttled syncEnvironment().
         bindWaterRefractionMap(null)
+        bindParticleSceneDepthMap(null)
         refractionPassActiveNow = false
         monoRefractionTargetValid = false
         monoRefractionLastPose = null
@@ -5148,6 +5233,7 @@ class WorldRenderer(
         rightRefractionLastPose = null
         rightRefractionFramesSinceRedraw = 0
         refractionPass.resize(width, height)
+        sceneDepthPass.resize(width, height)
         materials.bindPlanarMirrorMap(null, null)
         planarMirrorTargetValid = false
         planarMirrorWasActive = false
@@ -5291,7 +5377,10 @@ class WorldRenderer(
                             unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
                             renderPanoramaView = {
                                 WaterRefractionPassScope.renderPanoramaPass(
-                                    unbindRefraction = { bindWaterRefractionMap(null) },
+                                    unbindRefraction = {
+                                        bindWaterRefractionMap(null)
+                                        bindParticleSceneDepthMap(null)
+                                    },
                                     renderPanoramaView = { renderer.render(view) },
                                 )
                             },
@@ -5312,6 +5401,7 @@ class WorldRenderer(
                         camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                         if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                             bindWaterRefractionMap(null)
+                            bindParticleSceneDepthMap(null)
                             leftPass.resize(halfW, viewportHeight)
                             rightPass.resize(viewportWidth - halfW, viewportHeight)
                             leftRefractionTargetValid = false
@@ -5389,7 +5479,10 @@ class WorldRenderer(
                                 WaterRefractionPassScope.renderStereoEyePass(
                                     runRefraction = runLeftRefraction,
                                     redrawRefraction = redrawLeft,
-                                    unbindRefraction = { bindWaterRefractionMap(null) },
+                                    unbindRefraction = {
+                                        bindWaterRefractionMap(null)
+                                        bindParticleSceneDepthMap(null)
+                                    },
                                     renderRefractionPass = {
                                         leftPass.render(renderer)
                                         leftRefractionTargetValid = leftPass.isReady
@@ -5398,6 +5491,7 @@ class WorldRenderer(
                                     },
                                     bindEyeRefraction = {
                                         bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
+                                        bindParticleSceneDepthMap(if (leftPass.texture != null) leftPass.depthTexture else null)
                                     },
                                     renderEyeView = { renderer.render(view) },
                                 )
@@ -5439,7 +5533,10 @@ class WorldRenderer(
                                 WaterRefractionPassScope.renderStereoEyePass(
                                     runRefraction = runRightRefraction,
                                     redrawRefraction = redrawRight,
-                                    unbindRefraction = { bindWaterRefractionMap(null) },
+                                    unbindRefraction = {
+                                        bindWaterRefractionMap(null)
+                                        bindParticleSceneDepthMap(null)
+                                    },
                                     renderRefractionPass = {
                                         rightPass.render(renderer)
                                         rightRefractionTargetValid = rightPass.isReady
@@ -5448,6 +5545,7 @@ class WorldRenderer(
                                     },
                                     bindEyeRefraction = {
                                         bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
+                                        bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
                                     },
                                     renderEyeView = { renderer.render(view) },
                                 )
@@ -12503,7 +12601,6 @@ class WorldRenderer(
     private fun bindWaterRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
         environmentRenderer.bindRefractionMap(texture, depthTexture)
         waterPrimRenderer.bindRefractionMap(texture, depthTexture)
-        bindParticleSceneDepthMap(if (texture != null) depthTexture else null)
     }
 
     private fun resolveEffectiveParticleDepthTexture(candidate: Texture?): Texture? {
@@ -13781,6 +13878,7 @@ class WorldRenderer(
                 irradianceB = irrB,
             )
         }
+        hasActiveParticlesThisFrame = total > 0
         stats = stats.copy(particles = total)
     }
 
@@ -13794,6 +13892,7 @@ class WorldRenderer(
             engine.destroyMaterialInstance(slot.materialInstance)
         }
         particleBatches.clear()
+        hasActiveParticlesThisFrame = false
     }
 
     private fun rebindParticleBatchTexture(
@@ -14059,6 +14158,7 @@ class WorldRenderer(
                     projectorShadowPass.releaseTargets()
                 },
                 unbindAndReleaseRefraction = ::releaseRefractionTargets,
+                unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                 unbindPlanarMirror = {
                     materials.bindPlanarMirrorMap(null, null)
                     planarMirrorTargetValid = false
@@ -14837,6 +14937,7 @@ class WorldRenderer(
                 // Destroy all renderers and MaterialInstances BEFORE gpuTextures.destroy() so Filament
                 // never observes a live MaterialInstance referencing a destroyed Texture.
                 bindWaterRefractionMap(null)
+                bindParticleSceneDepthMap(null)
                 terrain.destroy()
                 environmentRenderer.destroy()
                 weatherRenderer.destroy()
@@ -14852,6 +14953,7 @@ class WorldRenderer(
                 waterPrimRenderer.destroy()
                 waterPrimSyncCache.clear()
                 refractionPass.destroy()
+                sceneDepthPass.destroy()
                 refractionPassLeft?.destroy()
                 refractionPassLeft = null
                 refractionPassRight?.destroy()
@@ -15834,34 +15936,6 @@ internal fun shouldThrottleEnvironmentSync(
     nowNanos - lastEnvNanos < intervalNanos
 
 /**
- * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under
- * [MemoryTrimTier.AGGRESSIVE]. Enforces unbind-before-release ordering across projector shadows,
- * mono/stereo water refraction, planar mirror reflections, and local reflection probes so
- * `FMaterialInstance::commit()` and `IndirectLight` never sample a retired Filament texture.
- */
-internal inline fun runAggressiveOffscreenPassTeardown(
-    unbindAndReleaseProjectorShadow: () -> Unit,
-    unbindAndReleaseRefraction: () -> Unit,
-    unbindPlanarMirror: () -> Unit,
-    releasePlanarMirrorTarget: () -> Unit,
-    hasActiveLocalProbe: Boolean,
-    restoreOutdoorReflections: () -> Unit,
-    hasAllocatedLocalProbeTargets: Boolean,
-    releaseLocalProbeTargets: () -> Unit,
-) {
-    unbindAndReleaseProjectorShadow()
-    unbindAndReleaseRefraction()
-    unbindPlanarMirror()
-    releasePlanarMirrorTarget()
-    if (hasActiveLocalProbe) {
-        restoreOutdoorReflections()
-    }
-    if (hasAllocatedLocalProbeTargets) {
-        releaseLocalProbeTargets()
-    }
-}
-
-/**
  * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
  * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
  * saving a clip, and cleans up any pending encoder fault on the Filament thread.
@@ -15954,86 +16028,4 @@ internal inline fun flushStoppedTrimTexturesBounded(
         flushAllTextures()
     }
     return flushed
-}
-
-/**
- * Pure-Kotlin policy deciding whether `surfaceCreated` should defer `Engine.createSwapChain`
- * until `surfaceChanged` confirms dimensions are within [SOFTWARE_GL_MAX_SURFACE_DIMENSION].
- *
- * On software OpenGL ES renderers (`postProcessingSupported == false`), deferring creation ensures
- * `SurfaceHolder.setFixedSize` always runs before Filament's backend thread binds an `EGLSurface`
- * to the `ANativeWindow`. Real GPUs and Vulkan (`postProcessingSupported == true`) keep eager
- * `SwapChain` creation in `surfaceCreated`.
- */
-internal fun shouldDeferSwapChainCreationUntilSurfaceChanged(
-    postProcessingSupported: Boolean,
-): Boolean = !postProcessingSupported
-
-/**
- * Computes the capped `(width, height)` for `SurfaceHolder.setFixedSize` on software OpenGL ES
- * renderers when `maxOf(width, height) > maxDimension`, or returns `null` when the surface should
- * keep its native dimensions (hardware GPU/Vulkan or already within [maxDimension]).
- */
-internal fun resolveSoftwareGlFixedSurfaceSize(
-    width: Int,
-    height: Int,
-    postProcessingSupported: Boolean,
-    maxDimension: Int,
-): Pair<Int, Int>? {
-    if (postProcessingSupported || width <= 0 || height <= 0 || maxDimension <= 0) return null
-    val longEdge = maxOf(width, height)
-    if (longEdge <= maxDimension) return null
-    val scale = maxDimension.toFloat() / longEdge
-    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
-}
-
-/**
- * Pure-Kotlin policy deciding whether to attach Filament's native
- * `SwapChain.setFrameCompletedCallback` (`EGLSyncKHR`/`GLSync` fence wait) for the one-shot
- * first-frame signal. Software OpenGL ES renderers (`postProcessingSupported == false`) instead
- * dispatch the one-shot signal on the main Handler after `renderer.endFrame()` returns.
- */
-internal fun shouldUseNativeFirstFrameCallback(
-    postProcessingSupported: Boolean,
-): Boolean = postProcessingSupported
-
-/**
- * Executes a blocking teardown/close [action] on a daemon thread and waits at most [timeoutMs] ms
- * for completion, returning `true` if [action] finished within the budget or `false` if it timed
- * out (invoking [onTimeout]). Used by instrumentation teardown to prevent an abandoned Filament
- * SwapChain from wedging `ActivityScenario.close()` indefinitely after `PAUSED`.
- */
-internal fun runBoundedCloseAction(
-    timeoutMs: Long,
-    threadName: String = "bounded-close",
-    action: () -> Unit,
-    onError: (Throwable) -> Unit = {},
-    onTimeout: () -> Unit = {},
-): Boolean {
-    val latch = java.util.concurrent.CountDownLatch(1)
-    val worker = Thread(
-        {
-            try {
-                action()
-            } catch (t: Throwable) {
-                onError(t)
-            } finally {
-                latch.countDown()
-            }
-        },
-        threadName,
-    ).apply {
-        isDaemon = true
-    }
-    worker.start()
-    val completed = try {
-        latch.await(timeoutMs.coerceAtLeast(1L), java.util.concurrent.TimeUnit.MILLISECONDS)
-    } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-        false
-    }
-    if (!completed) {
-        onTimeout()
-    }
-    return completed
 }
