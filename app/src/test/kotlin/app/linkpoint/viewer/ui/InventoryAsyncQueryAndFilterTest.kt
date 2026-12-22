@@ -293,8 +293,8 @@ class InventoryAsyncQueryAndFilterTest {
             ?: error("Could not locate InfoScreens.kt from ${File(".").absolutePath}")
         // Contextual action sheet host lives in its own file; join it so the
         // filter-chip transition pins below still span the moved block.
-        val infoSrc = infoFile.readText() +
-            File(infoFile.parentFile, "InventoryContextualActionSheetHost.kt").readText()
+        val infoSrc = listOf("InfoScreens.kt", "InventoryContextualActionSheetHost.kt")
+            .joinToString("\n") { File(infoFile.parentFile, it).readText() }
 
         assertTrue("InventoryScreen must detect browse mode via isBrowseMode", infoSrc.contains("InventoryActionLogic.isBrowseMode("))
         assertTrue("InventoryScreen browse mode must use directChildren", infoSrc.contains("InventoryActionLogic.directChildren(inv, current)"))
