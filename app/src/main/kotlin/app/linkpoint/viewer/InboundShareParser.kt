@@ -70,6 +70,12 @@ sealed class PendingInboundUpload {
         val localTextureId: UUID,
         val displayName: String,
     ) : PendingInboundUpload()
+
+    /** One-tap promotion of a session-scoped Local PBR Material pack into Upload Studio. */
+    data class LocalPbrMaterialPromotion(
+        val localMaterialId: UUID,
+        val displayName: String,
+    ) : PendingInboundUpload()
 }
 
 /** Queued launcher shortcut or AppSearch deep-link action deferred until the resident signs in. */

@@ -519,6 +519,115 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        val overrideColor = Color(0xFF1F2A38)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val disabledStyle = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val disabledModal = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+                resolvedLook = resolved,
+                glassEnabled = false,
+            )
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+
+            when (treatment) {
+                SurfaceTreatment.FROSTED -> {
+                    assertEquals(
+                        "${pack.key} FROSTED must resolve to STANDARD when glassEnabled=false",
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(
+                        "${pack.key} FROSTED must not use shader backdrop when glassEnabled=false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    val resolvedContainer = resolveChromeSurfaceContainerColor(
+                        pack = pack,
+                        fallbackContainerColor = resolved.panelSurface,
+                        glassEnabled = false,
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED disabled-glass containerColor must be opaque",
+                        resolved.panelSurface.copy(alpha = 1f),
+                        resolvedContainer,
+                    )
+                    assertEquals(1f, resolvedContainer.alpha, 0.001f)
+                    assertEquals(resolved.panelSurface.copy(alpha = 1f), disabledStyle.containerColor)
+                    assertEquals(disabledModal.opaqueSurfaceRef, disabledModal.surfaceColor)
+                    assertEquals(1f, disabledModal.surfaceColor.alpha, 0.001f)
+                    assertEquals(
+                        overrideColor,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = overrideColor,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
+                    )
+                }
+
+                SurfaceTreatment.GLOSS -> {
+                    assertEquals(
+                        "${pack.key} GLOSS must preserve GLOSS decoration when glassEnabled=false",
+                        ChromeSurfaceDecorationKind.GLOSS,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertTrue(
+                        "${pack.key} GLOSS must keep shader backdrop when glassEnabled=false",
+                        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false),
+                    )
+                    assertEquals(Color.Transparent, disabledStyle.containerColor)
+                }
+
+                SurfaceTreatment.AQUA_PORCELAIN -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.AQUA_PORCELAIN,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                }
+
+                SurfaceTreatment.BEVEL -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.BEVEL,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.panelSurface, disabledStyle.containerColor)
+                }
+
+                SurfaceTreatment.STANDARD -> {
+                    assertEquals(
+                        ChromeSurfaceDecorationKind.STANDARD,
+                        resolveChromeSurfaceDecorationKind(pack, glassEnabled = false),
+                    )
+                    assertFalse(chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = false))
+                    assertEquals(resolved.viewportOverlaySurface, disabledStyle.containerColor)
+                }
+            }
+        }
+    }
+
+    @Test
     fun viewportOverlayTokensVerifyWcagChromeContrastForMetroAndPreserveNonFlatPacks() {
         val typo = Typography()
         for (palette in Palettes.ALL) {
