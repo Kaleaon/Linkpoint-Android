@@ -138,7 +138,6 @@ internal class ViewerHostSettingsBackupController(
         host.vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
         host._frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         host.predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-        host.predictivePreloader.enabled = prefs.predictiveTexturePreloading
         host.keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
