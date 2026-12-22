@@ -1124,7 +1124,12 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
                     }
                 },
                 onHapticEvent = { event ->
-                    val _ = host.worldHaptics.dispatch(event)
+                    val _ =
+                        host.worldHaptics.dispatch(
+                            with(app.linkpoint.viewer.world.AppWorldHostBridge) {
+                                event.toWorldHapticEvent()
+                            },
+                        )
                 },
             ),
         )

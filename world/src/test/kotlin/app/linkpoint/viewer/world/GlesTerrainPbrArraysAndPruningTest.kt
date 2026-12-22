@@ -1,0 +1,735 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
+import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Behavioral JVM unit tests for the OpenGL ES 3.0 4-layer GL_TEXTURE_2D_ARRAY terrain PBR
+ * pipeline and zero-weight / unloaded-slot fetch pruning across ES 3.0 and ES 2.0.
+ */
+class GlesTerrainPbrArraysAndPruningTest {
+    private val stubHttp = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private data class UploadedSlice(
+        val handle: Int,
+        val dim: Int,
+        val layer: Int,
+        val bytes: ByteArray,
+    )
+
+    private class FakeTerrainArrayGlOps : GlesTerrainArrayGlOps {
+        private val nextId = AtomicInteger(500)
+        val created = ArrayList<Triple<Int, Int, Boolean>>() // (handle, dimension, isSrgb)
+        val createdLevels = ArrayList<Int>()
+        val deleted = ArrayList<Int>()
+        val uploads = ArrayList<UploadedSlice>()
+        val mipmapped = ArrayList<Int>()
+
+        override fun createArrayTexture(
+            dim: Int,
+            levels: Int,
+            srgb: Boolean,
+        ): Int {
+            val handle = nextId.getAndIncrement()
+            created += Triple(handle, dim, srgb)
+            createdLevels += levels
+            return handle
+        }
+
+        override fun uploadSlice(
+            textureId: Int,
+            layer: Int,
+            dim: Int,
+            buffer: ByteBuffer,
+        ) {
+            val dup = buffer.duplicate()
+            val copy = ByteArray(dup.remaining())
+            dup.get(copy)
+            uploads += UploadedSlice(textureId, dim, layer, copy)
+        }
+
+        override fun generateMipmaps(textureId: Int) {
+            mipmapped += textureId
+        }
+
+        override fun deleteTexture(textureId: Int) {
+            deleted += textureId
+        }
+    }
+
+    private data class CacheHarness(
+        val scope: CoroutineScope,
+        val pool: SharedRenderResourcePool,
+        val fetcher: TextureFetcher,
+        val cache: GlesTextureCache,
+    ) {
+        fun close() {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private fun createCacheHarness(isEs3: Boolean): CacheHarness {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp, scope, { null })
+        val nextGlId = AtomicInteger(100)
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = isEs3,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(
+                    glId = nextGlId.getAndIncrement(),
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                    isFullyTransparent = data.isFullyTransparent,
+                    isPreviewMip = data.isPreviewMip,
+                    targetMaxDimension = data.targetMaxDimension,
+                )
+            },
+            deleteOverride = {},
+            clockNs = { 1_000_000L },
+        )
+        return CacheHarness(scope, pool, fetcher, cache)
+    }
+
+    private fun solidRgba(
+        size: Int,
+        r: Int,
+        g: Int,
+        b: Int,
+        a: Int = 255,
+    ): TextureData {
+        val bytes = ByteArray(size * size * 4)
+        var i = 0
+        while (i < bytes.size) {
+            bytes[i] = r.toByte()
+            bytes[i + 1] = g.toByte()
+            bytes[i + 2] = b.toByte()
+            bytes[i + 3] = a.toByte()
+            i += 4
+        }
+        return TextureData(
+            width = size,
+            height = size,
+            hasAlpha = a < 255,
+            levels = listOf(bytes),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+            targetMaxDimension = size,
+            pixelFormat = TexturePixelFormat.RGBA8,
+        )
+    }
+
+    private fun terrainInfo(
+        detailTextureIds: List<UUID> = List(4) { UUID(0L, 0L) },
+        materialIds: List<UUID?> = List(4) { null },
+    ): TerrainInfo = TerrainInfo(
+        detailTextureIds = detailTextureIds,
+        startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+        heightRanges = floatArrayOf(20f, 20f, 20f, 20f),
+        materialIds = materialIds,
+    )
+
+    private fun samplerDeclarations(fragmentSource: String): List<String> = Regex("""uniform\s+(?:(?:lowp|mediump|highp)\s+)?sampler\w+\s+(\w+)\s*;""")
+        .findAll(fragmentSource)
+        .map { it.groupValues[1] }
+        .toList()
+
+    @Test
+    fun es3TerrainShaderUsesFourTextureArraysPreBranchDerivativesAndAnalyticTbn() {
+        val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true)
+        val fs = pair.fragmentSource
+
+        assertTrue(fs.contains("#version 300 es"))
+        assertTrue(fs.contains("precision mediump sampler2DArray;"))
+
+        val samplers = samplerDeclarations(fs)
+        assertTrue("ES 3.0 terrain must bind <= 9 sampler units (6 terrain/shadow + 2 projectors + 1 projector shadow), got $samplers", samplers.size <= 9)
+        assertEquals(
+            setOf(
+                "uComposition",
+                "uDetailArray",
+                "uNormalArray",
+                "uMrArray",
+                "uEmissiveArray",
+                "uShadowMap",
+                "uProjMap0",
+                "uProjMap1",
+                "uProjShadowMap",
+            ),
+            samplers.toSet(),
+        )
+        assertFalse(fs.contains("uDetail0"))
+        assertFalse(fs.contains("uDetailFlipY"))
+
+        // Pre-branch derivatives + textureGrad pruning inside main().
+        val mainBody = fs.substringAfter("void main()")
+        val dfdxIdx = mainBody.indexOf("dFdx(")
+        val dfdyIdx = mainBody.indexOf("dFdy(")
+        val firstBranchIdx = mainBody.indexOf("if (")
+        assertTrue("ES 3.0 terrain must call dFdx", dfdxIdx > 0)
+        assertTrue("ES 3.0 terrain must call dFdy", dfdyIdx > 0)
+        assertTrue("ES 3.0 terrain must compute dFdx before first dynamic branch", dfdxIdx < firstBranchIdx)
+        assertTrue("ES 3.0 terrain must compute dFdy before first dynamic branch", dfdyIdx < firstBranchIdx)
+        assertTrue("ES 3.0 terrain must sample arrays with textureGrad", Regex("""textureGrad\(\s*uDetailArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample normal arrays with textureGrad", Regex("""textureGrad\(\s*uNormalArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample MR arrays with textureGrad", Regex("""textureGrad\(\s*uMrArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample emissive arrays with textureGrad", Regex("""textureGrad\(\s*uEmissiveArray\b""").containsMatchIn(fs))
+
+        // Pruning thresholds matching materials/terrain.mat.
+        assertTrue(fs.contains("const float layerWeightEps = 0.004;"))
+        assertTrue(fs.contains("const float triWeightEps = 0.01;"))
+        assertTrue(fs.contains("const float slopeThreshold = 0.90;"))
+        assertTrue(fs.contains("uUseTriplanar > 0.5"))
+
+        // Analytic heightfield tangent frame from vNormal + Cook-Torrance PBR.
+        assertTrue(fs.contains("mat3 worldTbn = mat3(hT, hB, worldGeoNormal);"))
+        assertTrue(fs.contains("evalPbrLightF0("))
+        assertTrue(fs.contains("srgbToLinear("))
+        assertTrue(fs.contains("acesFilm("))
+        assertTrue(fs.contains("linearToSrgb("))
+    }
+
+    @Test
+    fun es2TerrainShaderPrunesUnusedAndZeroWeightDetailFetchesWithoutEs3Features() {
+        val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false)
+        val fs = pair.fragmentSource
+
+        assertFalse(fs.contains("#version 300 es"))
+        assertFalse(fs.contains("sampler2DArray"))
+        assertFalse(fs.contains("textureGrad("))
+        assertFalse(fs.contains("dFdx("))
+        assertFalse(fs.contains("dFdy("))
+
+        val samplers = samplerDeclarations(fs)
+        assertEquals(5, samplers.size)
+        assertEquals(setOf("uComposition", "uDetail0", "uDetail1", "uDetail2", "uDetail3"), samplers.toSet())
+
+        // Zero-weight and unloaded-slot pruning inside the height-band branch.
+        assertTrue(fs.contains("const float layerWeightEps = 0.004;"))
+        val baseBranchIdx = fs.indexOf("if (base < 1)")
+        val firstDetailFetchIdx = fs.indexOf("texture2D(uDetail0")
+        assertTrue("ES 2.0 detail0 fetch must be inside the base branch", firstDetailFetchIdx > baseBranchIdx)
+        assertTrue(fs.contains("uDetailUse.x > 0.5"))
+        assertTrue(fs.contains("uDetailUse.y > 0.5"))
+        assertTrue(fs.contains("uDetailUse.z > 0.5"))
+        assertTrue(fs.contains("uDetailUse.w > 0.5"))
+
+        // Scalar PBR factors applied on ES 2.0 fallback.
+        assertTrue(fs.contains("uBaseColorFactor0"))
+        assertTrue(fs.contains("uBaseColorFactor3"))
+        assertTrue(fs.contains("uEmissiveFactor0"))
+        assertTrue(fs.contains("uEmissiveFactor3"))
+    }
+
+    @Test
+    fun es3ReconcilesFullGltfMaterialPacksSeparateOcclusionAndReleasesSecondaryArraysOnLegacyRegion() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+            val matId = UUID.randomUUID()
+            val baseId = UUID.randomUUID()
+            val normId = UUID.randomUUID()
+            val mrId = UUID.randomUUID()
+            val occId = UUID.randomUUID()
+            val emId = UUID.randomUUID()
+
+            harness.pool.putTexture(baseId, solidRgba(8, 200, 100, 50))
+            harness.pool.putTexture(normId, solidRgba(8, 128, 128, 255))
+            harness.pool.putTexture(mrId, solidRgba(8, 255, 180, 64, 255))
+            harness.pool.putTexture(occId, solidRgba(8, 96, 96, 96, 255))
+            harness.pool.putTexture(emId, solidRgba(8, 220, 40, 10))
+
+            val pbrMaterial = GltfMaterial(
+                baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+                metallicFactor = 0.25f,
+                roughnessFactor = 0.65f,
+                normalScale = 1.2f,
+                occlusionStrength = 0.85f,
+                emissive = floatArrayOf(0.5f, 0.2f, 0.1f),
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseId,
+                    TextureSlot.NORMAL to normId,
+                    TextureSlot.METALLIC_ROUGHNESS to mrId,
+                    TextureSlot.OCCLUSION to occId,
+                    TextureSlot.EMISSIVE to emId,
+                ),
+            )
+            val pbrRegion = terrainInfo(
+                materialIds = listOf(matId, null, null, null),
+            )
+
+            env.updateTerrain(
+                h = Heightmap(),
+                info = pbrRegion,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+                requestMaterial = {},
+                peekMaterial = { id -> if (id == matId) pbrMaterial else null },
+                pbrEnabled = true,
+            )
+
+            // Four 4-slice arrays created: baseColor (sRGB), normal (linear), MR+AO (linear), emissive (sRGB).
+            assertEquals(4, glOps.created.size)
+            assertEquals(true, glOps.created[0].third)
+            assertEquals(false, glOps.created[1].third)
+            assertEquals(false, glOps.created[2].third)
+            assertEquals(true, glOps.created[3].third)
+            assertEquals(4, glOps.mipmapped.distinct().size)
+
+            // Verify separate occlusion red channel (96) was packed into the MR array alpha channel.
+            val mrHandle = glOps.created[2].first
+            val mrUpload = glOps.uploads.last { it.handle == mrHandle && it.layer == 0 }
+            assertEquals(96, mrUpload.bytes[3].toInt() and 0xFF)
+            assertEquals(180, mrUpload.bytes[1].toInt() and 0xFF)
+            assertEquals(64, mrUpload.bytes[2].toInt() and 0xFF)
+
+            // Switch to a legacy diffuse-only region: secondary arrays (normal, MR, emissive) must be released.
+            val legacyTexId = UUID.randomUUID()
+            harness.pool.putTexture(legacyTexId, solidRgba(8, 120, 150, 80))
+            val legacyRegion = terrainInfo(
+                detailTextureIds = listOf(legacyTexId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)),
+            )
+            env.updateTerrain(
+                h = Heightmap(),
+                info = legacyRegion,
+                gridX = 1001,
+                gridY = 1000,
+                nowNanos = 2_000_000L,
+                requestMaterial = {},
+                peekMaterial = { null },
+                pbrEnabled = true,
+            )
+
+            val secondaryHandles = setOf(glOps.created[1].first, glOps.created[2].first, glOps.created[3].first)
+            assertTrue(
+                "Legacy region must release unused normal/MR/emissive arrays",
+                glOps.deleted.toSet().containsAll(secondaryHandles),
+            )
+            assertFalse(
+                "Legacy region must keep baseColor array handle",
+                glOps.deleted.contains(glOps.created[0].first),
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3LifecycleHandlesTrimContextLossRegionResetDeviceTierResizeAndDestroy() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, solidRgba(8, 90, 140, 70))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+
+            // Initial upload creates baseColor array at STANDARD tier dimension.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertEquals(1, glOps.created.size)
+            assertEquals(resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 1024), glOps.created[0].second)
+            val firstHandle = glOps.created[0].first
+
+            // NORMAL trim keeps array handle alive (only clears slice cache & staging pool).
+            env.trimTerrainMemory(MemoryTrimTier.NORMAL)
+            assertTrue(glOps.deleted.isEmpty())
+
+            // AGGRESSIVE trim deletes array handle; next updateTerrain cleanly recreates & re-uploads.
+            env.trimTerrainMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(listOf(firstHandle), glOps.deleted)
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L)
+            assertEquals(2, glOps.created.size)
+            val secondHandle = glOps.created[1].first
+
+            // EGL context loss must NOT invoke glDeleteTextures, and next updateTerrain recreates cleanly.
+            val deletesBeforeLoss = glOps.deleted.size
+            env.handleContextLost()
+            assertEquals(deletesBeforeLoss, glOps.deleted.size)
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 3_000_000L)
+            assertEquals(3, glOps.created.size)
+            val thirdHandle = glOps.created[2].first
+
+            // Region change teardown destroys current array handle.
+            env.resetTerrainForRegionChange()
+            assertTrue(glOps.deleted.contains(thirdHandle))
+            env.updateTerrain(Heightmap(), region, 1001, 1000, 4_000_000L)
+            assertEquals(4, glOps.created.size)
+            val fourthHandle = glOps.created[3].first
+
+            // DeviceTier change destroys old handle and allocates at the new tier dimension.
+            env.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertTrue(glOps.deleted.contains(fourthHandle))
+            env.updateTerrain(Heightmap(), region, 1001, 1000, 5_000_000L)
+            assertEquals(5, glOps.created.size)
+            assertEquals(resolveTerrainPbrArrayDimension(DeviceTier.CONSTRAINED, 1024), glOps.created[4].second)
+            val fifthHandle = glOps.created[4].first
+
+            // Destroy releases active array handle.
+            env.destroy()
+            assertTrue(glOps.deleted.contains(fifthHandle))
+            assertFalse(glOps.deleted.contains(secondHandle))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es2FallbackNeverCreatesTextureArraysAndRetainsMaterialBaseColorAndFactors() {
+        val harness = createCacheHarness(isEs3 = false)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = glOps,
+            )
+            val matId = UUID.randomUUID()
+            val baseId = UUID.randomUUID()
+            harness.pool.putTexture(baseId, solidRgba(8, 160, 120, 80))
+            val material = GltfMaterial(
+                baseColor = floatArrayOf(0.5f, 0.6f, 0.7f, 1f),
+                emissive = floatArrayOf(0.2f, 0.3f, 0.4f),
+                textures = mapOf(TextureSlot.BASE_COLOR to baseId),
+            )
+            val region = terrainInfo(
+                materialIds = listOf(matId, null, null, null),
+            )
+
+            env.updateTerrain(
+                h = Heightmap(),
+                info = region,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+                requestMaterial = {},
+                peekMaterial = { id -> if (id == matId) material else null },
+                pbrEnabled = true,
+            )
+
+            assertTrue("ES 2.0 must never create GL_TEXTURE_2D_ARRAY handles", glOps.created.isEmpty())
+            val active = HashSet<UUID>()
+            env.collectActiveTextures(active)
+            assertTrue("ES 2.0 active texture collector must protect resolved material baseColor UUID", active.contains(baseId))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsCapabilitiesGateHeavyPassesWhilePreservingHardwareGpus() {
+        val hw = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = false,
+            maxTextureSize = 4096,
+        )
+        assertTrue(hw.allowGpuMipmapGeneration)
+        assertTrue(hw.allowShadowMaps)
+        assertTrue(hw.allowOffscreenPostProcessing)
+        assertTrue(hw.allowShaderWarmup)
+        assertTrue(hw.allowTerrainPbrArrays)
+        assertTrue(hw.allowEs3ShaderPipeline)
+        assertTrue(hw.allowEagerCoreShaderCompile)
+        assertEquals(4096, hw.maxTerrainArrayDimension)
+        assertEquals(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET, hw.maxShaderCompilesPerFrame)
+        assertEquals(Int.MAX_VALUE, hw.maxTerrainChunksPerFrame)
+
+        val sw = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 4096,
+        )
+        assertFalse(sw.allowGpuMipmapGeneration)
+        assertFalse(sw.allowShadowMaps)
+        assertFalse(sw.allowOffscreenPostProcessing)
+        assertFalse(sw.allowShaderWarmup)
+        assertFalse(sw.allowTerrainPbrArrays)
+        assertFalse(sw.allowEs3ShaderPipeline)
+        assertFalse(sw.allowEagerCoreShaderCompile)
+        assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, sw.maxTerrainArrayDimension)
+        assertEquals(1, sw.maxShaderCompilesPerFrame)
+        assertEquals(GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME, sw.maxTerrainChunksPerFrame)
+
+        val swSmall = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 128,
+        )
+        assertEquals(128, swSmall.maxTerrainArrayDimension)
+    }
+
+    @Test
+    fun softwareOpenGlEsLazyShaderBudgetCompilesAtMostOneCoreShaderPerFrame() {
+        val compiled = ArrayList<GlesShaderProgramId>()
+        val lib = app.linkpoint.viewer.world.gles.GlesShaderLibrary(
+            preferEs3 = false,
+            deviceTier = DeviceTier.STANDARD,
+            shadowDetail = 0,
+            compilerDelegate = { id ->
+                compiled += id
+                app.linkpoint.viewer.world.gles.GlesProgram(
+                    id = id,
+                    handle = compiled.size,
+                    glslVersionLabel = "gles20",
+                    maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                ) to app.linkpoint.core.diagnostics.MaterialCompileRecord(
+                    name = id.programName,
+                    source = "gles20",
+                    sizeBytes = 128,
+                    compileMs = 1L,
+                    error = null,
+                )
+            },
+        )
+        val caps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = true,
+            maxTextureSize = 4096,
+        )
+        assertFalse(caps.allowEagerCoreShaderCompile)
+        assertTrue("No shaders should compile before first frame when eager compileCore is disabled", compiled.isEmpty())
+
+        // Frame 1: requesting all 4 core shaders compiles only 1 within the software budget.
+        lib.beginFrame(caps.maxShaderCompilesPerFrame)
+        assertTrue(lib[GlesShaderProgramId.SKY] != null)
+        assertEquals(null, lib[GlesShaderProgramId.TERRAIN])
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_LIT])
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_UNLIT])
+        assertEquals(listOf(GlesShaderProgramId.SKY), compiled)
+
+        // Frame 2: next core shader compiles without stalling on the remaining two.
+        lib.beginFrame(caps.maxShaderCompilesPerFrame)
+        assertTrue(lib[GlesShaderProgramId.SKY] != null)
+        assertTrue(lib[GlesShaderProgramId.TERRAIN] != null)
+        assertEquals(null, lib[GlesShaderProgramId.PRIM_LIT])
+        assertEquals(listOf(GlesShaderProgramId.SKY, GlesShaderProgramId.TERRAIN), compiled)
+    }
+
+    @Test
+    fun softwareOpenGlEsDisablesTerrainArrayMipmapsAndCapsArrayDimension() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                allowGpuMipmapGeneration = false,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+            )
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+
+            val detail0 = UUID.randomUUID()
+            harness.pool.putTexture(detail0, solidRgba(64, 180, 140, 100))
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0, 0), UUID(0, 0), UUID(0, 0)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertEquals(1, glOps.created.size)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, glOps.created[0].second)
+            assertEquals(
+                "Software OpenGL ES must allocate single-level (levels = 1) terrain arrays",
+                listOf(1),
+                glOps.createdLevels,
+            )
+            assertTrue(
+                "Software OpenGL ES must never invoke glGenerateMipmap(GL_TEXTURE_2D_ARRAY)",
+                glOps.mipmapped.isEmpty(),
+            )
+
+            // Upgrading DeviceTier must still respect the software-GL dimension ceiling.
+            env.updateDeviceTier(DeviceTier.HIGH_END)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsDisables2dTextureGpuMipmapGeneration() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp, scope, { null })
+        val nextGlId = AtomicInteger(300)
+        var generateMipmapCalls = 0
+        var lastMinFilter = -1
+        val recordingGlOps = object : GlesTextureGlOps {
+            override fun glGenTexture(): Int = nextGlId.getAndIncrement()
+            override fun glDeleteTexture(glId: Int) = Unit
+            override fun glActiveTexture(texture: Int) = Unit
+            override fun glBindTexture(target: Int, texture: Int) = Unit
+            override fun glPixelStorei(pname: Int, param: Int) = Unit
+            override fun glTexParameteri(target: Int, pname: Int, param: Int) {
+                if (pname == 0x2801) { // GL_TEXTURE_MIN_FILTER
+                    lastMinFilter = param
+                }
+            }
+            override fun glTexParameterf(target: Int, pname: Int, param: Float) = Unit
+            override fun glTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                format: Int,
+                type: Int,
+                pixels: ByteBuffer,
+            ) = Unit
+            override fun glCompressedTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                imageSize: Int,
+                data: ByteBuffer,
+            ) = Unit
+            override fun glGenerateMipmap(target: Int) {
+                generateMipmapCalls++
+            }
+            override fun glGetError(): Int = 0
+        }
+        try {
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                maxTextureSize = 1024,
+                blockCompressor = null,
+                glOps = recordingGlOps,
+                allowGpuMipmapGeneration = false,
+            )
+            val texId = UUID.randomUUID()
+            pool.putTexture(texId, solidRgba(64, 200, 150, 100))
+            val uploaded = cache.get(texId)
+            assertTrue("Expected texture upload to succeed", uploaded != null && uploaded.glId != 0)
+            assertEquals("Software OpenGL ES must not call glGenerateMipmap(GL_TEXTURE_2D)", 0, generateMipmapCalls)
+            assertEquals("Expected GL_LINEAR min filter when GPU mipmaps are disabled", 0x2601, lastMinFilter)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun softwareOpenGlEsSelectsLightweightTerrainShaderWhileKeepingEs3ForOtherPrograms() {
+        val swLib = GlesShaderLibrary(
+            preferEs3 = true,
+            useEs3TerrainShader = false,
+        )
+        assertFalse(
+            "Software OpenGL ES must use lightweight 4-sampler2D terrain shader to avoid SwiftShader LLVM JIT wedge",
+            swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN),
+        )
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.SKY))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.PRIM_LIT))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.PRIM_UNLIT))
+        assertTrue(swLib.shouldUseEs3Program(GlesShaderProgramId.RIGGED_MESH))
+
+        val hwLib = GlesShaderLibrary(
+            preferEs3 = true,
+            useEs3TerrainShader = true,
+        )
+        assertTrue(hwLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+    }
+
+    @Test
+    fun softwareOpenGlEsUsesLightweight4Sampler2dTerrainPathInsteadOfTexture2dArrays() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                allowGpuMipmapGeneration = false,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+                allowTerrainPbrArrays = false,
+            )
+            assertFalse("Software OpenGL ES must disable terrain PBR 2D arrays", env.useTerrainPbrArrays)
+
+            val detail0 = UUID.randomUUID()
+            harness.pool.putTexture(detail0, solidRgba(64, 180, 140, 100))
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0, 0), UUID(0, 0), UUID(0, 0)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertTrue(
+                "Software OpenGL ES terrain fallback must never allocate GL_TEXTURE_2D_ARRAY handles",
+                glOps.created.isEmpty(),
+            )
+            assertTrue(
+                "Software OpenGL ES terrain fallback must never call glGenerateMipmap(GL_TEXTURE_2D_ARRAY)",
+                glOps.mipmapped.isEmpty(),
+            )
+            val active = HashSet<UUID>()
+            env.collectActiveTextures(active)
+            assertTrue("Lightweight 4-sampler2D fallback must still track active detail UUID", active.contains(detail0))
+        } finally {
+            harness.close()
+        }
+    }
+}

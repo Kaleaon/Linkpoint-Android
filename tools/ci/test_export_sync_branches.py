@@ -52,6 +52,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
             "app/build.gradle.kts": ("// app build\n", False),
+            "world/build.gradle.kts": ("// world build\n", False),
             "core/build.gradle.kts": ("// core build\n", False),
             "LICENSE": ("Apache-2.0\n", False),
             ".gitignore": ("build/\n", False),
@@ -63,6 +64,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "app/src/main/kotlin/App.kt": ("class App\n", False),
             "app/src/debug/AndroidManifest.xml": ("<manifest/>\n", False),
             "core/src/main/kotlin/Core.kt": ("class Core\n", False),
+            "world/src/main/kotlin/World.kt": ("class World\n", False),
             "gradle/libs.versions.toml": ("[versions]\n", False),
             "materials/prim.mat": ("material { name : Prim }\n", False),
             # tests-only allowlisted directories
@@ -75,6 +77,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/liveTest/kotlin/LiveTest.kt": ("class LiveTest\n", False),
             "core/src/benchmarkTest/kotlin/CoreBench.kt": ("class CoreBench\n", False),
             "core/src/settingsTest/kotlin/SettingsTest.kt": ("class SettingsTest\n", False),
+            "world/src/test/kotlin/WorldTest.kt": ("class WorldTest\n", False),
             "wear/src/test/kotlin/WearTest.kt": ("class WearTest\n", False),
             "wear/src/androidTest/kotlin/WearAndroidTest.kt": ("class WearAndroidTest\n", False),
             "macrobenchmark/build.gradle.kts": ("// macrobenchmark build\n", False),
@@ -132,11 +135,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 19)
+        self.assertEqual(len(import_files), 21)
         self.assertIn("compose_stability.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
         self.assertIn("core/src/main/kotlin/Core.kt", import_files)
+        self.assertIn("world/build.gradle.kts", import_files)
+        self.assertIn("world/src/main/kotlin/World.kt", import_files)
         self.assertIn("gradle/libs.versions.toml", import_files)
         self.assertIn("materials/prim.mat", import_files)
         self.assertIn("tools/compile_materials.sh", import_files)
@@ -158,6 +163,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/test/kotlin/CoreTest.kt",
             "core/src/testFixtures/kotlin/FakeGrid.kt",
             "core/src/settingsTest/kotlin/SettingsTest.kt",
+            "world/src/test/kotlin/WorldTest.kt",
             "wear/src/test/kotlin/WearTest.kt",
             "wear/src/androidTest/kotlin/WearAndroidTest.kt",
             "README.md",
@@ -171,7 +177,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 17)  # 16 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 18)  # 17 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
         self.assertIn("macrobenchmark/build.gradle.kts", tests_files)
@@ -179,6 +185,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
         self.assertIn("core/src/settingsTest/kotlin/SettingsTest.kt", tests_files)
+        self.assertIn("world/src/test/kotlin/WorldTest.kt", tests_files)
         self.assertIn("wear/src/test/kotlin/WearTest.kt", tests_files)
         self.assertIn("wear/src/androidTest/kotlin/WearAndroidTest.kt", tests_files)
         self.assertIn("tools/opensim/live.py", tests_files)
@@ -191,11 +198,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 19)
-        self.assertEqual(manifest["tests_only_file_count"], 16)
-        self.assertEqual(manifest["tests_only_total_files"], 17)
+        self.assertEqual(manifest["import_build_file_count"], 21)
+        self.assertEqual(manifest["tests_only_file_count"], 17)
+        self.assertEqual(manifest["tests_only_total_files"], 18)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("macrobenchmark/", manifest["included_prefixes"])
+        self.assertIn("world/src/test/", manifest["included_prefixes"])
         self.assertIn("wear/src/test/", manifest["included_prefixes"])
         self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
@@ -218,7 +226,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 19)
+        self.assertEqual(len(remote_import_files), 21)
         self.assertIn("compose_stability.conf", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
         self.assertIn("materials/prim.mat", remote_import_files)
@@ -232,7 +240,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 17)
+        self.assertEqual(len(remote_tests_files), 18)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
         self.assertIn("macrobenchmark/build.gradle.kts", remote_tests_files)
@@ -487,7 +495,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 17)
+            self.assertEqual(len(ext_files), 18)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")

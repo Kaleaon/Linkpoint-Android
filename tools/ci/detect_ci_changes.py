@@ -100,6 +100,7 @@ MOCKGRID_RE = re.compile(
 APP_TEST_AND_LINT_RE = re.compile(
     r"^("
     r"app/"
+    r"|world/"
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/src/test/resources/j2k/"
@@ -143,6 +144,8 @@ APP_BUILD_RE = re.compile(
     r"app/src/main/"
     r"|app/src/debug/"
     r"|app/build\.gradle"
+    r"|world/src/main/"
+    r"|world/build\.gradle"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
@@ -192,6 +195,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
+    r"|world/src/main/"
+    r"|world/build\.gradle"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -228,6 +233,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|compose_stability\.conf$"
     r"|core/build\.gradle"
+    r"|world/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"
     r"|app/src/debug/"

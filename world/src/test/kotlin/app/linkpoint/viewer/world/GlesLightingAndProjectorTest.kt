@@ -1,0 +1,987 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SpotProjector
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_BIAS
+import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_MAP_SIZE
+import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_STRENGTH
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesLightSceneEntry
+import app.linkpoint.viewer.world.gles.GlesProjectorTextureHandle
+import app.linkpoint.viewer.world.gles.GlesProjectorUniformBuffers
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.buildGlesProjectorShadowViewProj
+import app.linkpoint.viewer.world.gles.clearGlesActiveProjectors
+import app.linkpoint.viewer.world.gles.collectActiveGlesProjectorTextures
+import app.linkpoint.viewer.world.gles.collectGlesProjectorShadowCasters
+import app.linkpoint.viewer.world.gles.evaluateGlesProjectorShadowVisibility
+import app.linkpoint.viewer.world.gles.hasGlesProjectorShadowParamsChanged
+import app.linkpoint.viewer.world.gles.projectGlesProjectorShadowPoint
+import app.linkpoint.viewer.world.gles.resolveGlesProjectorBudget
+import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowTextureUnit
+import app.linkpoint.viewer.world.gles.resolveGlesSpotProjectors
+import app.linkpoint.viewer.world.gles.scrubGlesActiveProjectorsOnTextureDestroy
+import app.linkpoint.viewer.world.gles.shouldRedrawGlesProjectorShadowMap
+import app.linkpoint.viewer.world.gles.shouldRenderGlesProjectorShadowMap
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.tan
+
+/**
+ * Unit tests for OpenGL ES procedural reflection IBL, matte non-PBR prim diffuse shading,
+ * terrain local point-light evaluation, and bounded SpotProjector extraction/budgeting.
+ */
+class GlesLightingAndProjectorTest {
+    private fun effectsBudget(
+        maxGlesLocalLights: Int = 8,
+        maxLightRangeMeters: Float = 64f,
+        allowProjectorPrefetch: Boolean = true,
+    ): ResolvedEffectsBudget = ResolvedEffectsBudget(
+        maxFilamentLocalLights = 16,
+        maxGlesLocalLights = maxGlesLocalLights,
+        maxLightRangeMeters = maxLightRangeMeters,
+        allowProjectorPrefetch = allowProjectorPrefetch,
+        maxParticles = 512,
+        particleStepDivisor = 1,
+        maxWeatherDrops = 128,
+        allowWeather = true,
+        allowWeatherShelterQuery = true,
+        weatherShelterCheckIntervalNs = 350_000_000L,
+    )
+
+    private fun lightEntry(
+        localId: Long,
+        position: Vec3,
+        radius: Float = 10f,
+        intensity: Float = 1f,
+        lightImage: LightImageParams? = null,
+        rotation: Quat = Quat.IDENTITY,
+        scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+    ): GlesLightSceneEntry = GlesLightSceneEntry(
+        localId = localId,
+        position = position,
+        rotation = rotation,
+        scale = scale,
+        light = LightParams(
+            colorR = 1f,
+            colorG = 0.9f,
+            colorB = 0.8f,
+            radius = radius,
+            falloff = 0.5f,
+            cutoff = 0f,
+            intensity = intensity,
+        ),
+        lightImage = lightImage,
+    )
+
+    @Test
+    fun terrainShaderDeclaresAndEvaluatesLocalPointLightsInEs3AndEs2() {
+        val es3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true)
+        val es2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false)
+
+        // ES 3.0 uses FrameUniforms UBO for PBR local point lights + PBR ES 3.0 spotlight projectors.
+        assertTrue("ES3 TERRAIN VS must declare FrameUniforms", es3.vertexSource.contains("layout(std140) uniform FrameUniforms"))
+        assertTrue("ES3 TERRAIN FS must declare FrameUniforms", es3.fragmentSource.contains("layout(std140) uniform FrameUniforms"))
+        assertTrue("ES3 TERRAIN FS must loop over uLightCount", es3.fragmentSource.contains("if (i >= uLightCount) break;"))
+        assertTrue("ES3 TERRAIN FS must evaluate uLightPosRange", es3.fragmentSource.contains("uLightPosRange[i].xyz - vWorldPos"))
+        assertTrue(
+            "ES3 TERRAIN FS must shade local point lights with evalPbrLightF0",
+            es3.fragmentSource.contains("direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness, F0);"),
+        )
+        assertTrue(
+            "ES3 TERRAIN FS must evaluate ES3 spot projectors with evalSpotProjectorsPbr",
+            es3.fragmentSource.contains("direct += evalSpotProjectorsPbr(vWorldPos, n, viewDir, albedoLin, metallic, roughness, F0, ao);"),
+        )
+        assertFalse(
+            "ES3 TERRAIN FS must not fall back to diffuse-only evalSpotProjectorsDiffuse",
+            es3.fragmentSource.contains("evalSpotProjectorsDiffuse("),
+        )
+
+        // ES 2.0 declares standalone point-light uniform arrays and evaluates them without FrameUniforms or projectors.
+        assertTrue("ES2 TERRAIN FS must declare uLightCount", es2.fragmentSource.contains("uniform int uLightCount;"))
+        assertTrue(
+            "ES2 TERRAIN FS must declare uLightPosRange",
+            es2.fragmentSource.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+        )
+        assertTrue(
+            "ES2 TERRAIN FS must declare uLightColorInt",
+            es2.fragmentSource.contains("uniform vec4 uLightColorInt[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+        )
+        assertTrue("ES2 TERRAIN FS must loop over uLightCount", es2.fragmentSource.contains("if (i >= uLightCount) break;"))
+        assertTrue("ES2 TERRAIN FS must accumulate uLightColorInt", es2.fragmentSource.contains("accum += uLightColorInt[i].rgb"))
+        assertFalse("ES2 TERRAIN FS must not declare uProjCount", es2.fragmentSource.contains("uProjCount"))
+        assertFalse("ES2 TERRAIN FS must not declare uProjShadowMap", es2.fragmentSource.contains("uProjShadowMap"))
+        assertFalse("ES2 TERRAIN FS must not use textureLod", es2.fragmentSource.contains("textureLod("))
+    }
+
+    @Test
+    fun es3ProjectorShadersSampleShadowMapWith2x2PcfForIndexZeroOnly() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.TERRAIN)) {
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertTrue("${id.name} ES3 must declare uProjShadowViewProj", es3Fs.contains("uniform highp mat4 uProjShadowViewProj;"))
+            assertTrue("${id.name} ES3 must declare uProjShadowParams", es3Fs.contains("uniform highp vec4 uProjShadowParams;"))
+            assertTrue("${id.name} ES3 must declare uProjShadowMap", es3Fs.contains("uniform highp sampler2D uProjShadowMap;"))
+            assertTrue("${id.name} ES3 must define sampleProjectorShadowPcf", es3Fs.contains("float sampleProjectorShadowPcf(highp vec3 worldPos, float projNl)"))
+            assertTrue("${id.name} ES3 must sample uProjShadowMap in 2x2 PCF", es3Fs.contains("texture(uProjShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r"))
+            assertTrue(
+                "${id.name} ES3 must gate projector shadow check to projector index 0",
+                es3Fs.contains("float projVis = (i == 0) ? sampleProjectorShadowPcf(worldPos, projNl) : 1.0;"),
+            )
+            assertTrue(
+                "${id.name} ES3 PBR projector evaluator must occlude direct + ambient by projVis",
+                es3Fs.contains("total += (projDirect + projAmb) * projVis;"),
+            )
+            if (id != GlesShaderProgramId.TERRAIN) {
+                assertTrue(
+                    "${id.name} ES3 diffuse projector evaluator must occlude direct + ambient by projVis",
+                    es3Fs.contains("total += (projDiffuse + projAmb) * projVis;"),
+                )
+            }
+
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse("${id.name} ES2 must not declare uProjShadowMap", es2Fs.contains("uProjShadowMap"))
+            assertFalse("${id.name} ES2 must not declare uProjShadowViewProj", es2Fs.contains("uProjShadowViewProj"))
+        }
+    }
+
+    @Test
+    fun es3PbrEnvSpecUsesReflectionVectorProceduralIbl() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertTrue("${id.name} ES3 PBR must compute reflection vector", es3Fs.contains("vec3 reflDir = reflect(-viewDir, n);"))
+            assertTrue("${id.name} ES3 PBR must blend sky horizon and zenith", es3Fs.contains("vec3 sharpEnv = mix(skyHorizon, skyZenith, skyT);"))
+            assertTrue("${id.name} ES3 PBR must include ground bounce", es3Fs.contains("groundBounce"))
+            assertTrue("${id.name} ES3 PBR must include roughness-attenuated sun sheen", es3Fs.contains("vec3 sunSheen = uLightColor *"))
+            assertTrue("${id.name} ES3 PBR must blur reflection env with roughness", es3Fs.contains("vec3 envColor = mix(sharpEnv, roughEnv, roughness * roughness) + sunSheen;"))
+            assertFalse(
+                "${id.name} ES3 PBR must not use flat constant envSpec",
+                es3Fs.contains("vec3 envSpec = Fenv * mix(uAmbientColor, fogLin, 0.45) * (1.0 - roughness * 0.7) * ao;"),
+            )
+            assertTrue("${id.name} ES3 PBR must evaluate spot projectors", es3Fs.contains("evalSpotProjectorsPbr("))
+        }
+    }
+
+    @Test
+    fun nonPbrMatteBranchesOmitHardcodedSpecularAndFresnelRimInEs2AndEs3() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse("${id.name} ES2 matte prim must not compute hardcoded halfVec", es2Fs.contains("vec3 halfVec = normalize(lDir + viewDir);"))
+            assertFalse("${id.name} ES2 matte prim must not compute hardcoded Blinn-Phong spec", es2Fs.contains("pow(max(dot(n, halfVec), 0.0), 48.0)"))
+            assertFalse("${id.name} ES2 matte prim must not compute hardcoded Fresnel rim", es2Fs.contains("pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11"))
+            assertTrue("${id.name} ES2 matte prim must shade strictly diffuse", es2Fs.contains("vec3 shaded = base.rgb * accum;"))
+
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertFalse("${id.name} ES3 matte prim must not compute hardcoded halfVec", es3Fs.contains("vec3 halfVec = normalize(lDir + viewDir);"))
+            assertFalse("${id.name} ES3 matte prim must not compute hardcoded Blinn-Phong spec", es3Fs.contains("pow(max(dot(n, halfVec), 0.0), 48.0)"))
+            assertFalse("${id.name} ES3 matte prim must not compute hardcoded Fresnel rim", es3Fs.contains("pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11"))
+            assertTrue(
+                "${id.name} ES3 matte prim must shade diffuse plus ES3 projectors",
+                es3Fs.contains("vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);"),
+            )
+        }
+    }
+
+    @Test
+    fun syncLightsExtractsAndBudgetsSpotProjectorsAndFallsBackCleanly() {
+        val eye = Vec3(0f, 0f, 0f)
+        val tex1 = UUID(1L, 1L)
+        val tex2 = UUID(2L, 2L)
+        val tex3 = UUID(3L, 3L)
+        val texPending = UUID(4L, 4L)
+
+        val entries = listOf(
+            lightEntry(10L, Vec3(4f, 0f, 0f), lightImage = LightImageParams(texture = tex1, fov = 1.2f, focus = 1.5f, ambiance = 0.2f)),
+            lightEntry(20L, Vec3(8f, 0f, 0f), lightImage = LightImageParams(texture = tex2, fov = 1.0f, focus = 0.5f, ambiance = 0.1f)),
+            lightEntry(30L, Vec3(12f, 0f, 0f), lightImage = LightImageParams(texture = tex3, fov = 0.9f, focus = 0.0f, ambiance = 0.0f)),
+            lightEntry(40L, Vec3(2f, 0f, 0f), lightImage = LightImageParams(texture = texPending, fov = 1.1f, focus = 0.0f, ambiance = 0.0f)),
+            lightEntry(50L, Vec3(6f, 0f, 0f), lightImage = null),
+        )
+        val resident = mapOf(
+            tex1 to GlesProjectorTextureHandle(glId = 101, width = 256, flipY = true),
+            tex2 to GlesProjectorTextureHandle(glId = 102, width = 512, flipY = false),
+            tex3 to GlesProjectorTextureHandle(glId = 103, width = 128, flipY = false),
+        )
+
+        // ES 3.0 with full budget: selects up to 2 nearest resident projectors (10 and 20), queues pending texPending for prefetch,
+        // records active projector IDs so they are excluded from point lights, and leaves pending (40), overflow (30), and plain point (50) unexcluded.
+        val es3Resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+        )
+        assertEquals(2, es3Resolved.projectors.size)
+        assertEquals(10L, es3Resolved.projectors[0].projector.localId)
+        assertEquals(101, es3Resolved.projectors[0].textureGlId)
+        assertTrue(es3Resolved.projectors[0].flipY)
+        assertEquals(8f, es3Resolved.projectors[0].projector.projLod, 1e-5f)
+        assertEquals(20L, es3Resolved.projectors[1].projector.localId)
+        assertEquals(102, es3Resolved.projectors[1].textureGlId)
+        assertFalse(es3Resolved.projectors[1].flipY)
+        assertEquals(9f, es3Resolved.projectors[1].projector.projLod, 1e-5f)
+        assertEquals(setOf(10L, 20L), es3Resolved.activeLocalIds)
+        assertEquals(listOf(texPending), es3Resolved.prefetchTextureIds)
+        // Non-resident (40), 3rd over-budget spotlight (30), and plain point light (50) remain outside activeLocalIds without blanking.
+        assertEquals(3, entries.count { it.localId !in es3Resolved.activeLocalIds })
+
+        // Verify uniform buffer packing for the 2 active projectors.
+        val buffers = GlesProjectorUniformBuffers()
+        buffers.pack(es3Resolved.projectors)
+        assertEquals(2, buffers.activeCount)
+        assertEquals(es3Resolved.projectors[0].projector.center.x, buffers.centerSize[0], 1e-5f)
+        assertEquals(es3Resolved.projectors[0].projector.size, buffers.centerSize[3], 1e-5f)
+        assertEquals(1f, buffers.focusAmbLodFlip[3], 1e-5f)
+        assertEquals(0f, buffers.focusAmbLodFlip[7], 1e-5f)
+
+        // Low local-light budget caps projectors to 1.
+        assertEquals(1, resolveGlesProjectorBudget(effectsBudget(maxGlesLocalLights = 2), isEs3 = true))
+        val lowBudgetResolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 2, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+        )
+        assertEquals(1, lowBudgetResolved.projectors.size)
+        assertEquals(10L, lowBudgetResolved.projectors[0].projector.localId)
+        assertEquals(setOf(10L), lowBudgetResolved.activeLocalIds)
+
+        // Disabled projector prefetch caps projectors to 0 and falls back to point lights.
+        assertEquals(0, resolveGlesProjectorBudget(effectsBudget(allowProjectorPrefetch = false), isEs3 = true))
+
+        // ES 2.0 disables projectors cleanly and leaves all lights unexcluded for point-light fallback without blanking.
+        assertEquals(0, resolveGlesProjectorBudget(effectsBudget(), isEs3 = false))
+        val es2Resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = eye,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = false,
+            resolveTexture = { resident[it] },
+        )
+        assertTrue(es2Resolved.projectors.isEmpty())
+        assertTrue(es2Resolved.activeLocalIds.isEmpty())
+        assertTrue(es2Resolved.prefetchTextureIds.isEmpty())
+    }
+
+    private fun stubHttp(): Http = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun sampleRgbaTexture(
+        size: Int = 32,
+        isPreviewMip: Boolean = false,
+    ): TextureData = TextureData(
+        width = size,
+        height = size,
+        hasAlpha = false,
+        levels = listOf(ByteArray(size * size * 4) { 0x7F }),
+        isFullyTransparent = false,
+        isPreviewMip = isPreviewMip,
+        targetMaxDimension = size,
+        pixelFormat = TexturePixelFormat.RGBA8,
+    )
+
+    @Test
+    fun scrubGlesActiveProjectorsRebindsPromotedHandleFlipYAndProjLodAndRepacksBuffers() {
+        val texShared = UUID(11L, 11L)
+        val texOther = UUID(12L, 12L)
+        val entries = listOf(
+            lightEntry(10L, Vec3(2f, 0f, 0f), lightImage = LightImageParams(texture = texShared, fov = 1.2f, focus = 1.0f, ambiance = 0.2f)),
+            lightEntry(20L, Vec3(4f, 0f, 0f), lightImage = LightImageParams(texture = texShared, fov = 1.0f, focus = 0.5f, ambiance = 0.1f)),
+        )
+        val resident = mapOf(
+            texShared to GlesProjectorTextureHandle(glId = 201, width = 64, flipY = true),
+            texOther to GlesProjectorTextureHandle(glId = 202, width = 256, flipY = false),
+        )
+        val resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = Vec3.ZERO,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+        )
+        val activeProjectors = resolved.projectors.toMutableList()
+        val buffers = GlesProjectorUniformBuffers().also { it.pack(activeProjectors) }
+        assertEquals(2, activeProjectors.size)
+        assertEquals(6f, buffers.focusAmbLodFlip[2], 1e-5f)
+        assertEquals(1f, buffers.focusAmbLodFlip[3], 1e-5f)
+        assertEquals(6f, buffers.focusAmbLodFlip[6], 1e-5f)
+        assertEquals(1f, buffers.focusAmbLodFlip[7], 1e-5f)
+
+        // Unrelated handle or zero handle is a no-op.
+        assertFalse(scrubGlesActiveProjectorsOnTextureDestroy(activeProjectors, buffers, oldGlId = 0, replacementGlId = 999))
+        assertFalse(scrubGlesActiveProjectorsOnTextureDestroy(activeProjectors, buffers, oldGlId = 202, replacementGlId = 999))
+
+        // Promoting 201 -> 301 (512px, flipY = false) updates both projectors sharing 201 and repacks buffers.
+        assertTrue(
+            scrubGlesActiveProjectorsOnTextureDestroy(
+                activeProjectors = activeProjectors,
+                buffers = buffers,
+                oldGlId = 201,
+                replacementGlId = 301,
+                replacementFlipY = false,
+                replacementWidth = 512,
+            ),
+        )
+        assertEquals(2, activeProjectors.size)
+        assertEquals(2, buffers.activeCount)
+        for (i in 0 until 2) {
+            assertEquals(301, activeProjectors[i].textureGlId)
+            assertFalse(activeProjectors[i].flipY)
+            assertEquals(9f, activeProjectors[i].projector.projLod, 1e-5f)
+            assertEquals(9f, buffers.focusAmbLodFlip[i * 4 + 2], 1e-5f)
+            assertEquals(0f, buffers.focusAmbLodFlip[i * 4 + 3], 1e-5f)
+        }
+
+        // Replacement with unknown width preserves existing projLod while still updating handle and flipY.
+        assertTrue(
+            scrubGlesActiveProjectorsOnTextureDestroy(
+                activeProjectors = activeProjectors,
+                buffers = buffers,
+                oldGlId = 301,
+                replacementGlId = 302,
+                replacementFlipY = true,
+                replacementWidth = null,
+            ),
+        )
+        assertEquals(302, activeProjectors[0].textureGlId)
+        assertTrue(activeProjectors[0].flipY)
+        assertEquals(9f, activeProjectors[0].projector.projLod, 1e-5f)
+        assertEquals(9f, buffers.focusAmbLodFlip[2], 1e-5f)
+        assertEquals(1f, buffers.focusAmbLodFlip[3], 1e-5f)
+    }
+
+    @Test
+    fun scrubGlesActiveProjectorsRemovesEntriesOnNullOrZeroReplacementAndClearResetsBuffers() {
+        val tex1 = UUID(21L, 21L)
+        val tex2 = UUID(22L, 22L)
+        val entries = listOf(
+            lightEntry(10L, Vec3(2f, 0f, 0f), lightImage = LightImageParams(texture = tex1, fov = 1.2f, focus = 1.0f, ambiance = 0.2f)),
+            lightEntry(20L, Vec3(5f, 0f, 0f), lightImage = LightImageParams(texture = tex2, fov = 1.0f, focus = 0.5f, ambiance = 0.1f)),
+        )
+        val resident = mapOf(
+            tex1 to GlesProjectorTextureHandle(glId = 401, width = 256, flipY = true),
+            tex2 to GlesProjectorTextureHandle(glId = 402, width = 512, flipY = false),
+        )
+        val resolved = resolveGlesSpotProjectors(
+            entries = entries,
+            eye = Vec3.ZERO,
+            effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+            isEs3 = true,
+            resolveTexture = { resident[it] },
+        )
+        val activeProjectors = resolved.projectors.toMutableList()
+        val buffers = GlesProjectorUniformBuffers().also { it.pack(activeProjectors) }
+        assertEquals(2, buffers.activeCount)
+
+        // Evicting tex1 (replacementGlId = null) removes entry 0 and repacks entry 1 into slot 0.
+        assertTrue(
+            scrubGlesActiveProjectorsOnTextureDestroy(
+                activeProjectors = activeProjectors,
+                buffers = buffers,
+                oldGlId = 401,
+                replacementGlId = null,
+            ),
+        )
+        assertEquals(1, activeProjectors.size)
+        assertEquals(20L, activeProjectors[0].projector.localId)
+        assertEquals(402, activeProjectors[0].textureGlId)
+        assertEquals(1, buffers.activeCount)
+        assertEquals(5f, buffers.centerSize[0], 1e-5f)
+        assertEquals(9f, buffers.focusAmbLodFlip[2], 1e-5f)
+        assertEquals(0f, buffers.focusAmbLodFlip[3], 1e-5f)
+
+        // Evicting tex2 with replacementGlId = 0 removes remaining entry and sets activeCount to 0.
+        assertTrue(
+            scrubGlesActiveProjectorsOnTextureDestroy(
+                activeProjectors = activeProjectors,
+                buffers = buffers,
+                oldGlId = 402,
+                replacementGlId = 0,
+            ),
+        )
+        assertTrue(activeProjectors.isEmpty())
+        assertEquals(0, buffers.activeCount)
+
+        // Re-populate and verify clearGlesActiveProjectors (context loss / destroy cleanup) clears entries and zeroes buffers.
+        activeProjectors += resolved.projectors
+        buffers.pack(activeProjectors)
+        assertEquals(2, buffers.activeCount)
+        clearGlesActiveProjectors(activeProjectors, buffers)
+        assertTrue(activeProjectors.isEmpty())
+        assertEquals(0, buffers.activeCount)
+        assertTrue(buffers.originNear.all { it == 0f })
+        assertTrue(buffers.focusAmbLodFlip.all { it == 0f })
+    }
+
+    @Test
+    fun projectorTextureCacheLifecycleProtectsPromotesAndEvictsEndToEnd() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(stubHttp(), scope, { null })
+        val nextGlId = AtomicInteger(500)
+        val deletedGlIds = ArrayList<Int>()
+        val activeProjectors = ArrayList<app.linkpoint.viewer.world.gles.GlesActiveProjector>()
+        val buffers = GlesProjectorUniformBuffers()
+        var staleHandleObservedDuringDelete = false
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(
+                    glId = nextGlId.getAndIncrement(),
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                    isFullyTransparent = data.isFullyTransparent,
+                    isPreviewMip = data.isPreviewMip,
+                    targetMaxDimension = data.targetMaxDimension,
+                    isTopDown = data.isPreviewMip,
+                )
+            },
+            deleteOverride = { glId ->
+                if (activeProjectors.any { it.textureGlId == glId }) {
+                    staleHandleObservedDuringDelete = true
+                }
+                deletedGlIds += glId
+            },
+            clockNs = { 1_000_000L },
+        )
+        try {
+            val projTexId = UUID.randomUUID()
+            val staleTexId = UUID.randomUUID()
+            val incomingTexId = UUID.randomUUID()
+            val previewData = sampleRgbaTexture(size = 32, isPreviewMip = true)
+            val fullData = sampleRgbaTexture(size = 128, isPreviewMip = false)
+            val otherData = sampleRgbaTexture(size = 32, isPreviewMip = false)
+            val smallTexBytes = TextureEviction.gpuBytes(otherData)
+
+            pool.putTexture(projTexId, previewData)
+            pool.putTexture(staleTexId, otherData)
+            pool.putTexture(incomingTexId, otherData)
+
+            // Wire active texture collector and pre-destroy scrubber exactly like GlesWorldRenderer.
+            cache.collectActiveTextureIds = {
+                HashSet<UUID>().also { collectActiveGlesProjectorTextures(activeProjectors, it) }
+            }
+            cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { cache.isTopDownGlId(it) } ?: false
+                val replacementWidth = replacementGlId?.takeIf { it != 0 }?.let { cache.widthOfGlId(it) }
+                val _ =
+                    scrubGlesActiveProjectorsOnTextureDestroy(
+                        activeProjectors = activeProjectors,
+                        buffers = buffers,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        replacementFlipY = replacementFlipY,
+                        replacementWidth = replacementWidth,
+                    )
+            }
+
+            // Budget fits 2 small textures: projTexId (protected) + 1 other.
+            cache.budgetBytes = smallTexBytes * 2L
+            cache.beginFrame()
+            val previewTex = requireNotNull(cache.get(projTexId, allowCompactRgb565 = false))
+            assertNotNull(cache.get(staleTexId, allowCompactRgb565 = false))
+            assertEquals(32, cache.widthOfGlId(previewTex.glId))
+
+            val resolved = resolveGlesSpotProjectors(
+                entries = listOf(
+                    lightEntry(
+                        localId = 77L,
+                        position = Vec3(3f, 0f, 0f),
+                        lightImage = LightImageParams(texture = projTexId, fov = 1.1f, focus = 0.5f, ambiance = 0.1f),
+                    ),
+                ),
+                eye = Vec3.ZERO,
+                effectsBudget = effectsBudget(maxGlesLocalLights = 8, allowProjectorPrefetch = true),
+                isEs3 = true,
+                resolveTexture = { id ->
+                    cache.peekResident(id, allowCompactRgb565 = false)?.let {
+                        GlesProjectorTextureHandle(glId = it.glId, width = it.width, flipY = it.isTopDown)
+                    }
+                },
+            )
+            activeProjectors.clear()
+            activeProjectors += resolved.projectors
+            buffers.pack(activeProjectors)
+            assertEquals(1, activeProjectors.size)
+            assertEquals(previewTex.glId, activeProjectors[0].textureGlId)
+            assertTrue(activeProjectors[0].flipY)
+            assertEquals(5f, activeProjectors[0].projector.projLod, 1e-5f)
+
+            // 1. Eviction protection: advance past 2-frame window and upload incomingTexId -> staleTexId evicted, projTexId protected.
+            repeat(5) { cache.beginFrame() }
+            assertNotNull(cache.get(incomingTexId, allowCompactRgb565 = false))
+            assertNotNull("Active projector texture must survive LRU eviction", cache.peekResident(projTexId, allowCompactRgb565 = false))
+            assertNull("Inactive texture must be evicted", cache.peekResident(staleTexId, allowCompactRgb565 = false))
+
+            // Foreground trims must also protect the active projector texture while evicting incomingTexId.
+            repeat(4) { cache.beginFrame() }
+            cache.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+            cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertNotNull("Active projector texture must survive foreground trim", cache.peekResident(projTexId, allowCompactRgb565 = false))
+            assertNull("Unprotected texture must be evicted by foreground trim", cache.peekResident(incomingTexId, allowCompactRgb565 = false))
+
+            // 2. Preview-mip promotion: promote 32px top-down preview -> 128px bottom-up full texture.
+            cache.budgetBytes = TextureEviction.gpuBytes(fullData) * 2L
+            pool.putTexture(projTexId, fullData)
+            cache.beginFrame()
+            val promotedTex = requireNotNull(cache.get(projTexId, allowCompactRgb565 = false))
+            assertTrue("Promoted texture must receive a new GL handle", promotedTex.glId != previewTex.glId)
+            assertEquals(128, cache.widthOfGlId(promotedTex.glId))
+            assertNull("Deleted preview handle width metadata must be cleaned up", cache.widthOfGlId(previewTex.glId))
+            assertEquals(1, activeProjectors.size)
+            assertEquals(promotedTex.glId, activeProjectors[0].textureGlId)
+            assertFalse("Promoted full texture flipY must update immediately", activeProjectors[0].flipY)
+            assertEquals(7f, activeProjectors[0].projector.projLod, 1e-5f)
+            assertEquals(7f, buffers.focusAmbLodFlip[2], 1e-5f)
+            assertEquals(0f, buffers.focusAmbLodFlip[3], 1e-5f)
+            assertFalse("Preview handle must be scrubbed before glDeleteTextures", staleHandleObservedDuringDelete)
+
+            // 3. Eviction removal: background aggressive trim (protectActiveFrame = false) removes active projector & resets buffers.
+            cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertTrue("Evicting projector texture must remove it from activeProjectors", activeProjectors.isEmpty())
+            assertEquals(0, buffers.activeCount)
+            assertNull(cache.widthOfGlId(promotedTex.glId))
+            assertFalse("Evicted handle must be scrubbed before glDeleteTextures", staleHandleObservedDuringDelete)
+            assertTrue(previewTex.glId in deletedGlIds)
+            assertTrue(promotedTex.glId in deletedGlIds)
+        } finally {
+            cache.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private fun testSpotProjector(
+        origin: Vec3 = Vec3(0f, 0f, 2f),
+        axis: Vec3 = Vec3(0f, 1f, 0f),
+        right: Vec3 = Vec3(1f, 0f, 0f),
+        up: Vec3 = Vec3(0f, 0f, 1f),
+        fovDeg: Double = 60.0,
+        aspect: Float = 1f,
+        near: Float = 0.5f,
+        far: Float = 20f,
+    ): SpotProjector = SpotProjector(
+        localId = 100L,
+        texture = UUID(7L, 8L),
+        origin = origin,
+        axis = axis,
+        right = right,
+        up = up,
+        tanHalfFov = tan(Math.toRadians(fovDeg * 0.5)).toFloat(),
+        aspect = aspect,
+        near = near,
+        far = far,
+        range = far - near,
+        focus = 0f,
+        ambiance = 0.1f,
+        projLod = 8f,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        falloff = 0.5f,
+        size = 20f,
+        center = origin + axis * near,
+    )
+
+    @Test
+    fun glesProjectorShadowGatingRequiresEs3DetailAtLeastTwoActiveProjectorAndNoPowerOrGpuThrottle() {
+        assertTrue(
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "ES 2.0 must never enable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = false,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "shadowDetail < 2 must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 1,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Missing active projector must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = false,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = true,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "GPU overload must disable projector shadow pass",
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = true,
+                hasActiveProjector = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                gpuOverloaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun glesProjectorShadowMatrixProjectsStandardDepthAndOccludesBehindOpaqueWall() {
+        val projector = testSpotProjector(
+            origin = Vec3(0f, 0f, 2f),
+            axis = Vec3(0f, 1f, 0f),
+            right = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            near = 0.5f,
+            far = 20f,
+        )
+        val vp = buildGlesProjectorShadowViewProj(projector)
+
+        val nearPlanePt = Vec3(0f, 0.5f, 2f)
+        val farPlanePt = Vec3(0f, 20f, 2f)
+        val nearPt = Vec3(0f, 3f, 2f)
+        val wallPt = Vec3(0f, 5f, 2f)
+        val farPt = Vec3(0f, 8f, 2f)
+        val behindPt = Vec3(0f, -2f, 2f)
+        val facingLight = Vec3(0f, -1f, 0f)
+
+        val nearPlaneProj = projectGlesProjectorShadowPoint(vp, nearPlanePt)
+        val farPlaneProj = projectGlesProjectorShadowPoint(vp, farPlanePt)
+        val nearProj = projectGlesProjectorShadowPoint(vp, nearPt)
+        val wallProj = projectGlesProjectorShadowPoint(vp, wallPt)
+        val farProj = projectGlesProjectorShadowPoint(vp, farPt)
+
+        assertEquals(0.5f, wallProj[0], 1e-4f)
+        assertEquals(0.5f, wallProj[1], 1e-4f)
+        assertEquals(0.0f, nearPlaneProj[2], 1e-4f)
+        assertEquals(1.0f, farPlaneProj[2], 1e-4f)
+        assertTrue("Standard GLES depth increases with distance (near < wall)", nearProj[2] < wallProj[2])
+        assertTrue("Standard GLES depth increases with distance (wall < far)", wallProj[2] < farProj[2])
+
+        val wallDepth = wallProj[2]
+        assertEquals(
+            "Surface in front of the wall stays fully lit",
+            1f,
+            evaluateGlesProjectorShadowVisibility(vp, nearPt, facingLight, projector.origin, wallDepth),
+            0f,
+        )
+        assertEquals(
+            "Wall front face stays lit with slope bias",
+            1f,
+            evaluateGlesProjectorShadowVisibility(vp, wallPt, facingLight, projector.origin, wallDepth),
+            0f,
+        )
+        assertEquals(
+            "Surface behind the wall receives zero direct projector light",
+            0f,
+            evaluateGlesProjectorShadowVisibility(vp, farPt, facingLight, projector.origin, wallDepth),
+            0f,
+        )
+        assertEquals(
+            "Point behind projector apex safely falls back to unoccluded",
+            1f,
+            evaluateGlesProjectorShadowVisibility(vp, behindPt, facingLight, projector.origin, wallDepth),
+            0f,
+        )
+    }
+
+    @Test
+    fun glesProjectorShadowDirtyCacheSkipsUnchangedFramesAndInvalidatesOnChanges() {
+        val base = testSpotProjector()
+        assertFalse(
+            "Identical projector parameters must not trigger change",
+            hasGlesProjectorShadowParamsChanged(
+                prevOriginX = base.origin.x,
+                prevOriginY = base.origin.y,
+                prevOriginZ = base.origin.z,
+                prevAxisX = base.axis.x,
+                prevAxisY = base.axis.y,
+                prevAxisZ = base.axis.z,
+                prevUpX = base.up.x,
+                prevUpY = base.up.y,
+                prevUpZ = base.up.z,
+                prevTanHalfFov = base.tanHalfFov,
+                prevAspect = base.aspect,
+                prevNear = base.near,
+                prevFar = base.far,
+                projector = base,
+            ),
+        )
+        assertTrue(
+            "Origin translation must invalidate projector shadow cache",
+            hasGlesProjectorShadowParamsChanged(
+                prevOriginX = base.origin.x,
+                prevOriginY = base.origin.y,
+                prevOriginZ = base.origin.z,
+                prevAxisX = base.axis.x,
+                prevAxisY = base.axis.y,
+                prevAxisZ = base.axis.z,
+                prevUpX = base.up.x,
+                prevUpY = base.up.y,
+                prevUpZ = base.up.z,
+                prevTanHalfFov = base.tanHalfFov,
+                prevAspect = base.aspect,
+                prevNear = base.near,
+                prevFar = base.far,
+                projector = base.copy(origin = base.origin + Vec3(0.05f, 0f, 0f)),
+            ),
+        )
+        assertTrue(
+            "FOV change must invalidate projector shadow cache",
+            hasGlesProjectorShadowParamsChanged(
+                prevOriginX = base.origin.x,
+                prevOriginY = base.origin.y,
+                prevOriginZ = base.origin.z,
+                prevAxisX = base.axis.x,
+                prevAxisY = base.axis.y,
+                prevAxisZ = base.axis.z,
+                prevUpX = base.up.x,
+                prevUpY = base.up.y,
+                prevUpZ = base.up.z,
+                prevTanHalfFov = base.tanHalfFov,
+                prevAspect = base.aspect,
+                prevNear = base.near,
+                prevFar = base.far,
+                projector = base.copy(tanHalfFov = base.tanHalfFov + 0.05f),
+            ),
+        )
+
+        // Stationary unchanged frame skips redraw.
+        assertFalse(
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        // Invalidates on structural change, terrain toggle, pose/frustum change, target reallocation, or stale frame limit.
+        assertTrue(
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = true,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = true,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = true,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = true,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        assertTrue(
+            "Dynamic scene motion redraws on standard tier",
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            "Dynamic scene motion throttles to 2-frame cadence on CONSTRAINED tier",
+            shouldRedrawGlesProjectorShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                projectorPoseOrFrustumChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun glesProjectorShadowBuffersPackTextureUnitBindingAndFrustumCulling() {
+        // Lit pass binds uProjMap0=5, uProjMap1=6, uProjShadowMap=7; ES3 terrain binds 6, 7, 8.
+        assertEquals(7, resolveGlesProjectorShadowTextureUnit(firstTextureUnit = 5))
+        assertEquals(8, resolveGlesProjectorShadowTextureUnit(firstTextureUnit = 6))
+
+        val projector = testSpotProjector()
+        val vp = buildGlesProjectorShadowViewProj(projector)
+        val buffers = GlesProjectorUniformBuffers()
+        assertFalse(buffers.isShadowEnabled)
+
+        buffers.packShadow(
+            enabled = true,
+            viewProj = vp,
+            shadowMapTexId = 777,
+            shadowMapSize = GLES_PROJECTOR_SHADOW_MAP_SIZE,
+        )
+        assertTrue(buffers.isShadowEnabled)
+        assertEquals(777, buffers.shadowMapTexId)
+        assertEquals(1f, buffers.shadowParams[0], 0f)
+        assertEquals(1f / 512f, buffers.shadowParams[1], 1e-6f)
+        assertEquals(GLES_PROJECTOR_SHADOW_BIAS, buffers.shadowParams[2], 1e-6f)
+        assertEquals(GLES_PROJECTOR_SHADOW_STRENGTH, buffers.shadowParams[3], 1e-6f)
+        assertEquals(vp[14], buffers.shadowViewProj[14], 1e-6f)
+
+        buffers.packShadow(enabled = false, viewProj = vp, shadowMapTexId = 777)
+        assertFalse(buffers.isShadowEnabled)
+        assertEquals(0, buffers.shadowMapTexId)
+        assertEquals(0f, buffers.shadowParams[0], 0f)
+
+        // Frustum culler includes casters inside the spotlight cone and excludes casters behind or far outside.
+        val frustum = FrustumCuller.fromSpotProjector(projector)
+        fun itemAt(id: Long, x: Float, y: Float, z: Float, radius: Float = 0.5f): GlesDrawItem<String> {
+            val mat = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                x, y, z, 1f,
+            )
+            return GlesDrawItem(
+                localId = id,
+                mesh = "mesh-$id",
+                modelMatrix = mat,
+                textureGlId = 1,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 1f,
+                repeatU = 1f,
+                repeatV = 1f,
+                offsetU = 0f,
+                offsetV = 0f,
+                cosRot = 1f,
+                sinRot = 0f,
+                alphaCutoff = 0f,
+                glow = 0f,
+                fullbright = false,
+                isTransparent = false,
+                isRigged = false,
+                boneMatrices = null,
+                boneCount = 0,
+                distSq = 1f,
+                worldBoundingRadius = radius,
+            )
+        }
+        val insideItem = itemAt(1L, 0f, 5f, 2f)
+        val behindItem = itemAt(2L, 0f, -5f, 2f)
+        val sideOutsideItem = itemAt(3L, 25f, 5f, 2f)
+        val outCasters = ArrayList<GlesDrawItem<String>>()
+        val count = collectGlesProjectorShadowCasters(
+            opaqueItems = listOf(insideItem, behindItem, sideOutsideItem),
+            frustumCuller = frustum,
+            outCasters = outCasters,
+        )
+        assertEquals(1, count)
+        assertEquals(1L, outCasters[0].localId)
+    }
+}

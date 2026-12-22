@@ -369,6 +369,7 @@ jobs:
           :app:testNativeTexcomp
           :app:testNativeJ2k
           :app:testNativeVorbis
+          :world:testDebugUnitTest
           :app:testDebugUnitTest
           :app:verifyRoborazziDebug
           :app:compileDebugAndroidTestKotlin
@@ -397,6 +398,8 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
+            world/build/test-results/testDebugUnitTest/**/*.xml
+            world/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
@@ -470,6 +473,7 @@ jobs:
       - name: Run Android Debug Lint
         run: >-
           ./gradlew
+          :world:lintDebug
           :app:lintDebug
           --dependency-verification=strict
           --build-cache
@@ -483,6 +487,7 @@ jobs:
           name: app-lint-debug-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
+            world/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
@@ -546,6 +551,7 @@ jobs:
       - name: Run Android Release Lint
         run: >-
           ./gradlew
+          :world:lintRelease
           :app:lintRelease
           --dependency-verification=strict
           --continue

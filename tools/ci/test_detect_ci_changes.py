@@ -3635,22 +3635,28 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         all_symbols: dict[tuple[str, str], set[str]] = {}
         pkg_files: dict[str, set[str]] = {}
 
-        for kt_file in sorted(cls.MAIN_KOTLIN_ROOT.rglob("*.kt")):
-            text = kt_file.read_text(encoding="utf-8")
-            pkg_match = cls._PACKAGE_RE.search(text)
-            if not pkg_match:
-                continue
-            pkg = pkg_match.group(1)
-            rel_path = kt_file.relative_to(cls.REPO_ROOT).as_posix()
-            pkg_files.setdefault(pkg, set()).add(rel_path)
+        kotlin_roots = [
+            root
+            for root in (cls.MAIN_KOTLIN_ROOT, cls.REPO_ROOT / "world/src/main/kotlin")
+            if root.is_dir()
+        ]
+        for kotlin_root in kotlin_roots:
+            for kt_file in sorted(kotlin_root.rglob("*.kt")):
+                text = kt_file.read_text(encoding="utf-8")
+                pkg_match = cls._PACKAGE_RE.search(text)
+                if not pkg_match:
+                    continue
+                pkg = pkg_match.group(1)
+                rel_path = kt_file.relative_to(cls.REPO_ROOT).as_posix()
+                pkg_files.setdefault(pkg, set()).add(rel_path)
 
-            for match in cls._TOP_LEVEL_TYPE_RE.finditer(text):
-                name = match.group(1)
-                type_symbols.setdefault((pkg, name), set()).add(rel_path)
-                all_symbols.setdefault((pkg, name), set()).add(rel_path)
-            for match in cls._TOP_LEVEL_MEMBER_RE.finditer(text):
-                name = match.group(1)
-                all_symbols.setdefault((pkg, name), set()).add(rel_path)
+                for match in cls._TOP_LEVEL_TYPE_RE.finditer(text):
+                    name = match.group(1)
+                    type_symbols.setdefault((pkg, name), set()).add(rel_path)
+                    all_symbols.setdefault((pkg, name), set()).add(rel_path)
+                for match in cls._TOP_LEVEL_MEMBER_RE.finditer(text):
+                    name = match.group(1)
+                    all_symbols.setdefault((pkg, name), set()).add(rel_path)
 
         return type_symbols, all_symbols, pkg_files
 
@@ -3731,18 +3737,18 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
 
     def test_parity_check_fails_when_allowlist_rule_omits_referenced_production_file(self) -> None:
         narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(
-            "|app/src/main/kotlin/app/linkpoint/viewer/world/",
+            "|world/src/main/",
             "",
         )
         self.assertNotEqual(
             narrowed_pattern,
             detector.APP_INSTRUMENTATION_RE.pattern,
-            "Expected APP_INSTRUMENTATION_RE to include app/src/main/kotlin/app/linkpoint/viewer/world/",
+            "Expected APP_INSTRUMENTATION_RE to include world/src/main/",
         )
         with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
             uncovered = self._find_uncovered_android_test_files()
         self.assertTrue(
-            any("app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
+            any("world/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
             f"Expected NativeJ2kDecoder.kt to be reported as uncovered, got: {uncovered}",
         )
 

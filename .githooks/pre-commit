@@ -164,11 +164,14 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:testNativeTexcomp
     :app:testNativeJ2k
     :app:testNativeVorbis
+    :world:testDebugUnitTest
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
     :app:checkReleaseAarMetadata
+    :world:lintDebug
     :app:lintDebug
+    :world:lintRelease
     :app:lintRelease
 )
 if [ -f "wear/build.gradle.kts" ]; then

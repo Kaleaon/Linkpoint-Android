@@ -61,7 +61,7 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"))
+        val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
         return file.readText()
@@ -249,7 +249,7 @@ class FilamentAtmosphereMaterialsTest {
 
     @Test
     fun `Materials loader uses precompiled filamat assets without preferSourceOverAsset overrides`() {
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
         assertFalse(
             "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
             materialsSrc.contains("preferSourceOverAsset = true"),
@@ -266,7 +266,7 @@ class FilamentAtmosphereMaterialsTest {
             val filamat = File(assetsMaterialsDir(), "${matFile.nameWithoutExtension}.filamat")
             assertTrue("Precompiled ${filamat.name} must exist in assets/materials/", filamat.isFile && filamat.length() > 0L)
         }
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue("WorldRenderer CAMERA_FAR must remain 1100f", worldRendererSrc.contains("const val CAMERA_FAR = 1100f"))
         assertTrue(FilamentRenderPolicy.SKY_DOME_RADIUS_METERS < 1100f)
         assertTrue(FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS < FilamentRenderPolicy.SKY_DOME_RADIUS_METERS)
@@ -310,7 +310,7 @@ class FilamentAtmosphereMaterialsTest {
             "weather_precip.mat must use dropActive instead of reserved GLSL keyword active",
             parsed.vertexCode!!.contains("dropActive") && parsed.fragmentCode.contains("dropActive"),
         )
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
         assertTrue(
             "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
             materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\", targetApi = targetApi)"),

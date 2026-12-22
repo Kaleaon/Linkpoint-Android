@@ -28,6 +28,8 @@ import androidx.media3.session.MediaStyleNotificationHelper
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.viewer.data.registerOnSharedPreferenceChangeListener
+import app.linkpoint.viewer.data.unregisterOnSharedPreferenceChangeListener
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification

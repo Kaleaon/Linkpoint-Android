@@ -42,7 +42,7 @@ import java.util.UUID
 class ProjectedWorldLabelsTest {
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
@@ -349,10 +349,10 @@ class ProjectedWorldLabelsTest {
 
     @Test
     fun `dual-backend parity, overlay layering, RLVa enforcement, and QuickPrefs toggles are wired`() {
-        val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val coordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
+        val engine = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
+        val filament = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val gles = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val coordinator = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
         val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
         val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")

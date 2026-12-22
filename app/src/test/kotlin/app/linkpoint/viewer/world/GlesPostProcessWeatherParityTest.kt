@@ -41,7 +41,7 @@ import java.io.File
  */
 class GlesPostProcessWeatherParityTest {
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
@@ -408,7 +408,7 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(flashSun[2] > baseSun[2])
 
         // Verify GlesWorldRenderer wires evaluateWeatherForFrame, latestWeatherFrame, studioBackdrop, and isolateSelfOnly.
-        val glesRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesRendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(glesRendererSrc.contains("WeatherEngine.evaluate("))
         assertTrue(glesRendererSrc.contains("WeatherEngine.isCameraSheltered("))
         assertTrue(glesRendererSrc.contains("latestWeatherFrame = weatherFrame"))

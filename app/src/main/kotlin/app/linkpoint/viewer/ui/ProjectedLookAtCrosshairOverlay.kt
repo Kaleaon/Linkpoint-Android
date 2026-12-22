@@ -103,8 +103,10 @@ fun ProjectedLookAtCrosshairOverlay(
             val accent = Color(item.colorArgb)
             val center = Offset(item.screenX, item.screenY)
 
-            if (showLines && item.sourceScreenX != null && item.sourceScreenY != null) {
-                val origin = Offset(item.sourceScreenX, item.sourceScreenY)
+            val srcX = item.sourceScreenX
+            val srcY = item.sourceScreenY
+            if (showLines && srcX != null && srcY != null) {
+                val origin = Offset(srcX, srcY)
                 drawLine(
                     color = accent.copy(alpha = LOOKAT_LINE_ALPHA),
                     start = origin,

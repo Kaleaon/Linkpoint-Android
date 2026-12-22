@@ -2365,14 +2365,17 @@ private fun PhototoolsVideoSettingsSection(
                 .testTag("phototools_video_replay_status"),
         )
     } else if (activeVideoState.lastBlockReason != null) {
-        Text(
-            text = activeVideoState.lastBlockReason.statusMessage,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.error,
-            modifier = Modifier
-                .linkpointPoliteStatus()
-                .testTag("phototools_video_block_reason"),
-        )
+        val blockReason = activeVideoState.lastBlockReason
+        if (blockReason != null) {
+            Text(
+                text = blockReason.statusMessage,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("phototools_video_block_reason"),
+            )
+        }
     }
     val savedClip = activeVideoState.lastSavedClip
     if (savedClip != null && !activeVideoState.isRecording && !activeVideoState.isBusy) {

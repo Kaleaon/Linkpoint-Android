@@ -169,7 +169,46 @@ class SnapshotJournalStore(
     private val rootDir: File,
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
     maxEntriesPerAccount: Int = DEFAULT_MAX_ENTRIES_PER_ACCOUNT,
-) {
+) : app.linkpoint.viewer.world.WorldSnapshotJournalSink {
+    override fun recordWorldSnapshot(
+        accountScope: String,
+        saved: SavedMediaStoreSnapshot,
+        format: SnapshotFormat,
+        is360Panorama: Boolean,
+        metadata: SnapshotMetadata?,
+        thumbnailBitmap: Bitmap?,
+    ) {
+        val _ =
+            recordSnapshot(
+                accountScope = accountScope,
+                saved = saved,
+                format = format,
+                is360Panorama = is360Panorama,
+                metadata = metadata,
+                thumbnailBitmap = thumbnailBitmap,
+                entryId = UUID.randomUUID(),
+            )
+    }
+
+    override fun recordWorldSnapshotFromEncodedBytes(
+        accountScope: String,
+        saved: SavedMediaStoreSnapshot,
+        format: SnapshotFormat,
+        is360Panorama: Boolean,
+        metadata: SnapshotMetadata?,
+        encodedImageBytes: ByteArray,
+    ) {
+        val _ =
+            recordSnapshotFromEncodedBytes(
+                accountScope = accountScope,
+                saved = saved,
+                format = format,
+                is360Panorama = is360Panorama,
+                metadata = metadata,
+                encodedImageBytes = encodedImageBytes,
+                entryId = UUID.randomUUID(),
+            )
+    }
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
